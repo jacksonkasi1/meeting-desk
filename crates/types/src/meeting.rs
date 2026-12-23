@@ -203,6 +203,26 @@ pub struct Transcript {
     pub can_undo: bool,
 }
 
+/// A model that made a transcript. It may have been removed since.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct UsedModel {
+    pub id: String,
+    pub name: Option<String>,
+}
+
+/// The models behind one transcript.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct UsedModels {
+    /// None when it was not noted.
+    pub speech: Option<UsedModel>,
+    /// None when speakers were not told apart by voice.
+    pub speaker: Option<UsedModel>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -214,6 +234,7 @@ pub struct TranscriptVersionInfo {
     pub is_original: bool,
     pub speaker_count: u32,
     pub segment_count: u32,
+    pub models: UsedModels,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

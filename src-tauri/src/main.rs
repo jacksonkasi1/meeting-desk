@@ -27,7 +27,14 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .setup(|app| {
-            let state = App::open(app.handle())?;
+            // An error returned from here would end the app without a word.
+            let state = loop {
+                match App::open(app.handle()) {
+                    Ok(state) => break state,
+                    Err(e) if platform::try_again(&e) => {}
+                    Err(_) => std::process::exit(1),
+                }
+            };
             app.manage(state);
             tray::create(app.handle())?;
             platform::confirm_quit(app.handle());

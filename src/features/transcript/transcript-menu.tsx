@@ -54,8 +54,8 @@ export function TranscriptMenu({ meeting }: { meeting: Meeting }) {
           onClose={close}
         >
           <p>
-            The new transcript replaces this one, including your edits and speaker names. It uses
-            the model you have chosen now.
+            The new transcript uses the models you have chosen now. This one, with your edits and
+            speaker names, stays in Version history.
           </p>
         </Confirm>
       )}

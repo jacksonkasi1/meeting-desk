@@ -163,3 +163,10 @@ pub fn code<T>(result: Result<T>) -> ErrorCode {
         Err(e) => e.code,
     }
 }
+
+pub fn used(id: &str) -> UsedModel {
+    UsedModel {
+        id: id.into(),
+        name: Some(format!("The {id} model")),
+    }
+}

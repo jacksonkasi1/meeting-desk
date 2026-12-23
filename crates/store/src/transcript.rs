@@ -2,8 +2,11 @@ use crate::db::{json, to_json};
 use crate::error::{invalid, R};
 use crate::meetings::{self, clean_name, load_tracks};
 use crate::search::fold;
-use crate::Store;
-use md_types::{AppError, ErrorCode, Result, ReviewReason, Segment, Speaker, Transcript};
+use crate::{versions, Store};
+use md_types::{
+    AppError, ErrorCode, Meeting, Result, ReviewReason, Segment, Speaker, Transcript, UsedModel,
+    UsedModels,
+};
 use rusqlite::{params, Connection, Row};
 use uuid::Uuid;
 
@@ -78,23 +81,63 @@ fn load_speakers(db: &Connection, meeting_id: &str) -> R<Vec<Speaker>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// Whether a new transcript is exactly the one the meeting already has, made
+/// by the same models.
+fn is_same(
+    db: &Connection,
+    meeting: &Meeting,
+    speakers: &[NewSpeaker],
+    segments: &[NewSegment],
+    models: &UsedModels,
+) -> R<bool> {
+    let id = |m: &Option<UsedModel>| m.as_ref().map(|m| m.id.clone());
+    if (&meeting.speech_model, &meeting.speaker_model)
+        != (&id(&models.speech), &id(&models.speaker))
+    {
+        return Ok(false);
+    }
+    let old_speakers = load_speakers(db, &meeting.id)?;
+    let old = load_segments(db, &meeting.id)?;
+    let mut new: Vec<_> = segments.iter().collect();
+    new.sort_by_key(|s| s.start_ms);
+    let same = |(old, new): (&Segment, &&NewSegment)| {
+        let speaker = |s: &String| old_speakers.iter().position(|o| o.id == *s);
+        (old.track_index, old.start_ms, old.end_ms) == (new.track_index, new.start_ms, new.end_ms)
+            && old.speaker_id.as_ref().and_then(speaker) == new.speaker
+            && (&old.text, &old.language) == (&new.text, &new.language)
+    };
+    Ok(!old.is_empty()
+        && old.len() == new.len()
+        && old_speakers.len() == speakers.len()
+        && old_speakers
+            .iter()
+            .zip(speakers)
+            .all(|(o, n)| o.name == n.name)
+        && old.iter().zip(&new).all(same))
+}
+
 impl Store {
-    /// Saves a new transcript in place of any earlier one, with its edits. If
-    /// anything fails the earlier transcript is unchanged.
+    /// Saves a new transcript in place of any earlier one, which stays in the
+    /// version history with its edits. The same transcript from the same models
+    /// changes nothing. If anything fails the earlier transcript is unchanged.
     pub fn replace_transcript(
         &self,
         meeting_id: &str,
         speakers: &[NewSpeaker],
         segments: &[NewSegment],
+        models: &UsedModels,
     ) -> Result<()> {
         self.0.write(|tx| {
             let meeting = meetings::load(tx, meeting_id)?;
-            for table in [
-                "transcript_versions",
-                "transcript_revisions",
-                "transcript_segments",
-                "speakers",
-            ] {
+            if is_same(tx, &meeting, speakers, segments, models)? {
+                return Ok(());
+            }
+            versions::ensure_original(tx, meeting_id)?;
+            let has_history = versions::exist(tx, meeting_id)?;
+            if has_history && !versions::is_saved(tx, meeting_id)? {
+                versions::record_version(tx, meeting_id, "Before transcribing again")?;
+            }
+            for table in ["transcript_revisions", "transcript_segments", "speakers"] {
                 tx.execute(&format!("DELETE FROM {table} WHERE meeting_id = ?1"), [meeting_id])?;
             }
             let mut ids = Vec::with_capacity(speakers.len());
@@ -133,8 +176,11 @@ impl Store {
                     to_json(&s.review)?
                 ])?;
             }
-            if !segments.is_empty() {
-                crate::versions::record_original(tx, meeting_id, meeting.created_at_ms)?;
+            versions::note_models(tx, meeting_id, models)?;
+            if has_history {
+                versions::record_version(tx, meeting_id, "Transcribed again")?;
+            } else if !segments.is_empty() {
+                versions::record_original(tx, meeting_id, meeting.created_at_ms)?;
             }
             Ok(())
         })

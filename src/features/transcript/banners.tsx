@@ -19,7 +19,7 @@ export function Banners({ meeting }: { meeting: Meeting }) {
           <div className="min-w-0 flex-1">
             <JobProgress job={job} />
             <p className="mt-2 text-caption text-muted">
-              The new transcript replaces this one when it finishes.
+              The new transcript replaces this one when it finishes. This one stays in Version history.
             </p>
           </div>
           <CancelJob job={job} />

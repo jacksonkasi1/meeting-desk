@@ -1,21 +1,32 @@
-import type { Transcript, TranscriptVersion, TranscriptVersionInfo } from "@/types";
+import type { Transcript, TranscriptVersion, TranscriptVersionInfo, UsedModels } from "@/types";
 import type { Commands } from "./backend";
 import { fail, found } from "./fail";
+import { makeModels } from "./models";
 import { type State, transcriptOf } from "./state";
 import { recount } from "./transcripts";
+
+const madeBy = (transcript: Transcript): UsedModels => {
+  const { speechModel, speakerModel } = transcript.meeting;
+  const used = (id: string | null) =>
+    id ? { id, name: makeModels().find((m) => m.descriptor.id === id)?.descriptor.name ?? null } : null;
+  return { speech: used(speechModel), speaker: used(speakerModel) };
+};
+
+export type SavedVersion = TranscriptVersion & { models: UsedModels };
 
 let nextVersion = 1;
 
 function ensureOriginalVersion(state: State, transcript: Transcript) {
   const { id } = transcript.meeting;
   if (state.versions.has(id) || transcript.segments.length === 0) return;
-  const original: TranscriptVersion = {
+  const original: SavedVersion = {
     id: `v-${nextVersion++}`,
     atMs: transcript.meeting.createdAtMs,
     label: "Original transcript",
     isOriginal: true,
     speakers: structuredClone(transcript.speakers),
     segments: structuredClone(transcript.segments),
+    models: madeBy(transcript),
   };
   state.versions.set(id, [original]);
 }
@@ -24,18 +35,19 @@ function recordVersion(state: State, transcript: Transcript, label: string, isOr
   const { id } = transcript.meeting;
   const existing = state.versions.get(id) ?? [];
   const lastAt = existing.length ? Math.max(...existing.map((v) => v.atMs)) : transcript.meeting.createdAtMs;
-  const entry: TranscriptVersion = {
+  const entry: SavedVersion = {
     id: `v-${nextVersion++}`,
     atMs: Math.max(Date.now(), lastAt + 1000),
     label,
     isOriginal,
     speakers: structuredClone(transcript.speakers),
     segments: structuredClone(transcript.segments),
+    models: madeBy(transcript),
   };
   state.versions.set(id, [entry, ...existing]);
 }
 
-function toVersionInfo(v: TranscriptVersion): TranscriptVersionInfo {
+function toVersionInfo(v: SavedVersion): TranscriptVersionInfo {
   return {
     id: v.id,
     atMs: v.atMs,
@@ -43,6 +55,7 @@ function toVersionInfo(v: TranscriptVersion): TranscriptVersionInfo {
     isOriginal: v.isOriginal,
     speakerCount: v.speakers.length,
     segmentCount: v.segments.length,
+    models: v.models,
   };
 }
 

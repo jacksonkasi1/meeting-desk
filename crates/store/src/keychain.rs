@@ -9,6 +9,9 @@ use security_framework::passwords::{
 use zeroize::Zeroizing;
 
 const SERVICE: &str = "com.meetingdesk.app";
+/// The person closed the password window, chose Deny, or the password was
+/// wrong too often.
+const NOT_ALLOWED: [i32; 2] = [-128, -25293];
 const ITEM_NOT_FOUND: i32 = -25300;
 /// The data protection keychain needs a signed app with an application
 /// identifier; development builds do not have one.
@@ -33,6 +36,15 @@ fn login(name: &str) -> PasswordOptions {
 }
 
 fn failed(e: Error) -> AppError {
+    if NOT_ALLOWED.contains(&e.code()) {
+        return AppError::new(
+            ErrorCode::Encryption,
+            "Your meetings are safe, but they are encrypted and macOS keeps the key. Meeting Desk needs your permission to read it.",
+        )
+        .with_action(
+            "Choose Try Again, enter the password you use to log in to this Mac, and then choose Always Allow.",
+        );
+    }
     AppError::new(
         ErrorCode::Encryption,
         format!("The Keychain refused access (code {}).", e.code()),

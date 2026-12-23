@@ -244,3 +244,34 @@ it("edits the meeting title inline cleanly", async () => {
   await user.type(input, "Quarterly Board Review{Enter}");
   expect(await screen.findByRole("button", { name: "Quarterly Board Review. Rename" })).toBeVisible();
 });
+
+it("shows which models made each version and what changed between them", async () => {
+  const user = await openTranscript();
+  await user.click(button("Version history"));
+  await user.click(await screen.findByRole("button", { name: "Close" }));
+  const [first] = [...backend.state.versions.entries()].filter(([, v]) => v.length > 0);
+  if (!first) throw new Error("No version was saved");
+  const [meetingId, [original]] = first;
+  if (!original) throw new Error("No original");
+  const again = structuredClone(original);
+  // A new transcription has new passages and speakers.
+  again.segments.forEach((s, i) => (s.id = `again-${i}`));
+  const [opening] = again.segments;
+  if (opening) opening.text = "Good evening, everyone.";
+  Object.assign(again, { id: "v-again", label: "Transcribed again", isOriginal: false });
+  again.models = { speech: { id: "sravaani-1.5", name: "SraVaani 1.5" }, speaker: { id: "gone", name: null } };
+  backend.state.versions.set(meetingId, [again, original]);
+
+  await user.click(button("Version history"));
+  const sheet = await screen.findByRole("dialog", { name: "Version history" });
+  const versions = within(sheet).getByRole("complementary", { name: "Versions" });
+  expect(await within(versions).findByText("SraVaani 1.5")).toBeVisible();
+  expect(within(versions).getByText("Whisper Large v3")).toBeVisible();
+
+  const about = within(sheet).getByLabelText("About this version");
+  expect(about).toHaveTextContent("Speech modelSraVaani 1.5 (before: Whisper Large v3)");
+  expect(about).toHaveTextContent("Speaker modelA model you removed (before:");
+  await waitFor(() =>
+    expect(about).toHaveTextContent("Changes1 passage changed from the version before"),
+  );
+});

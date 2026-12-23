@@ -143,7 +143,7 @@ audio_available(meeting_id) -> Result<bool>
 enqueue(meeting_id)->Job (idempotent while one is open); jobs(); job(id); requeue(id); claim_next()->Option<Job> (atomic); update_job(id, JobUpdate{state,progress,remaining_ms,error,add_elapsed_ms}); interrupted_on_startup()->usize
 checkpoint(job_id, stage:&str, key:&str)->Option<Zeroizing<Vec<u8>>>; save_checkpoint(...); checkpoints(job_id, stage)->Vec<(String,Zeroizing<Vec<u8>>)>; clear_checkpoints(job_id)   // blobs live in the encrypted database
 // transcript
-replace_transcript(meeting_id, &[NewSpeaker{name}], &[NewSegment{track_index,start_ms,end_ms,speaker:Option<usize>,text,language,review}])  // one transaction
+replace_transcript(meeting_id, &[NewSpeaker{name}], &[NewSegment{track_index,start_ms,end_ms,speaker:Option<usize>,text,language,review}], &UsedModels)  // one transaction; the earlier one stays in the version history
 transcript(meeting_id)->Transcript; segment(id); verify_transcript(meeting_id, expected_segments)->Result<()>  // reopens on a fresh connection
 edit_segment(id,text); reassign_segment(id, Option<speaker_id>); reassign_to_new_speaker(id,name); set_flag(id,bool); rename_speaker; merge_speakers(from,into); undo(meeting_id)->bool
 // maintenance

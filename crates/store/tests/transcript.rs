@@ -22,7 +22,7 @@ fn sample(f: &Fixture) -> String {
         segment(3000, None, ""),
     ];
     f.store
-        .replace_transcript(&m.id, &speakers(2), &segments)
+        .replace_transcript(&m.id, &speakers(2), &segments, &UsedModels::default())
         .unwrap();
     m.id
 }
@@ -77,15 +77,23 @@ fn a_failed_replacement_keeps_the_old_transcript() {
             ..segment(0, None, "x")
         },
     ] {
-        let result =
-            f.store
-                .replace_transcript(&id, &speakers(1), &[segment(0, Some(0), "new"), bad]);
+        let result = f.store.replace_transcript(
+            &id,
+            &speakers(1),
+            &[segment(0, Some(0), "new"), bad],
+            &UsedModels::default(),
+        );
         assert_eq!(code(result), ErrorCode::InvalidInput);
         assert_eq!(view(&f, &id), before);
         assert!(f.store.transcript(&id).unwrap().can_undo);
     }
     f.store
-        .replace_transcript(&id, &speakers(1), &[segment(0, Some(0), "new")])
+        .replace_transcript(
+            &id,
+            &speakers(1),
+            &[segment(0, Some(0), "new")],
+            &UsedModels::default(),
+        )
         .unwrap();
     let t = f.store.transcript(&id).unwrap();
     assert_eq!(

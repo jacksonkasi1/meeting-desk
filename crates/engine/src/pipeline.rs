@@ -70,8 +70,19 @@ impl Pipeline<'_> {
 
         // The words matter most, so they are not held back when the model
         // that tells voices apart is not installed.
+        let used = |d: &ModelDescriptor| UsedModel {
+            id: d.id.clone(),
+            name: Some(d.name.clone()),
+        };
+        let mut models = UsedModels {
+            speech: Some(used(speech.descriptor())),
+            speaker: None,
+        };
         let tells_speakers = match self.providers.diarizer(&self.settings.speaker_model) {
-            Ok(_) => true,
+            Ok(diarizer) => {
+                models.speaker = Some(used(diarizer.descriptor()));
+                true
+            }
             Err(e) if e.code == ErrorCode::ModelMissing => false,
             Err(e) => return Err(e),
         };
@@ -111,7 +122,7 @@ impl Pipeline<'_> {
         passages.sort_by_key(|p| (p.start_ms, p.track));
         let duplicates = duplicates::resolve(&mut passages);
         self.cancel.check()?;
-        self.save(&tracks, &passages, duplicates, tells_speakers)
+        self.save(&tracks, &passages, duplicates, &models)
     }
 
     fn reader(&self, track: u32) -> Result<TrackReader<'_>> {
@@ -530,7 +541,7 @@ impl Pipeline<'_> {
         tracks: &[Track],
         passages: &[Passage],
         duplicates: usize,
-        tells_speakers: bool,
+        models: &UsedModels,
     ) -> Result<Outcome> {
         // Only people who said something in the transcript, in order.
         let mut order: Vec<usize> = Vec::new();
@@ -563,12 +574,8 @@ impl Pipeline<'_> {
             })
             .collect();
         let id = &self.meeting.id;
-        self.store.replace_transcript(id, &speakers, &segments)?;
-        self.store.set_meeting_models(
-            id,
-            &self.settings.speech_model,
-            tells_speakers.then_some(self.settings.speaker_model.as_str()),
-        )?;
+        self.store
+            .replace_transcript(id, &speakers, &segments, models)?;
         self.store.verify_transcript(id, segments.len())?;
         if duplicates > 0 {
             self.store

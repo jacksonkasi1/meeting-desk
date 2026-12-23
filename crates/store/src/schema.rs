@@ -7,6 +7,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("schema/001_initial.sql"),
     include_str!("schema/002_folders.sql"),
     include_str!("schema/003_versions.sql"),
+    include_str!("schema/004_version_models.sql"),
 ];
 
 pub(crate) fn migrate(db: &mut Connection, migrations: &[&str]) -> R<()> {
@@ -77,6 +78,27 @@ mod tests {
             )
             .unwrap();
         assert_eq!(row, ("Board".to_owned(), 5, None::<String>));
+    }
+
+    #[test]
+    fn versions_from_before_learn_their_models() {
+        let mut db = Connection::open_in_memory().unwrap();
+        migrate(&mut db, &MIGRATIONS[..3]).unwrap();
+        db.execute_batch(
+            r#"INSERT INTO meetings (id, title, title_search, origin, created_at_ms, status, recovery, speech_model)
+               VALUES ('m', 'Board', 'board', 'recorded', 5, 'ready', 'recoverable', 'large');
+               INSERT INTO transcript_versions (meeting_id, at_ms, label, is_original, snapshot)
+               VALUES ('m', 5, 'Original transcript', 1, '{"speakers":[],"segments":[]}');"#,
+        )
+        .unwrap();
+        migrate(&mut db, MIGRATIONS).unwrap();
+        let snapshot: String = db
+            .query_row("SELECT snapshot FROM transcript_versions", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(
+            snapshot,
+            r#"{"speakers":[],"segments":[],"speech_model":"large","speaker_model":null}"#
+        );
     }
 
     #[test]

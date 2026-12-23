@@ -53,7 +53,37 @@ export function diffWords(before: string, after: string): DiffPart[] {
   }
   while (i < a.length) pushPart(raw, "removed", a[i++] ?? "");
   while (j < b.length) pushPart(raw, "added", b[j++] ?? "");
-  return raw;
+  return joinChanges(raw);
+}
+
+/**
+ * Words that changed next to each other read as one change: all that was
+ * removed, then all that was added. A space between them is part of it.
+ */
+function joinChanges(parts: DiffPart[]): DiffPart[] {
+  const out: DiffPart[] = [];
+  let removed = "";
+  let added = "";
+  const flush = () => {
+    if (removed) out.push({ kind: "removed", text: removed });
+    if (added) out.push({ kind: "added", text: added });
+    removed = "";
+    added = "";
+  };
+  parts.forEach((part, i) => {
+    const between = removed && added && i < parts.length - 1 && !part.text.trim();
+    if (part.kind === "removed") removed += part.text;
+    else if (part.kind === "added") added += part.text;
+    else if (between) {
+      removed += part.text;
+      added += part.text;
+    } else {
+      flush();
+      out.push(part);
+    }
+  });
+  flush();
+  return out;
 }
 
 function tokenize(text: string): string[] {

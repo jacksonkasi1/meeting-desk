@@ -2,6 +2,18 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/vtshreeram/meeting-desk/releases).
 
+## 0.1.6 (23 December 2026)
+
+### New
+
+- **Version history keeps every transcription.** When you choose **Transcribe again**, the earlier transcript stays in **Version history** with your edits, and you can restore it. Before, it was replaced for good. If the new transcript is exactly the same, nothing is added.
+- Each version shows the speech model and the speaker model that made it, how many speakers it has, and how many passages changed.
+- **Show changes** also compares transcripts from two different models, although they divide the meeting into different lines.
+
+### Fixed
+
+- **The app closed without a word** when the macOS password window was cancelled. It now says what is needed and offers **Try Again**.
+
 ## 0.1.5 (23 December 2026)
 
 ### New

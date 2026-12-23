@@ -96,10 +96,21 @@ pub async fn list_transcript_versions(
     meeting_id: String,
 ) -> Result<Vec<TranscriptVersionInfo>> {
     blocking(move || {
-        app.state::<App>()
-            .engine
-            .store
-            .list_transcript_versions(&meeting_id)
+        let state = app.state::<App>();
+        let store = &state.engine.store;
+        let mut versions = store.list_transcript_versions(&meeting_id)?;
+        // Names were not always noted. Models still here know theirs.
+        let known = state.models.models(&store.settings()?);
+        for version in &mut versions {
+            let used = [&mut version.models.speech, &mut version.models.speaker];
+            for model in used.into_iter().flatten() {
+                let is_it = |m: &&ModelInfo| m.descriptor.id == model.id;
+                if model.name.is_none() {
+                    model.name = known.iter().find(is_it).map(|m| m.descriptor.name.clone());
+                }
+            }
+        }
+        Ok(versions)
     })
     .await
 }

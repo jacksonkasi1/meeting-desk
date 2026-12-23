@@ -37,6 +37,7 @@ fn no_file_holds_plaintext() {
                 name: MARKER.into(),
             }],
             &[segment(0, Some(0), MARKER)],
+            &UsedModels::default(),
         )
         .unwrap();
     let id = f.store.transcript(&m.id).unwrap().segments[0].id.clone();
@@ -391,7 +392,12 @@ fn deleting_a_meeting_leaves_only_the_audit_event() {
     let (kept, _) = f.meeting(1);
     write_blocks(&f.store, &m.id, &tracks[0], 1);
     f.store
-        .replace_transcript(&m.id, &speakers(2), &[segment(0, Some(0), "one")])
+        .replace_transcript(
+            &m.id,
+            &speakers(2),
+            &[segment(0, Some(0), "one")],
+            &UsedModels::default(),
+        )
         .unwrap();
     let t = f.store.transcript(&m.id).unwrap();
     f.store
@@ -450,7 +456,9 @@ fn search_covers_titles_and_transcripts_in_every_script() {
             .enumerate()
             .map(|(i, t)| segment(i as i64 * 1000, None, t))
             .collect();
-        f.store.replace_transcript(&m.id, &[], &segments).unwrap();
+        f.store
+            .replace_transcript(&m.id, &[], &segments, &UsedModels::default())
+            .unwrap();
         m.id
     };
     let english = make(
@@ -562,8 +570,12 @@ fn meeting_details_can_be_changed() {
     );
     f.store.rename_meeting(&m.id, "  Board  ").unwrap();
     f.store.set_meeting_duration(&m.id, 5000).unwrap();
+    let models = UsedModels {
+        speech: Some(used("speech")),
+        speaker: Some(used("speaker")),
+    };
     f.store
-        .set_meeting_models(&m.id, "speech", Some("speaker"))
+        .replace_transcript(&m.id, &[], &[], &models)
         .unwrap();
     f.store.audit("checked", Some(&m.id), "count=1").unwrap();
     let f = f.reopen();

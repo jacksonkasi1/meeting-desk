@@ -266,7 +266,12 @@ fn disposal_destroys_audio_and_keeps_the_transcript() {
         write_blocks(&f.store, &m.id, &tracks[0], 2);
         f.store.finish_audio(&m.id).unwrap();
         f.store
-            .replace_transcript(&m.id, &speakers(1), &[segment(0, Some(0), "kept words")])
+            .replace_transcript(
+                &m.id,
+                &speakers(1),
+                &[segment(0, Some(0), "kept words")],
+                &UsedModels::default(),
+            )
             .unwrap();
         let wrapped: Option<Vec<u8>> = f
             .sql()
@@ -440,7 +445,12 @@ fn reset_starts_over_with_a_new_key() {
         .unwrap();
     assert!(tracks.is_empty());
     f.store
-        .replace_transcript(&m.id, &speakers(1), &[segment(0, Some(0), "older")])
+        .replace_transcript(
+            &m.id,
+            &speakers(1),
+            &[segment(0, Some(0), "older")],
+            &UsedModels::default(),
+        )
         .unwrap();
     let first = f
         .store

@@ -116,6 +116,17 @@ pub fn reveal_in_finder(path: &Path) -> Result<()> {
         .ok_or_else(|| AppError::internal("Finder could not be opened."))
 }
 
+/// Explains why the app cannot open its data. True to try once more.
+pub fn try_again(error: &AppError) -> bool {
+    let action = error.action.as_deref().unwrap_or_default();
+    // The message is an argument, never part of the script.
+    let script = "on run argv\ndisplay alert \"Meeting Desk could not open\" message (item 1 of argv) as critical buttons {\"Quit\", \"Try Again\"} default button \"Try Again\"\nend run";
+    Command::new("/usr/bin/osascript")
+        .args(["-e", script, &format!("{}\n\n{action}", error.message)])
+        .output()
+        .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains("Try Again"))
+}
+
 /// Before there is a window, a system dialog is the only way to explain.
 pub fn show_startup_error(message: &str) {
     let text = format!("Meeting Desk could not start.\n\n{message}");

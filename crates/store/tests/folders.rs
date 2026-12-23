@@ -118,6 +118,7 @@ fn an_overview_tells_who_spoke_and_where_the_audio_is() {
                 segment(0, Some(0), "Good  morning."),
                 segment(2000, Some(1), &long),
             ],
+            &UsedModels::default(),
         )
         .unwrap();
     let o = f.store.meeting_overview(&m.id).unwrap();

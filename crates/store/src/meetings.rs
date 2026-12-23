@@ -256,13 +256,6 @@ impl Store {
             .write(|tx| found(tx.execute(sql, (id, duration_ms))?))
     }
 
-    /// Records which models made the current transcript.
-    pub fn set_meeting_models(&self, id: &str, speech: &str, speaker: Option<&str>) -> Result<()> {
-        let sql = "UPDATE meetings SET speech_model = ?2, speaker_model = ?3 WHERE id = ?1";
-        self.0
-            .write(|tx| found(tx.execute(sql, (id, speech, speaker))?))
-    }
-
     /// Destroys the key, then the files, then every row including jobs and
     /// checkpoints. If the audio drive is not connected, its unreadable files
     /// are removed the next time the store opens with the drive present.

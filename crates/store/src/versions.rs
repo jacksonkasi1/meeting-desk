@@ -8,7 +8,9 @@ use crate::search::fold;
 use crate::store::now_ms;
 use crate::transcript::load_segments;
 use crate::Store;
-use md_types::{Result, Segment, Speaker, TranscriptVersion, TranscriptVersionInfo};
+use md_types::{
+    Result, Segment, Speaker, TranscriptVersion, TranscriptVersionInfo, UsedModel, UsedModels,
+};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -16,7 +18,7 @@ use std::collections::HashMap;
 /// Non-original snapshots kept per meeting. The original is always kept.
 const MAX_VERSIONS: u32 = 100;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct StoredSpeaker {
     pub id: String,
     pub name: String,
@@ -29,6 +31,22 @@ pub(crate) struct StoredSpeaker {
 pub(crate) struct Snapshot {
     pub speakers: Vec<StoredSpeaker>,
     pub segments: Vec<Segment>,
+    /// Ids of the models that made it; no speech model when that is not known.
+    #[serde(default)]
+    pub speech_model: Option<String>,
+    #[serde(default)]
+    pub speaker_model: Option<String>,
+}
+
+impl Snapshot {
+    /// Whether a person reads the same in both. Flags are not part of it.
+    fn reads_like(&self, other: &Self) -> bool {
+        let words = |s: &Self| -> Vec<_> {
+            let words = |g: &Segment| (g.id.clone(), g.speaker_id.clone(), g.text.clone());
+            s.segments.iter().map(words).collect()
+        };
+        self.speakers == other.speakers && words(self) == words(other)
+    }
 }
 
 pub(crate) fn load_all_speakers(db: &Connection, meeting_id: &str) -> R<Vec<StoredSpeaker>> {
@@ -49,9 +67,12 @@ pub(crate) fn load_all_speakers(db: &Connection, meeting_id: &str) -> R<Vec<Stor
 }
 
 pub(crate) fn capture_snapshot(db: &Connection, meeting_id: &str) -> R<Snapshot> {
+    let meeting = meetings::load(db, meeting_id)?;
     Ok(Snapshot {
         speakers: load_all_speakers(db, meeting_id)?,
         segments: load_segments(db, meeting_id)?,
+        speech_model: meeting.speech_model,
+        speaker_model: meeting.speaker_model,
     })
 }
 
@@ -98,7 +119,53 @@ pub(crate) fn apply_snapshot(db: &Connection, meeting_id: &str, snapshot: &Snaps
             to_json(&seg.review)?
         ])?;
     }
+    if snapshot.speech_model.is_some() {
+        set_models(
+            db,
+            meeting_id,
+            snapshot.speech_model.as_deref(),
+            snapshot.speaker_model.as_deref(),
+        )?;
+    }
     Ok(())
+}
+
+fn set_models(
+    db: &Connection,
+    meeting_id: &str,
+    speech: Option<&str>,
+    speaker: Option<&str>,
+) -> R<()> {
+    db.execute(
+        "UPDATE meetings SET speech_model = ?2, speaker_model = ?3 WHERE id = ?1",
+        (meeting_id, speech, speaker),
+    )?;
+    Ok(())
+}
+
+/// Notes which models made the current transcript, and what they are called.
+pub(crate) fn note_models(db: &Connection, meeting_id: &str, models: &UsedModels) -> R<()> {
+    for model in [&models.speech, &models.speaker].into_iter().flatten() {
+        if let Some(name) = &model.name {
+            db.execute(
+                "INSERT OR REPLACE INTO model_names (id, name) VALUES (?1, ?2)",
+                (&model.id, name),
+            )?;
+        }
+    }
+    let id = |m: &Option<UsedModel>| m.as_ref().map(|m| m.id.clone());
+    set_models(
+        db,
+        meeting_id,
+        id(&models.speech).as_deref(),
+        id(&models.speaker).as_deref(),
+    )
+}
+
+fn model_names(db: &Connection) -> R<HashMap<String, String>> {
+    let mut statement = db.prepare_cached("SELECT id, name FROM model_names")?;
+    let rows = statement.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 fn insert_snapshot(
@@ -141,15 +208,18 @@ pub(crate) fn record_original(db: &Connection, meeting_id: &str, at_ms: i64) -> 
     )
 }
 
-/// For meetings created before version history existed, capture their state
-/// before the first edit so the original transcript is never lost.
-pub(crate) fn ensure_original(db: &Connection, meeting_id: &str) -> R<()> {
-    let has_any: bool = db.query_row(
+pub(crate) fn exist(db: &Connection, meeting_id: &str) -> R<bool> {
+    Ok(db.query_row(
         "SELECT EXISTS (SELECT 1 FROM transcript_versions WHERE meeting_id = ?1)",
         [meeting_id],
         |r| r.get(0),
-    )?;
-    if has_any {
+    )?)
+}
+
+/// For meetings created before version history existed, capture their state
+/// before the first edit so the original transcript is never lost.
+pub(crate) fn ensure_original(db: &Connection, meeting_id: &str) -> R<()> {
+    if exist(db, meeting_id)? {
         return Ok(());
     }
     let has_segments: bool = db.query_row(
@@ -168,7 +238,23 @@ pub(crate) fn ensure_original(db: &Connection, meeting_id: &str) -> R<()> {
     record_original(db, meeting_id, created_at_ms)
 }
 
-/// Appends a new version snapshot after an edit or restore.
+/// Whether the newest version is what the meeting shows now. An undo changes
+/// the transcript without adding a version.
+pub(crate) fn is_saved(db: &Connection, meeting_id: &str) -> R<bool> {
+    let newest: Option<Snapshot> = db
+        .query_row(
+            "SELECT snapshot FROM transcript_versions WHERE meeting_id = ?1
+             ORDER BY id DESC LIMIT 1",
+            [meeting_id],
+            |r| json(r, 0),
+        )
+        .optional()?;
+    let current = capture_snapshot(db, meeting_id)?;
+    Ok(newest.is_some_and(|newest| newest.reads_like(&current)))
+}
+
+/// Appends a new version snapshot after an edit, a restore or a new
+/// transcription.
 pub(crate) fn record_version(db: &Connection, meeting_id: &str, label: &str) -> R<()> {
     let snapshot = capture_snapshot(db, meeting_id)?;
     insert_snapshot(db, meeting_id, now_ms(), label, false, &snapshot)
@@ -206,6 +292,13 @@ impl Store {
     pub fn list_transcript_versions(&self, meeting_id: &str) -> Result<Vec<TranscriptVersionInfo>> {
         self.0.read(|db| {
             meetings::load(db, meeting_id)?;
+            let names = model_names(db)?;
+            let used = |id: Option<String>| {
+                id.map(|id| UsedModel {
+                    name: names.get(&id).cloned(),
+                    id,
+                })
+            };
             let mut statement = db.prepare_cached(
                 "SELECT id, at_ms, label, is_original, snapshot
                  FROM transcript_versions WHERE meeting_id = ?1
@@ -226,6 +319,10 @@ impl Store {
                     is_original: r.get(3)?,
                     speaker_count,
                     segment_count: snapshot.segments.len() as u32,
+                    models: UsedModels {
+                        speech: used(snapshot.speech_model),
+                        speaker: used(snapshot.speaker_model),
+                    },
                 })
             })?;
             Ok(rows.collect::<rusqlite::Result<_>>()?)

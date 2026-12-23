@@ -36,5 +36,7 @@ export type { Track } from "./generated/Track";
 export type { TrackLevel } from "./generated/TrackLevel";
 export type { TrackSource } from "./generated/TrackSource";
 export type { Transcript } from "./generated/Transcript";
+export type { UsedModel } from "./generated/UsedModel";
+export type { UsedModels } from "./generated/UsedModels";
 export type { TranscriptVersion } from "./generated/TranscriptVersion";
 export type { TranscriptVersionInfo } from "./generated/TranscriptVersionInfo";
