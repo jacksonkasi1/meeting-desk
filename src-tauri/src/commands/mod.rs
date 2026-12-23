@@ -65,6 +65,7 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         models::local_models,
         models::use_local_model,
         models::verify_model,
+        models::reveal_model,
         models::activate_model,
         models::unload_model,
         models::remove_model,

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the macOS app with both model workers inside.
+# Builds the macOS app with all model workers inside.
 #
 #   scripts/build-app.sh          release disk image
 #   scripts/build-app.sh --test   debug app for tests/e2e; never distribute it
@@ -31,15 +31,27 @@ export SHERPA_ONNX_ARCHIVE_DIR="$PWD/$vendor"
 # program. This worker sits beside the app's own executable.
 cargo build --release -p md-worker-gguf
 
+# The engine for FluidVoice's own formats, at the version Package.resolved
+# pins. Its GPU code is compiled on each Mac, so the source travels along.
+swift build --package-path native/fluid -c release --scratch-path target/fluid \
+  --force-resolved-versions
+fluid=$(swift build --package-path native/fluid -c release --scratch-path target/fluid --show-bin-path)
+MD_FLUID_LIB_DIR="$fluid" cargo build --release -p md-worker-fluid
+
 # Code compiled for this Mac's own processor would crash on older ones.
 if grep -rlq --include=CMakeCache.txt "GGML_NATIVE:BOOL=ON" target/release/build; then
   echo "Native code was built for this Mac only. Run 'cargo clean', then build again." >&2
   exit 1
 fi
 mkdir -p target/workers
-cp target/release/md-worker-gguf "target/workers/md-worker-gguf-$target"
+for worker in md-worker-gguf md-worker-fluid; do
+  cp "target/release/$worker" "target/workers/$worker-$target"
+done
+kernels=FluidAudio_CohereV2Metal.bundle
+rm -rf "target/workers/$kernels"
+cp -R "$fluid/$kernels" target/workers/
 
-config='{"bundle":{"externalBin":["../target/workers/md-worker-gguf"]}}'
+config='{"bundle":{"externalBin":["../target/workers/md-worker-gguf","../target/workers/md-worker-fluid"],"resources":{"../THIRD_PARTY_NOTICES.md":"THIRD_PARTY_NOTICES.md","../target/workers/FluidAudio_CohereV2Metal.bundle":"FluidAudio_CohereV2Metal.bundle"}}}'
 if [ "${1:-}" = "--test" ]; then
   exec pnpm tauri build --debug --bundles app --features dev-harness --config "$config"
 fi

@@ -137,17 +137,45 @@ cargo test -p md-inference --test real_models -- --ignored --nocapture --test-th
 
 ## Models of other apps
 
-`nearby.rs` looks for speech models in the folders of apps known to share our formats. It reads only file headers, changes nothing and sends nothing.
+`nearby.rs` looks for models in the folders of apps known to share our formats. It reads only file headers, changes nothing and sends nothing.
 
 | App | Folder |
 |---|---|
 | Handy | `~/Library/Application Support/com.pais.handy/models`, and the repositories of `handy-computer` in `~/.cache/huggingface/hub` |
-| FluidVoice | `~/Library/Caches/WhisperModels` |
+| FluidVoice | `~/Library/Caches/WhisperModels`, `~/Library/Application Support/FluidAudio/Models` and `~/Library/Application Support/FluidVoice/MeetingModels` |
 | Others | `.gguf` and `.bin` files in the snapshots of `~/.cache/huggingface/hub` |
 
 - A file as large as one in the catalogue is offered under its name. Adding it compares the checksum. Other files must have a complete GGUF header of a speech model (`gguf.rs`) or be a whole Whisper GGML file (`ggml.rs`). These count as imported and not checked by us.
 - The model is copied, so it keeps working when the other app deletes its own. APFS shares the space of the copy.
 - It is loaded before it replaces the model in use. If that fails, the copy is removed.
-- FluidVoice's Core ML models (`FluidAudio/Models`) cannot run here. The screen says so.
+- FluidVoice's own formats are folders (`host/fluid.rs` lists the known ones). A folder counts only when its essential files are there. Its small helper models are ignored, and any other model is mentioned as working only in that app.
+
+### FluidVoice's own formats
+
+`md-worker-fluid` runs them with [FluidAudio](https://github.com/altic-dev/FluidAudio) (Apache-2.0; its Cohere kernels are MIT), the separately published package below FluidVoice. Nothing of FluidVoice itself (GPLv3) is used. `native/fluid` wraps the package in a C interface; `Package.resolved` pins it.
+
+| Model | Runs on | Languages |
+|---|---|---|
+| Cohere Transcribe 2 | GPU, M3 or newer | 14, without Hindi and Tamil |
+| Parakeet v2 and v3, Fluid Parakeet Pro, Mini and Pico | Processor | English; v3 also 24 European ones |
+| Nemotron 3 (speakers) | GPU | Any; up to eight people |
+
+- They are offered from macOS 26 on, which the worker is linked against.
+- The Neural Engine is not used: preparing a model for it took one to three minutes.
+- Nemotron 3 gives no voice prints. With an installed catalogue speaker model, voices are compared with that one. Otherwise the meeting is examined 29 minutes at a time, and a person gets a new label in the next part.
+- Its package is compiled when it is added, by the worker, confined and before any audio.
+- Core ML keeps a prepared copy in `~/Library/Caches/com.meetingdesk.app`. Removing such a model deletes it.
+
+Measured on 23 December 2026 on a Mac mini M6 with 28 s of a computer-voiced meeting:
+
+| Model | Ready, first time | Ready, later | 28 s written in |
+|---|---|---|---|
+| Cohere Transcribe 2 | 2.4 s | 2.3 s | 0.24 s |
+| Fluid Parakeet Pro | 1.3 s | 0.5 s | 0.54 s |
+| Parakeet v2 | 1.3 s | 0.5 s | 0.74 s |
+
+Nemotron 3 was ready in 4 s and found all 12 turns of the four voices in 57 s of the same meeting in 3.1 s. Parakeet v3, Mini and Pico were not on this Mac, so they are untested. So is a real meeting with overlapping voices.
+
+### Whisper of Handy
 
 Measured on 23 December 2026 with Handy's Whisper Large v3 (Q8_0, 1.7 GB) on a Mac mini M6: in use after 2.2 s, 1 MB of extra space, and 56 s of a meeting in English and Hindi written down in 11 s. Each phrase is read once more to learn its language; without that, Whisper translated the Hindi sentence into English. A sentence that mixed Tamil and English came out in Telugu letters.

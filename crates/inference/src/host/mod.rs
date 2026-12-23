@@ -2,6 +2,7 @@
 
 mod download;
 mod files;
+mod fluid;
 mod ggml;
 mod gguf;
 mod import;
@@ -13,7 +14,7 @@ mod shared;
 
 use crate::catalogue::{self, Entry};
 use crate::protocol::{LoadSpec, Request};
-use crate::worker::{runtime, Place};
+use crate::worker::{runtime, Place, FLUID_WORKER};
 use files::{Files, OnDisk};
 use md_types::*;
 use process::Process;
@@ -180,21 +181,36 @@ impl ModelManager {
                 AppError::new(ErrorCode::ModelMissing, "This model is no longer there")
                     .with_action("Look for models on this Mac again")
             })?;
-        self.import_from(&wanted.path, Some(&wanted.model.app))
+        match wanted.source {
+            nearby::Source::File(path) => self.import_from(&path, Some(&wanted.model.app)),
+            nearby::Source::Fluid(package) => {
+                let worker = self.0.exe.with_file_name(FLUID_WORKER);
+                self.added(fluid::add(&self.0.files, &package, &worker)?, false)
+            }
+        }
     }
 
     fn scan(&self, home: &Path) -> (Vec<nearby::Found>, LocalModels) {
         let imported = self.0.files.imported();
         let installed = self.0.catalogue.iter().chain(&imported);
-        let have: Vec<u64> = installed
-            .filter(|e| self.0.files.state(e) == OnDisk::Installed)
-            .flat_map(|e| e.descriptor.files.iter().map(|f| f.bytes))
-            .collect();
+        let mut have = nearby::Have::default();
+        for entry in installed.filter(|e| self.0.files.state(e) == OnDisk::Installed) {
+            match fluid::kind(entry) {
+                Some(kind) => have.kinds.push(kind),
+                None => have
+                    .sizes
+                    .extend(entry.descriptor.files.iter().map(|f| f.bytes)),
+            }
+        }
         nearby::scan(home, &self.0.catalogue, &have)
     }
 
     fn import_from(&self, path: &Path, origin: Option<&str>) -> Result<ModelInfo> {
         let (entry, trusted) = import::import(&self.0.files, &self.0.catalogue, path, origin)?;
+        self.added(entry, trusted)
+    }
+
+    fn added(&self, entry: Entry, trusted: bool) -> Result<ModelInfo> {
         let mut activity = lock(&self.0.activity);
         if activity
             .get(&entry.descriptor.id)
@@ -238,6 +254,13 @@ impl ModelManager {
         activity.remove(id);
         // One that started in between ends with its current work.
         let _ = self.unload(id);
+        if fluid::kind(&entry).is_some() {
+            // The system's prepared copy can be larger than the model. What
+            // is still needed of the others is made again in a second.
+            if let Some(prepared) = md_worker_core::sandbox::prepared_models() {
+                let _ = std::fs::remove_dir_all(prepared);
+            }
+        }
         Ok(())
     }
 
@@ -292,9 +315,37 @@ impl ModelManager {
         Ok(Box::new(self.provider(&entry, entry.descriptor.gpu)))
     }
 
+    /// A model without voice prints borrows those of another installed one.
     pub fn embedder(&self, id: &str) -> Result<Box<dyn SpeakerEmbeddingProvider>> {
         let entry = self.installed_entry(id, ModelPurpose::SpeakerDiarization)?;
+        let entry = self.with_voices(&entry).unwrap_or(entry);
         Ok(Box::new(self.provider(&entry, entry.descriptor.gpu)))
+    }
+
+    /// Whether [`Self::embedder`] gives voice prints for this model.
+    pub fn knows_voices(&self, id: &str) -> bool {
+        self.entry(id).is_ok_and(|e| self.with_voices(&e).is_some())
+    }
+
+    fn with_voices(&self, entry: &Entry) -> Option<Entry> {
+        if fluid::kind(entry).is_none() {
+            return Some(entry.clone());
+        }
+        let able = |e: &&Entry| {
+            e.descriptor.purpose == ModelPurpose::SpeakerDiarization
+                && self.0.files.state(e) == OnDisk::Installed
+        };
+        self.0.catalogue.iter().find(able).cloned()
+    }
+
+    /// Where an installed model's files are.
+    pub fn folder(&self, id: &str) -> Result<PathBuf> {
+        let folder = self.0.files.dir(&self.entry(id)?.descriptor.id);
+        if folder.is_dir() {
+            Ok(folder)
+        } else {
+            Err(unknown())
+        }
     }
 
     pub fn vad(&self) -> Result<Box<dyn VoiceActivityProvider>> {

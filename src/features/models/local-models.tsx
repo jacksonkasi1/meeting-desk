@@ -25,10 +25,13 @@ export function LocalModels({ found }: { found: Found | null }) {
 function LocalModelRow({ model }: { model: LocalModel }) {
   const { busy, run } = useAction();
   const nameId = useId();
+  const forSpeakers = model.purpose === "speaker_diarization";
   return (
     <Row
       title={<span id={nameId}>{model.name}</span>}
-      description={`Downloaded by ${model.app} · ${bytes(model.bytes)}`}
+      description={[forSpeakers && "Tells speakers apart", `Downloaded by ${model.app}`, bytes(model.bytes)]
+        .filter(Boolean)
+        .join(" · ")}
     >
       <Button
         size="sm"

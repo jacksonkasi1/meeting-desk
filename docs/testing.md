@@ -66,7 +66,7 @@ PLAYWRIGHT_CORE=<path to playwright-core> CHROMIUM=<browser executable> \
 
 ## End-to-end tests
 
-`tests/e2e/desk.py` starts a `dev-harness` build and operates its real window. It can click, type, call commands, take pictures, and end the app abruptly. `tests/e2e/run.py` uses it for one workflow with real models: live words, import, transcription, recording, pause, speakers, editing, search, quitting and a crash while recording, audio removal and a restart. `tests/e2e/first_day.py` does the same for a new user with one small speech model and no speaker model. `tests/e2e/while_recording.py` starts a recording, uses the rest of the app meanwhile and comes back. `tests/e2e/local_models.py` uses a model another app downloaded. `tests/e2e/screens.py` takes pictures of every screen in four sizes, light and dark, and reports content that is cut off or a page that ignores the theme. A person still has to look at the pictures. During the run it also looks for network connections, readable text on disk and transcript text in the log.
+`tests/e2e/desk.py` starts a `dev-harness` build and operates its real window. It can click, type, call commands, take pictures, and end the app abruptly. `tests/e2e/run.py` uses it for one workflow with real models: live words, import, transcription, recording, pause, speakers, editing, search, quitting and a crash while recording, audio removal and a restart. `tests/e2e/first_day.py` does the same for a new user with one small speech model and no speaker model. `tests/e2e/while_recording.py` starts a recording, uses the rest of the app meanwhile and comes back. `tests/e2e/local_models.py` uses every model other apps downloaded, or those of one app. `crates/inference/tests/fluidvoice.rs` times each of FluidVoice's models through the confined worker. `tests/e2e/screens.py` takes pictures of every screen in four sizes, light and dark, and reports content that is cut off or a page that ignores the theme. A person still has to look at the pictures. During the run it also looks for network connections, readable text on disk and transcript text in the log.
 
 ```sh
 python3 tests/fixtures/make.py <fixtures>      # board.wav, board.ref and others
@@ -74,11 +74,11 @@ pnpm build:test-app
 python3 tests/e2e/run.py <installed models> <meeting.wav> <script.ref> [screenshot folder]
 python3 tests/e2e/first_day.py <one speech model and silero-vad> <meeting.wav>
 python3 tests/e2e/while_recording.py
-python3 tests/e2e/local_models.py <meeting.wav with its .ref> [pictures]   # needs a model of Handy or FluidVoice
+python3 tests/e2e/local_models.py <meeting.wav with its .ref> [pictures] [Handy or FluidVoice]
 python3 tests/e2e/screens.py <installed models> <meeting.wav> <pictures> [light or dark]
 ```
 
-- `<installed models>` is a `models` folder from an installed app. It is copied.
+- `<installed models>` is a `models` folder from an installed app. It is copied. `run.py` also accepts `local`, for the models of Handy and FluidVoice on this Mac.
 - `<script.ref>` has one line per sentence: start, end, speaker and text, separated by tabs.
 - It needs a microphone and permission to use it. It records less than a minute, then a second short recording that is cut off on purpose.
 - Data and keys are kept in a temporary folder, not in your library or Keychain.

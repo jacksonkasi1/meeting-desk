@@ -104,7 +104,7 @@ fn identify(
     Ok(known)
 }
 
-fn install(
+pub fn install(
     files: &Files,
     entry: &Entry,
     sources: &[&Path],
@@ -120,6 +120,9 @@ fn install(
         fs::create_dir_all(&staged).map_err(storage)?;
         for (source, file) in sources.iter().zip(&entry.descriptor.files) {
             let copy = staged.join(&file.name);
+            if let Some(folder) = copy.parent() {
+                fs::create_dir_all(folder).map_err(storage)?;
+            }
             // Instant and free on the same APFS volume.
             fs::copy(source, &copy).map_err(storage)?;
             // The copy counts, not the original, which others may change.
@@ -207,7 +210,7 @@ fn unverified(
             }],
             bundled: false,
             recommended: false,
-            maker: plain(&speech.maker),
+            maker: maker(&plain(&speech.maker)),
             summary: String::new(),
             speed: None,
             accuracy: Default::default(),
@@ -217,6 +220,17 @@ fn unverified(
     };
     catalogue::check(&entry)?;
     Ok(entry)
+}
+
+/// Some conversions name the account instead of the maker.
+fn maker(name: &str) -> String {
+    match name {
+        "openai" => "OpenAI",
+        "nvidia" => "NVIDIA",
+        "CohereLabs" => "Cohere",
+        other => other,
+    }
+    .into()
 }
 
 #[cfg(test)]

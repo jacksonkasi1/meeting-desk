@@ -83,7 +83,7 @@ pub enum ModelStatus {
     },
 }
 
-/// A speech model another app has on this Mac.
+/// A model another app has on this Mac.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -93,6 +93,7 @@ pub struct LocalModel {
     pub name: String,
     /// The app that downloaded it.
     pub app: String,
+    pub purpose: ModelPurpose,
     #[ts(type = "number")]
     pub bytes: u64,
 }

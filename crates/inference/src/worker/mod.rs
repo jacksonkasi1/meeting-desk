@@ -8,7 +8,7 @@ mod words;
 
 use md_types::{AppError, ErrorCode, ModelPurpose, Result};
 use md_worker_core::protocol::LoadSpec;
-use md_worker_core::{audio, cancelled, gguf, Engine, Hooks, Load};
+use md_worker_core::{audio, cancelled, fluid, gguf, Engine, Hooks, Load};
 use serde_json::Value;
 
 /// An adapter for one kind of model. Adding a runtime means adding a row.
@@ -27,6 +27,8 @@ pub enum Place {
     /// linked together with ours.
     Beside(&'static str),
 }
+
+pub const FLUID_WORKER: &str = "md-worker-fluid";
 
 pub const RUNTIMES: &[Runtime] = &[
     Runtime {
@@ -52,6 +54,18 @@ pub const RUNTIMES: &[Runtime] = &[
         purpose: ModelPurpose::SpeechToText,
         check: |value, files| gguf::options(value, files).map(|_| ()),
         place: Place::Beside("md-worker-gguf"),
+    },
+    Runtime {
+        key: "fluidaudio",
+        purpose: ModelPurpose::SpeechToText,
+        check: |value, _| fluid::check(value, ModelPurpose::SpeechToText),
+        place: Place::Beside(FLUID_WORKER),
+    },
+    Runtime {
+        key: "fluidaudio",
+        purpose: ModelPurpose::SpeakerDiarization,
+        check: |value, _| fluid::check(value, ModelPurpose::SpeakerDiarization),
+        place: Place::Beside(FLUID_WORKER),
     },
 ];
 
@@ -82,6 +96,7 @@ pub fn worker_main() -> ! {
     md_worker_core::serve(Hooks {
         quiet: whisper_rs::install_logging_hooks,
         warm_gpu: whisper::warm_gpu,
+        core_ml: false,
         load,
     })
 }

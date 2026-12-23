@@ -2348,7 +2348,7 @@ dependencies = [
 
 [[package]]
 name = "md-audio"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "block2",
  "handy-cpal",
@@ -2365,7 +2365,7 @@ dependencies = [
 
 [[package]]
 name = "md-engine"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "libc",
  "log",
@@ -2382,7 +2382,7 @@ dependencies = [
 
 [[package]]
 name = "md-inference"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "libc",
  "log",
@@ -2400,7 +2400,7 @@ dependencies = [
 
 [[package]]
 name = "md-store"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "aes-gcm",
  "getrandom 0.3.4",
@@ -2419,7 +2419,7 @@ dependencies = [
 
 [[package]]
 name = "md-types"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -2429,7 +2429,7 @@ dependencies = [
 
 [[package]]
 name = "md-worker-core"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "libc",
  "md-types",
@@ -2439,8 +2439,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "md-worker-fluid"
+version = "0.1.3"
+dependencies = [
+ "md-types",
+ "md-worker-core",
+ "serde",
+ "serde_json",
+ "zeroize",
+]
+
+[[package]]
 name = "md-worker-gguf"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "md-types",
  "md-worker-core",
@@ -2450,7 +2461,7 @@ dependencies = [
 
 [[package]]
 name = "meeting-desk"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "block2",
  "env_logger",

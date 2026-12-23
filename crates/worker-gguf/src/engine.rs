@@ -1,10 +1,10 @@
 //! Any speech model transcribe.cpp can run. The file itself says which
 //! languages and times the model offers.
 
-use crate::language::Languages;
 use crate::stream::Line;
 use crate::text;
 use md_types::{AppError, ErrorCode, ModelPurpose, Result, SpeechSegment, TranscribeOptions};
+use md_worker_core::language::Languages;
 use md_worker_core::protocol::{LoadSpec, Response, Task};
 use md_worker_core::{audio, cancelled, gguf, on_cancel, Engine};
 use std::sync::OnceLock;

@@ -1,3 +1,4 @@
+import { FolderOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAction } from "@/hooks/use-action";
 import { api } from "@/services/api";
@@ -9,8 +10,8 @@ export function ModelUpkeep({ model: { descriptor, loaded } }: { model: ModelInf
   const { busy, run } = useAction();
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button size="sm" disabled={busy} onClick={() => void run(() => api.verifyModel(id), `${name} is intact`)}>
-        Check Files
+      <Button size="sm" disabled={busy} onClick={() => void run(() => api.revealModel(id))}>
+        <FolderOpen /> Show in Finder
       </Button>
       {loaded && (
         <Button size="sm" disabled={busy} onClick={() => void run(() => api.unloadModel(id), `${name} no longer uses memory`)}>

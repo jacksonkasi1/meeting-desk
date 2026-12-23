@@ -15,6 +15,9 @@ const STRETCH_MS: i64 = 5 * 60_000;
 /// Audio given to the diarizer at once: about 20 MB. Longer stretches make
 /// speaker counts steadier but take longer to redo after an interruption.
 const DIARIZE_MS: i64 = 10 * 60_000;
+/// The same for a model that cannot recognise a voice again: as much as a
+/// worker takes, less the tail that may be added.
+const DIARIZE_ALONE_MS: i64 = 29 * 60_000;
 /// Clean speech used to characterise one voice in one stretch.
 const VOICE_SAMPLE_MS: i64 = 20_000;
 
@@ -354,10 +357,16 @@ impl Pipeline<'_> {
         let model = &self.settings.speaker_model;
         let mut diarizer = self.providers.diarizer(model)?;
         let mut embedder = self.providers.embedder(model)?;
+        let knows_voices = self.providers.knows_voices(model);
+        let at_once = if knows_voices {
+            DIARIZE_MS
+        } else {
+            DIARIZE_ALONE_MS
+        };
         let expected = self.meeting.expected_speakers;
         // The number of people on one track is known only when it is the one.
         let per_stretch = if tracks.len() == 1 { expected } else { None };
-        let stage = format!("speakers:{model}:{per_stretch:?}");
+        let stage = format!("speakers:{model}:{per_stretch:?}:{at_once}");
 
         // Voice embeddings live only in this function and in the job's
         // checkpoints, which are deleted when the job finishes.
@@ -371,7 +380,7 @@ impl Pipeline<'_> {
                 let mut at = run_start;
                 while at < run_end {
                     self.cancel.check()?;
-                    let mut end = (at + ms_to_samples(DIARIZE_MS)).min(run_end);
+                    let mut end = (at + ms_to_samples(at_once)).min(run_end);
                     // Avoid a tail too short to tell voices apart.
                     if run_end - end < ms_to_samples(60_000) {
                         end = run_end;
@@ -440,7 +449,11 @@ impl Pipeline<'_> {
         diarizer.unload();
         embedder.unload();
 
-        let global = reconcile(&locals, expected);
+        let global = if knows_voices {
+            reconcile(&locals, expected)
+        } else {
+            (0..locals.len()).map(Some).collect()
+        };
         let mut turns = vec![
             Vec::new();
             tracks

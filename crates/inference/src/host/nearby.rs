@@ -2,26 +2,40 @@
 //! only in the folders those apps are known to use, reads headers, and
 //! changes nothing there.
 
-use super::{ggml, gguf};
+use super::{fluid, ggml, gguf};
 use crate::catalogue::Entry;
-use md_types::{LocalModel, LocalModels};
+use md_types::{LocalModel, LocalModels, ModelPurpose};
+use md_worker_core::fluid::Kind;
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 const HANDY: &str = "Handy";
-const FLUID_VOICE: &str = "FluidVoice";
+pub const FLUID_VOICE: &str = "FluidVoice";
 const OTHER: &str = "another app";
 /// A folder with more than this is not a folder of models.
 const MAX_FILES: usize = 500;
 
 pub struct Found {
     pub model: LocalModel,
-    pub path: PathBuf,
+    pub source: Source,
 }
 
-/// `skip` holds what this app has already, by size in bytes.
-pub fn scan(home: &Path, catalogue: &[Entry], skip: &[u64]) -> (Vec<Found>, LocalModels) {
+pub enum Source {
+    File(PathBuf),
+    /// A folder in a format of FluidVoice.
+    Fluid(fluid::Package),
+}
+
+/// What this app has already.
+#[derive(Default)]
+pub struct Have {
+    /// Sizes of single files in bytes.
+    pub sizes: Vec<u64>,
+    pub kinds: Vec<Kind>,
+}
+
+pub fn scan(home: &Path, catalogue: &[Entry], have: &Have) -> (Vec<Found>, LocalModels) {
     let mut found: Vec<Found> = Vec::new();
     for (app, path) in candidates(home) {
         // Follows the links of the shared cache; a broken one is skipped.
@@ -29,29 +43,51 @@ pub fn scan(home: &Path, catalogue: &[Entry], skip: &[u64]) -> (Vec<Found>, Loca
             continue;
         };
         let known = |f: &Found| f.model.bytes == bytes;
-        if skip.contains(&bytes) || found.iter().any(known) {
+        if have.sizes.contains(&bytes) || found.iter().any(known) {
             continue;
         }
         let Some(name) = name(&path, bytes, catalogue) else {
             continue;
         };
-        let id = Sha256::digest(path.as_os_str().as_encoded_bytes());
-        let id = id.iter().take(8).map(|b| format!("{b:02x}")).collect();
         found.push(Found {
             model: LocalModel {
-                id,
+                id: id(&path),
                 name,
                 app: app.into(),
+                purpose: ModelPurpose::SpeechToText,
                 bytes,
             },
-            path,
+            source: Source::File(path),
         });
     }
+    let (packages, others) = fluid::find(home);
+    let new = packages
+        .into_iter()
+        .filter(|p| !have.kinds.contains(&p.kind));
+    found.extend(new.map(|package| Found {
+        model: LocalModel {
+            id: id(&package.folder),
+            name: package.name.into(),
+            app: FLUID_VOICE.into(),
+            purpose: package.kind.purpose(),
+            bytes: package.bytes,
+        },
+        source: Source::Fluid(package),
+    }));
     let listed = LocalModels {
         models: found.iter().map(|f| f.model.clone()).collect(),
-        unusable_from: unusable(home),
+        unusable_from: if others {
+            vec![FLUID_VOICE.into()]
+        } else {
+            vec![]
+        },
     };
     (found, listed)
+}
+
+fn id(path: &Path) -> String {
+    let hash = Sha256::digest(path.as_os_str().as_encoded_bytes());
+    hash.iter().take(8).map(|b| format!("{b:02x}")).collect()
 }
 
 /// Its name, if this app can probably run it. Adding it checks the contents.
@@ -93,21 +129,7 @@ fn candidates(home: &Path) -> Vec<(&'static str, PathBuf)> {
     all
 }
 
-/// Apps whose other models are in a format only they can run.
-fn unusable(home: &Path) -> Vec<String> {
-    let fluid = home.join("Library/Application Support/FluidAudio/Models");
-    let speech = |p: &PathBuf| {
-        let name = p.file_name().unwrap_or_default().to_string_lossy();
-        p.is_dir() && !name.contains("vad")
-    };
-    if children(&fluid).iter().any(speech) {
-        vec![FLUID_VOICE.into()]
-    } else {
-        vec![]
-    }
-}
-
-fn children(folder: &Path) -> Vec<PathBuf> {
+pub fn children(folder: &Path) -> Vec<PathBuf> {
     let Ok(entries) = fs::read_dir(folder) else {
         return vec![];
     };
@@ -171,7 +193,7 @@ mod tests {
         fs::create_dir_all(support.join("FluidAudio/Models/parakeet-coreml")).unwrap();
 
         let catalogue = catalogue::built_in().unwrap();
-        let (_, all) = scan(home, &catalogue, &[]);
+        let (_, all) = scan(home, &catalogue, &Have::default());
         let seen: Vec<_> = all
             .models
             .iter()
@@ -187,14 +209,22 @@ mod tests {
         );
         assert_eq!(all.unusable_from, [FLUID_VOICE]);
 
-        let (_, rest) = scan(home, &catalogue, &[shared.len() as u64]);
+        let have = Have {
+            sizes: vec![shared.len() as u64],
+            ..Default::default()
+        };
+        let (_, rest) = scan(home, &catalogue, &have);
         assert_eq!(rest.models.len(), 2, "what is installed is not offered");
     }
 
     #[test]
     fn a_mac_without_other_apps_has_nothing_to_show() {
         let home = tempfile::tempdir().unwrap();
-        let (_, all) = scan(home.path(), &catalogue::built_in().unwrap(), &[]);
+        let (_, all) = scan(
+            home.path(),
+            &catalogue::built_in().unwrap(),
+            &Have::default(),
+        );
         assert!(all.models.is_empty() && all.unusable_from.is_empty());
     }
 }

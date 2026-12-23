@@ -1,4 +1,5 @@
 use super::blocking;
+use crate::platform;
 use crate::state::App;
 use md_types::*;
 use std::sync::Arc;
@@ -68,6 +69,12 @@ pub async fn verify_model(app: AppHandle, id: String) -> Result<()> {
         result
     })
     .await
+}
+
+/// Shows the model's files in Finder. Only the id comes from the window.
+#[tauri::command]
+pub async fn reveal_model(app: AppHandle, id: String) -> Result<()> {
+    blocking(move || platform::reveal_in_finder(&app.state::<App>().models.folder(&id)?)).await
 }
 
 fn home(app: &AppHandle) -> Result<std::path::PathBuf> {

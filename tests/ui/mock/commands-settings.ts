@@ -52,6 +52,7 @@ export const settingsCommands: Commands = {
     return added;
   },
   verify_model: () => null,
+  reveal_model: () => null,
   activate_model: (state, { id }) => {
     const model = modelOf(state, id);
     for (const other of state.models) {

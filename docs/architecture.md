@@ -90,6 +90,8 @@ Adding a runtime means adding a row to `RUNTIMES` in `crates/inference/src/worke
 
 **Second speech runtime.** `transcribe.cpp` runs speech models in GGUF format through the `transcribe-cpp` package. It has its own executable, `md-worker-gguf`, because it contains a different version of ggml than whisper.cpp and one program cannot hold both. `scripts/build-app.sh` puts it beside the app's executable, where `md-inference` expects it. It uses the same protocol and sandbox.
 
+**Third runtime.** `md-worker-fluid` runs the formats of FluidVoice through the Swift package in `native/fluid`. `scripts/build-app.sh` builds both. A plain `cargo build` makes a worker that only says it cannot run these models, so Swift is not needed for other work. See [Model management](model-management.md).
+
 ## Crate APIs
 
 These lists show the main calls, not every one.

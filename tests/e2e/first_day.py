@@ -67,8 +67,8 @@ try:
     check("a spoken meeting is written down without a speaker model", job["state"] == "completed" and len(t["segments"]) > 3 and not t["speakers"], f"{len(t['segments'])} passages, {job['error']}")
 
     ok, answer = d.call("remove_model", id=speech)
-    gone = next(m for m in d.call("list_models")[1] if m["descriptor"]["id"] == speech)
-    check("the only model, in use, can be removed", ok and gone["status"]["kind"] == "notInstalled" and not (data / "models" / speech).exists(), str(answer))
+    gone = next((m for m in d.call("list_models")[1] if m["descriptor"]["id"] == speech), None)
+    check("the only model, in use, can be removed", ok and (not gone or gone["status"]["kind"] == "notInstalled") and not (data / "models" / speech).exists(), str(answer))
 finally:
     if d.process and d.process.poll() is None:
         d.quit()

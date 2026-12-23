@@ -2,6 +2,9 @@
 
 Usage: python3 tests/e2e/run.py <installed-models> <meeting.wav> <script.ref> [screenshots]
 
+<installed-models> is a copy of an app's models folder, or the word local for
+the models Handy and FluidVoice have on this Mac.
+
 Build first: pnpm build:test-app
 Records less than a minute from the default microphone and deletes it.
 """
@@ -82,7 +85,8 @@ def plaintext(folder, words):
 home = pathlib.Path(tempfile.mkdtemp(prefix="meeting-desk-e2e-"))
 data = home / "data"
 data.mkdir()
-subprocess.run(["cp", "-Rc", models, data / "models"], check=True)
+if sys.argv[1] != "local":
+    subprocess.run(["cp", "-Rc", models, data / "models"], check=True)
 shutil.copy(audio, home / "Board review.wav")
 original = (home / "Board review.wav").read_bytes()
 lines = [l.split("\t") for l in script.read_text().splitlines()]
@@ -91,6 +95,13 @@ d = Desk(data)
 try:
     d.start()
     network.start()
+    if sys.argv[1] == "local":
+        others = d.call("local_models")[1]["models"]
+        # The last speech model stays in use.
+        for name in ("Nemotron 3 Speakers", "Cohere Transcribe 2", "Whisper Large v3"):
+            ok, answer = d.call("use_local_model", id=next(m["id"] for m in others if m["name"] == name))
+            check(f"{name} can be used", ok, "" if ok else str(answer))
+    main_model = next(m["descriptor"]["name"] for m in d.call("list_models")[1] if m["active"] and m["descriptor"]["purpose"] == "speech_to_text")
     check("empty state offers the first recording", "Record your first meeting" in d.text())
     shot(d, "empty")
 
@@ -212,7 +223,7 @@ try:
     shot(d, "meetings")
 
     # Another model: use it, live and for a meeting, then go back and remove it.
-    quick = next((m["descriptor"] for m in d.call("list_models")[1] if m["descriptor"]["live"] and m["status"]["kind"] == "installed"), None)
+    quick = next((m["descriptor"] for m in d.call("list_models")[1] if m["descriptor"]["live"] and not m["active"] and m["status"]["kind"] == "installed"), None)
     if quick:
         d.click("AI Models")
         d.click("Use Model", row=quick["name"])
@@ -231,8 +242,8 @@ try:
         d.call("stop_recording")
         finished(d, "Quick words")
         d.click("AI Models")
-        d.click("Use Model", row="Whisper Large v3")
-        d.wait(lambda: "In Use" in d.row_text("Whisper Large v3"), 90, "the first model was not activated again")
+        d.click("Use Model", row=main_model)
+        d.wait(lambda: "In Use" in d.row_text(main_model), 90, "the first model was not activated again")
         d.click(f"More actions for {quick['name']}")
         d.click("Remove (", "[role=menuitem]")
         d.js("[...document.querySelectorAll('[role=dialog] button,[role=alertdialog] button')].find((b) => b.innerText.trim() === 'Remove').click(); 0")

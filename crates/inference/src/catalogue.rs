@@ -60,9 +60,10 @@ pub fn parse(json: &str) -> Result<Vec<Entry>> {
 pub fn check(entry: &Entry) -> Result<()> {
     let d = &entry.descriptor;
     let mut names = HashSet::new();
+    let in_folders = d.runtime == "fluidaudio";
     let files_ok = !d.files.is_empty()
         && d.files.iter().all(|f| {
-            safe_name(&f.name)
+            (safe_name(&f.name) || in_folders && safe_path(&f.name))
                 && names.insert(f.name.as_str())
                 && f.bytes > 0
                 && f.sha256.len() == 64
@@ -75,6 +76,11 @@ pub fn check(entry: &Entry) -> Result<()> {
     }
     let runtime = runtime(&d.runtime, d.purpose)?;
     (runtime.check)(&entry.options, &entry.file_names())
+}
+
+/// The models of one runtime are folders within their folder.
+fn safe_path(path: &str) -> bool {
+    path.split('/').count() <= 5 && path.split('/').all(safe_name)
 }
 
 /// Ids and file names become path components.
@@ -124,6 +130,14 @@ mod tests {
                 assert!(d.languages.iter().all(|l| l.len() <= 3), "{}", d.id);
                 assert!(d.languages.iter().all(|l| d.accuracy.contains_key(l)));
             }
+        }
+    }
+
+    #[test]
+    fn inner_folders_cannot_lead_outside() {
+        assert!(safe_path("Encoder.mlmodelc/weights/weight.bin"));
+        for path in ["../x", "a/../x", "/x", "a//b", "a/", ".a/b", "a/b/c/d/e/f"] {
+            assert!(!safe_path(path), "{path}");
         }
     }
 

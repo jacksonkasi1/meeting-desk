@@ -126,6 +126,7 @@ export const api = {
   importModel: () => call<ModelInfo | null>("import_model"),
   localModels: () => call<LocalModels>("local_models"),
   useLocalModel: (id: string) => call<ModelInfo>("use_local_model", { id }),
+  revealModel: (id: string) => call<unknown>("reveal_model", { id }),
   verifyModel: (id: string) => call<unknown>("verify_model", { id }),
   activateModel: (id: string) => call<unknown>("activate_model", { id }),
   unloadModel: (id: string) => call<unknown>("unload_model", { id }),

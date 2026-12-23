@@ -2,6 +2,23 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/vtshreeram/meeting-desk/releases).
 
+## 0.1.3 (23 December 2026)
+
+### New
+
+- **FluidVoice's own models work here**: Cohere Transcribe 2, Parakeet and Fluid Parakeet, and Nemotron 3 for telling speakers apart. They appear in **AI Models** under **Already on this Mac**. They need macOS 26 or newer, and Cohere Transcribe 2 also needs a Mac with M3 or newer.
+- **Show in Finder** opens the folder of a model. It is in the **…** menu and in the details.
+- Earlier versions of a transcript can be seen and brought back.
+
+### Changed
+
+- Clearer icons and speed colours for models, and quicker ways to copy a transcript and to move a meeting to a folder.
+
+### Known
+
+- Cohere Transcribe 2 and Parakeet do not know Hindi or Tamil. Use Whisper Large v3 for those.
+- Nemotron 3 needs our own speaker model beside it to recognise a person again in a meeting longer than 29 minutes.
+
 ## 0.1.2 (23 December 2026)
 
 ### New
@@ -22,7 +39,7 @@ What changed for people who use Meeting Desk. Newest first. Each version has a d
 
 ### Known
 
-- FluidVoice's Parakeet, Nemotron and Cohere models are in a format only FluidVoice can run. Its Whisper and Qwen models work.
+- FluidVoice's Parakeet, Nemotron and Cohere models cannot be used yet. Its Whisper and Qwen models work.
 
 ## 0.1.1 (23 December 2026)
 

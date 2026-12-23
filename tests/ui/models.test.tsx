@@ -163,7 +163,10 @@ it("keeps technical details and upkeep out of the way", async () => {
   expect(screen.queryByText("whisper.cpp")).toBeNull();
   await user.click(button("Technical details"));
   expect(screen.getByText("whisper.cpp")).toBeVisible();
-  await user.click(button("Check Files"));
+  await user.click(button("Show in Finder"));
+  await waitFor(() => expect(backend.called("reveal_model")).toEqual([{ id: "whisper-large-v3" }]));
+  await user.click(button("More actions for Whisper Large v3"));
+  await user.click(await screen.findByRole("menuitem", { name: "Check Files" }));
   await waitFor(() => expect(backend.called("verify_model")).toHaveLength(1));
   await user.click(button("Free Up Memory"));
   await waitFor(() => expect(screen.queryByRole("button", { name: "Free Up Memory" })).toBeNull());

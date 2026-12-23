@@ -2,7 +2,9 @@
 //! a time and exits when its input closes. A runtime supplies the [`Engine`].
 
 pub mod audio;
+pub mod fluid;
 pub mod gguf;
+pub mod language;
 pub mod protocol;
 pub mod sandbox;
 
@@ -58,6 +60,8 @@ pub struct Hooks {
     /// before it has seen a model or any audio, because the system keeps the
     /// result in a file. Without that every start takes about 8 s longer.
     pub warm_gpu: fn(),
+    /// Whether models are Core ML packages, which need files while loading.
+    pub core_ml: bool,
     pub load: Load,
 }
 
@@ -102,8 +106,9 @@ fn answer(
             // look for one while loading, and would compile the code again in
             // the sandbox, where the result cannot be kept.
             (hooks.warm_gpu)();
-            sandbox::enter(&spec.dir)?;
+            sandbox::enter(&spec.dir, hooks.core_ml)?;
             let loaded = (hooks.load)(&spec)?;
+            sandbox::seal()?;
             let gpu = loaded.gpu();
             *slot = Some(loaded);
             Ok(Response::Loaded { gpu })

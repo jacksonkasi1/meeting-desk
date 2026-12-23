@@ -112,6 +112,8 @@ While recording, a copy of the audio goes to the speech model so that words can 
 
 Speech and speaker models run in separate programs. macOS denies them all network access and all file writes, and they can read only the model and system files outside the user's folders. They start with an empty environment and exchange size-checked messages with the app over pipes. If the restrictions cannot be proven, no model is loaded.
 
+One exception exists for writing. Core ML, which runs FluidVoice's models, must store a prepared copy of the model while it loads one. That worker may then write to Core ML's cache of this app and to three named kinds of temporary files. Before any worker receives sound, it gives up writing for good: the system limits every file it writes to zero bytes (`sandbox::seal`).
+
 This is a second layer, not full isolation: the rules start from "allow" and deny, so a worker can still reach most system services and world-readable files.
 
 Models are checked by SHA-256 when installed, verified or chosen. When loaded they are checked by size and modification time only. Software running as the same user could replace a model file; the model would still run inside the restrictions above.

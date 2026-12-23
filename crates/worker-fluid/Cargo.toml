@@ -1,0 +1,16 @@
+[package]
+name = "md-worker-fluid"
+description = "Isolated worker for models in FluidVoice's formats (FluidAudio)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# An executable of its own: the engine is written in Swift and needs a newer
+# macOS than the rest of the application.
+[dependencies]
+md-types.workspace = true
+md-worker-core = { path = "../worker-core" }
+serde.workspace = true
+serde_json.workspace = true
+zeroize.workspace = true

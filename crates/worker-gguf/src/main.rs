@@ -2,7 +2,6 @@
 //! with `--inference-worker`. It is of no use on its own.
 
 mod engine;
-mod language;
 mod stream;
 mod text;
 
@@ -12,6 +11,7 @@ fn main() {
             quiet: transcribe_cpp::disable_logging,
             // Listing the devices is what makes ggml compile its Metal code.
             warm_gpu: || drop(transcribe_cpp::devices()),
+            core_ml: false,
             load: engine::load,
         });
     }

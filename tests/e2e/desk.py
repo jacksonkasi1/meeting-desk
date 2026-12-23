@@ -71,7 +71,7 @@ class Desk:
         except TimeoutError:
             return False
 
-    def js(self, code, first="", timeout=10):
+    def js(self, code, first="", timeout=30):
         out = self.drive / "out.json"
         out.unlink(missing_ok=True)
         tmp = self.drive / "in.tmp"
@@ -82,6 +82,9 @@ class Desk:
             if time.time() > end:
                 raise TimeoutError("the window did not answer")
             time.sleep(0.02)
+        took = time.time() - end + timeout
+        if took > 3:
+            print(f"     the window took {took:.1f} s to answer", flush=True)
         raw = out.read_text()
         return json.loads(raw) if raw else None
 

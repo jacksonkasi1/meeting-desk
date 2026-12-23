@@ -1,4 +1,4 @@
-import { CheckCircle2, Ellipsis, Info, MemoryStick, Trash2 } from "lucide-react";
+import { CheckCircle2, Ellipsis, FolderOpen, Info, MemoryStick, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Confirm } from "@/components/ui/confirm";
@@ -25,7 +25,7 @@ export function ModelMenu({ model, open, onToggle }: ModelMenuProps) {
   const { id, name } = descriptor;
   const working = status.kind === "verifying" || status.kind === "downloading";
   const canRemove = diskBytes > 0 && !working;
-  const canVerify = status.kind === "installed";
+  const onThisMac = status.kind === "installed";
 
   return (
     <>
@@ -43,7 +43,12 @@ export function ModelMenu({ model, open, onToggle }: ModelMenuProps) {
         <MenuItem onSelect={onToggle}>
           <Info /> {open ? "Hide details" : "Details"}
         </MenuItem>
-        {canVerify && (
+        {onThisMac && (
+          <MenuItem disabled={busy} onSelect={() => void run(() => api.revealModel(id))}>
+            <FolderOpen /> Show in Finder
+          </MenuItem>
+        )}
+        {onThisMac && (
           <MenuItem disabled={busy} onSelect={() => void run(() => api.verifyModel(id), `${name} is intact`)}>
             <CheckCircle2 /> Check Files
           </MenuItem>

@@ -30,6 +30,12 @@ pub trait Providers: Send + Sync {
     fn embedder(&self, id: &str) -> Result<Box<dyn SpeakerEmbeddingProvider>>;
     fn vad(&self) -> Result<Box<dyn VoiceActivityProvider>>;
 
+    /// Whether [`Self::embedder`] can compare voices. Some models only tell
+    /// apart the people within one stretch.
+    fn knows_voices(&self, _id: &str) -> bool {
+        true
+    }
+
     /// Installed speech models, for choosing one quick enough for live words.
     fn installed_speech(&self) -> Vec<ModelDescriptor> {
         vec![]
@@ -56,6 +62,9 @@ impl Providers for md_inference::ModelManager {
     }
     fn vad(&self) -> Result<Box<dyn VoiceActivityProvider>> {
         self.vad()
+    }
+    fn knows_voices(&self, id: &str) -> bool {
+        self.knows_voices(id)
     }
     fn installed_speech(&self) -> Vec<ModelDescriptor> {
         self.models(&Settings::default())

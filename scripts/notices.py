@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes THIRD_PARTY_NOTICES.md from the locked Rust and JavaScript
+"""Writes THIRD_PARTY_NOTICES.md from the locked Rust, JavaScript and Swift
 dependencies. Needs no network once the packages are fetched. Fails if a
 package has no licence, or one that is not on the accepted list."""
 import json, pathlib, re, subprocess, sys
@@ -19,6 +19,9 @@ ACCEPTED = {
 REFUSED_TEXT = re.compile(r"^\s*GNU (LESSER |AFFERO |LIBRARY )?GENERAL PUBLIC LICENSE", re.M)
 LICENCE_FILE = re.compile(r"(UN)?LICEN[CS]E|NOTICE|COPYING|COPYRIGHT|THIRD.?PARTY", re.I)
 CODE = {".rs", ".py", ".js", ".ts", ".c", ".h", ".json", ".toml"}
+# FluidAudio still carries the licence texts of a speech synthesiser it no
+# longer contains. `strings md-worker-fluid` shows nothing of eSpeak NG.
+LEFT_OVER = {"espeak-ng"}
 # Not part of what is built.
 SKIPPED = {"tests", "test", "examples", "benches", "docs", "node_modules", "target", ".git"}
 
@@ -80,12 +83,35 @@ def npm(name, version, licence, folder):
     }
 
 
+# Swift packages do not declare a licence, so it is read here by a person.
+SWIFT = {
+    "eventsource": "MIT", "fluidaudio": "Apache-2.0 AND MIT AND BSD-2-Clause", "swift-asn1": "Apache-2.0",
+    "swift-collections": "Apache-2.0", "swift-crypto": "Apache-2.0", "swift-huggingface": "Apache-2.0",
+    "swift-jinja": "Apache-2.0", "swift-transformers": "Apache-2.0", "yyjson": "MIT",
+}
+
+
+def swift():
+    """The packages of native/fluid, as fetched by its build."""
+    pins = json.loads((ROOT / "native/fluid/Package.resolved").read_text())["pins"]
+    for pin in pins:
+        state, url = pin["state"], pin["location"]
+        folder = ROOT / "target/fluid/checkouts" / pathlib.PurePosixPath(url).stem
+        if not folder.is_dir():
+            sys.exit(f"{pin['identity']} is not there. Run scripts/build-app.sh first.")
+        yield {
+            "name": pin["identity"], "version": state.get("version") or state["revision"][:12],
+            "licence": SWIFT.get(pin["identity"], ""), "folder": folder, "authors": [],
+            "repository": None, "url": url,
+        }
+
+
 def texts(folder):
     """Licence files at any depth, because native code is vendored in subfolders."""
     found = []
     for f in sorted(folder.iterdir()):
         if f.is_dir():
-            if f.name not in SKIPPED and not f.is_symlink():
+            if f.name not in SKIPPED | LEFT_OVER and not f.is_symlink():
                 found += texts(f)
         elif LICENCE_FILE.match(f.name) and f.suffix not in CODE:
             found.append(f.read_text(errors="replace").strip())
@@ -144,7 +170,7 @@ def substitute(package, others):
 
 
 def main():
-    packages = sorted([*rust(), *javascript()], key=lambda p: (p["name"].lower(), p["version"]))
+    packages = sorted([*rust(), *javascript(), *swift()], key=lambda p: (p["name"].lower(), p["version"]))
     for p in packages:
         p["texts"] = texts(p["folder"])
     problems = [f"{p['name']} {p['version']}: {p['licence'] or 'no licence'}" for p in packages if not accepted(p["licence"])]

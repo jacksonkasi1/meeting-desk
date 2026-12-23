@@ -4,7 +4,20 @@ import type { LocalModels } from "@/types";
 import { backend } from "./mock/backend";
 import { button, renderApp } from "./render-app";
 
-const HANDY = { id: "a1", name: "Whisper Large v3", app: "Handy", bytes: 1_668_741_440 };
+const HANDY = {
+  id: "a1",
+  name: "Whisper Large v3",
+  app: "Handy",
+  purpose: "speech_to_text" as const,
+  bytes: 1_668_741_440,
+};
+const VOICES = {
+  id: "b2",
+  name: "Nemotron 3 Speakers",
+  app: "FluidVoice",
+  purpose: "speaker_diarization" as const,
+  bytes: 199_000_000,
+};
 
 async function open(local: LocalModels) {
   const user = await renderApp();
@@ -20,6 +33,11 @@ it("shows what other apps downloaded, without being asked", async () => {
   const found = within(await screen.findByRole("region", { name: "Already on this Mac" }));
   expect(found.getByText("Downloaded by Handy · 1.7 GB")).toBeVisible();
   expect(found.getByText("Other models of FluidVoice work only in that app.")).toBeVisible();
+});
+
+it("says which one is for telling speakers apart", async () => {
+  await open({ models: [HANDY, VOICES], unusableFrom: [] });
+  expect(await screen.findByText("Tells speakers apart · Downloaded by FluidVoice · 199 MB")).toBeVisible();
 });
 
 it("uses one with a single click, and stops offering it", async () => {
