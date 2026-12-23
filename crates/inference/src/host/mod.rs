@@ -607,10 +607,34 @@ impl Inner {
         }
     }
 
+    /// When memory is short, models of ours that are only kept for later go
+    /// first. macOS needs a moment to hand their memory out again.
+    fn make_room(&self, needed: u64) -> Result<()> {
+        const MOMENTS: u32 = 10;
+        if memory::ensure(needed).is_ok() {
+            return Ok(());
+        }
+        let loaded: Vec<_> = lock(&self.workers)
+            .values()
+            .filter_map(Weak::upgrade)
+            .collect();
+        for worker in loaded {
+            // One that is working stays, and so does the one being loaded.
+            let _ = worker.unload_if_idle();
+        }
+        for _ in 0..MOMENTS {
+            if memory::ensure(needed).is_ok() {
+                return Ok(());
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        memory::ensure(needed)
+    }
+
     /// Runs just before each load, because files and free memory change.
     fn prepare(&self, entry: &Entry, gpu: bool) -> Result<LoadSpec> {
         self.ready(entry)?;
-        memory::ensure(entry.descriptor.memory_bytes)?;
+        self.make_room(entry.descriptor.memory_bytes)?;
         Ok(LoadSpec {
             runtime: entry.descriptor.runtime.clone(),
             purpose: entry.descriptor.purpose,
@@ -703,6 +727,19 @@ mod tests {
         assert_eq!(speech.load().unwrap_err().code, ErrorCode::ModelMissing);
         assert!(!dir.path().join("models").join(&a).exists());
         assert_eq!(manager.disk_bytes(), 0);
+    }
+
+    #[test]
+    fn a_model_kept_for_later_makes_room() {
+        let (_dir, manager, [a, _]) = setup("exec /bin/sleep 60");
+        let mut kept = manager.speech_to_text(&a, false).unwrap();
+        kept.load().unwrap();
+        assert!(manager.0.make_room(1).is_ok());
+        assert_eq!(manager.workers().len(), 1, "there is room for both");
+        let error = manager.0.make_room(u64::MAX).unwrap_err();
+        assert_eq!(error.code, ErrorCode::InsufficientMemory);
+        assert!(manager.workers().is_empty());
+        kept.load().unwrap();
     }
 
     #[test]

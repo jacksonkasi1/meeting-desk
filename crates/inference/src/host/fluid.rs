@@ -344,6 +344,7 @@ fn describe(
             memory_bytes: bytes + bytes / 5 + 300_000_000,
             gpu: true,
             word_timestamps: speech,
+            phrase_by_phrase: false,
             license: package.license.into(),
             files,
             bundled: false,

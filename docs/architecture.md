@@ -30,7 +30,7 @@ Finished windows, stretches and language answers are saved as checkpoints in the
 
 Without an installed speaker model, steps 5 and the voice check are skipped and the meeting is still completed: the transcript has no speakers, except on a microphone the user assigned to a person, and the meeting's `speaker_model` stays empty. Transcribing again after installing the model adds the speakers.
 
-The speech model is unloaded before the speaker model loads, unless the Mac has at least 48 GB of memory and idle unloading is not set to zero.
+The speech model is unloaded before the speaker model loads, unless the Mac has at least 48 GB of memory and idle unloading is not set to zero. When memory is short for the next model, idle ones are closed first (`make_room` in `crates/inference/src/host/mod.rs`).
 
 ### Languages (`languages.rs`)
 

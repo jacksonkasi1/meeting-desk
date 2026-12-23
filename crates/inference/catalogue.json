@@ -290,6 +290,49 @@
     }
   },
   {
+    "id": "sravaani-1.5",
+    "name": "SraVaani 1.5",
+    "version": "SraVaani-1.5 Q8_0",
+    "maker": "ARTPARK, IISc Bengaluru",
+    "summary": "Made for India: Tamil, Hindi and other Indian languages mixed with English. Writes no punctuation.",
+    "purpose": "speech_to_text",
+    "runtime": "transcribe.cpp",
+    "languages": [
+      "en",
+      "ta",
+      "hi",
+      "as",
+      "bn",
+      "gu",
+      "kn",
+      "ml",
+      "mr",
+      "ne",
+      "pa",
+      "te"
+    ],
+    "platforms": [
+      "macos-aarch64"
+    ],
+    "memoryBytes": 1000000000,
+    "gpu": true,
+    "wordTimestamps": true,
+    "speed": 99,
+    "accuracy": {},
+    "live": true,
+    "phraseByPhrase": true,
+    "license": "MIT (ARTPARK-IISc)",
+    "recommended": false,
+    "files": [
+      {
+        "name": "sravaani-1.5-Q8_0.gguf",
+        "url": "https://huggingface.co/V3SPER/sravaani-1.5-gguf/resolve/1743db46ad155c009afa3ed26cdbca123df5c869/sravaani-1.5-Q8_0.gguf",
+        "sha256": "481eef11594ddc04934834f7609eff35fb297e1575700bb5fb559d4b29bb2fd7",
+        "bytes": 540187040
+      }
+    ]
+  },
+  {
     "id": "whisper-large-v3-q5",
     "name": "Whisper Large v3 (compact)",
     "version": "large-v3 q5_0",

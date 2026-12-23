@@ -37,4 +37,9 @@ accuracy: { [key in string]?: number },
 /**
  * Quick enough to show words during a recording.
  */
-live: boolean, };
+live: boolean, 
+/**
+ * Leaves out a quieter person or another language when it hears several
+ * sentences at once, so it is given one phrase at a time.
+ */
+phraseByPhrase: boolean, };

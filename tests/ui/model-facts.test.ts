@@ -68,7 +68,7 @@ it("judges memory against this Mac", () => {
 it("groups available models together, leaving none out", () => {
   const { main, groups } = arrangeSpeechModels(catalogue, large, 36 * GIB);
   expect(main?.descriptor.id).toBe("whisper-large-v3");
-  expect(groups.map((g) => [g.title, g.models.length])).toEqual([["Available", 12]]);
+  expect(groups.map((g) => [g.title, g.models.length])).toEqual([["Available", 13]]);
   const speech = catalogue.filter((m) => m.descriptor.purpose === "speech_to_text");
   expect(groups.flatMap((g) => g.models).length + 1).toBe(speech.length);
 });

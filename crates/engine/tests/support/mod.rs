@@ -278,6 +278,7 @@ pub fn descriptor(id: &str, purpose: ModelPurpose) -> ModelDescriptor {
         memory_bytes: 0,
         gpu: false,
         word_timestamps: true,
+        phrase_by_phrase: false,
         license: String::new(),
         files: vec![],
         bundled: false,

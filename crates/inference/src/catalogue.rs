@@ -128,7 +128,9 @@ mod tests {
             if d.purpose == md_types::ModelPurpose::SpeechToText {
                 assert!(d.speed.is_some_and(|s| s <= 100), "{}", d.id);
                 assert!(d.languages.iter().all(|l| l.len() <= 3), "{}", d.id);
-                assert!(d.languages.iter().all(|l| d.accuracy.contains_key(l)));
+                // Empty when nobody has published figures for it.
+                let rated = |l: &String| d.accuracy.contains_key(l);
+                assert!(d.accuracy.is_empty() || d.languages.iter().all(rated));
             }
         }
     }

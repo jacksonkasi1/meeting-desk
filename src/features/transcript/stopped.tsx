@@ -2,6 +2,7 @@ import { Ban, CircleDashed, TriangleAlert } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { FixJob, RetryJob } from "@/components/job-actions";
 import type { Job, Meeting } from "@/types";
+import { errorText } from "@/lib/error-text";
 import { DeleteButton, TranscribeButton } from "./meeting-buttons";
 
 const STOPPED = {
@@ -49,7 +50,7 @@ export function Stopped({ meeting, job }: { meeting: Meeting; job: Job | null })
         </>
       }
     >
-      {job?.error ? `${job.error.message} ${job.error.action ?? ""}` : text}
+      {job?.error ? errorText(job.error) : text}
       {!available && " The audio is no longer available, so it can't be transcribed again."}
     </EmptyState>
   );

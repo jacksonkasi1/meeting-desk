@@ -746,6 +746,7 @@ mod tests {
             memory_bytes: 0,
             gpu: true,
             word_timestamps: true,
+            phrase_by_phrase: false,
             license: String::new(),
             files: vec![],
             bundled: false,

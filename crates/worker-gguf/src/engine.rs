@@ -2,7 +2,7 @@
 //! languages and times the model offers.
 
 use crate::stream::Line;
-use crate::text;
+use crate::{script, text};
 use md_types::{AppError, ErrorCode, ModelPurpose, Result, SpeechSegment, TranscribeOptions};
 use md_worker_core::language::Languages;
 use md_worker_core::protocol::{LoadSpec, Response, Task};
@@ -225,7 +225,8 @@ impl Speech {
             .or_else(|| found.language.take())
             .or_else(|| self.languages.only());
         let language = language.map(|l| self.languages.plain(&l));
-        Ok(text::segments(found, language, length_ms, self.word_lag_ms))
+        let found = text::segments(found, language, length_ms, self.word_lag_ms);
+        Ok(text::name_by_script(found, &options.candidate_languages))
     }
 
     /// These models name a language only after writing the whole text, so this
@@ -261,9 +262,19 @@ impl Speech {
     ) -> Result<Transcript> {
         let candidates = &options.candidate_languages;
         let hindi = text::is_devanagari(&found.text);
+        if !hindi && script::main(&found.text).is_some() {
+            // Its letters say more than reading it as English would.
+            return Ok(found);
+        }
         if let Some(english) = self.languages.find_allowed("en", candidates) {
             let mut read = self.run_once(samples, Some(&english), self.finest)?;
             read.language = Some(english);
+            // Some models listen to no wish: the same again proves nothing.
+            let ignored = hindi && read.text == found.text;
+            if ignored {
+                found.language = self.languages.find_allowed("hi", candidates);
+                return Ok(found);
+            }
             if hindi || found.text.trim().is_empty() {
                 if text::is_really_english(&read, &found, self.english_before) {
                     return Ok(read);

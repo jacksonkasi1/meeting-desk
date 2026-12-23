@@ -6,6 +6,10 @@ pub fn ensure(needed: u64) -> Result<()> {
     compare(needed, available(), total())
 }
 
+/// Part of the memory of idle apps that macOS makes room with, by compressing
+/// it, before anything gets slow.
+const YIELDS: u64 = 8;
+
 /// Unknown figures never block a model.
 fn compare(needed: u64, available: Option<u64>, total: Option<u64>) -> Result<()> {
     let gb = |bytes: u64| format!("{:.1} GB", bytes as f64 / 1e9);
@@ -20,7 +24,7 @@ fn compare(needed: u64, available: Option<u64>, total: Option<u64>) -> Result<()
         .with_action("Choose a smaller model"));
     }
     match available {
-        Some(free) if free < needed => Err(AppError::new(
+        Some(free) if free + total.unwrap_or(0) / YIELDS < needed => Err(AppError::new(
             ErrorCode::InsufficientMemory,
             format!(
                 "This model needs {} of memory and {} is available",
@@ -91,9 +95,17 @@ mod tests {
 
     #[test]
     fn refuses_only_when_known_to_be_short() {
-        assert!(compare(4, Some(5), Some(8)).is_ok());
-        assert!(compare(4, None, None).is_ok());
-        for error in [compare(4, Some(3), Some(8)), compare(9, Some(7), Some(8))] {
+        const GB: u64 = 1_000_000_000;
+        let model = 43 * GB / 10;
+        assert!(compare(model, Some(5 * GB), Some(8 * GB)).is_ok());
+        assert!(compare(model, None, None).is_ok());
+        let idle_apps_yield = compare(model, Some(4 * GB), Some(24 * GB));
+        assert!(idle_apps_yield.is_ok());
+        for error in [
+            compare(model, Some(3 * GB), Some(8 * GB)),
+            compare(model, Some(GB), Some(24 * GB)),
+            compare(9 * GB, Some(7 * GB), Some(8 * GB)),
+        ] {
             assert_eq!(error.unwrap_err().code, ErrorCode::InsufficientMemory);
         }
     }

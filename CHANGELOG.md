@@ -2,6 +2,21 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/vtshreeram/meeting-desk/releases).
 
+## 0.1.5 (23 December 2026)
+
+### New
+
+- **SraVaani 1.5**, a speech model made in India for Tamil, Hindi, nine other Indian languages and English. In our tests with computer voices it wrote Tamil and Hindi mixed with English with clearly fewer mistakes than Whisper, and much faster, also while you speak. It keeps English words in English letters. Download it in **AI Models** (540 MB).
+
+### Fixed
+
+- **"This model needs 4.3 GB of memory and 4.0 GB is available"** no longer stops a transcript when macOS can easily make the room. When memory is short, the app first closes its own models that are only waiting.
+- **Live words with a large Whisper model**: with SraVaani installed and Tamil or Hindi chosen under **Languages you speak**, live words now come from SraVaani, and your chosen model still writes the final transcript.
+
+### Known
+
+- SraVaani writes no punctuation and no capital letters. It sometimes writes a Tamil sentence in English letters, or a short far-away word in Hindi. Choose your languages under **Languages you speak**, and lines in any other language are flagged to check.
+
 ## 0.1.4 (23 December 2026)
 
 ### New

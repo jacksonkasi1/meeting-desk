@@ -12,9 +12,10 @@ How Meeting Desk finds, installs, isolates and measures its AI models. The code 
 | `name`, `maker`, `summary` | Shown to the user in plain words |
 | `purpose`, `runtime` | Select the adapter: `whisper.cpp`, `transcribe.cpp` or `sherpa-onnx` |
 | `languages` | Codes of the languages it is offered for (see Accuracy) |
-| `memoryBytes` | Peak use measured on the test Mac plus about 15 %. Checked against free memory before every load |
+| `memoryBytes` | Peak use measured on the test Mac plus about 15 %. Checked before every load against free memory plus an eighth of all memory, which macOS gains by compressing idle apps |
 | `speed`, `live`, `accuracy` | See below |
 | `wordTimestamps` | False when the model gives no time per word |
+| `phraseByPhrase` | True when the model leaves things out if it hears several sentences at once. SraVaani 1.5 wrote nothing of a quieter second person in 28 s windows, and all of it phrase by phrase |
 | `files` | Name, https address with a pinned revision, SHA-256 and size of each file |
 | `options` | Settings for the adapter, which rejects anything it does not know |
 
@@ -22,7 +23,7 @@ How Meeting Desk finds, installs, isolates and measures its AI models. The code 
 
 **Live** is true when a 3 s phrase returned in 0.5 s or less.
 
-**Accuracy** is 100 minus the published FLEURS word error rate, rounded. The figures come from Handy's model catalogue (MIT, (c) 2025 CJ Pais), measured with 8-bit versions; compact and full versions share the figure of the base model. A language with more than 40 % published error is not listed for that model. That is why Whisper Small does not offer Hindi. We did not repeat these tests.
+**Accuracy** is 100 minus the published FLEURS word error rate, rounded. The figures come from Handy's model catalogue (MIT, (c) 2025 CJ Pais), measured with 8-bit versions; compact and full versions share the figure of the base model. A language with more than 40 % published error is not listed for that model. That is why Whisper Small does not offer Hindi. We did not repeat these tests. It is empty for a model without published figures, such as SraVaani 1.5; the application then says "Not tested".
 
 ## Adding a model
 
@@ -76,6 +77,7 @@ One Mac: Apple M6, 24 GB, macOS 27, development build with optimised native code
 | Parakeet v3 | 176 | 0.03 s | 0.04 s | 1.0 GB | yes | 49 / 141 ms | 4.7 % * | none |
 | Parakeet English | 186 | 0.03 s | 0.04 s | 0.9 GB | yes | 39 / 105 ms | 4.7 % * | none |
 | Nemotron 3.5 | 99 | 0.05 s | 0.06 s | 1.0 GB | yes | 56 / 152 ms | 8.7 % | Hindi |
+| SraVaani 1.5 | 178 | 0.05 s | 0.07 s | 0.85 GB | yes | 55 / 137 ms | - | Tamil, Hindi, and nine others |
 | Qwen3 1.7B | 15 | 0.26 s | 0.35 s | 2.6 GB | no | - | 2.2 % | Hindi |
 | Qwen3 0.6B | 33 | 0.11 s | 0.15 s | 1.3 GB | no | - | 1.4 % | Hindi |
 
@@ -110,6 +112,17 @@ Whisper Large v3 (Handy's GGUF file), ten sentences by one computer voice, lette
 
 On 14 of 14 sentences the model was surer in the language really spoken than in the other one, by 0.12 or more in mean log probability. Left without a language and given room noise, it wrote sentences in Norwegian, Russian and Korean; those are what the new limits remove. What remains is the model: it misspells English words inside Tamil and turns some everyday Tamil into written Tamil. Run `crates/inference/tests/compare.rs` to repeat this or to try another model.
 
+SraVaani 1.5 on the same kind of sentences, 23 December 2026 (10 Tamil, 5 Hindi, 5 English, computer voices):
+
+| Speech | Whisper Large v3 | SraVaani 1.5 |
+|---|---|---|
+| Tamil and English, clear | 28.5 % | 20.1 % |
+| Tamil and English, far away | 39.5 % | 13.5 % |
+| Hindi and English | 33.6 % | 2.3 % |
+| Indian English | 8.4 % | 0.0 % |
+
+Part of the gap is spelling: SraVaani writes English words in Latin letters, as the reference does. It chooses the script by itself, ignores a language hint and never says which language it heard, so the worker names each sentence by its letters (`crates/worker-gguf/src/script.rs`). Urdu, Kashmiri and the smaller languages of its card are not offered: the converter advises against the first two, and we could not check the others.
+
 ## Licences
 
 Read at the source on 22 December 2026. This is a summary, not legal advice.
@@ -121,6 +134,7 @@ Read at the source on 22 December 2026. This is a summary, not legal advice.
 | Qwen3-ASR | Apache-2.0 | |
 | Parakeet TDT 0.6B v3 | CC BY 4.0, NVIDIA | Credit required |
 | Parakeet Unified English 0.6B | NVIDIA Open Model License | States that commercial use is allowed. Also refers to NVIDIA's Trustworthy AI terms, contains an indemnity, and ends if one sues over the model. Have it reviewed before company use |
+| SraVaani 1.5 | MIT, ARTPARK-IISc | An unofficial conversion by V3SPER, checked by SHA-256. The makers declare MIT on their card but ask for a login to download their own files; the converted file used here is offered without that. Trained partly on public speech data with its own terms |
 | Nemotron 3.5 ASR | OpenMDW-1.1 | Free use; ends if one sues over the model |
 | Speaker segmentation 3.0 | MIT, (c) 2022 CNRS | |
 | WeSpeaker ResNet34-LM | CC BY 4.0 | Voice prints by the WeSpeaker project, trained on VoxCeleb. Used unchanged |

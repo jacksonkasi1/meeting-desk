@@ -62,6 +62,10 @@ pub struct ModelDescriptor {
     /// Quick enough to show words during a recording.
     #[serde(default)]
     pub live: bool,
+    /// Leaves out a quieter person or another language when it hears several
+    /// sentences at once, so it is given one phrase at a time.
+    #[serde(default)]
+    pub phrase_by_phrase: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]

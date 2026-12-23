@@ -199,6 +199,7 @@ fn unverified(
             memory_bytes: bytes + bytes / 5 + 600_000_000,
             gpu: true,
             word_timestamps: true,
+            phrase_by_phrase: false,
             license: Some(plain(&speech.license))
                 .filter(|l| !l.is_empty())
                 .unwrap_or_else(|| "Unknown. Check with the source of the file".into()),

@@ -2,6 +2,7 @@ import { Info, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import type { AppError } from "@/types";
+import { errorText } from "@/lib/error-text";
 
 interface NoteProps {
   tone?: "info" | "warn";
@@ -41,7 +42,7 @@ interface ErrorNoteProps {
 export function ErrorNote({ error, action, className }: ErrorNoteProps) {
   return (
     <Note tone="warn" role="alert" action={action} className={className}>
-      {error.message} {error.action}
+      {errorText(error)}
     </Note>
   );
 }

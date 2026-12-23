@@ -34,6 +34,7 @@ function model(
       speed: null,
       accuracy: {},
       live: false,
+      phraseByPhrase: false,
       ...descriptor,
     },
     status,

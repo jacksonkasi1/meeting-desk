@@ -1,5 +1,6 @@
 //! From the library's rows of text, words and tokens to ours.
 
+use crate::script;
 use md_types::{SpeechSegment, Word};
 use transcribe_cpp::{Token, Transcript};
 
@@ -14,6 +15,8 @@ const SURE: f32 = 0.9;
 /// Enough right after another English sentence.
 const SURE_AGAIN: f32 = 0.8;
 const BELOW_HINDI: f32 = 0.05;
+/// How much is left of the sureness of words in a language nobody speaks.
+const MISHEARD: f32 = 0.3;
 
 fn in_devanagari(c: char) -> bool {
     ('\u{900}'..='\u{97F}').contains(&c)
@@ -61,6 +64,64 @@ pub fn same_words(a: &str, b: &str) -> bool {
         }
     }
     longer > 0 && 4 * shared >= 3 * longer
+}
+
+/// Names each segment by the letters it is written in, and divides one that
+/// changes from one script of India to another. `likely` languages settle
+/// scripts that several share. Any other language was misheard, so it counts
+/// as unsure and is shown as something to check.
+pub fn name_by_script(found: Vec<SpeechSegment>, likely: &[String]) -> Vec<SpeechSegment> {
+    let mut out = Vec::with_capacity(found.len());
+    for segment in found.into_iter().flat_map(by_script) {
+        let language = script::main(&segment.text).map(|script| {
+            let said = segment.language.iter().chain(likely);
+            script::language(script, said.map(String::as_str))
+        });
+        let misheard = |l: &String| !likely.is_empty() && !likely.contains(l);
+        let sure = if language.as_ref().is_some_and(misheard) {
+            MISHEARD
+        } else {
+            1.0
+        };
+        let mut words = segment.words;
+        words.iter_mut().for_each(|w| w.probability *= sure);
+        out.push(SpeechSegment {
+            language: language.or(segment.language),
+            confidence: segment.confidence * sure,
+            words,
+            ..segment
+        });
+    }
+    out
+}
+
+/// English words stay with the sentence they stand in.
+fn by_script(segment: SpeechSegment) -> Vec<SpeechSegment> {
+    let mut starts = vec![0];
+    let mut current = None;
+    for (i, word) in segment.words.iter().enumerate() {
+        let own = script::main(&word.text);
+        if own.is_some() && current.is_some() && own != current {
+            starts.push(i);
+        }
+        current = own.or(current);
+    }
+    if starts.len() == 1 {
+        return vec![segment];
+    }
+    starts.push(segment.words.len());
+    let part = |range: &[usize]| {
+        let words = segment.words[range[0]..range[1]].to_vec();
+        SpeechSegment {
+            start_ms: words[0].start_ms,
+            end_ms: words[words.len() - 1].end_ms,
+            text: words.iter().map(|w| w.text.as_str()).collect(),
+            confidence: words.iter().map(|w| w.probability).sum::<f32>() / words.len() as f32,
+            words,
+            ..segment.clone()
+        }
+    };
+    starts.windows(2).map(part).collect()
 }
 
 pub fn segments(
@@ -254,6 +315,39 @@ mod tests {
         assert!(is_really_english(&short, &read("नो नो", 0.9), true));
         let mixed = read("Yeah project next Friday complete करना है और", 0.95);
         assert!(!is_really_english(&mixed, &hindi, true));
+    }
+
+    #[test]
+    fn sentences_in_two_scripts_become_two_segments() {
+        let words = ["நான்", " mail", " பண்ணிடுறேன்", " okay", " मैं", " करूँगा"];
+        let segment = SpeechSegment {
+            start_ms: 0,
+            end_ms: 600,
+            text: words.concat(),
+            language: Some("en".into()),
+            confidence: 1.0,
+            no_speech_probability: 0.0,
+            words: (0..)
+                .zip(words)
+                .map(|(i, text)| Word {
+                    start_ms: i * 100,
+                    end_ms: i * 100 + 100,
+                    text: text.into(),
+                    probability: 1.0,
+                })
+                .collect(),
+        };
+        let out = name_by_script(vec![segment], &["en".into(), "ta".into()]);
+        let seen: Vec<_> = out
+            .iter()
+            .map(|s| (s.language.as_deref().unwrap(), s.text.trim(), s.start_ms))
+            .collect();
+        assert_eq!(
+            seen,
+            [("ta", "நான் mail பண்ணிடுறேன் okay", 0), ("hi", "मैं करूँगा", 400)]
+        );
+        assert_eq!(out[0].confidence, 1.0);
+        assert_eq!(out[1].words[0].probability, MISHEARD, "nobody speaks Hindi");
     }
 
     #[test]

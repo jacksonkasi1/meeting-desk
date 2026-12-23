@@ -236,7 +236,8 @@ impl Pipeline<'_> {
                 } else {
                     1.0
                 };
-                if !speech.descriptor().word_timestamps {
+                let model = speech.descriptor();
+                if !model.word_timestamps || model.phrase_by_phrase {
                     // Without word times a window can only go to one person,
                     // so each phrase gets its own.
                     runs = languages::by_phrase(runs);

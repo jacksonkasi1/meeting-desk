@@ -2,6 +2,7 @@
 //! with `--inference-worker`. It is of no use on its own.
 
 mod engine;
+mod script;
 mod stream;
 mod text;
 mod whisper;
