@@ -97,6 +97,19 @@ Speaker separation on synthetic conversations with overlap: 2, 3 and 4 people we
 
 It uses pyannote's segmentation model 3.0 and WeSpeaker voice prints, run by sherpa-onnx. Community-1 comes from the same model families but groups voices differently (VBx with PLDA), and this application does not have that step. Do not expect its published accuracy. Community-1 is offered on Hugging Face only after accepting its conditions with one's own account, so it is neither included nor downloaded.
 
+### Tamil mixed with English
+
+Whisper Large v3 (Handy's GGUF file), ten sentences by one computer voice, letters wrong, 23 December 2026. English words written in Tamil letters count as wrong, so these figures only compare settings. "Far away" adds echo and room noise.
+
+| Languages chosen | Clear | Far away |
+|---|---|---|
+| None, 0.1.3 | 30.4 % | 86.0 % |
+| Tamil only, 0.1.3 | 38.3 % | 74.2 % |
+| Tamil and English, 0.1.3 | 29.4 % | not measured |
+| Tamil and English, now | 28.5 % | 66.4 % |
+
+On 14 of 14 sentences the model was surer in the language really spoken than in the other one, by 0.12 or more in mean log probability. Left without a language and given room noise, it wrote sentences in Norwegian, Russian and Korean; those are what the new limits remove. What remains is the model: it misspells English words inside Tamil and turns some everyday Tamil into written Tamil. Run `crates/inference/tests/compare.rs` to repeat this or to try another model.
+
 ## Licences
 
 Read at the source on 22 December 2026. This is a summary, not legal advice.
@@ -119,7 +132,7 @@ The GGUF conversions are by the handy-computer project. transcribe.cpp, whisper.
 
 - Hindi and Tamil: only Whisper Large and Turbo offer both. English words inside Hindi are written in Devanagari.
 - Left to itself, Nemotron writes English with an Indian accent in Hindi letters. When it does, the worker reads the sound again as English and keeps that if the words are accounted for and the model is about as sure as of the Hindi letters (measured on computer voices: English at most 0.04 below; Hindi read as English at least 0.06 below, with words missing, or empty). It never names the language itself, so the same reading decides English or Hindi for each phrase. Very short phrases can still be wrong, so a fixed language is safer. Qwen3 0.6B dropped the English half of one window that held English and Hindi. Without word times the application sends one phrase at a time, which avoids most of this.
-- GGUF models do not report the language of a phrase. Models that cannot detect languages use the first allowed language they know, or English. A chosen language they do not know is an error.
+- GGUF models other than Whisper do not report how sure they are of the language of a phrase. Models that cannot detect languages use the first allowed language they know, or English. A chosen language they do not know is an error.
 - Parakeet and Cohere do not report which language they heard, so it stays unknown when several are possible.
 - whisper.cpp ends the process when asked to align words to less than 160 ms of audio. The adapter prevents this, and a test covers odd lengths.
 - `sherpa-onnx-sys` downloads a prebuilt library during the build without checking it. For release builds set `SHERPA_ONNX_ARCHIVE_DIR` to a folder with a checked copy. The archive used here, `sherpa-onnx-v2.0.4-osx-arm64-static-lib.tar.bz2`, has SHA-256 `9ad41dac6b0dec78a6750a494eb596c9eadce91e0f232bfe1b361b1ced7cd25e`.

@@ -15,7 +15,7 @@ use transcribe_cpp::{
 use zeroize::Zeroizing;
 
 /// No word is shorter, and some models fail on less.
-const MIN_MS: i64 = 100;
+pub const MIN_MS: i64 = 100;
 /// Sound needed to set the volume of a live line, and to tell its language.
 const OPENING: usize = md_types::SAMPLE_RATE as usize * 3 / 10;
 const LANGUAGE_OPENING: usize = md_types::SAMPLE_RATE as usize * 7 / 10;
@@ -26,8 +26,7 @@ struct Speech {
     session: Session,
     streams: bool,
     /// Quick enough to read a phrase only to learn its language, and it says
-    /// which one that was. Whisper needs it: given two languages at once, it
-    /// translates one into the other.
+    /// which one that was.
     names_languages: bool,
     line: Option<Line>,
     /// What was recognised last was English.
@@ -64,6 +63,10 @@ pub fn load(spec: &LoadSpec) -> Result<Box<dyn Engine>> {
         return Err(unusable());
     }
     let can = model.capabilities().map_err(|_| unusable())?;
+    if model.arch() == "whisper" {
+        drop(model);
+        return crate::whisper::load(&path, spec.gpu, can.languages);
+    }
     let mut session = model.session().map_err(|_| unusable())?;
     session.set_cancel_token(STOP.get_or_init(CancelToken::new));
     on_cancel(|| {
@@ -74,7 +77,7 @@ pub fn load(spec: &LoadSpec) -> Result<Box<dyn Engine>> {
     Ok(Box::new(Speech {
         session,
         streams: can.supports_streaming,
-        names_languages: can.supports_streaming || model.arch() == "whisper",
+        names_languages: can.supports_streaming,
         line: None,
         english_before: false,
         opening: Zeroizing::default(),
@@ -101,7 +104,7 @@ fn ready() -> Result<()> {
     Ok(())
 }
 
-fn unusable() -> AppError {
+pub fn unusable() -> AppError {
     AppError::new(
         ErrorCode::ModelCorrupted,
         "The speech model could not be loaded",

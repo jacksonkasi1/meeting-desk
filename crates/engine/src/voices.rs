@@ -14,6 +14,10 @@ const PAUSE_MS: i64 = 300;
 const CLEARLY_OTHER: f32 = 0.2;
 const DOUBTFUL: f32 = 0.05;
 const RECOGNISED: f32 = 0.5;
+/// The diarizer heard somebody but could not say who. Then a weaker match will
+/// do, if it fits one person better than all others.
+const LIKELY: f32 = 0.35;
+const BETTER: f32 = 0.1;
 
 /// Sentences long enough to check, as (start, end) on the meeting timeline.
 pub fn sentences(heard: &[Heard]) -> Vec<(i64, i64)> {
@@ -51,7 +55,16 @@ pub fn judge(voice: &[f32], assigned: Option<usize>, known: &[Vec<f32>]) -> Verd
     if assigned == Some(best) {
         return Verdict::Agrees;
     }
-    let lead = assigned.map_or(CLEARLY_OTHER, |a| score(best) - score(a));
+    let Some(assigned) = assigned else {
+        let others = (0..known.len()).filter(|s| *s != best).map(score);
+        let next = others.fold(-1.0, f32::max);
+        return if score(best) >= LIKELY && score(best) - next >= BETTER {
+            Verdict::Other(best)
+        } else {
+            Verdict::Agrees
+        };
+    };
+    let lead = score(best) - score(assigned);
     if lead >= CLEARLY_OTHER && score(best) >= RECOGNISED {
         Verdict::Other(best)
     } else if lead >= DOUBTFUL {
@@ -80,6 +93,48 @@ pub fn sole_speaker(turns: &[Turn], start: i64, end: i64) -> Option<Option<usize
         [one] => Some(one.0),
         _ => None,
     }
+}
+
+/// Leaves out unnamed voices while a known person speaks: they are echoes or
+/// pieces of that person, and would make plain sentences look like overlap.
+pub fn drop_echoes(turns: &mut Vec<Turn>) {
+    let people: Vec<Turn> = turns
+        .iter()
+        .filter(|t| t.speaker.is_some())
+        .copied()
+        .collect();
+    let mut out = Vec::with_capacity(turns.len());
+    for t in turns.drain(..) {
+        let mut rest = vec![t];
+        if t.speaker.is_none() {
+            for p in &people {
+                rest = rest
+                    .into_iter()
+                    .flat_map(|r| {
+                        let before = Turn {
+                            end_ms: r.end_ms.min(p.start_ms),
+                            ..r
+                        };
+                        let after = Turn {
+                            start_ms: r.start_ms.max(p.end_ms),
+                            ..r
+                        };
+                        // Without a shared moment, one of them is all of it.
+                        if r.end_ms <= p.start_ms || r.start_ms >= p.end_ms {
+                            [Some(r), None]
+                        } else {
+                            [Some(before), Some(after)]
+                        }
+                    })
+                    .flatten()
+                    .filter(|r| r.end_ms > r.start_ms)
+                    .collect();
+            }
+        }
+        out.extend(rest);
+    }
+    out.sort_by_key(|t| t.start_ms);
+    *turns = out;
 }
 
 /// Gives a stretch of time to one speaker.
@@ -127,6 +182,7 @@ mod tests {
         assert_eq!(judge(&[1.0, 0.1], Some(0), &known), Verdict::Agrees);
         assert_eq!(judge(&[0.65, 0.75], Some(0), &known), Verdict::Doubtful);
         assert_eq!(judge(&[0.0, 1.0], None, &known), Verdict::Other(1));
+        assert_eq!(judge(&[0.7, 0.71], None, &known), Verdict::Agrees);
     }
 
     #[test]
@@ -140,6 +196,25 @@ mod tests {
                 turn(4000, 6000, 1),
                 turn(6000, 10_000, 0),
                 turn(12_000, 13_000, 1)
+            ]
+        );
+    }
+
+    #[test]
+    fn an_unnamed_voice_counts_only_where_nobody_else_speaks() {
+        let nobody = |start_ms, end_ms| Turn {
+            speaker: None,
+            ..turn(start_ms, end_ms, 0)
+        };
+        let mut t = vec![turn(0, 4000, 0), nobody(3000, 9000), turn(5000, 6000, 1)];
+        drop_echoes(&mut t);
+        assert_eq!(
+            t,
+            [
+                turn(0, 4000, 0),
+                nobody(4000, 5000),
+                turn(5000, 6000, 1),
+                nobody(6000, 9000)
             ]
         );
     }

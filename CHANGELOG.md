@@ -2,6 +2,25 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/vtshreeram/meeting-desk/releases).
 
+## 0.1.4 (23 December 2026)
+
+### New
+
+- **Languages you speak** in **Settings → Recording**. Choose for example Tamil and English, and the app looks for only those.
+
+### Fixed
+
+- **Sentences in languages nobody spoke**, such as Norwegian or Korean, in meetings that mix Tamil and English. The app now settles on the languages a meeting really uses.
+- **Invented text**: what a Whisper model from Handy only guesses at, broken characters and lines without a word are left out.
+- **Too many speakers**: short, noisy or echoing pieces of a voice are no longer counted as new people.
+- **One long block of text**: the finished transcript starts a new line at each short pause, like the live words, also when one person keeps talking. Every line shows its time.
+- The progress no longer stands at 0 % while the languages are being recognised.
+- A transcript made before the speaker model was installed says so, and how to get speakers.
+
+### Known
+
+- Whisper still misspells some English words inside Tamil and turns some everyday Tamil into written Tamil.
+
 ## 0.1.3 (23 December 2026)
 
 ### New

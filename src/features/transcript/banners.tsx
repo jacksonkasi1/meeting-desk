@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/card";
 import { ErrorNote, Note } from "@/components/ui/note";
 import { isOpen } from "@/lib/labels";
 import { useMeetingJob } from "@/stores/jobs";
+import { useSpeakerModelMissing } from "@/stores/models";
 import { go } from "@/stores/nav";
 import type { Meeting } from "@/types";
 
@@ -42,18 +43,34 @@ export function Banners({ meeting }: { meeting: Meeting }) {
           keeps trying to remove it. Check that your storage folder is connected.
         </Note>
       )}
-      {meeting.speakerModel === null && meeting.speakerCount === 0 && (
-        <Note
-          className="mb-3"
-          action={
-            <Button size="sm" onClick={() => go({ name: "models" })}>
-              Open AI Models
-            </Button>
-          }
-        >
-          This doesn't show who spoke, because the model that tells people apart wasn't installed.
-        </Note>
+      {meeting.speakerModel === null && meeting.speakerCount === 0 && !(job && isOpen(job)) && (
+        <NoSpeakers />
       )}
     </>
+  );
+}
+
+/** The model may have been installed since this transcript was made. */
+function NoSpeakers() {
+  const missing = useSpeakerModelMissing();
+  if (!missing) {
+    return (
+      <Note className="mb-3">
+        This was transcribed before the model that tells people apart was installed. To see who
+        spoke, choose Transcribe Again in the … menu.
+      </Note>
+    );
+  }
+  return (
+    <Note
+      className="mb-3"
+      action={
+        <Button size="sm" onClick={() => go({ name: "models" })}>
+          Open AI Models
+        </Button>
+      }
+    >
+      This doesn't show who spoke, because the model that tells people apart isn't installed.
+    </Note>
   );
 }

@@ -41,9 +41,9 @@ const CONTESTS: f32 = 0.3;
 /// turn still belongs to it.
 const NEAR_MS: i64 = 400;
 const LOW_CONFIDENCE: f32 = 0.45;
-const NEW_PASSAGE_GAP_MS: i64 = 1_500;
-/// Without speakers, pauses are all there is to divide a conversation by.
-const THOUGHT_GAP_MS: i64 = 700;
+/// A pause starts a new passage, also when the same person goes on. The live
+/// words are divided by the same pause, so both read alike.
+const THOUGHT_GAP_MS: i64 = 600;
 const SENTENCE_GAP_MS: i64 = 300;
 /// Some models hide the pauses, so a passage this long also ends with its
 /// sentence.
@@ -74,7 +74,7 @@ pub fn align(track: u32, heard: &[Heard], turns: &[Turn], gaps: &[(i64, i64)]) -
             out.push(whole_segment(track, h, turns));
         } else {
             for p in by_words(track, h, turns) {
-                append(&mut out, p, turns.is_empty());
+                append(&mut out, p);
             }
         }
     }
@@ -108,13 +108,12 @@ fn by_words(track: u32, h: &Heard, turns: &[Turn]) -> Vec<Passage> {
     for i in 1..=words.len() {
         if i == words.len()
             || owners[i].speaker != owners[from].speaker
-            || (turns.is_empty()
-                && new_thought(
-                    &words[i - 1].text,
-                    words[from].start_ms,
-                    words[i - 1].end_ms,
-                    words[i].start_ms,
-                ))
+            || new_thought(
+                &words[i - 1].text,
+                words[from].start_ms,
+                words[i - 1].end_ms,
+                words[i].start_ms,
+            )
         {
             out.push(passage(track, h, &words[from..i], &owners[from..i]));
             from = i;
@@ -259,15 +258,13 @@ fn new_thought(text: &str, start: i64, end: i64, next: i64) -> bool {
 
 /// Adds a passage, continuing the previous one when it is the same speaker's
 /// sentence.
-fn append(out: &mut Vec<Passage>, p: Passage, no_speakers: bool) {
+fn append(out: &mut Vec<Passage>, p: Passage) {
     if let Some(last) = out.last_mut() {
         let ended = ends_sentence(&last.text);
-        let gap = p.start_ms - last.end_ms;
         let long = p.end_ms - last.start_ms > LONG_PASSAGE_MS;
         if last.speaker == p.speaker
             && last.language == p.language
-            && gap < NEW_PASSAGE_GAP_MS
-            && !(no_speakers && new_thought(&last.text, last.start_ms, last.end_ms, p.start_ms))
+            && !new_thought(&last.text, last.start_ms, last.end_ms, p.start_ms)
             && !(ended && long)
             && p.end_ms - last.start_ms < 2 * LONG_PASSAGE_MS
         {
@@ -395,7 +392,7 @@ mod tests {
     }
 
     #[test]
-    fn without_speakers_pauses_divide_the_conversation() {
+    fn pauses_divide_what_is_said_with_and_without_speakers() {
         let h = heard(&[
             ("Ready?", 0, 500),
             ("Yes.", 900, 1200),
@@ -426,7 +423,7 @@ mod tests {
             end_ms: 4000,
             speaker: Some(0),
         };
-        assert_eq!(texts(&[one]).len(), 1, "one person's words stay together");
+        assert_eq!(texts(&[one]), texts(&[]), "one person who pauses");
     }
 
     #[test]

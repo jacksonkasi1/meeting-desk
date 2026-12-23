@@ -5,7 +5,7 @@ use crate::align::{align, flag, Heard, Passage, Turn};
 use crate::reader::{ms_to_samples, samples_to_ms, Block, TrackReader};
 use crate::speakers::{centroids, clean_excerpts, reconcile, LocalSpeaker};
 use crate::voices::{self, Verdict};
-use crate::{duplicates, languages, windows, Providers};
+use crate::{duplicates, languages, legible, pauses, windows, Providers};
 use md_store::{NewSegment, NewSpeaker, NewTrack, Store};
 use md_types::*;
 use std::path::Path;
@@ -18,8 +18,6 @@ const DIARIZE_MS: i64 = 10 * 60_000;
 /// The same for a model that cannot recognise a voice again: as much as a
 /// worker takes, less the tail that may be added.
 const DIARIZE_ALONE_MS: i64 = 29 * 60_000;
-/// Clean speech used to characterise one voice in one stretch.
-const VOICE_SAMPLE_MS: i64 = 20_000;
 
 /// Reports real work done. `fraction` is of the current stage.
 pub trait Progress {
@@ -227,8 +225,17 @@ impl Pipeline<'_> {
                         ..s
                     })
                     .collect();
+                let silences = pauses::silences(&spans);
                 let place = format!("{track}:{at}");
-                let mut runs = self.languages(&spans, pcm, &place, &stage, speech)?;
+                // Recognising the languages takes about as long as writing.
+                let listening =
+                    |done: f32| meter.reach(track, at + (len as f32 * done * LISTENING) as usize);
+                let mut runs = self.languages(&spans, pcm, &place, &stage, speech, listening)?;
+                let writing = if options.language.is_none() {
+                    1.0 - LISTENING
+                } else {
+                    1.0
+                };
                 if !speech.descriptor().word_timestamps {
                     // Without word times a window can only go to one person,
                     // so each phrase gets its own.
@@ -252,10 +259,12 @@ impl Pipeline<'_> {
                             found
                         }
                     };
-                    for s in segments {
+                    for s in segments.into_iter().filter_map(legible::keep) {
+                        let s = pauses::restore(s, &silences, samples_to_ms(from));
                         out.push(self.place(s, at + from, &pcm[from..to], reader));
                     }
-                    meter.reach(track, at + to)?;
+                    let left = ((len - to) as f32 * writing) as usize;
+                    meter.reach(track, at + len - left)?;
                 }
                 at += len;
                 meter.reach(track, at)?;
@@ -273,6 +282,7 @@ impl Pipeline<'_> {
         place: &str,
         stage: &str,
         model: &mut dyn SpeechToTextProvider,
+        mut progress: impl FnMut(f32) -> Result<()>,
     ) -> Result<Vec<languages::LanguageRun>> {
         if self.meeting.language.is_some() || speech.is_empty() {
             return Ok(vec![languages::LanguageRun {
@@ -282,48 +292,46 @@ impl Pipeline<'_> {
         }
         let phrases = languages::phrases(speech);
         let stage = format!("language:{stage}");
-        let detected: Vec<Option<(String, f32)>> = match self.load(&stage, place)? {
-            Some(done) => done,
-            None => {
-                model.load()?;
-                let mut found = Vec::with_capacity(phrases.len());
-                for p in &phrases {
-                    let (start, end) = (p[0].start_ms, p[p.len() - 1].end_ms);
-                    if end - start < languages::MIN_PHRASE_MS {
-                        found.push(None);
-                        continue;
-                    }
-                    let from = ms_to_samples(start).min(pcm.len());
-                    let to = ms_to_samples(end).min(pcm.len());
-                    found.push(model.detect_language(
-                        &pcm[from..to],
-                        &self.settings.candidate_languages,
-                        self.cancel,
-                    )?);
-                }
-                // A sentence that mixes languages often looks like a third one.
-                // Those clearly heard nearby are the likely answers.
-                let mut heard: Vec<String> = phrases
-                    .iter()
-                    .zip(&found)
-                    .filter_map(|(p, f)| languages::certain(p, f).map(str::to_owned))
-                    .collect();
-                heard.sort_unstable();
-                heard.dedup();
-                if heard.len() > 1 {
-                    for (p, f) in phrases.iter().zip(&mut found) {
-                        if f.is_none() || languages::certain(p, f).is_some() {
-                            continue;
-                        }
-                        let from = ms_to_samples(p[0].start_ms).min(pcm.len());
-                        let to = ms_to_samples(p[p.len() - 1].end_ms).min(pcm.len());
-                        *f = model.detect_language(&pcm[from..to], &heard, self.cancel)?;
-                    }
-                }
-                self.save_checkpoint(&stage, place, &found)?;
-                found
-            }
+        if let Some(done) = self.load::<Vec<Option<(String, f32)>>>(&stage, place)? {
+            return Ok(languages::runs(phrases, &done));
+        }
+        model.load()?;
+        let sound = phrase_sound(&phrases, pcm);
+        let mut detect = |at: usize, among: &[String]| {
+            let from = ms_to_samples(sound[at].start_ms).min(pcm.len());
+            let to = ms_to_samples(sound[at].end_ms).min(pcm.len());
+            model.detect_language(&pcm[from..to], among, self.cancel)
         };
+        let length = |p: &[Span]| p[p.len() - 1].end_ms - p[0].start_ms;
+        let mut found = Vec::with_capacity(phrases.len());
+        for (i, p) in phrases.iter().enumerate() {
+            found.push(if length(p) < languages::MIN_PHRASE_MS {
+                None
+            } else {
+                detect(i, &self.settings.candidate_languages)?
+            });
+            progress((i + 1) as f32 / phrases.len() as f32)?;
+        }
+        // A sentence that mixes languages often looks like a third one, and an
+        // unclear one like any. Those really spoken here are the likely answers.
+        let clear: Vec<(&str, f32, i64)> = phrases
+            .iter()
+            .zip(&found)
+            .filter_map(|(p, f)| {
+                let language = languages::certain(p, f)?;
+                Some((language, f.as_ref().map_or(0.0, |f| f.1), length(p)))
+            })
+            .collect();
+        let spoken = languages::spoken(&clear);
+        for (i, p) in phrases.iter().enumerate() {
+            if found[i].is_none() || spoken.usual.is_empty() {
+                continue;
+            }
+            let heard = languages::certain(p, &found[i]).map(str::to_owned);
+            found[i] = spoken.settle(heard.as_deref(), |among| detect(i, among))?;
+        }
+        self.save_checkpoint(&stage, place, &found)?;
+        let detected = found;
         Ok(languages::runs(phrases, &detected))
     }
 
@@ -426,10 +434,12 @@ impl Pipeline<'_> {
                             .filter(|x| x.speaker as usize == speaker)
                             .map(|x| x.end_ms - x.start_ms)
                             .sum();
+                        let clear = clean_excerpts(&result.turns, speaker as u32);
                         locals.push(LocalSpeaker {
                             track: t.index,
                             stretch,
                             speech_ms,
+                            clear_ms: clear.iter().map(|(a, b)| b - a).collect(),
                             embedding: v.clone(),
                         });
                     }
@@ -471,6 +481,7 @@ impl Pipeline<'_> {
         }
         for t in &mut turns {
             t.sort_by_key(|t| t.start_ms);
+            voices::drop_echoes(t);
         }
 
         let known = centroids(&locals, &global);
@@ -500,7 +511,7 @@ impl Pipeline<'_> {
         (0..count)
             .map(|speaker| {
                 let mut clip = zeroize::Zeroizing::new(Vec::new());
-                for (a, b) in clean_excerpts(turns, speaker, VOICE_SAMPLE_MS) {
+                for (a, b) in clean_excerpts(turns, speaker) {
                     let a = ms_to_samples(a).min(pcm.len());
                     let b = ms_to_samples(b).min(pcm.len());
                     clip.extend_from_slice(&pcm[a..b]);
@@ -677,6 +688,35 @@ fn level(pcm: &[i16]) -> f32 {
 }
 
 /// Progress as a share of audio across all tracks.
+/// The sound of each phrase exactly as it will be transcribed, so that a model
+/// that reads the text to learn its language need not read it twice.
+fn phrase_sound(phrases: &[Vec<Span>], pcm: &[i16]) -> Vec<Span> {
+    let alone: Vec<languages::LanguageRun> = phrases
+        .iter()
+        .map(|speech| languages::LanguageRun {
+            language: None,
+            speech: speech.clone(),
+        })
+        .collect();
+    let windows = windows::plan(&alone, pcm);
+    if windows.len() == phrases.len() {
+        return windows.into_iter().map(|w| w.span).collect();
+    }
+    // A phrase longer than a window: its beginning is enough.
+    phrases
+        .iter()
+        .map(|p| Span {
+            start_ms: p[0].start_ms,
+            end_ms: p[p.len() - 1]
+                .end_ms
+                .min(p[0].start_ms + windows::MAX_WINDOW_MS),
+        })
+        .collect()
+}
+
+/// The share of the progress shown for recognising the languages.
+const LISTENING: f32 = 0.5;
+
 struct Meter<'a> {
     totals: Vec<usize>,
     done: Vec<usize>,

@@ -4,6 +4,8 @@
 mod engine;
 mod stream;
 mod text;
+mod whisper;
+mod whisper_session;
 
 fn main() {
     if std::env::args().nth(1).as_deref() == Some("--inference-worker") {

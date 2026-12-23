@@ -20,6 +20,7 @@ export type Scenario =
   | "mic-none"
   | "no-model"
   | "no-speaker-model"
+  | "speaker-model-added"
   | "offline"
   | "disk-missing"
   | "boot-error";
@@ -80,8 +81,9 @@ export function makeState(scenario: Scenario) {
   if (scenario === "mic-new") state.permission = "not_determined";
   if (scenario === "mic-one") state.devices.length = 1;
   if (scenario === "mic-none") state.devices.length = 0;
-  if (scenario === "no-speaker-model") {
+  if (scenario === "no-speaker-model" || scenario === "speaker-model-added") {
     for (const model of state.models) {
+      if (scenario === "speaker-model-added") break;
       if (model.descriptor.purpose !== "speaker_diarization") continue;
       Object.assign(model, { status: { kind: "notInstalled" }, active: false, loaded: false, diskBytes: 0 });
     }

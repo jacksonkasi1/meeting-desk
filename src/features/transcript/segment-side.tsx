@@ -1,6 +1,5 @@
 import { Flag } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { clock } from "@/lib/format";
 import { REVIEW_LABEL } from "@/lib/labels";
 import type { Segment, Speaker } from "@/types";
 import { PlayButton } from "./play-button";
@@ -10,8 +9,8 @@ interface SegmentSideProps {
   segment: Segment;
   speakers: Speaker[];
   handlers: SegmentHandlers;
-  /** The passage has no heading, so its time and Play button are here. */
-  withTime: boolean;
+  /** The passage has no heading, so its Play button is here. */
+  withPlay: boolean;
   /** Keep the reasons in view, for a person who is checking them. */
   showReasons: boolean;
   playing: boolean;
@@ -26,7 +25,7 @@ const ON_POINT =
  * is pointed at or focused, and never changes the height of the row.
  */
 export function SegmentSide(props: SegmentSideProps) {
-  const { segment, speakers, handlers, withTime, showReasons, playing, tabIndex } = props;
+  const { segment, speakers, handlers, withPlay, showReasons, playing, tabIndex } = props;
   const { review, edited } = segment;
   return (
     <div className="relative w-48 shrink-0">
@@ -43,11 +42,8 @@ export function SegmentSide(props: SegmentSideProps) {
       >
         <div className={cn("flex items-center", showReasons && !playing && ON_POINT)}>
           <SegmentActions segment={segment} speakers={speakers} handlers={handlers} tabIndex={tabIndex} />
-          {withTime && (
-            <>
-              <PlayButton segment={segment} play={handlers.play} playing={playing} tabIndex={tabIndex} />
-              <time className="pl-1 text-caption text-muted tabular-nums">{clock(segment.startMs)}</time>
-            </>
+          {withPlay && (
+            <PlayButton segment={segment} play={handlers.play} playing={playing} tabIndex={tabIndex} />
           )}
         </div>
         <p className={cn("pl-1.5 text-caption", showReasons && "pt-1.5")}>

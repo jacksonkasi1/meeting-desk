@@ -176,6 +176,13 @@ it("reads well without speakers and says how to get them", async () => {
   expect(await screen.findByText(/Transcripts don't show who spoke yet/)).toBeVisible();
 });
 
+it("says how to see who spoke once the speaker model has been added", async () => {
+  const user = await renderApp("speaker-model-added");
+  await user.click(await screen.findByRole("button", { name: "Weekly operations sync" }));
+  expect(await screen.findByText(/before the model that tells people apart/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Open AI Models" })).toBeNull();
+});
+
 it("copies the full transcript with speaker names and timestamps", async () => {
   const user = await openTranscript();
   const spy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);

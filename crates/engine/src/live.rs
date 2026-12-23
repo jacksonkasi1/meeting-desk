@@ -4,7 +4,7 @@
 //! recording itself.
 
 use crate::reader::{ms_to_samples, samples_to_ms};
-use crate::{align, windows, Event, Events, Providers};
+use crate::{align, languages, legible, windows, Event, Events, Providers};
 use md_types::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
@@ -247,7 +247,7 @@ impl Listening<'_> {
             .map_or(settings.candidate_languages.clone(), |l| vec![l.clone()]);
         let model = quickest(&settings.speech_model, &installed, &spoken);
         if let Some(m) = installed.iter().find(|m| m.id == model) {
-            crate::languages::check(m, language.as_deref())?;
+            languages::check(m, language.as_deref())?;
         }
         let mut vad = providers.vad()?;
         let mut speech = providers.speech(&model, settings.hardware_acceleration)?;
@@ -341,6 +341,8 @@ struct Languages {
     candidates: Vec<String>,
     line: Option<String>,
     before: Option<String>,
+    /// What each line sounded like, how sure that was, and its length.
+    heard: Vec<(String, f32, i64)>,
 }
 
 impl Languages {
@@ -376,16 +378,37 @@ impl Languages {
                 end_ms: samples_to_ms(pcm.len()),
             };
             let found = speech.detect_language(pcm, &self.candidates, cancel)?;
-            if let Some(sure) = crate::languages::certain(&[span], &found) {
-                self.line = Some(sure.to_owned());
-                self.before = self.line.clone();
-            } else {
+            let Some(sure) = languages::certain(&[span], &found) else {
                 options.language = self.before.clone().or(found.map(|f| f.0));
                 return Ok(options);
-            }
+            };
+            self.line = Some(self.settle(sure, &found, span.end_ms, |among| {
+                speech.detect_language(pcm, among, cancel)
+            })?);
+            self.before = self.line.clone();
         }
         options.language = self.line.clone();
         Ok(options)
+    }
+
+    /// One line can sound like a language nobody speaks here. Then the likely
+    /// one among those spoken so far is taken.
+    fn settle(
+        &mut self,
+        sure: &str,
+        found: &Option<(String, f32)>,
+        ms: i64,
+        detect: impl FnOnce(&[String]) -> Result<Option<(String, f32)>>,
+    ) -> Result<String> {
+        let probability = found.as_ref().map_or(0.0, |f| f.1);
+        self.heard.push((sure.to_owned(), probability, ms));
+        let heard: Vec<(&str, f32, i64)> = self
+            .heard
+            .iter()
+            .map(|(l, p, ms)| (l.as_str(), *p, *ms))
+            .collect();
+        let settled = languages::spoken(&heard).settle(Some(sure), detect)?;
+        Ok(settled.map_or_else(|| sure.to_owned(), |f| f.0))
     }
 }
 
@@ -399,7 +422,7 @@ fn quickest(chosen: &str, installed: &[ModelDescriptor], languages: &[String]) -
         !languages.is_empty()
             && languages
                 .iter()
-                .all(|l| crate::languages::check(m, Some(l)).is_ok())
+                .all(|l| languages::check(m, Some(l)).is_ok())
     };
     if installed.iter().any(|m| m.id == chosen && m.live) {
         return chosen.to_owned();
@@ -521,9 +544,10 @@ impl Listener {
         let said = models.speech.transcribe(phrase, &options, cancel)?;
         self.last_cost = began.elapsed();
         let mut text = said
-            .iter()
+            .into_iter()
             .filter(|s| !align::is_noise(s))
-            .map(|s| s.text.trim())
+            .filter_map(legible::keep)
+            .map(|s| s.text.trim().to_owned())
             .collect::<Vec<_>>()
             .join(" ");
         let known = self.shown_ms > 0;

@@ -10,12 +10,27 @@ const SAME_VOICE: f32 = 0.55;
 /// stretch, need stronger evidence.
 const SAME_VOICE_STRICT: f32 = 0.72;
 
+/// Echo, noise and people talking at once make pieces of a known voice look
+/// like a new one. Measured on calls heard partly through a loudspeaker, such
+/// pieces were clear for at most 40 % of their time, and real people for at
+/// least 85 %. So a person needs mostly clear speech: one whole sentence, or
+/// several short ones.
+const CLEAR_SHARE: f32 = 0.5;
+const SENTENCE_MS: i64 = 2_500;
+const SEVERAL_MS: i64 = 6_000;
+/// Someone who says little may be a known voice from further away. This much
+/// likeness settles it; different people measured up to 0.3.
+const BRIEF_MS: i64 = 8_000;
+const BRIEF_SAME_VOICE: f32 = 0.45;
+
 /// One speaker as the diarizer saw them in one stretch of one track.
 #[derive(Debug, Clone)]
 pub struct LocalSpeaker {
     pub track: u32,
     pub stretch: u32,
     pub speech_ms: i64,
+    /// Length of the excerpts where nobody else speaks, see [`clean_excerpts`].
+    pub clear_ms: Vec<i64>,
     /// None when there was too little clean speech to characterise the voice.
     pub embedding: Option<Vec<f32>>,
 }
@@ -50,15 +65,78 @@ pub fn reconcile(locals: &[LocalSpeaker], expected: Option<u32>) -> Vec<Option<u
         pairs[a] = pairs.iter().map(|row| row[a]).collect();
     }
 
-    clusters.iter_mut().for_each(|c| c.sort_unstable());
-    clusters.sort_by_key(|c| c[0]);
+    let (mut people, mut others): (Vec<_>, Vec<_>) =
+        clusters.into_iter().partition(|c| is_person(c, locals));
+    if people.is_empty() {
+        // A few short remarks are all there is, so they have to do.
+        people = std::mem::take(&mut others);
+    }
+    join_brief(&mut people, others, locals);
+
+    people.iter_mut().for_each(|c| c.sort_unstable());
+    people.sort_by_key(|c| c[0]);
     let mut out = vec![None; locals.len()];
-    for (speaker, members) in clusters.iter().enumerate() {
+    for (speaker, members) in people.iter().enumerate() {
         for &m in members {
             out[m] = Some(speaker);
         }
     }
     out
+}
+
+fn clear_ms(members: &[usize], locals: &[LocalSpeaker]) -> i64 {
+    members.iter().flat_map(|&m| &locals[m].clear_ms).sum()
+}
+
+/// Whether a voice was heard well enough to say that somebody new is there.
+fn is_person(members: &[usize], locals: &[LocalSpeaker]) -> bool {
+    let clear = clear_ms(members, locals);
+    let whole_sentence = members
+        .iter()
+        .flat_map(|&m| &locals[m].clear_ms)
+        .any(|ms| *ms >= SENTENCE_MS);
+    // Excerpts are limited in length, so speech beyond the limit counts only
+    // as much.
+    let speech: i64 = members
+        .iter()
+        .map(|&m| locals[m].speech_ms.min(EXCERPTS_MS))
+        .sum();
+    clear as f32 >= CLEAR_SHARE * speech as f32 && (whole_sentence || clear >= SEVERAL_MS)
+}
+
+/// Gives voices heard only briefly, or not clearly, to the person they
+/// resemble. Unclear ones that resemble nobody are left without a name.
+fn join_brief(people: &mut Vec<Vec<usize>>, unclear: Vec<Vec<usize>>, locals: &[LocalSpeaker]) {
+    let mut order: Vec<Vec<usize>> = std::mem::take(people);
+    order.sort_by_key(|c| std::cmp::Reverse(clear_ms(c, locals)));
+    let known = order.len();
+    for (i, members) in order.into_iter().chain(unclear).enumerate() {
+        let brief = i >= known || clear_ms(&members, locals) < BRIEF_MS;
+        let nearest = people
+            .iter()
+            .enumerate()
+            .map(|(p, person)| (p, likeness(&members, person, locals)))
+            .max_by(|a, b| a.1.total_cmp(&b.1));
+        match nearest {
+            Some((p, alike)) if brief && alike >= BRIEF_SAME_VOICE => people[p].extend(members),
+            _ if i < known => people.push(members),
+            _ => {}
+        }
+    }
+}
+
+fn likeness(a: &[usize], b: &[usize], locals: &[LocalSpeaker]) -> f32 {
+    let mut all: Option<Evidence> = None;
+    for &x in a {
+        for &y in b {
+            let evidence = Evidence::new(&locals[x], &locals[y]);
+            match &mut all {
+                Some(sum) => sum.add(evidence),
+                None => all = Some(evidence),
+            }
+        }
+    }
+    all.map_or(0.0, |e| e.sum / e.weight.max(1.0))
 }
 
 fn swapped(mut row: Vec<Evidence>, i: usize) -> Vec<Evidence> {
@@ -128,7 +206,7 @@ pub fn centroids(locals: &[LocalSpeaker], global: &[Option<usize>]) -> Vec<Vec<f
     let mut out: Vec<Vec<f32>> = vec![vec![]; count];
     for (local, speaker) in locals.iter().zip(global) {
         if let (Some(e), Some(s)) = (&local.embedding, speaker) {
-            let weight = local.speech_ms.min(30_000) as f32;
+            let weight = local.clear_ms.iter().sum::<i64>() as f32;
             out[*s].resize(e.len(), 0.0);
             out[*s]
                 .iter_mut()
@@ -145,10 +223,13 @@ pub fn cosine(a: &[f32], b: &[f32]) -> f32 {
     dot / (norm(a) * norm(b)).max(f32::EPSILON)
 }
 
+/// How much of a voice is used to characterise it.
+pub const EXCERPTS_MS: i64 = 20_000;
+
 /// The clearest excerpts of one speaker: nobody else talking, edges trimmed,
-/// longest first, at most `limit_ms` in total. Someone who only says short
+/// longest first, at most [`EXCERPTS_MS`] in total. Someone who only says short
 /// things is characterised by several of them together.
-pub fn clean_excerpts(turns: &[SpeakerTurn], speaker: u32, limit_ms: i64) -> Vec<(i64, i64)> {
+pub fn clean_excerpts(turns: &[SpeakerTurn], speaker: u32) -> Vec<(i64, i64)> {
     const EDGE_MS: i64 = 150;
     const GOOD_MS: i64 = 1_000;
     const SHORT_MS: i64 = 400;
@@ -177,7 +258,7 @@ pub fn clean_excerpts(turns: &[SpeakerTurn], speaker: u32, limit_ms: i64) -> Vec
         return vec![];
     }
     spans.sort_by_key(|(a, b)| a - b);
-    let mut left = limit_ms;
+    let mut left = EXCERPTS_MS;
     let mut out = Vec::new();
     for (a, b) in spans {
         if left < SHORT_MS {
@@ -199,6 +280,7 @@ mod tests {
             track,
             stretch,
             speech_ms: 10_000,
+            clear_ms: vec![5_000, 4_000],
             embedding: v.map(|v| v.to_vec()),
         }
     }
@@ -234,6 +316,43 @@ mod tests {
         );
     }
 
+    fn heard(speech_ms: i64, clear_ms: &[i64], v: [f32; 3]) -> LocalSpeaker {
+        LocalSpeaker {
+            speech_ms,
+            clear_ms: clear_ms.to_vec(),
+            ..local(0, 0, Some(v))
+        }
+    }
+
+    #[test]
+    fn pieces_of_voices_talking_at_once_are_not_people() {
+        let locals = [
+            heard(90_000, &[9_000, 11_000], ANN),
+            heard(80_000, &[9_000, 11_000], BOB),
+            // Mostly under other voices, and a little like Ann.
+            heard(17_000, &[2_600, 1_000], [0.6, 0.1, 0.79]),
+            // One noisy line like nobody.
+            heard(2_300, &[1_900], [-1.0, 0.0, 0.1]),
+        ];
+        assert_eq!(reconcile(&locals, None), [Some(0), Some(1), Some(0), None]);
+    }
+
+    #[test]
+    fn someone_who_says_one_clear_sentence_is_kept() {
+        let locals = [
+            heard(90_000, &[20_000], ANN),
+            heard(3_700, &[3_400], BOB),
+            heard(8_000, &[1_200, 1_300, 1_400, 1_100, 1_200], [0.0, 0.2, 1.0]),
+        ];
+        assert_eq!(reconcile(&locals, None), [Some(0), Some(1), Some(2)]);
+    }
+
+    #[test]
+    fn short_remarks_alone_still_have_speakers() {
+        let locals = [heard(1_800, &[1_500], ANN), heard(1_900, &[1_600], BOB)];
+        assert_eq!(reconcile(&locals, None), [Some(0), Some(1)]);
+    }
+
     #[test]
     fn unknown_voice_is_not_guessed() {
         let locals = [local(0, 0, Some(ANN)), local(0, 1, None)];
@@ -260,13 +379,14 @@ mod tests {
             turn(12_000, 12_900, 0),
         ];
         assert_eq!(
-            clean_excerpts(&turns, 0, 20_000),
+            clean_excerpts(&turns, 0),
             vec![(5_150, 9_850), (150, 3_850)]
         );
-        assert_eq!(clean_excerpts(&turns, 0, 5_000), vec![(5_150, 9_850)]);
-        assert!(clean_excerpts(&turns, 1, 20_000).is_empty());
+        let long = [turn(0, 60_000, 0)];
+        assert_eq!(clean_excerpts(&long, 0), vec![(150, 20_150)]);
+        assert!(clean_excerpts(&turns, 1).is_empty());
         let brief: Vec<_> = (0..3).map(|i| turn(i * 3000, i * 3000 + 900, 0)).collect();
-        assert_eq!(clean_excerpts(&brief, 0, 20_000).len(), 3);
-        assert!(clean_excerpts(&brief[..2], 0, 20_000).is_empty());
+        assert_eq!(clean_excerpts(&brief, 0).len(), 3);
+        assert!(clean_excerpts(&brief[..2], 0).is_empty());
     }
 }

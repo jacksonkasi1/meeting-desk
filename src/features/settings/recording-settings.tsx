@@ -1,4 +1,5 @@
-import { LanguagePicker } from "@/components/language-picker";
+import { CandidateLanguagePicker, LanguagePicker } from "@/components/language-picker";
+import { Button } from "@/components/ui/button";
 import { Row, RowGroup } from "@/components/ui/rows";
 import { Switch } from "@/components/ui/switch";
 import { connectedSources } from "@/lib/sources";
@@ -21,7 +22,25 @@ export function RecordingSettings({ settings, update }: PanelProps) {
           sources={sources}
           onChange={(next) => update({ sources: next })}
         />
-        <Row title="Default language">
+        <Row
+          title="Languages you speak"
+          description="Choose them all, such as Tamil and English. It prevents words in the wrong language."
+        >
+          {settings.candidateLanguages.length > 0 && (
+            <Button size="sm" variant="ghost" onClick={() => update({ candidateLanguages: [] })}>
+              Clear
+            </Button>
+          )}
+          <CandidateLanguagePicker
+            value={settings.candidateLanguages}
+            onChange={(candidateLanguages) => update({ candidateLanguages })}
+            className="w-56"
+          />
+        </Row>
+        <Row
+          title="Language of new meetings"
+          description="Auto-detect suits meetings that mix languages."
+        >
           <LanguagePicker
             value={settings.defaultLanguage}
             onChange={(defaultLanguage) => update({ defaultLanguage })}

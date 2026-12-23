@@ -48,13 +48,15 @@ export const SegmentRow = memo(function SegmentRow(props: SegmentRowProps) {
               {name}
             </span>
           )}
-          <time className="text-caption text-muted tabular-nums">{clock(segment.startMs)}</time>
           <PlayButton segment={segment} play={handlers.play} playing={playing} tabIndex={tabIndex} />
         </div>
       ) : (
         <span className="sr-only">{name}</span>
       )}
       <div className="flex items-start gap-2">
+        <time className="w-12 shrink-0 pt-3 text-caption text-muted tabular-nums">
+          {clock(segment.startMs)}
+        </time>
         <div
           className={cn(
             "min-w-0 rounded-card border border-transparent px-4 py-2.5 text-reading outline-focus transition-colors group-focus-visible:outline-2",
@@ -91,7 +93,7 @@ export const SegmentRow = memo(function SegmentRow(props: SegmentRowProps) {
             segment={segment}
             speakers={speakers}
             handlers={handlers}
-            withTime={!first}
+            withPlay={!first}
             showReasons={showReasons}
             playing={playing}
             tabIndex={tabIndex}

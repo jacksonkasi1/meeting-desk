@@ -38,8 +38,12 @@ A window that holds two languages can make a speech model translate one into the
 
 - Speech is split into phrases at pauses of 350 ms.
 - The model names the language of each phrase of at least 800 ms, among the languages chosen in Settings.
+- Whisper in GGUF format reads the phrase in each chosen language, up to three, and the reading it is surest of decides. With none chosen it guesses among all it knows.
+- The languages really spoken are then settled (`spoken`): the main one, English and the Indian languages beside each other, and any other that fills 15 % of the speech or is beyond doubt once. A phrase that sounded like something else is asked again among these.
 - An unsure answer is replaced by the language of the phrases around it.
 - A change of language starts a new window.
+
+Text in a script its language is never written in, broken characters and lines without a letter are removed (`legible.rs`). Whisper text the model itself holds for a guess is left out (`crates/worker-gguf/src/whisper.rs`).
 
 This step is skipped when the user chose a language for the meeting. It has no effect with a model that cannot name a language on its own.
 
@@ -57,7 +61,9 @@ Two microphones can record the same sentence. When the same words appear on both
 
 **Following speech.** Models that can stream (Nemotron, Parakeet Unified) get only the new sound, ten times a second, and answer with the line so far (`SpeechToTextProvider::listen`). They look 0.24 s ahead; without that wish they wait for about a second. At a pause the line is read once more for punctuation. Other models are given the unfinished sentence again each time.
 
-**Passages without a speaker model.** Pauses divide the text: 0.7 s, or 0.3 s after a finished sentence. Some models, such as Parakeet, hide pauses, so a passage of 8 s also ends with its sentence (`align.rs`).
+**Who counts as a person.** Echo, noise and people talking at once make pieces of a known voice look like a new one. So a new speaker needs mostly clear speech (at least half of their time without another voice), in one sentence of 2.5 s or several adding up to 6 s. Other voices join the person they resemble (cosine similarity 0.45), or stay unnamed. If nobody qualifies, everyone heard is kept. See `crates/engine/src/speakers.rs`; `cargo run --release -p md-engine --example speakers` counts the people in test recordings.
+
+**Passages.** Pauses divide the text, also when the same person goes on: 0.6 s as in the live words, or 0.3 s after a finished sentence. Some models, such as Parakeet, stretch a word until the next one and so hide the pause; the silences found by the voice detector give it back (`pauses.rs`). A passage of 8 s also ends with its sentence (`align.rs`).
 
 **First start.** The app has its workers compile their GPU code when it opens (`ModelManager::warm_up`). macOS keeps the result.
 
@@ -73,7 +79,7 @@ The live preview shows words during a recording. It is a draft. The full pass af
 - The language is worked out once per line. An unclear line takes the language heard before it.
 - Unfinished text uses a quicker pass (`TranscribeOptions::draft`): Whisper then encodes half of its usual 30 seconds. With less than that, short phrases came out wrong or repeated. A settled line always gets the full pass.
 - `set_language` applies to the next line. `replace_tracks` moves the preview to other microphones.
-- The chosen speech model is used if the catalogue marks it as quick enough (`live`). Otherwise an installed quick model is used if it knows every language that may be spoken: the meeting's language, or the languages to detect in Settings. In all other cases the chosen model is used.
+- The chosen speech model is used if the catalogue marks it as quick enough (`live`). Otherwise an installed quick model is used if it knows every language that may be spoken: the meeting's language, or the languages you speak in Settings. In all other cases the chosen model is used.
 - The preview reports `behind` when more than 30 seconds of audio wait. It ends itself after 90 seconds, with a message. The recording goes on.
 
 It needs at least 16 GB of memory and can be switched off in Settings. After the recording stops, the last text stays available until the final transcript exists.

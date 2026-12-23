@@ -1,5 +1,3 @@
-import { CandidateLanguagePicker } from "@/components/language-picker";
-import { Button } from "@/components/ui/button";
 import { Row } from "@/components/ui/rows";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
@@ -32,21 +30,6 @@ export function RecordingAdvanced(props: RecordingAdvancedProps) {
   const idle = String(settings.idleUnloadSeconds);
   return (
     <AdvancedRows>
-      <Row
-        title="Languages to detect"
-        description="Auto-detect picks only from these. A short list is more accurate."
-      >
-        {settings.candidateLanguages.length > 0 && (
-          <Button size="sm" variant="ghost" onClick={() => update({ candidateLanguages: [] })}>
-            Use all
-          </Button>
-        )}
-        <CandidateLanguagePicker
-          value={settings.candidateLanguages}
-          onChange={(candidateLanguages) => update({ candidateLanguages })}
-          className="w-56"
-        />
-      </Row>
       <Row
         title="Transcribe earlier meetings while recording"
         description={

@@ -45,6 +45,88 @@ pub fn certain<'a>(phrase: &[Span], found: &'a Option<(String, f32)>) -> Option<
     (*probability >= needed).then_some(language.as_str())
 }
 
+/// Other languages of a meeting are believed from this share of the speech.
+const SHARE: f32 = 0.15;
+/// Or from one sentence that leaves no doubt.
+const BEYOND_DOUBT: f32 = 0.9;
+/// Commonly spoken together in one meeting, often in one sentence.
+const TOGETHER: [&str; 9] = ["en", "hi", "ta", "te", "kn", "ml", "mr", "bn", "gu"];
+
+/// A rare language has to be this much likelier than the usual ones.
+const CLEARLY: f32 = 0.6;
+
+/// The languages really spoken in a meeting.
+#[derive(Debug, Default, PartialEq)]
+pub struct Spoken {
+    /// Beyond question, the main one first.
+    pub usual: Vec<String>,
+    /// Heard now and then, and at home beside the main one.
+    pub rare: Vec<String>,
+}
+
+/// Works out the languages from what each phrase sounded like, how sure that
+/// was and how long it was. A short or unclear phrase can sound like any of a
+/// hundred languages; one that turns up once, far from the others, was
+/// misheard.
+pub fn spoken(heard: &[(&str, f32, i64)]) -> Spoken {
+    let mut totals: Vec<(&str, i64, bool)> = Vec::new();
+    for &(language, probability, ms) in heard {
+        let clear = probability >= BEYOND_DOUBT && ms >= SENTENCE_MS;
+        match totals.iter_mut().find(|t| t.0 == language) {
+            Some(t) => {
+                t.1 += ms;
+                t.2 |= clear;
+            }
+            None => totals.push((language, ms, clear)),
+        }
+    }
+    totals.sort_by_key(|t| std::cmp::Reverse(t.1));
+    let all: i64 = totals.iter().map(|t| t.1).sum();
+    let mut spoken = Spoken::default();
+    for (language, ms, clear) in totals {
+        let main = spoken.usual.first().map_or(language, String::as_str);
+        let share = ms as f32 / all.max(1) as f32;
+        if language == main || language == "en" || clear || share >= SHARE {
+            spoken.usual.push(language.to_owned());
+        } else if TOGETHER.contains(&language) && TOGETHER.contains(&main) {
+            spoken.rare.push(language.to_owned());
+        }
+    }
+    spoken
+}
+
+impl Spoken {
+    /// Settles a phrase that sounded like `heard`. `detect` listens to it
+    /// again, among the languages given.
+    pub fn settle(
+        &self,
+        heard: Option<&str>,
+        detect: impl FnOnce(&[String]) -> Result<Option<(String, f32)>>,
+    ) -> Result<Option<(String, f32)>> {
+        let is = |list: &[String]| heard.is_some_and(|h| list.iter().any(|l| l == h));
+        let Some(main) = self.usual.first() else {
+            return Ok(None);
+        };
+        if let (true, Some(heard)) = (is(&self.usual), heard) {
+            return Ok(Some((heard.to_owned(), 1.0)));
+        }
+        let mut among = self.usual.clone();
+        if let (true, Some(heard)) = (is(&self.rare), heard) {
+            // Few enough to be compared one by one.
+            among.truncate(2);
+            among.push(heard.to_owned());
+        }
+        if among.len() == 1 {
+            return Ok(Some((main.clone(), 1.0)));
+        }
+        let found = detect(&among)?;
+        Ok(match found {
+            Some((l, p)) if self.rare.contains(&l) && p < CLEARLY => Some((main.clone(), 1.0)),
+            other => other,
+        })
+    }
+}
+
 /// Joins neighbouring phrases in one language. Unsure phrases take the
 /// language before them, or after them at the start.
 pub fn runs(phrases: Vec<Vec<Span>>, detected: &[Option<(String, f32)>]) -> Vec<LanguageRun> {
@@ -131,6 +213,48 @@ mod tests {
         let languages: Vec<_> = r.iter().map(|r| r.language.as_deref()).collect();
         assert_eq!(languages, [Some("en"), Some("hi"), Some("en")]);
         assert_eq!(r[0].speech.len(), 2);
+    }
+
+    #[test]
+    fn languages_heard_once_by_mistake_are_not_spoken() {
+        let call = [
+            ("ta", 0.7, 60_000),
+            ("en", 0.7, 8_000),
+            ("no", 0.6, 2_500),
+            ("pa", 0.6, 3_000),
+            ("ko", 0.6, 1_000),
+            ("ta", 0.8, 20_000),
+        ];
+        let found = spoken(&call);
+        assert_eq!(found.usual, ["ta", "en"]);
+        assert!(found.rare.is_empty());
+    }
+
+    #[test]
+    fn a_language_really_spoken_is_kept() {
+        let usual = |heard: &[(&str, f32, i64)]| spoken(heard).usual;
+        let french = [("en", 0.9, 40_000), ("fr", 0.97, 3_000)];
+        assert_eq!(usual(&french), ["en", "fr"]);
+        let half = [("de", 0.6, 10_000), ("fr", 0.6, 9_000)];
+        assert_eq!(usual(&half), ["de", "fr"]);
+        assert!(usual(&[]).is_empty());
+    }
+
+    #[test]
+    fn a_rare_language_has_to_be_clearly_likelier() {
+        let call = spoken(&[("ta", 0.8, 40_000), ("en", 0.8, 9_000), ("mr", 0.8, 3_000)]);
+        assert_eq!(call.rare, ["mr"]);
+        let again = |p: f32| {
+            let settled = call.settle(Some("mr"), |among| {
+                assert_eq!(among, ["ta", "en", "mr"]);
+                Ok(heard("mr", p))
+            });
+            settled.unwrap().unwrap().0
+        };
+        assert_eq!(again(0.5), "ta");
+        assert_eq!(again(0.9), "mr");
+        let usual = call.settle(Some("en"), |_| panic!("already known"));
+        assert_eq!(usual.unwrap().unwrap().0, "en");
     }
 
     #[test]

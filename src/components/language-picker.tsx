@@ -4,7 +4,10 @@ import { LANGUAGES, languageName, QUICK_LANGUAGES } from "@/lib/languages";
 const AUTO = "auto";
 
 const all = LANGUAGES.map(({ code, name }) => ({ value: code, label: name }));
-const quick = QUICK_LANGUAGES.map((code) => ({ value: code, label: languageName(code) }));
+const quick = QUICK_LANGUAGES.map((code) => ({
+  value: code,
+  label: languageName(code),
+}));
 const others = all.filter(({ value }) => !QUICK_LANGUAGES.includes(value));
 
 interface LanguagePickerProps {
@@ -36,18 +39,18 @@ interface CandidatePickerProps {
   className?: string;
 }
 
-/** The languages automatic detection may choose. None selected means all. */
+/** The languages automatic detection chooses from. None selected means any. */
 export function CandidateLanguagePicker({ value, onChange, className }: CandidatePickerProps) {
   const names = value.map(languageName);
   const summary =
     names.length === 0
-      ? "All languages"
+      ? "Not chosen"
       : names.length <= 2
         ? names.join(", ")
         : `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
   return (
     <ListboxPopover
-      label="Languages to detect"
+      label="Languages you speak"
       summary={summary}
       options={[...quick, ...others]}
       pinned={quick.length}

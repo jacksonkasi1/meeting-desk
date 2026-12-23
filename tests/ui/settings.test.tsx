@@ -46,7 +46,11 @@ it("saves the general settings and shows the version", async () => {
   await pick(user, "Appearance", "Dark");
   await toggle(user, "Open at login");
   await toggle(user, "Keep running in the menu bar");
-  await saved({ appearance: "dark", startAtLogin: true, closeToMenuBar: false });
+  await saved({
+    appearance: "dark",
+    startAtLogin: true,
+    closeToMenuBar: false,
+  });
   expect(screen.getByText("Version 0.1.0")).toBeVisible();
 });
 
@@ -94,21 +98,28 @@ it("keeps rare recording settings closed, and saves them", async () => {
   await toggle(user, "Hardware acceleration");
   await pick(user, "Free memory after use", "After 15 minutes");
   await pick(user, "Meetings to transcribe at the same time", "2");
-  await user.click(button("Use all"));
   await saved({
     hardwareAcceleration: false,
     idleUnloadSeconds: 900,
     maxConcurrentJobs: 2,
-    candidateLanguages: [],
   });
-  await user.click(button("Languages to detect: All languages"));
-  await user.click(await screen.findByRole("option", { name: "Hindi" }));
-  await saved({ candidateLanguages: ["hi"] });
+});
+
+it("asks which languages are spoken without opening advanced settings", async () => {
+  const user = await openSettings("Recording");
+  await user.click(button("Clear"));
+  await saved({ candidateLanguages: [] });
+  await user.click(button("Languages you speak: Not chosen"));
+  await user.click(await screen.findByRole("option", { name: "Tamil" }));
+  await user.click(await screen.findByRole("option", { name: "English" }));
+  await saved({ candidateLanguages: ["ta", "en"] });
 });
 
 it("lets earlier meetings go on only without a live transcript", async () => {
   const user = await openAdvanced("Recording");
-  const earlier = screen.getByRole("switch", { name: /^Transcribe earlier meetings/ });
+  const earlier = screen.getByRole("switch", {
+    name: /^Transcribe earlier meetings/,
+  });
   expect(earlier).toBeDisabled();
   expect(earlier).not.toBeChecked();
   expect(screen.getByText(/wait while the live transcript is on/)).toBeVisible();
@@ -122,9 +133,16 @@ it("lets earlier meetings go on only without a live transcript", async () => {
 it("keeps the options of each chosen microphone", async () => {
   const user = await openAdvanced("Recording");
   await user.click(await screen.findByRole("checkbox", { name: /USB/ }));
-  await user.click(await screen.findByRole("switch", { name: /USB audio interface separately/ }));
+  await user.click(
+    await screen.findByRole("switch", {
+      name: /USB audio interface separately/,
+    }),
+  );
   await waitFor(() =>
-    expect(backend.state.settings.sources[1]).toMatchObject({ deviceId: "usb", separateChannels: true }),
+    expect(backend.state.settings.sources[1]).toMatchObject({
+      deviceId: "usb",
+      separateChannels: true,
+    }),
   );
 });
 
@@ -186,9 +204,14 @@ it("lists the space used and the Mac under Advanced", async () => {
   expect(screen.getByText("Chip").nextSibling).toHaveTextContent(info?.chip ?? "");
 });
 
-it.each<Tab>(["General", "Recording", "Privacy & storage"])("%s has no accessibility problems", async (tab) => {
-  const user = await openSettings(tab);
-  if (tab !== "General") await user.click(button("Advanced"));
-  const { violations } = await axe.run(document.body, { rules: { "color-contrast": { enabled: false } } });
-  expect(violations.map((v) => v.id)).toEqual([]);
-});
+it.each<Tab>(["General", "Recording", "Privacy & storage"])(
+  "%s has no accessibility problems",
+  async (tab) => {
+    const user = await openSettings(tab);
+    if (tab !== "General") await user.click(button("Advanced"));
+    const { violations } = await axe.run(document.body, {
+      rules: { "color-contrast": { enabled: false } },
+    });
+    expect(violations.map((v) => v.id)).toEqual([]);
+  },
+);
