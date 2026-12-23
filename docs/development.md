@@ -74,4 +74,4 @@ Keys are in the Keychain under `com.meetingdesk.app`. A build signed with an app
 2. Describe the changes in `CHANGELOG.md`, in words a user understands.
 3. Run every automatic check in [Testing](testing.md), then `pnpm build:app`.
 4. Commit, push, and tag the commit `v<version>`.
-5. Publish: `gh release create v<version> target/release/bundle/dmg/*.dmg --title "Meeting Desk <version>" --notes-file <notes>`. Give the SHA-256 of the disk image in the notes.
+5. Publish: `gh release create v<version> Meeting-Desk-<version>.dmg --title "Meeting Desk <version>" --notes-file <notes>`. Copy the disk image to that name first. Give the SHA-256 of the disk image in the notes.
