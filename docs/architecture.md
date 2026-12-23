@@ -57,7 +57,7 @@ Two microphones can record the same sentence. When the same words appear on both
 
 **Following speech.** Models that can stream (Nemotron, Parakeet Unified) get only the new sound, ten times a second, and answer with the line so far (`SpeechToTextProvider::listen`). They look 0.24 s ahead; without that wish they wait for about a second. At a pause the line is read once more for punctuation. Other models are given the unfinished sentence again each time.
 
-**Passages without a speaker model.** Pauses divide the text: 0.7 s, or 0.3 s after a finished sentence (`align.rs`).
+**Passages without a speaker model.** Pauses divide the text: 0.7 s, or 0.3 s after a finished sentence. Some models, such as Parakeet, hide pauses, so a passage of 8 s also ends with its sentence (`align.rs`).
 
 **First start.** The app has its workers compile their GPU code when it opens (`ModelManager::warm_up`). macOS keeps the result.
 
@@ -180,7 +180,7 @@ Arguments are in camelCase. Every command can fail with an `AppError`, except `m
 | Import | `pick_audio_files()`: string[], `import_audio(path,language,separateChannels)`: Meeting |
 | Transcript | `get_transcript(meetingId)`, `edit_segment(id,text)`, `reassign_segment(id,speakerId)`, `reassign_to_new_speaker(id,name)`, `set_segment_flag(id,flagged)`, `rename_speaker(id,name)`, `merge_speakers(fromId,intoId)`, `undo_edit(meetingId)`; each edit returns the updated Transcript. `play_segment(id)`, `stop_playback()` |
 | Queue | `list_jobs()`: Job[], `cancel_job(id)`, `retry_job(id)`, `transcribe_again(meetingId)` |
-| Models | `list_models()`: ModelInfo[], `download_model(id)`, `cancel_download(id)`, `import_model()`: ModelInfo or null, `verify_model(id)`, `activate_model(id)`, `unload_model(id)`, `remove_model(id)` |
+| Models | `list_models()`: ModelInfo[], `download_model(id)`, `cancel_download(id)`, `import_model()`: ModelInfo or null, `local_models()`: LocalModels, `use_local_model(id)`: ModelInfo, `verify_model(id)`, `activate_model(id)`, `unload_model(id)`, `remove_model(id)` |
 | Settings | `get_settings()`, `update_settings(settings)`: Settings, `system_info()`: SystemInfo, `choose_storage_folder()`: Settings or null |
 
 ## Events

@@ -3,7 +3,7 @@
 //! them is ever run by the application.
 
 use super::files::{matches, sha256, storage, Files, IMPORTED_PREFIX};
-use super::ggml;
+use super::{ggml, gguf};
 use crate::catalogue::{self, Entry};
 use md_types::{
     AppError, CancelToken, ErrorCode, ModelDescriptor, ModelFile, ModelPurpose, Result,
@@ -15,7 +15,14 @@ use std::path::{Path, PathBuf};
 const MAX_FILES: usize = 1000;
 
 /// The installed entry and whether it is in the catalogue.
-pub fn import(files: &Files, catalogue: &[Entry], source: &Path) -> Result<(Entry, bool)> {
+/// `origin` is the app it was found in, to tell it from the listed model of
+/// the same name.
+pub fn import(
+    files: &Files,
+    catalogue: &[Entry],
+    source: &Path,
+    origin: Option<&str>,
+) -> Result<(Entry, bool)> {
     let cancel = CancelToken::default();
     let sources = list(source)?;
     let known = identify(&sources, catalogue, &cancel)?;
@@ -47,14 +54,14 @@ pub fn import(files: &Files, catalogue: &[Entry], source: &Path) -> Result<(Entr
         );
     }
     for path in &sources {
-        if let Some(found) = ggml::inspect(path).map_err(storage)? {
-            let entry = unverified(path, found.multilingual, &cancel)?;
+        if let Some(found) = inspect(path)? {
+            let entry = unverified(path, found, origin, &cancel)?;
             install(files, &entry, &[path], true, &cancel)?;
             return Ok((entry, false));
         }
     }
     Err(refused("This is not a model Meeting Desk can use".into())
-        .with_action("Choose a listed model, or a Whisper model in GGML format"))
+        .with_action("Choose a listed model, or a speech model in GGUF or GGML format"))
 }
 
 fn refused(message: String) -> AppError {
@@ -124,37 +131,83 @@ fn install(
     result
 }
 
-fn unverified(path: &Path, multilingual: bool, cancel: &CancelToken) -> Result<Entry> {
+/// What a file says about itself.
+struct Described {
+    runtime: &'static str,
+    file: &'static str,
+    speech: gguf::Speech,
+}
+
+fn inspect(path: &Path) -> Result<Option<Described>> {
+    if let Some(mut speech) = gguf::inspect(path).map_err(storage)? {
+        // Whisper knows about a hundred, which the app calls multilingual.
+        if speech.languages.len() > 90 {
+            speech.languages = vec!["multilingual".into()];
+        }
+        return Ok(Some(Described {
+            runtime: "transcribe.cpp",
+            file: "model.gguf",
+            speech,
+        }));
+    }
+    let whisper = ggml::inspect(path).map_err(storage)?;
+    Ok(whisper.map(|found| Described {
+        runtime: "whisper.cpp",
+        file: "model.bin",
+        speech: gguf::Speech {
+            languages: vec![if found.multilingual {
+                "multilingual"
+            } else {
+                "en"
+            }
+            .into()],
+            ..Default::default()
+        },
+    }))
+}
+
+fn unverified(
+    path: &Path,
+    found: Described,
+    origin: Option<&str>,
+    cancel: &CancelToken,
+) -> Result<Entry> {
     let bytes = fs::metadata(path).map_err(storage)?.len();
     let sha256 = sha256(path, cancel)?;
-    let stem = path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("Whisper model");
-    let name: String = stem.chars().filter(|c| !c.is_control()).take(60).collect();
+    let speech = found.speech;
+    let stem = path.file_stem().and_then(|s| s.to_str());
+    let own = Some(speech.name.as_str()).filter(|n| !n.trim().is_empty());
+    let plain =
+        |text: &str| -> String { text.chars().filter(|c| !c.is_control()).take(60).collect() };
+    let mut name = plain(own.or(stem).unwrap_or("Speech model"));
+    if let Some(app) = origin {
+        name = format!("{name} (from {app})");
+    }
     let entry = Entry {
         descriptor: ModelDescriptor {
             id: format!("{IMPORTED_PREFIX}{}", &sha256[..16]),
             name,
             version: "unknown".into(),
             purpose: ModelPurpose::SpeechToText,
-            runtime: "whisper.cpp".into(),
-            languages: vec![if multilingual { "multilingual" } else { "en" }.into()],
+            runtime: found.runtime.into(),
+            languages: speech.languages,
             platforms: vec![catalogue::platform()],
             // The weights plus what large-v3 was measured to need on top.
             memory_bytes: bytes + bytes / 5 + 600_000_000,
             gpu: true,
             word_timestamps: true,
-            license: "Unknown. Check with the source of the file".into(),
+            license: Some(plain(&speech.license))
+                .filter(|l| !l.is_empty())
+                .unwrap_or_else(|| "Unknown. Check with the source of the file".into()),
             files: vec![ModelFile {
-                name: "model.bin".into(),
+                name: found.file.into(),
                 url: String::new(),
                 sha256,
                 bytes,
             }],
             bundled: false,
             recommended: false,
-            maker: String::new(),
+            maker: plain(&speech.maker),
             summary: String::new(),
             speed: None,
             accuracy: Default::default(),
@@ -217,7 +270,7 @@ mod tests {
         fs::write(s.source.join("renamed-a"), PARTS[1].1).unwrap();
         fs::write(s.source.join("renamed-b"), PARTS[0].1).unwrap();
         fs::write(s.source.join("readme.txt"), "hello").unwrap();
-        let (entry, trusted) = import(&s.files, &s.catalogue, &s.source).unwrap();
+        let (entry, trusted) = import(&s.files, &s.catalogue, &s.source, None).unwrap();
         assert!(trusted);
         assert_eq!(s.files.state(&entry), OnDisk::Installed);
         s.files.verify(&entry, &CancelToken::default()).unwrap();
@@ -228,7 +281,7 @@ mod tests {
         let s = setup();
         let one = s.source.join("segmentation.onnx");
         fs::write(&one, PARTS[0].1).unwrap();
-        let error = import(&s.files, &s.catalogue, &one).unwrap_err();
+        let error = import(&s.files, &s.catalogue, &one, None).unwrap_err();
         assert!(error.message.contains("needs 2 files"), "{}", error.message);
 
         for (name, data) in [
@@ -238,14 +291,30 @@ mod tests {
         ] {
             let path = s.source.join(name);
             fs::write(&path, data).unwrap();
-            let error = import(&s.files, &s.catalogue, &path).unwrap_err();
+            let error = import(&s.files, &s.catalogue, &path, None).unwrap_err();
             assert_eq!(error.code, ErrorCode::ModelIncompatible, "{name}");
             assert!(
                 !error.message.contains(name),
                 "errors do not carry file names"
             );
         }
-        assert!(import(&s.files, &s.catalogue, &s.source.join("absent")).is_err());
+        assert!(import(&s.files, &s.catalogue, &s.source.join("absent"), None).is_err());
+    }
+
+    #[test]
+    fn a_speech_model_of_another_app_is_named_after_it() {
+        let s = setup();
+        let path = s.source.join("whisper-large-v3-Q8_0.gguf");
+        let data = super::super::gguf::tests::sample("whisper", "Whisper Large v3", &["en", "hi"]);
+        fs::write(&path, data).unwrap();
+        let (entry, trusted) = import(&s.files, &s.catalogue, &path, Some("Handy")).unwrap();
+        assert!(!trusted);
+        let d = &entry.descriptor;
+        assert_eq!(d.name, "Whisper Large v3 (from Handy)");
+        assert_eq!(d.runtime, "transcribe.cpp");
+        assert_eq!(d.languages, ["en", "hi"]);
+        assert_eq!(s.files.state(&entry), OnDisk::Installed);
+        assert!(path.exists(), "the other app keeps its file");
     }
 
     #[test]
@@ -253,7 +322,7 @@ mod tests {
         let s = setup();
         let path = s.source.join("my-finetune.bin");
         fs::write(&path, sample()).unwrap();
-        let (entry, trusted) = import(&s.files, &s.catalogue, &path).unwrap();
+        let (entry, trusted) = import(&s.files, &s.catalogue, &path, None).unwrap();
         assert!(!trusted);
         assert_eq!(entry.descriptor.name, "my-finetune");
         let listed = s.files.imported();
@@ -261,7 +330,10 @@ mod tests {
         assert_eq!(s.files.state(&listed[0]), OnDisk::Installed);
 
         fs::write(&path, &sample()[..500]).unwrap();
-        assert!(import(&s.files, &s.catalogue, &path).is_err(), "damaged");
+        assert!(
+            import(&s.files, &s.catalogue, &path, None).is_err(),
+            "damaged"
+        );
     }
 
     #[test]
@@ -270,7 +342,7 @@ mod tests {
         for (name, data) in PARTS {
             fs::write(s.source.join(name), data).unwrap();
         }
-        let (entry, _) = import(&s.files, &s.catalogue, &s.source).unwrap();
+        let (entry, _) = import(&s.files, &s.catalogue, &s.source, None).unwrap();
         let path = s.files.dir(&entry.descriptor.id).join("segmentation.onnx");
         fs::write(path, b"FIRST").unwrap();
         assert_eq!(s.files.state(&entry), OnDisk::Changed);

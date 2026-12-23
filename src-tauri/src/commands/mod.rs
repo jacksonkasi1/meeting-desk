@@ -59,6 +59,8 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         models::download_model,
         models::cancel_download,
         models::import_model,
+        models::local_models,
+        models::use_local_model,
         models::verify_model,
         models::activate_model,
         models::unload_model,

@@ -9,6 +9,8 @@ export type { JobState } from "./generated/JobState";
 export type { LiveLine } from "./generated/LiveLine";
 export type { LiveState } from "./generated/LiveState";
 export type { LiveTranscript } from "./generated/LiveTranscript";
+export type { LocalModel } from "./generated/LocalModel";
+export type { LocalModels } from "./generated/LocalModels";
 export type { Meeting } from "./generated/Meeting";
 export type { MeetingListItem } from "./generated/MeetingListItem";
 export type { MeetingOrigin } from "./generated/MeetingOrigin";

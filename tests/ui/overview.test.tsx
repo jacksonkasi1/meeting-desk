@@ -15,13 +15,16 @@ it("shows the newest meeting first, then the one pointed at, and keeps it", asyn
   expect(panel().getByRole("heading", { name: "Weekly operations sync" })).toBeInTheDocument();
 });
 
-it("follows the keyboard, and says where the recording is", async () => {
+it("follows the keyboard, and hides raw recording paths behind Recording details", async () => {
   const user = await renderApp();
   (await screen.findByRole("button", { name: "Vendor onboarding review" })).focus();
   await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}");
+  expect(await panel().findByRole("heading", { name: "Weekly operations sync" })).toBeInTheDocument();
+  expect(await panel().findByText("Overview")).toBeInTheDocument();
+  expect(panel().queryByText(/audio\/m-ready$/)).toBeNull();
+  await user.click(panel().getByRole("button", { name: "Recording details" }));
   expect(await panel().findByText(/audio\/m-ready$/)).toBeInTheDocument();
-  expect(panel().getByText(/Encrypted\. It can only be opened in Meeting Desk\./)).toBeInTheDocument();
-  expect(panel().getByText("How it begins")).toBeInTheDocument();
+  expect(panel().getByText(/Encrypted · 52 MB/)).toBeInTheDocument();
   await user.click(panel().getByRole("button", { name: "Show in Finder" }));
   expect(backend.called("reveal_meeting_audio")).toEqual([{ id: "m-ready" }]);
 });
@@ -29,6 +32,8 @@ it("follows the keyboard, and says where the recording is", async () => {
 it("says so when the audio was deleted, and offers no way to it", async () => {
   const user = await renderApp();
   await user.hover(await screen.findByRole("button", { name: "Incident review" }));
+  expect(await panel().findByRole("heading", { name: "Incident review" })).toBeInTheDocument();
+  await user.click(await panel().findByRole("button", { name: "Recording details" }));
   expect(await panel().findByText("The audio was deleted.")).toBeInTheDocument();
   expect(panel().queryByRole("button", { name: "Show in Finder" })).toBeNull();
 });
@@ -38,6 +43,7 @@ it("has the same details in the menu, for a narrow window", async () => {
   await user.click(await screen.findByRole("button", { name: "More actions for Weekly operations sync" }));
   await user.click(await screen.findByRole("menuitem", { name: "Details" }));
   const dialog = within(await screen.findByRole("dialog", { name: "Weekly operations sync" }));
+  await user.click(await dialog.findByRole("button", { name: "Recording details" }));
   expect(await dialog.findByRole("button", { name: "Show in Finder" })).toBeVisible();
   await user.click(button("Close"));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

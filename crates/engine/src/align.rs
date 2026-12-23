@@ -45,6 +45,9 @@ const NEW_PASSAGE_GAP_MS: i64 = 1_500;
 /// Without speakers, pauses are all there is to divide a conversation by.
 const THOUGHT_GAP_MS: i64 = 700;
 const SENTENCE_GAP_MS: i64 = 300;
+/// Some models hide the pauses, so a passage this long also ends with its
+/// sentence.
+const THOUGHT_MS: i64 = 8_000;
 const LONG_PASSAGE_MS: i64 = 20_000;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -106,7 +109,12 @@ fn by_words(track: u32, h: &Heard, turns: &[Turn]) -> Vec<Passage> {
         if i == words.len()
             || owners[i].speaker != owners[from].speaker
             || (turns.is_empty()
-                && new_thought(&words[i - 1].text, words[i].start_ms - words[i - 1].end_ms))
+                && new_thought(
+                    &words[i - 1].text,
+                    words[from].start_ms,
+                    words[i - 1].end_ms,
+                    words[i].start_ms,
+                ))
         {
             out.push(passage(track, h, &words[from..i], &owners[from..i]));
             from = i;
@@ -241,8 +249,12 @@ fn ends_sentence(text: &str) -> bool {
     text.trim_end().ends_with(['.', '?', '!', '।', '…'])
 }
 
-fn new_thought(before: &str, gap_ms: i64) -> bool {
-    gap_ms >= THOUGHT_GAP_MS || (gap_ms >= SENTENCE_GAP_MS && ends_sentence(before))
+/// Whether what starts at `next` begins a passage of its own after `text`,
+/// which was said from `start` to `end`.
+fn new_thought(text: &str, start: i64, end: i64, next: i64) -> bool {
+    let gap = next - end;
+    let enough = gap >= SENTENCE_GAP_MS || next - start >= THOUGHT_MS;
+    gap >= THOUGHT_GAP_MS || (enough && ends_sentence(text))
 }
 
 /// Adds a passage, continuing the previous one when it is the same speaker's
@@ -255,7 +267,7 @@ fn append(out: &mut Vec<Passage>, p: Passage, no_speakers: bool) {
         if last.speaker == p.speaker
             && last.language == p.language
             && gap < NEW_PASSAGE_GAP_MS
-            && !(no_speakers && new_thought(&last.text, gap))
+            && !(no_speakers && new_thought(&last.text, last.start_ms, last.end_ms, p.start_ms))
             && !(ended && long)
             && p.end_ms - last.start_ms < 2 * LONG_PASSAGE_MS
         {
@@ -397,6 +409,18 @@ mod tests {
             passages.into_iter().map(|p| p.text).collect()
         };
         assert_eq!(texts(&[]), ["Ready?", "Yes. Good. So um", "next"]);
+        // No pauses at all, as some models report it.
+        let steady = heard(&[
+            ("One.", 0, 5000),
+            ("Two.", 5000, 9000),
+            ("Three", 9000, 14_000),
+            ("four.", 14_000, 18_000),
+            ("Five.", 18_000, 19_000),
+        ]);
+        let passages = align(0, &[steady], &[], &[]);
+        let said: Vec<&str> = passages.iter().map(|p| p.text.as_str()).collect();
+        assert_eq!(said, ["One. Two.", "Three four.", "Five."]);
+
         let one = Turn {
             start_ms: 0,
             end_ms: 4000,

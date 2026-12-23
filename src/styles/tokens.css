@@ -2,20 +2,21 @@
    these by name and never state a value of their own; a test enforces it.
    Text pairs meet WCAG AA in both themes. */
 :root {
-  --canvas: #fdfdfc;
-  --sidebar: #f3f2ee;
+  --canvas: #fefefd;
+  --preview: #f8f7f4;
+  --sidebar: #f4f3ef;
   --raised: #ffffff;
   --subtle: #f6f5f2;
   --hover: #efede8;
-  --press: #e6e4dd;
-  --line: #e8e6e0;
-  --button: #eceae4;
-  --button-hover: #e2dfd7;
-  --field: #ffffff;
-  --field-line: #dbd8d0;
+  --press: #e9e7e0;
+  --line: #eae8e2;
+  --button: #efede7;
+  --button-hover: #e5e2da;
+  --field: #f6f5f2;
+  --field-line: #dedbd3;
   --line-strong: #8b877e;
   --ink: #1d1c1a;
-  --muted: #615e58;
+  --muted: #66635c;
 
   --accent: #0d9488;
   --accent-solid: #0f766e;
@@ -55,20 +56,21 @@
 }
 
 .dark {
-  --canvas: #20201f;
-  --sidebar: #171716;
-  --raised: #2b2b29;
-  --subtle: #292927;
-  --hover: #30302d;
-  --press: #3b3b37;
-  --line: #363633;
-  --button: #353532;
-  --button-hover: #41413c;
-  --field: #272725;
-  --field-line: #484843;
+  --canvas: #1f1f1e;
+  --preview: #1a1a19;
+  --sidebar: #161615;
+  --raised: #292927;
+  --subtle: #262624;
+  --hover: #2d2d2a;
+  --press: #353532;
+  --line: #31312e;
+  --button: #30302d;
+  --button-hover: #3b3b37;
+  --field: #262624;
+  --field-line: #40403b;
   --line-strong: #868379;
   --ink: #eeedea;
-  --muted: #aca9a1;
+  --muted: #a6a39b;
 
   --accent: #14a697;
   --accent-solid: #0f766e;
@@ -117,6 +119,7 @@
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
 
   --color-canvas: var(--canvas);
+  --color-preview: var(--preview);
   --color-sidebar: var(--sidebar);
   --color-raised: var(--raised);
   --color-subtle: var(--subtle);
@@ -149,6 +152,8 @@
   --shadow-pop: var(--shadow-pop);
   --shadow-modal: var(--shadow-modal);
 
+  --text-micro: 11px;
+  --text-micro--line-height: 14px;
   --text-caption: 12px;
   --text-caption--line-height: 16px;
   --text-label: 13px;
@@ -168,12 +173,12 @@
   --radius-card: 12px; /* cards, notes, bubbles, menus */
   --radius-panel: 16px; /* the page and dialogs */
 
-  --spacing-topbar: 36px; /* the strip that drags the window */
+  --spacing-topbar: 40px; /* the strip that drags the window */
   --spacing-titlebar: 28px; /* its buttons, level with the traffic lights */
-  --spacing-lights: 84px; /* room for the traffic lights */
-  --spacing-sidebar: 212px;
+  --spacing-lights: 80px; /* room for the traffic lights */
+  --spacing-sidebar: 208px;
   --spacing-rail: 64px; /* the sidebar with icons only */
-  --spacing-overview: 288px; /* the panel beside the meetings */
+  --spacing-overview: 300px; /* the panel beside the meetings */
   --spacing-sheet: 380px;
   --container-page: 860px; /* every screen shares one column */
   --container-dialog: 480px;

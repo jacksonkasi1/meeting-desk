@@ -22,18 +22,23 @@ export function ActiveRecordingLink() {
       aria-current={current ? "page" : undefined}
       onClick={() => go({ name: "recording" })}
       className={cn(
-        "w-full rounded-card text-left shadow-card transition-colors",
-        collapsed ? "px-1 py-2.5 text-caption" : "p-3 text-label",
-        current ? "bg-press" : "bg-raised hover:bg-hover",
+        "w-full rounded-card text-left transition-colors",
+        collapsed ? "px-1 py-2 text-caption" : "p-3 text-label",
+        current ? "bg-press" : "bg-hover hover:bg-press",
       )}
     >
-      <span className={cn("flex items-center gap-2", collapsed && "flex-col gap-1.5")}>
+      <span className={cn("flex items-center gap-2", collapsed && "flex-col gap-1")}>
         <span
           aria-hidden
-          className={cn("size-2 rounded-full", phase === "recording" ? "bg-danger" : "bg-line-strong")}
+          className={cn(
+            "size-2 shrink-0 rounded-full",
+            phase === "recording" ? "bg-danger" : "bg-line-strong",
+          )}
         />
-        <span className={collapsed ? "sr-only" : "flex-1 font-medium"}>{PHASE_LABEL[phase]}</span>
-        <span className="text-muted tabular-nums">{elapsed}</span>
+        <span className={collapsed ? "sr-only" : "flex-1 truncate font-medium"}>
+          {PHASE_LABEL[phase]}
+        </span>
+        <span className="text-caption text-muted tabular-nums">{elapsed}</span>
       </span>
       <span className={collapsed ? "sr-only" : "mt-0.5 block truncate text-caption text-muted"}>
         {title}

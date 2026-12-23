@@ -4,8 +4,8 @@ import { Progress } from "@/components/ui/progress";
 import { percent, plural } from "@/lib/format";
 import { isOpen, isRunning, JOB_LABEL } from "@/lib/labels";
 import { useJobs } from "@/stores/jobs";
-import { useSpeechModelMissing } from "@/stores/models";
 import { useLayout } from "@/stores/layout";
+import { useSpeechModelMissing } from "@/stores/models";
 import { type Route, useNav } from "@/stores/nav";
 
 /** Appears only while something is being transcribed or is missing. */
@@ -45,7 +45,7 @@ function StatusLink({ to, title, detail, children }: StatusLinkProps) {
         variant="secondary"
         data-nav-item
         onClick={() => go({ name: to })}
-        className="mb-3 h-9 w-full"
+        className="mx-auto mb-2 size-9"
       >
         {to === "models" ? <Sparkles /> : <LoaderCircle />}
       </IconButton>
@@ -56,13 +56,13 @@ function StatusLink({ to, title, detail, children }: StatusLinkProps) {
       type="button"
       data-nav-item
       onClick={() => go({ name: to })}
-      className="mb-3 w-full shrink-0 rounded-card bg-raised p-3 text-left text-label shadow-card transition-colors hover:bg-hover"
+      className="mb-2.5 w-full shrink-0 rounded-card bg-hover p-3 text-left text-label transition-colors hover:bg-press"
     >
       <span className="flex items-center justify-between gap-2">
         <span className="truncate font-medium">{title}</span>
-        <ChevronRight aria-hidden className="size-4 shrink-0 text-muted" />
+        <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted" />
       </span>
-      {detail && <span className="block text-caption text-muted tabular-nums">{detail}</span>}
+      {detail && <span className="mt-0.5 block text-caption text-muted tabular-nums">{detail}</span>}
       {children && <span className="mt-2 block">{children}</span>}
     </button>
   );

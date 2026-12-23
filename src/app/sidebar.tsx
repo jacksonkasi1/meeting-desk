@@ -16,11 +16,21 @@ export function Sidebar() {
   const collapsed = useLayout((s) => s.collapsed);
   const item = (to: Destination) => ({ current: SECTION[route] === to, onClick: () => go({ name: to }) });
   return (
-    <aside className={cn("flex shrink-0 flex-col px-3 pb-1", collapsed ? "w-rail" : "w-sidebar")}>
-      <div data-tauri-drag-region className={cn("flex items-center gap-2.5 pt-2 pb-6", collapsed ? "justify-center" : "px-2")}>
-        <AppIcon className="pointer-events-none size-7" />
+    <aside
+      className={cn(
+        "flex shrink-0 flex-col pb-2 transition-all duration-150",
+        collapsed ? "w-rail px-2" : "w-sidebar px-3",
+      )}
+    >
+      <div
+        data-tauri-drag-region
+        className={cn("flex items-center gap-2 pt-1.5 pb-5", collapsed ? "justify-center" : "px-2")}
+      >
+        <AppIcon className="pointer-events-none size-6 shrink-0" />
         {!collapsed && (
-          <span className="pointer-events-none text-heading font-semibold">Meeting Desk</span>
+          <span className="pointer-events-none truncate text-heading font-semibold tracking-tight">
+            Meeting Desk
+          </span>
         )}
       </div>
       <nav
@@ -78,7 +88,10 @@ function NavItem({ icon: Icon, current = false, onClick, children }: NavItemProp
         data-nav-item
         aria-current={current ? "page" : undefined}
         onClick={onClick}
-        className={cn("h-9 w-full text-ink", current && "bg-press hover:bg-press")}
+        className={cn(
+          "mx-auto size-9 text-muted hover:text-ink",
+          current && "bg-press text-ink hover:bg-press",
+        )}
       >
         <Icon aria-hidden strokeWidth={1.75} />
       </IconButton>
@@ -91,11 +104,15 @@ function NavItem({ icon: Icon, current = false, onClick, children }: NavItemProp
       aria-current={current ? "page" : undefined}
       onClick={onClick}
       className={cn(
-        "flex h-9 w-full shrink-0 items-center gap-3 rounded-control px-2.5 text-left font-medium transition-colors",
-        current ? "bg-press" : "hover:bg-hover",
+        "flex h-9 w-full shrink-0 items-center gap-2.5 rounded-control px-2.5 text-left text-label font-medium transition-colors",
+        current ? "bg-press text-ink" : "text-ink/85 hover:bg-hover hover:text-ink",
       )}
     >
-      <Icon aria-hidden strokeWidth={1.75} className="size-4.5" />
+      <Icon
+        aria-hidden
+        strokeWidth={1.75}
+        className={cn("size-4 shrink-0", current ? "text-ink" : "text-muted")}
+      />
       <span className="flex-1 truncate">{children}</span>
     </button>
   );

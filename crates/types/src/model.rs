@@ -83,6 +83,29 @@ pub enum ModelStatus {
     },
 }
 
+/// A speech model another app has on this Mac.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LocalModel {
+    /// Valid until the file moves; not the id of an installed model.
+    pub id: String,
+    pub name: String,
+    /// The app that downloaded it.
+    pub app: String,
+    #[ts(type = "number")]
+    pub bytes: u64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LocalModels {
+    pub models: Vec<LocalModel>,
+    /// Apps that also have models in a format only they can run.
+    pub unusable_from: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]

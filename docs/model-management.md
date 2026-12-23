@@ -134,3 +134,20 @@ cargo build -p md-worker-gguf
 cargo test -p md-inference --test speech_models -- --ignored --nocapture --test-threads=1
 cargo test -p md-inference --test real_models -- --ignored --nocapture --test-threads=1
 ```
+
+## Models of other apps
+
+`nearby.rs` looks for speech models in the folders of apps known to share our formats. It reads only file headers, changes nothing and sends nothing.
+
+| App | Folder |
+|---|---|
+| Handy | `~/Library/Application Support/com.pais.handy/models`, and the repositories of `handy-computer` in `~/.cache/huggingface/hub` |
+| FluidVoice | `~/Library/Caches/WhisperModels` |
+| Others | `.gguf` and `.bin` files in the snapshots of `~/.cache/huggingface/hub` |
+
+- A file as large as one in the catalogue is offered under its name. Adding it compares the checksum. Other files must have a complete GGUF header of a speech model (`gguf.rs`) or be a whole Whisper GGML file (`ggml.rs`). These count as imported and not checked by us.
+- The model is copied, so it keeps working when the other app deletes its own. APFS shares the space of the copy.
+- It is loaded before it replaces the model in use. If that fails, the copy is removed.
+- FluidVoice's Core ML models (`FluidAudio/Models`) cannot run here. The screen says so.
+
+Measured on 23 December 2026 with Handy's Whisper Large v3 (Q8_0, 1.7 GB) on a Mac mini M6: in use after 2.2 s, 1 MB of extra space, and 56 s of a meeting in English and Hindi written down in 11 s. Each phrase is read once more to learn its language; without that, Whisper translated the Hindi sentence into English. A sentence that mixed Tamil and English came out in Telugu letters.

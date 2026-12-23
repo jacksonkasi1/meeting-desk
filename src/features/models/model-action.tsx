@@ -1,10 +1,8 @@
 import { Check, Download } from "lucide-react";
 import { Button, type ButtonProps } from "@/components/ui/button";
 import { useAction } from "@/hooks/use-action";
-import { bytes } from "@/lib/format";
 import { api } from "@/services/api";
 import type { ModelInfo } from "@/types";
-import { modelBytes } from "./model-facts";
 
 interface ModelActionProps {
   model: ModelInfo;
@@ -14,12 +12,12 @@ interface ModelActionProps {
   variant?: ButtonProps["variant"];
 }
 
-/** The one thing to do next with this model. */
-export function ModelAction({ model, blocked, describedBy, variant }: ModelActionProps) {
+/** The single primary contextual action for a model. */
+export function ModelAction({ model, blocked, describedBy, variant = "secondary" }: ModelActionProps) {
   const { descriptor, status, active, unverified } = model;
   const { id, name } = descriptor;
   const { busy, run } = useAction();
-  const shared = { "aria-describedby": describedBy, variant };
+  const shared = { "aria-describedby": describedBy, size: "sm" as const, variant };
 
   switch (status.kind) {
     case "verifying":
@@ -36,21 +34,20 @@ export function ModelAction({ model, blocked, describedBy, variant }: ModelActio
       if (unverified) return null;
       return (
         <Button {...shared} disabled={blocked || busy} onClick={() => void run(() => api.downloadModel(id))}>
-          <Download /> {status.kind === "failed" ? "Try Again" : "Download"}{" "}
-          <span className="font-normal tabular-nums">{bytes(modelBytes(descriptor))}</span>
+          <Download /> {status.kind === "failed" ? "Try Again" : "Download"}
         </Button>
       );
     case "installed":
       if (active) {
         return (
-          <span className="flex h-9 items-center gap-1.5 font-medium text-accent-text">
-            <Check aria-hidden className="size-4" /> In Use
+          <span className="inline-flex h-8 items-center gap-1.5 px-2 text-label font-medium text-accent-text">
+            <Check aria-hidden className="size-3.5" /> In Use
           </span>
         );
       }
       return (
         <Button {...shared} disabled={busy} onClick={() => void run(() => api.activateModel(id), `${name} is in use`)}>
-          {busy ? "Getting ready…" : "Use This Model"}
+          {busy ? "Switching…" : "Use Model"}
         </Button>
       );
   }

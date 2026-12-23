@@ -22,10 +22,10 @@ export function MeetingMenu({ item: { meeting, job } }: { item: MeetingListItem 
           <Button
             variant="ghost"
             aria-label={`More actions for ${meeting.title}`}
-            // Hidden until the row is pointed at, yet always reachable by Tab.
-            className="relative size-8 px-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 aria-expanded:opacity-100"
+            // Hidden visually until hover/focus so status labels align flush on the right.
+            className="h-7 w-0 overflow-hidden px-0 text-muted opacity-0 pointer-events-none hover:text-ink group-hover:ml-1 group-hover:w-7 group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:ml-1 group-focus-within:w-7 group-focus-within:opacity-100 group-focus-within:pointer-events-auto aria-expanded:ml-1 aria-expanded:w-7 aria-expanded:opacity-100 aria-expanded:pointer-events-auto"
           >
-            <Ellipsis />
+            <Ellipsis className="size-4" />
           </Button>
         }
       >

@@ -64,6 +64,26 @@ export function languageSentence({ languages }: ModelDescriptor): string {
   return names.length === 1 ? `${names[0]} only` : languageNames(names);
 }
 
+/** Short icon-row label so models stay scannable without repeating sentences. */
+export function compactLanguages({ languages }: ModelDescriptor): string {
+  if (languages.includes("multilingual")) return "100+ languages";
+  if (languages.length === 0) return "Unknown";
+  if (languages.length <= 3) return languages.map((code) => code.toUpperCase()).join(" · ");
+  const hasEn = languages.includes("en");
+  const extras = languages.filter((code) => code !== "en");
+  if (hasEn && extras.every((code) => !["hi", "ta"].includes(code))) {
+    return `EN + ${extras.length} European`;
+  }
+  return `${languages.slice(0, 2).map((code) => code.toUpperCase()).join(" · ")} + ${languages.length - 2}`;
+}
+
+/** Compact tested accuracy scores, e.g. "EN 97% · HI 86% · TA 78%". */
+export function compactAccuracy(model: ModelDescriptor): string | null {
+  const parts = QUICK_LANGUAGES.filter((code) => supports(model, code) && model.accuracy[code] !== undefined)
+    .map((code) => `${code.toUpperCase()} ${model.accuracy[code]}%`);
+  return parts.length > 0 ? parts.join(" · ") : null;
+}
+
 export type Fit = "well" | "tight" | "no";
 
 /** The backend recommends a model only below a third of the memory. */
@@ -159,10 +179,8 @@ export function arrangeSpeechModels(
   const others = speech.filter((model) => model !== main);
   const missing = others.filter((model) => !isPresent(model));
   const groups = [
-    { title: "Also on this Mac", models: others.filter(isPresent) },
-    { title: "For English, Hindi and Tamil", models: missing.filter((m) => known(m) === 2) },
-    { title: "For Hindi or Tamil, not both", models: missing.filter((m) => known(m) === 1) },
-    { title: "Without Hindi or Tamil", models: missing.filter((m) => known(m) === 0) },
+    { title: "Installed", models: others.filter(isPresent) },
+    { title: "Available", models: missing },
   ];
   return { main, groups: groups.filter((group) => group.models.length > 0) };
 }

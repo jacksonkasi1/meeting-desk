@@ -1,42 +1,52 @@
-import { Minus } from "lucide-react";
-import { cn } from "@/lib/cn";
+import { Globe, HardDrive, Target, Zap } from "lucide-react";
+import { bytes } from "@/lib/format";
 import type { ModelDescriptor } from "@/types";
-import { languageRatings, type Rating, speedRating } from "./model-facts";
+import { compactAccuracy, compactLanguages, modelBytes, speedRating } from "./model-facts";
 
-/** How well a model knows the usual languages and how quick it is, in one line. */
+/** Scannable one-line model comparison metrics using meaningful icons. */
 export function Ratings({ model }: { model: ModelDescriptor }) {
   const speed = speedRating(model);
+  const accuracy = compactAccuracy(model);
+  const size = bytes(modelBytes(model));
+
+  if (model.purpose !== "speech_to_text") {
+    return (
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-muted">
+        <Metric icon={Globe} label="Languages" value="Any language" />
+        <Metric icon={HardDrive} label="Size" value={size} numeric />
+      </div>
+    );
+  }
+
   return (
-    <ul className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-label @xl:grid-cols-4">
-      {[...languageRatings(model), ...(speed ? [speed] : [])].map((rating) => (
-        <RatingItem key={rating.id} rating={rating} />
-      ))}
-    </ul>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-muted">
+      <Metric icon={Globe} label="Languages" value={compactLanguages(model)} />
+      {speed && <Metric icon={Zap} label="Speed" value={capitalize(speed.word)} />}
+      {accuracy && <Metric icon={Target} label="Accuracy" value={accuracy} numeric />}
+      <Metric icon={HardDrive} label="Download size" value={size} numeric />
+    </div>
   );
 }
 
-function RatingItem({ rating: { label, level, word } }: { rating: Rating }) {
+function Metric({
+  icon: Icon,
+  label,
+  value,
+  numeric,
+}: {
+  icon: typeof Globe;
+  label: string;
+  value: string;
+  numeric?: boolean;
+}) {
   return (
-    <li className="flex items-center gap-2">
-      {level ? <Bars level={level} /> : <Minus aria-hidden className="size-4 text-muted" />}
-      <span className={cn("whitespace-nowrap", level === null && "text-muted")}>
-        {label} <span className="text-muted">{word}</span>
-      </span>
-    </li>
-  );
-}
-
-const HEIGHTS = ["h-1.5", "h-2.5", "h-3.5"];
-
-function Bars({ level }: { level: number }) {
-  return (
-    <span aria-hidden className="flex w-4 items-end gap-0.5">
-      {HEIGHTS.map((height, index) => (
-        <span
-          key={height}
-          className={cn("w-1 rounded-full", height, index < level ? "bg-accent" : "bg-press")}
-        />
-      ))}
+    <span title={label} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+      <Icon aria-hidden strokeWidth={1.75} className="size-3.5 shrink-0 text-muted/80" />
+      <span className={numeric ? "tabular-nums" : undefined}>{value}</span>
     </span>
   );
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }

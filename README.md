@@ -21,9 +21,11 @@ The version you use is shown at the bottom of **Settings**, **General**. The [ch
 ## First run
 
 1. Open **AI Models**.
-2. Choose a speech model and download it. The recommended one is marked. Then choose **Use This Model**.
+2. Choose a speech model and download it. The recommended one is marked. Then choose **Use Model**.
 3. Download the speaker model too. Without it you still get the full text, but not who said what.
 4. Choose **Start Recording**. It records at once. Allow the microphone when macOS asks. You can change the title, microphone and language while it records.
+
+Do you use Handy or FluidVoice? Models they have already downloaded appear under **Already on this Mac**. Choose **Use Model**; nothing is downloaded again.
 
 No internet on this Mac? Download the model files on another computer and use **Import Local Model**.
 
@@ -31,7 +33,7 @@ No internet on this Mac? Download the model files on another computer and use **
 
 - **Folders** group meetings. Point at a meeting and choose **Add to Folder**.
 - Point at a meeting to see how it begins and where its recording is saved. In a small window choose **…**, then **Details**. The recording is encrypted: only Meeting Desk can open it.
-- **Remove** beside a model in **AI Models** deletes it and frees its space.
+- **…** beside a model in **AI Models**, then **Remove**, deletes it and frees its space.
 - Command-B hides the sidebar. The button at the top right switches between light and dark.
 
 ## How a meeting flows

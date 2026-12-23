@@ -120,7 +120,7 @@ const SCREENS: [string, Scenario, (string | RegExp)[]][] = [
   ["transcript", "default", ["Vendor onboarding review"]],
   ["edit speakers", "default", ["Vendor onboarding review", "Edit Speakers"]],
   ["queue", "default", [/^Transcribing/, "Finished"]],
-  ["models", "offline", ["AI Models", /Parakeet/, "Technical details"]],
+  ["models", "offline", ["AI Models", "Parakeet v3", "Technical details"]],
   ["settings", "default", ["Settings"]],
   ["help", "default", ["Help", "Keyboard shortcuts"]],
 ];

@@ -1,4 +1,4 @@
-import type { Folder, InputDevice, LiveTranscript, MicPermission, RecordingStatus, TrackLevel, TrackSource, Transcript } from "@/types";
+import type { Folder, InputDevice, LiveTranscript, LocalModels, MicPermission, RecordingStatus, TrackLevel, TrackSource, Transcript } from "@/types";
 import { saidBefore } from "./live";
 import { makeJobs, makeMeetings } from "./meetings";
 import { makeModels, makeSettings, makeSystemInfo } from "./models";
@@ -64,6 +64,7 @@ export function makeState(scenario: Scenario) {
     folders: (scenario === "empty" ? [] : [{ id: "f-risk", name: "Risk committee" }, { id: "f-hiring", name: "Hiring" }]) as Omit<Folder, "meetingCount">[],
     jobs: scenario === "empty" ? [] : makeJobs(meetings),
     models: makeModels(),
+    local: { models: [], unusableFrom: [] } as LocalModels,
     settings: makeSettings(),
     info: makeSystemInfo(),
     devices: structuredClone(DEVICES),

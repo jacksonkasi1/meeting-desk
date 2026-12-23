@@ -15,7 +15,7 @@ interface ModelGroupsProps {
   onOpen: (id: string | null) => void;
 }
 
-/** The model to use at the top, then every other one in plain groups. */
+/** Compact groups: active/recommended model first, installed next, then available and speakers. */
 export function ModelGroups({ models, blocked, openId, onOpen }: ModelGroupsProps) {
   const info = useSettings((s) => s.info);
   const recommended = (model: ModelInfo) =>
@@ -43,12 +43,12 @@ export function ModelGroups({ models, blocked, openId, onOpen }: ModelGroupsProp
       <ul className="@container divide-y divide-line">{members.map(row)}</ul>
     </RowGroup>
   );
-  const speakerGroup = speakers.length > 0 && group("Telling speakers apart", speakers);
+  const speakerGroup = speakers.length > 0 && group("Speakers", speakers);
   // Beside the speech model while it is the one thing left to add.
   const addSpeakers = useSpeakerModelMissing() && main !== undefined && isInUse(main);
   return (
     <div onKeyDown={onArrowKeys}>
-      {main && group(isInUse(main) ? "Turning speech into text" : "Start with this one", [main])}
+      {main && group(isInUse(main) ? "Active model" : "Start here", [main])}
       {addSpeakers && speakerGroup && (
         <>
           <Note className="mb-4">

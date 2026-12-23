@@ -16,46 +16,50 @@ async function openModels(scenario?: Scenario) {
 const row = (name: string) => within(button(name).closest("li") ?? document.body);
 const group = (name: string) => within(screen.getByRole("region", { name }));
 const names = (title: string) => group(title).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+const openModelMenu = async (user: Awaited<ReturnType<typeof renderApp>>, name: string) => {
+  await user.click(screen.getByRole("button", { name: `More actions for ${name}` }));
+  return within(await screen.findByRole("menu"));
+};
 
 it("opens on the model in use, without listing bundled ones", async () => {
   await openModels();
-  const main = group("Turning speech into text");
+  const main = group("Active model");
   expect(main.getByRole("heading", { name: "Whisper Large v3" })).toBeVisible();
   expect(main.getByText("In Use")).toBeVisible();
-  expect(main.getByText("Recommended for this Mac")).toBeVisible();
-  expect(screen.getAllByText("Recommended for this Mac")).toHaveLength(1);
+  expect(main.getByText("Recommended")).toBeVisible();
+  expect(screen.getAllByText("Recommended")).toHaveLength(1);
   expect(screen.queryByText("Silero VAD")).toBeNull();
 });
 
-it("groups the others: installed first, then by language", async () => {
+it("groups the others compactly: installed first, then available, then speakers", async () => {
   await openModels();
   expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
-    "Turning speech into text",
-    "Also on this Mac",
-    "For English, Hindi and Tamil",
-    "For Hindi or Tamil, not both",
-    "Telling speakers apart",
+    "Active model",
+    "Installed",
+    "Available",
+    "Speakers",
   ]);
-  expect(names("Also on this Mac")).toEqual(["Parakeet v3", "Tamil fine-tune"]);
+  expect(names("Installed")).toEqual(["Parakeet v3", "Tamil fine-tune"]);
 });
 
-it("offers the recommended model with its size when none is installed", async () => {
+it("offers the recommended model when none is installed", async () => {
   const { user } = await openModels("no-model");
-  const main = group("Start with this one");
-  expect(main.getByText("Recommended for this Mac")).toBeVisible();
-  await user.click(main.getByRole("button", { name: "Download 3.1 GB" }));
+  const main = group("Start here");
+  expect(main.getByText("Recommended")).toBeVisible();
+  await user.click(main.getByRole("button", { name: "Download" }));
   expect(backend.called("download_model")).toEqual([{ id: "whisper-large-v3" }]);
   expect(await main.findByRole("progressbar", { name: "Downloading Whisper Large v3" })).toBeVisible();
 });
 
-it("says which languages are missing before switching", async () => {
+it("shows compact metrics and full languages before switching", async () => {
   const { user, open } = await openModels();
-  const ratings = row("Parakeet v3").getAllByRole("listitem").map((item) => item.textContent);
-  expect(ratings).toEqual(["English great", "Hindi not supported", "Tamil not supported", "Speed very fast"]);
+  expect(row("Parakeet v3").getByText("EN + 9 European")).toBeVisible();
+  expect(row("Parakeet v3").getByText("Very fast")).toBeVisible();
+  expect(row("Parakeet v3").getByText("640 MB")).toBeVisible();
   await open("Parakeet v3");
   expect(row("Parakeet v3").getByText(/^English, Bulgarian, Czech, .* Polish and Spanish$/)).toBeVisible();
-  await user.click(row("Parakeet v3").getByRole("button", { name: "Use This Model" }));
-  expect(await group("Turning speech into text").findByRole("button", { name: "Parakeet v3" })).toBeVisible();
+  await user.click(row("Parakeet v3").getByRole("button", { name: "Use Model" }));
+  expect(await group("Active model").findByRole("button", { name: "Parakeet v3" })).toBeVisible();
   expect(backend.called("activate_model")).toEqual([{ id: "parakeet" }]);
 });
 
@@ -68,32 +72,36 @@ it("shows accuracy per language in the details", async () => {
   expect(screen.queryByText(/^English 97, Hindi 86, Tamil 78\./)).toBeNull();
 });
 
-it("downloads, cancels and removes a model", async () => {
+it("downloads, cancels and removes a model via the more menu", async () => {
   const { user } = await openModels();
-  await user.click(row("Whisper Small").getByRole("button", { name: /^Download/ }));
+  await user.click(row("Whisper Small").getByRole("button", { name: "Download" }));
   await user.click(await row("Whisper Small").findByRole("button", { name: "Cancel" }));
-  expect(await row("Whisper Small").findByRole("button", { name: /^Download/ })).toBeEnabled();
+  expect(await row("Whisper Small").findByRole("button", { name: "Download" })).toBeEnabled();
 
-  await user.click(row("Parakeet v3").getByRole("button", { name: /^Remove/ }));
+  const menu = await openModelMenu(user, "Parakeet v3");
+  await user.click(menu.getByRole("menuitem", { name: /Remove \(640 MB\)/ }));
   expect(screen.getByRole("alertdialog")).toHaveTextContent("You can download it again later.");
   backend.failNext("remove_model", { code: "invalid_state", message: "This model is busy.", action: null });
   await user.click(button("Remove"));
   expect(await screen.findByText("This model is busy.")).toBeVisible();
   await user.click(button("Remove"));
-  expect(await row("Parakeet v3").findByRole("button", { name: /^Download/ })).toBeEnabled();
+  expect(await row("Parakeet v3").findByRole("button", { name: "Download" })).toBeEnabled();
 });
 
 it("explains a failed download and offers another try", async () => {
   const { user } = await openModels();
   expect(row("Whisper Medium").getByRole("alert")).toHaveTextContent("The downloaded file is damaged.");
-  await user.click(row("Whisper Medium").getByRole("button", { name: /^Try Again/ }));
+  await user.click(row("Whisper Medium").getByRole("button", { name: "Try Again" }));
   expect(backend.called("download_model")).toEqual([{ id: "whisper-medium" }]);
 });
 
-it("shows the space each downloaded model takes, and nothing to remove on others", async () => {
-  await openModels();
-  expect(row("Whisper Large v3").getByRole("button", { name: "Remove 3.1 GB" })).toBeVisible();
-  expect(row("Whisper Small").queryByRole("button", { name: /^Remove/ })).toBeNull();
+it("shows Remove in the more menu only for downloaded models", async () => {
+  const { user } = await openModels();
+  const largeMenu = await openModelMenu(user, "Whisper Large v3");
+  expect(largeMenu.getByRole("menuitem", { name: "Remove (3.1 GB)…" })).toBeVisible();
+  await user.keyboard("{Escape}");
+  const smallMenu = await openModelMenu(user, "Whisper Small");
+  expect(smallMenu.queryByRole("menuitem", { name: /^Remove/ })).toBeNull();
 });
 
 it("removes what an interrupted download left behind", async () => {
@@ -103,34 +111,40 @@ it("removes what an interrupted download left behind", async () => {
     Object.assign(small ?? {}, { diskBytes: 200_000_000 });
     backend.emit("models-changed");
   });
-  await user.click(await row("Whisper Small").findByRole("button", { name: "Remove 200 MB" }));
+  const menu = await openModelMenu(user, "Whisper Small");
+  await user.click(menu.getByRole("menuitem", { name: "Remove (200 MB)…" }));
   await user.click(button("Remove"));
-  await waitFor(() => expect(row("Whisper Small").queryByRole("button", { name: /^Remove/ })).toBeNull());
+  await waitFor(async () => {
+    const updated = await openModelMenu(user, "Whisper Small");
+    expect(updated.queryByRole("menuitem", { name: /^Remove/ })).toBeNull();
+  });
 });
 
 it("removes the one in use and carries on with another", async () => {
   const { user } = await openModels();
-  await user.click(row("Whisper Large v3").getByRole("button", { name: /^Remove/ }));
+  const menu = await openModelMenu(user, "Whisper Large v3");
+  await user.click(menu.getByRole("menuitem", { name: /^Remove/ }));
   expect(screen.getByRole("alertdialog")).toHaveTextContent("Meeting Desk will use Parakeet v3 instead.");
   await user.click(button("Remove"));
-  expect(await group("Turning speech into text").findByRole("button", { name: "Parakeet v3" })).toBeVisible();
+  expect(await group("Active model").findByRole("button", { name: "Parakeet v3" })).toBeVisible();
   expect(backend.called("activate_model")).toHaveLength(0);
   expect(backend.called("remove_model")).toEqual([{ id: "whisper-large-v3" }]);
 });
 
 it("removes the only model after saying what stops working", async () => {
   const { user } = await openModels();
-  const speakers = () => group("Telling speakers apart");
-  await user.click(speakers().getByRole("button", { name: /^Remove/ }));
+  const speakers = () => group("Speakers");
+  const menu = await openModelMenu(user, "Pyannote 3.0 with WeSpeaker");
+  await user.click(menu.getByRole("menuitem", { name: /^Remove/ }));
   expect(screen.getByRole("alertdialog")).toHaveTextContent("new transcripts won't tell speakers apart");
   await user.click(button("Remove"));
-  expect(await speakers().findByRole("button", { name: /^Download/ })).toBeVisible();
+  expect(await speakers().findByRole("button", { name: "Download" })).toBeVisible();
   expect(backend.called("activate_model")).toHaveLength(0);
 });
 
 it("reports a failed switch and allows another try", async () => {
   const { user } = await openModels();
-  const use = () => row("Tamil fine-tune").getByRole("button", { name: "Use This Model" });
+  const use = () => row("Tamil fine-tune").getByRole("button", { name: "Use Model" });
   backend.failNext("activate_model", { code: "insufficient_memory", message: "Not enough memory for this model.", action: "Close other apps." });
   await user.click(use());
   expect((await screen.findAllByText("Not enough memory for this model."))[0]).toBeVisible();
@@ -139,8 +153,8 @@ it("reports a failed switch and allows another try", async () => {
 
 it("warns when a model needs more memory than the Mac has", async () => {
   await openModels();
-  expect(row("Voice XL").getByText("Needs more memory than this Mac has")).toBeVisible();
-  expect(row("Qwen3 ASR 1.7B").getByText(/may slow other apps/)).toBeVisible();
+  expect(row("Voice XL").getByText("Too large")).toBeVisible();
+  expect(row("Qwen3 ASR 1.7B").getByText("Heavy")).toBeVisible();
 });
 
 it("keeps technical details and upkeep out of the way", async () => {
@@ -173,6 +187,6 @@ it("moves through the models with the arrow keys", async () => {
 it("blocks downloads but not imports when the network is blocked", async () => {
   await openModels("offline");
   expect(screen.getByText(/Network access is blocked/)).toBeVisible();
-  expect(row("Whisper Small").getByRole("button", { name: /^Download/ })).toBeDisabled();
+  expect(row("Whisper Small").getByRole("button", { name: "Download" })).toBeDisabled();
   expect(button("Import Local Model")).toBeEnabled();
 });

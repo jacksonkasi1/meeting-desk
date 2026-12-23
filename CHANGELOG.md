@@ -2,6 +2,28 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/vtshreeram/meeting-desk/releases).
 
+## 0.1.2 (23 December 2026)
+
+### New
+
+- **AI Models** shows speech models that Handy and FluidVoice have already downloaded. **Use Model** starts using one without a download. On the same disk it takes no extra space, and the other app keeps its file.
+- **Scan This Mac** looks again.
+- **Import Local Model** also accepts speech models in GGUF format.
+
+### Changed
+
+- A calmer, more compact look for models, meetings, folders and the sidebar.
+
+### Fixed
+
+- Speech that a model hears as Urdu is written as Hindi when the meeting may contain Hindi.
+
+- With Parakeet and no speaker model, a transcript was one long block.
+
+### Known
+
+- FluidVoice's Parakeet, Nemotron and Cohere models are in a format only FluidVoice can run. Its Whisper and Qwen models work.
+
 ## 0.1.1 (23 December 2026)
 
 First published version.

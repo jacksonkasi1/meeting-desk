@@ -65,14 +65,10 @@ it("judges memory against this Mac", () => {
   expect([36, 8, 4].map((size) => fit(descriptor, size * GIB))).toEqual(["well", "tight", "no"]);
 });
 
-it("groups models by the languages they know, leaving none out", () => {
+it("groups available models together, leaving none out", () => {
   const { main, groups } = arrangeSpeechModels(catalogue, large, 36 * GIB);
   expect(main?.descriptor.id).toBe("whisper-large-v3");
-  expect(groups.map((g) => [g.title, g.models.length])).toEqual([
-    ["For English, Hindi and Tamil", 3],
-    ["For Hindi or Tamil, not both", 4],
-    ["Without Hindi or Tamil", 5],
-  ]);
+  expect(groups.map((g) => [g.title, g.models.length])).toEqual([["Available", 12]]);
   const speech = catalogue.filter((m) => m.descriptor.purpose === "speech_to_text");
   expect(groups.flatMap((g) => g.models).length + 1).toBe(speech.length);
 });
@@ -82,7 +78,7 @@ it("puts the model in use first, then the others on this Mac", () => {
   const small = modelOf("whisper-small", { status: installed });
   const { main, groups } = arrangeSpeechModels([modelOf("whisper-large-v3"), small, turbo], large, 36 * GIB);
   expect(main).toBe(turbo);
-  expect(groups[0]).toEqual({ title: "Also on this Mac", models: [small] });
+  expect(groups[0]).toEqual({ title: "Installed", models: [small] });
 });
 
 it("does not call a chosen model that is not installed in use", () => {

@@ -5,7 +5,13 @@ import { cn } from "@/lib/cn";
 /** In a short window the content would otherwise open out of sight. */
 const reveal = (element: HTMLElement | null) => element?.scrollIntoView({ block: "nearest" });
 
-export function Disclosure({ label, children }: { label: string; children: ReactNode }) {
+interface DisclosureProps {
+  label: string;
+  panelClassName?: string;
+  children: ReactNode;
+}
+
+export function Disclosure({ label, panelClassName, children }: DisclosureProps) {
   const [open, setOpen] = useState(false);
   const id = useId();
   return (
@@ -15,7 +21,7 @@ export function Disclosure({ label, children }: { label: string; children: React
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen(!open)}
-        className="-ml-1 flex h-7 items-center gap-1 rounded-control pr-2 text-label font-medium"
+        className="-ml-1 flex h-7 items-center gap-1 rounded-control pr-2 text-label font-medium text-muted transition-colors hover:text-ink"
       >
         <ChevronRight
           aria-hidden
@@ -24,7 +30,7 @@ export function Disclosure({ label, children }: { label: string; children: React
         {label}
       </button>
       {open && (
-        <div id={id} ref={reveal} className="mt-2 rounded-control bg-subtle p-4">
+        <div id={id} ref={reveal} className={cn("mt-2 rounded-control bg-subtle p-4", panelClassName)}>
           {children}
         </div>
       )}

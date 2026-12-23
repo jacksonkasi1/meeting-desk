@@ -28,9 +28,9 @@ it("lists folders with how much is in them, and opens one", async () => {
 it("puts a meeting in a folder and takes it out", async () => {
   const user = await renderApp();
   await user.click(await screen.findByRole("button", { name: "Add Design critique to a folder" }));
-  await user.click(await screen.findByRole("menuitemradio", { name: "Hiring" }));
+  await user.click(await screen.findByRole("option", { name: "Hiring" }));
   await user.click(await screen.findByRole("button", { name: "Design critique is in Hiring. Change folder" }));
-  await user.click(await screen.findByRole("menuitem", { name: "Remove from Folder" }));
+  await user.click(await screen.findByRole("button", { name: "Remove from folder" }));
   expect(await screen.findByRole("button", { name: "Add Design critique to a folder" })).toBeInTheDocument();
   expect(backend.called("set_meeting_folder")).toEqual([
     { meetingId: "m-cancelled", folderId: "f-hiring" },
@@ -41,7 +41,7 @@ it("puts a meeting in a folder and takes it out", async () => {
 it("makes a folder for a meeting in one step, and refuses a name twice", async () => {
   const user = await renderApp();
   await user.click(await screen.findByRole("button", { name: "Add Incident review to a folder" }));
-  await user.click(await screen.findByRole("menuitem", { name: "New Folder…" }));
+  await user.click(await screen.findByRole("button", { name: "Create new folder" }));
   await user.type(await screen.findByLabelText("Name"), "hiring{Enter}");
   expect(await screen.findByRole("alert")).toHaveTextContent("There is already a folder with that name.");
   await user.clear(screen.getByLabelText("Name"));

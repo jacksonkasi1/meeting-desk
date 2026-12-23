@@ -25,6 +25,10 @@ static STOP: OnceLock<CancelToken> = OnceLock::new();
 struct Speech {
     session: Session,
     streams: bool,
+    /// Quick enough to read a phrase only to learn its language, and it says
+    /// which one that was. Whisper needs it: given two languages at once, it
+    /// translates one into the other.
+    names_languages: bool,
     line: Option<Line>,
     /// What was recognised last was English.
     english_before: bool,
@@ -70,6 +74,7 @@ pub fn load(spec: &LoadSpec) -> Result<Box<dyn Engine>> {
     Ok(Box::new(Speech {
         session,
         streams: can.supports_streaming,
+        names_languages: can.supports_streaming || model.arch() == "whisper",
         line: None,
         english_before: false,
         opening: Zeroizing::default(),
@@ -221,8 +226,8 @@ impl Speech {
     }
 
     /// These models name a language only after writing the whole text, so this
-    /// is left to the quick ones that stream. The others recognise the
-    /// language of each window by themselves.
+    /// is left to the quick ones. The others recognise the language of each
+    /// window by themselves.
     fn detect_language(
         &mut self,
         pcm: &[i16],
@@ -230,7 +235,7 @@ impl Speech {
     ) -> Result<Option<(String, f32)>> {
         /// Of a whole sentence only: they do not say how sure they are.
         const LIKELY: f32 = 0.6;
-        if !self.streams || !self.languages.detects() {
+        if !self.names_languages || !self.languages.detects() {
             return Ok(None);
         }
         let options = TranscribeOptions {

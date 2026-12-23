@@ -3,8 +3,10 @@
 mod download;
 mod files;
 mod ggml;
+mod gguf;
 mod import;
 mod memory;
+mod nearby;
 mod process;
 mod providers;
 mod shared;
@@ -159,7 +161,40 @@ impl ModelManager {
 
     /// Installs from a file, or from a folder holding a model's files.
     pub fn import(&self, path: &Path) -> Result<ModelInfo> {
-        let (entry, trusted) = import::import(&self.0.files, &self.0.catalogue, path)?;
+        self.import_from(path, None)
+    }
+
+    /// What other apps on this Mac have that could be used here.
+    pub fn local_models(&self, home: &Path) -> LocalModels {
+        self.scan(home).1
+    }
+
+    /// Adds a model found by [`Self::local_models`]. The other app keeps its
+    /// own; on the same disk the copy takes no extra space.
+    pub fn add_local(&self, home: &Path, id: &str) -> Result<ModelInfo> {
+        let (found, _) = self.scan(home);
+        let wanted = found
+            .into_iter()
+            .find(|f| f.model.id == id)
+            .ok_or_else(|| {
+                AppError::new(ErrorCode::ModelMissing, "This model is no longer there")
+                    .with_action("Look for models on this Mac again")
+            })?;
+        self.import_from(&wanted.path, Some(&wanted.model.app))
+    }
+
+    fn scan(&self, home: &Path) -> (Vec<nearby::Found>, LocalModels) {
+        let imported = self.0.files.imported();
+        let installed = self.0.catalogue.iter().chain(&imported);
+        let have: Vec<u64> = installed
+            .filter(|e| self.0.files.state(e) == OnDisk::Installed)
+            .flat_map(|e| e.descriptor.files.iter().map(|f| f.bytes))
+            .collect();
+        nearby::scan(home, &self.0.catalogue, &have)
+    }
+
+    fn import_from(&self, path: &Path, origin: Option<&str>) -> Result<ModelInfo> {
+        let (entry, trusted) = import::import(&self.0.files, &self.0.catalogue, path, origin)?;
         let mut activity = lock(&self.0.activity);
         if activity
             .get(&entry.descriptor.id)

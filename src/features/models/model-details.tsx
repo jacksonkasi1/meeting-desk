@@ -3,7 +3,6 @@ import { bytes } from "@/lib/format";
 import { useSettings } from "@/stores/settings";
 import type { ModelInfo } from "@/types";
 import { FactList } from "./fact-list";
-import { ModelUpkeep } from "./model-upkeep";
 import {
   accuracySentence,
   isSpeech,
@@ -11,15 +10,19 @@ import {
   memorySentence,
   modelBytes,
   speedSentence,
+  summaryOf,
 } from "./model-facts";
+import { ModelUpkeep } from "./model-upkeep";
 
-/** Everything else about a model, shown when its row is opened. */
+/** Everything else about a model, shown when its row is expanded. */
 export function ModelDetails({ model }: { model: ModelInfo }) {
   const { descriptor, status, unverified } = model;
   const macBytes = useSettings((s) => s.info?.memoryBytes);
   const speech = isSpeech(model);
+  const summary = summaryOf(model);
   return (
-    <div className="mt-5 space-y-4">
+    <div className="mt-3 space-y-3 border-t border-line pt-3 pl-12">
+      {summary && <p className="text-label text-muted">{summary}</p>}
       <FactList
         facts={{
           Languages: speech && languageSentence(descriptor),
@@ -32,17 +35,19 @@ export function ModelDetails({ model }: { model: ModelInfo }) {
           "Made by": descriptor.maker,
         }}
       />
-      <Disclosure label="Technical details">
-        <FactList
-          facts={{
-            Version: descriptor.version,
-            Runtime: descriptor.runtime,
-            Licence: descriptor.license,
-            Source: unverified && "Imported, not checked by Meeting Desk",
-          }}
-        />
-      </Disclosure>
-      {status.kind === "installed" && <ModelUpkeep model={model} />}
+      <div className="flex flex-wrap items-start justify-between gap-3 pt-1">
+        <Disclosure label="Technical details" panelClassName="bg-canvas">
+          <FactList
+            facts={{
+              Version: descriptor.version,
+              Runtime: descriptor.runtime,
+              Licence: descriptor.license,
+              Source: unverified && "Imported, not checked by Meeting Desk",
+            }}
+          />
+        </Disclosure>
+        {status.kind === "installed" && <ModelUpkeep model={model} />}
+      </div>
     </div>
   );
 }

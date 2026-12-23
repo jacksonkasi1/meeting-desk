@@ -9,11 +9,13 @@ interface PageProps {
   /** A way back above the title, for a screen that is not in the menu. */
   back?: ReactNode;
   actions?: ReactNode;
+  /** Fixed content below the title that does not scroll with the body. */
+  header?: ReactNode;
   children: ReactNode;
 }
 
-/** A scrolling screen under a fixed title row. */
-export function Page({ title, back, actions, children }: PageProps) {
+/** A scrolling screen under a fixed title row (and optional fixed header controls). */
+export function Page({ title, back, actions, header, children }: PageProps) {
   return (
     <div className="flex h-full flex-col">
       <header className="gutter shrink-0 overflow-hidden">
@@ -21,13 +23,15 @@ export function Page({ title, back, actions, children }: PageProps) {
           {back}
           <div
             className={cn(
-              "flex items-center justify-between gap-4 pb-5",
-              back ? "pt-3" : "min-h-20 pt-6",
+              "flex items-center justify-between gap-4",
+              header ? "pb-4" : "pb-5",
+              back ? "pt-3" : "min-h-18 pt-5",
             )}
           >
-            <h1 className="text-title font-semibold">{title}</h1>
+            <h1 className="text-title font-semibold tracking-tight">{title}</h1>
             {actions && <div className="flex items-center gap-2">{actions}</div>}
           </div>
+          {header}
         </div>
       </header>
       <div className="gutter min-h-0 flex-1 overflow-y-auto">

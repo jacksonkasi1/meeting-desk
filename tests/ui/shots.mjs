@@ -175,7 +175,7 @@ export const SHOTS = {
   "70-models": { act: (p) => nav(p, "AI Models") },
   "71-models-offline": { scenario: "offline", act: model(/^Whisper Small/) },
   "72-models-missing-language": { act: model(/^Parakeet/) },
-  "73-models-remove": { act: then(model(/^Parakeet/), (p) => p.getByRole("listitem").filter({ has: p.getByRole("heading", { name: /^Parakeet/ }) }).getByRole("button", { name: /^Remove/ }).click()) },
+  "73-models-remove": { act: then(model(/^Parakeet v3$/), (p) => button(p, "More actions for Parakeet v3"), (p) => item(p, /^Remove/)) },
   "74-models-downloading": { act: model(/^Whisper Large v3 Turbo/) },
   "75-models-failed": { act: model(/^Whisper Medium/) },
   "76-models-technical": { act: then(model("Whisper Large v3"), (p) => button(p, "Technical details")) },
@@ -196,5 +196,5 @@ export const SHOTS = {
     await p.getByRole("combobox", { name: "Delete transcripts" }).click();
     await p.getByRole("option", { name: "After 90 days" }).click();
   } },
-  "90-toast": { act: then(model(/^Parakeet/), (p) => button(p, "Use This Model")) },
+  "90-toast": { act: then(model(/^Parakeet v3$/), (p) => button(p, "Use Model")) },
 };

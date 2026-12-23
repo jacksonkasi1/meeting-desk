@@ -36,7 +36,7 @@ export function FolderList({ onOpen }: { onOpen: (id: string) => void }) {
       )}
       {folders && folders.length > 0 && (
         <>
-          <ul onKeyDown={onArrowKeys} aria-label="Folders" className="-mx-3 mb-4">
+          <ul onKeyDown={onArrowKeys} aria-label="Folders" className="-mx-2.5 mb-4 space-y-0.5">
             {folders.map((folder) => (
               <FolderRow key={folder.id} folder={folder} onOpen={() => onOpen(folder.id)} />
             ))}
@@ -57,7 +57,7 @@ function FolderRow({ folder, onOpen }: { folder: Folder; onOpen: () => void }) {
         <button type="button" data-nav-item onClick={onOpen} className={ROW_BUTTON}>
           {folder.name}
         </button>
-        <p className="mt-0.5 text-label text-muted">
+        <p className="mt-0.5 text-caption text-muted">
           {folder.meetingCount === 0 ? "Empty" : plural(folder.meetingCount, "meeting")}
         </p>
       </div>

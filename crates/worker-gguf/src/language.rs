@@ -47,7 +47,16 @@ impl Languages {
         {
             return None;
         }
-        candidates.iter().find_map(|c| self.find(c))
+        // Hindi is easily heard as Urdu, and Tamil as a neighbour of it.
+        let near = match heard.as_str() {
+            "ur" | "mr" | "ne" | "sa" | "pa" => "hi",
+            "ml" | "te" | "kn" | "si" => "ta",
+            _ => "",
+        };
+        let close = candidates.iter().find(|c| base(c) == near);
+        close
+            .and_then(|c| self.find(c))
+            .or_else(|| candidates.iter().find_map(|c| self.find(c)))
     }
 
     /// Whether it can be left to the model to recognise the language.
@@ -131,6 +140,7 @@ mod tests {
         let one = model.choose(None, &codes(&["hi"])).unwrap();
         assert_eq!(one.as_deref(), Some("hi"));
         assert_eq!(model.correction("fr", &codes(&["ta", "hi"])).unwrap(), "hi");
+        assert_eq!(model.correction("ur", &codes(&["en", "hi"])).unwrap(), "hi");
         assert_eq!(model.correction("fr", &[]), None);
         assert_eq!(model.correction("en", &codes(&["hi", "en"])), None);
     }

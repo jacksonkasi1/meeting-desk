@@ -14,11 +14,11 @@ export function FilterBar() {
   });
 
   return (
-    <div className="mb-3 flex items-center gap-2">
+    <div className="mb-2 flex items-center gap-2">
       <SearchInput
         ref={input}
         label="Search meetings and transcripts"
-        placeholder="Search your meetings"
+        placeholder="Search meetings"
         value={text}
         onChange={(next) => set({ text: next })}
         onKeyDown={(event) => event.key === "Escape" && set({ text: "" })}

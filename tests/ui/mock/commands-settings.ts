@@ -34,6 +34,23 @@ export const settingsCommands: Commands = {
     return null;
   },
   import_model: () => null,
+  local_models: (state) => state.local,
+  use_local_model: (state, { id }) => {
+    const local = found(state.local.models.find((m) => m.id === id));
+    const like = modelOf(state, "whisper-large-v3-q5");
+    const added = {
+      ...structuredClone(like),
+      status: { kind: "installed" as const },
+      active: true,
+      unverified: true,
+      descriptor: { ...like.descriptor, id: `imported-${id}`, name: `${local.name} (from ${local.app})` },
+    };
+    for (const other of state.models) if (other.descriptor.purpose === "speech_to_text") other.active = false;
+    state.models.push(added);
+    state.local.models = state.local.models.filter((m) => m !== local);
+    bus.emit("models-changed");
+    return added;
+  },
   verify_model: () => null,
   activate_model: (state, { id }) => {
     const model = modelOf(state, id);

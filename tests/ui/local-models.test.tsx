@@ -1,0 +1,47 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { expect, it } from "vitest";
+import type { LocalModels } from "@/types";
+import { backend } from "./mock/backend";
+import { button, renderApp } from "./render-app";
+
+const HANDY = { id: "a1", name: "Whisper Large v3", app: "Handy", bytes: 1_668_741_440 };
+
+async function open(local: LocalModels) {
+  const user = await renderApp();
+  backend.state.local = local;
+  await user.click(button("AI Models"));
+  await screen.findByRole("heading", { name: "Whisper Large v3" });
+  return user;
+}
+const section = () => screen.queryByRole("region", { name: "Already on this Mac" });
+
+it("shows what other apps downloaded, without being asked", async () => {
+  await open({ models: [HANDY], unusableFrom: ["FluidVoice"] });
+  const found = within(await screen.findByRole("region", { name: "Already on this Mac" }));
+  expect(found.getByText("Downloaded by Handy · 1.7 GB")).toBeVisible();
+  expect(found.getByText("Other models of FluidVoice work only in that app.")).toBeVisible();
+});
+
+it("uses one with a single click, and stops offering it", async () => {
+  const user = await open({ models: [HANDY], unusableFrom: [] });
+  const found = within(await screen.findByRole("region", { name: "Already on this Mac" }));
+  await user.click(found.getByRole("button", { name: "Use Model" }));
+  expect(backend.called("use_local_model")).toEqual([{ id: "a1" }]);
+  expect(await screen.findByRole("heading", { name: "Whisper Large v3 (from Handy)" })).toBeVisible();
+  await waitFor(() => expect(section()).toBeNull());
+});
+
+it("stays out of the way when there is nothing, and says so when asked", async () => {
+  const user = await open({ models: [], unusableFrom: ["FluidVoice"] });
+  expect(section()).toBeNull();
+  await user.click(button("Scan This Mac"));
+  expect(await screen.findByText(/^No new models\. Other models of FluidVoice/)).toBeVisible();
+});
+
+it("finds a model that arrived since", async () => {
+  const user = await open({ models: [], unusableFrom: [] });
+  backend.state.local = { models: [HANDY], unusableFrom: [] };
+  await user.click(button("Scan This Mac"));
+  await waitFor(() => expect(section()).toBeVisible());
+  expect(screen.getByText("Found 1 model you can use")).toBeVisible();
+});

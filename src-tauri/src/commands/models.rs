@@ -70,34 +70,63 @@ pub async fn verify_model(app: AppHandle, id: String) -> Result<()> {
     .await
 }
 
-/// The new model must load successfully before it replaces the current one,
-/// so a failure leaves the working configuration in place.
+fn home(app: &AppHandle) -> Result<std::path::PathBuf> {
+    app.path()
+        .home_dir()
+        .map_err(|_| AppError::internal("The home folder was not found"))
+}
+
+/// Models that other apps have already downloaded to this Mac.
 #[tauri::command]
-pub async fn activate_model(app: AppHandle, id: String) -> Result<()> {
+pub async fn local_models(app: AppHandle) -> Result<LocalModels> {
+    blocking(move || Ok(app.state::<App>().models.local_models(&home(&app)?))).await
+}
+
+/// Adds one of them and uses it at once. One that does not work here is
+/// taken out again, and the model in use stays.
+#[tauri::command]
+pub async fn use_local_model(app: AppHandle, id: String) -> Result<ModelInfo> {
     blocking(move || {
-        let state = app.state::<App>();
-        let store = &state.engine.store;
-        let info = state
-            .models
-            .models(&store.settings()?)
-            .into_iter()
-            .find(|m| m.descriptor.id == id)
-            .ok_or_else(|| {
-                AppError::new(ErrorCode::ModelMissing, "This model is not installed.")
-            })?;
-        state.models.validate_activation(&id)?;
-        let mut settings = store.settings()?;
-        match info.descriptor.purpose {
-            ModelPurpose::SpeechToText => settings.speech_model = id,
-            ModelPurpose::SpeakerDiarization => settings.speaker_model = id,
-            ModelPurpose::VoiceActivity => return Ok(()),
+        let models = &app.state::<App>().models;
+        let info = models.add_local(&home(&app)?, &id)?;
+        let id = &info.descriptor.id;
+        let result = activate(&app, id);
+        if result.is_err() && info.unverified {
+            let _ = models.remove(id);
         }
-        store.save_settings(&settings)?;
         changed(&app);
-        let _ = app.emit("settings-changed", ());
-        Ok(())
+        result.map(|()| info)
     })
     .await
+}
+
+/// The new model must load successfully before it replaces the current one,
+/// so a failure leaves the working configuration in place.
+fn activate(app: &AppHandle, id: &str) -> Result<()> {
+    let state = app.state::<App>();
+    let store = &state.engine.store;
+    let info = state
+        .models
+        .models(&store.settings()?)
+        .into_iter()
+        .find(|m| m.descriptor.id == id)
+        .ok_or_else(|| AppError::new(ErrorCode::ModelMissing, "This model is not installed."))?;
+    state.models.validate_activation(id)?;
+    let mut settings = store.settings()?;
+    match info.descriptor.purpose {
+        ModelPurpose::SpeechToText => settings.speech_model = id.into(),
+        ModelPurpose::SpeakerDiarization => settings.speaker_model = id.into(),
+        ModelPurpose::VoiceActivity => return Ok(()),
+    }
+    store.save_settings(&settings)?;
+    changed(app);
+    let _ = app.emit("settings-changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn activate_model(app: AppHandle, id: String) -> Result<()> {
+    blocking(move || activate(&app, &id)).await
 }
 
 #[tauri::command]
