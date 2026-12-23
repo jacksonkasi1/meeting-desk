@@ -16,7 +16,11 @@ candidateLanguages: Array<string>,
 /**
  * Last used microphones.
  */
-sources: Array<TrackSource>, speechModel: string, speakerModel: string, hardwareAcceleration: boolean, 
+sources: Array<TrackSource>, 
+/**
+ * Also record what the Mac plays: the other people on a call.
+ */
+computerSound: boolean, speechModel: string, speakerModel: string, hardwareAcceleration: boolean, 
 /**
  * Seconds an idle model stays loaded.
  */

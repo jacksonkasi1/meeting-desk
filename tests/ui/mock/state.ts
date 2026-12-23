@@ -1,4 +1,5 @@
 import type { Folder, InputDevice, LiveTranscript, LocalModels, MicPermission, RecordingStatus, TrackLevel, TrackSource, Transcript } from "@/types";
+import { computerSource, isComputer } from "@/lib/sources";
 import type { SavedVersion } from "./commands-transcript";
 import { saidBefore } from "./live";
 import { makeJobs, makeMeetings } from "./meetings";
@@ -19,6 +20,7 @@ export type Scenario =
   | "mic-silent"
   | "mic-one"
   | "mic-none"
+  | "call-denied"
   | "no-model"
   | "no-speaker-model"
   | "speaker-model-added"
@@ -35,7 +37,7 @@ const DEVICES: InputDevice[] = [
 export const makeLevels = (sources: TrackSource[]): TrackLevel[] =>
   sources.map((source, index) => ({
     index,
-    label: DEVICES.find((d) => d.id === source.deviceId)?.name ?? "Microphone",
+    label: isComputer(source) ? "Computer sound" : DEVICES.find((d) => d.id === source.deviceId)?.name ?? "Microphone",
     rmsDb: -90,
     peakDb: -90,
     clipping: false,
@@ -71,6 +73,7 @@ export function makeState(scenario: Scenario) {
     info: makeSystemInfo(),
     devices: structuredClone(DEVICES),
     permission: "granted" as MicPermission,
+    computerPermission: "granted" as MicPermission,
     testing: null as TrackSource[] | null,
     recording: null as RecordingStatus | null,
     live: null as LiveTranscript | null,
@@ -79,6 +82,7 @@ export function makeState(scenario: Scenario) {
     versions: new Map<string, SavedVersion[]>(),
   };
   if (scenario === "mic-denied") state.permission = "denied";
+  if (scenario === "call-denied") state.computerPermission = "denied";
   if (scenario === "mic-new") state.permission = "not_determined";
   if (scenario === "mic-one") state.devices.length = 1;
   if (scenario === "mic-none") state.devices.length = 0;
@@ -109,7 +113,8 @@ export function makeState(scenario: Scenario) {
   if (scenario === "recording" || live || troubled) {
     state.settings.liveTranscript = live;
     const ids = troubled ? ["builtin", "usb", "headset"] : ["builtin"];
-    const sources = ids.map((deviceId) => ({ deviceId, separateChannels: false, participant: null }));
+    const microphones = ids.map((deviceId) => ({ deviceId, separateChannels: false, participant: null }));
+    const sources = [...microphones, computerSource()];
     state.recording = { ...makeRecording("Board preparation", sources), elapsedMs: 754_000 };
   }
   if (live) {

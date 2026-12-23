@@ -3,6 +3,7 @@
 
 pub mod align;
 pub mod duplicates;
+mod echo;
 mod engine;
 pub mod languages;
 mod legible;

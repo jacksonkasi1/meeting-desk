@@ -24,13 +24,14 @@ async function openSetup(scenario: Parameters<typeof renderApp>[0] = "recording"
 
 const builtin = { deviceId: "builtin", separateChannels: false, participant: null };
 const usb = { deviceId: "usb", separateChannels: false, participant: null };
+const computer = { deviceId: "computer-sound", separateChannels: false, participant: null };
 
 it("records at once with the usual microphone, language and a title", async () => {
   await start();
   expect(await screen.findByRole("timer")).toBeVisible();
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(backend.called("start_recording")).toEqual([
-    { title: expect.stringMatching(/ meeting, /), sources: [builtin], language: null },
+    { title: expect.stringMatching(/ meeting, /), sources: [builtin, computer], language: null },
   ]);
   expect(button("Microphone and language: MacBook Pro Microphone, Auto-detect")).toBeEnabled();
 });
@@ -42,7 +43,7 @@ it("remembers the microphones and the default language", async () => {
   });
   await user.click(await screen.findByRole("button", { name: "Start Recording" }));
   await screen.findByRole("timer");
-  expect(backend.called("start_recording")[0]).toMatchObject({ sources: [usb], language: "ta" });
+  expect(backend.called("start_recording")[0]).toMatchObject({ sources: [usb, computer], language: "ta" });
 });
 
 it("starts only one recording however often it is asked", async () => {
@@ -114,15 +115,15 @@ it("changes the language while recording", async () => {
 it("changes the microphones and their options while recording", async () => {
   const { user, panel } = await openSetup();
   await user.click(panel.getByRole("checkbox", { name: /USB audio/ }));
-  await waitFor(() => expect(backend.state.recording?.sources).toEqual([builtin, usb]));
+  await waitFor(() => expect(backend.state.recording?.sources).toEqual([builtin, usb, computer]));
   await user.click(panel.getByRole("checkbox", { name: /MacBook Pro/ }));
-  await waitFor(() => expect(backend.state.recording?.sources).toEqual([usb]));
+  await waitFor(() => expect(backend.state.recording?.sources).toEqual([usb, computer]));
   await user.click(panel.getByRole("button", { name: "Advanced" }));
   await user.type(panel.getByLabelText(/Participant name/), "Meera");
   // Reopening the microphone for every letter would leave gaps.
   expect(backend.called("set_recording_sources")).toHaveLength(2);
   await user.keyboard("{Escape}");
-  await waitFor(() => expect(backend.state.recording?.sources).toEqual([{ ...usb, participant: "Meera" }]));
+  await waitFor(() => expect(backend.state.recording?.sources).toEqual([{ ...usb, participant: "Meera" }, computer]));
   expect(await screen.findByRole("button", { name: /USB audio interface, Auto-detect/ })).toBeVisible();
 });
 
@@ -170,8 +171,8 @@ it("stays reachable from every screen and leaves when stopped elsewhere", async 
 it("shows every track's state and the warnings", async () => {
   const user = await renderApp("warnings");
   await user.click(await screen.findByRole("button", { name: /Board preparation/ }));
-  const tracks = within(screen.getByRole("list", { name: "Microphones" }));
-  expect(tracks.getAllByRole("meter")).toHaveLength(3);
+  const tracks = within(screen.getByRole("list", { name: "Sound being recorded" }));
+  expect(tracks.getAllByRole("meter")).toHaveLength(4);
   expect(tracks.getByText("Disconnected")).toBeVisible();
   expect(tracks.getByText("No sound")).toBeVisible();
   expect(screen.getByText(/less than 2 GB free/)).toBeVisible();

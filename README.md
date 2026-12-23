@@ -4,7 +4,7 @@ A macOS app that records meetings, writes down what was said and labels who spok
 
 ## What you need
 
-- A Mac with Apple Silicon and macOS 13 or later.
+- A Mac with Apple Silicon and macOS 14.2 or later.
 - Free disk space for the models. Each model's size is shown before you download it.
 - 16 GB of memory or more to see words while you record. Other Macs make the transcript after the meeting.
 
@@ -23,7 +23,7 @@ The version you use is shown at the bottom of **Settings**, **General**. The [ch
 1. Open **AI Models**.
 2. Choose a speech model and download it. The recommended one is marked. Then choose **Use Model**.
 3. Download the speaker model too. Without it you still get the full text, but not who said what.
-4. Choose **Start Recording**. It records at once. Allow the microphone when macOS asks. You can change the title, microphone and language while it records.
+4. Choose **Start Recording**. It records at once. Allow the microphone when macOS asks. macOS then asks once more, for the sound of your Mac: choose **Allow** there too, or the other people on a call are not recorded. You can change the title, microphone and language while it records.
 
 Do you use Handy or FluidVoice? Models they have already downloaded appear under **Already on this Mac**. Choose **Use Model**; nothing is downloaded again. This includes FluidVoice's Cohere, Parakeet and speaker models on macOS 26 or newer.
 
@@ -38,7 +38,7 @@ No internet on this Mac? Download the model files on another computer and use **
 
 ## How a meeting flows
 
-1. **Record** with one or more microphones, or **import** a WAV, MP3, M4A or FLAC file. Your original file is not changed.
+1. **Record** with one or more microphones. On a call, the other people are recorded too, also when you wear headphones. This works with any app: Discord, Zoom, Teams, or Google Meet in a browser. Or **import** a WAV, MP3, M4A or FLAC file. Your original file is not changed.
 2. On a Mac with enough memory, words appear while people speak. This is a draft without speakers.
 3. When you stop, the transcript is made for you. A small card in the sidebar shows the progress. You can keep working, or quit. Unfinished work continues the next time you open the app.
 4. **Review** the transcript. Play a passage, correct the text, name the speakers. Passages the app is unsure about are marked.
@@ -52,7 +52,8 @@ While it records you can look at other meetings, models and settings. The record
 - Speaker labels can be wrong, most often in quick replies, when people speak at once, and with voices that sound alike.
 - The app does not know who people are. You name the speakers in each meeting.
 - Languages differ in quality, and not every model knows every language.
-- It records microphones only. It does not capture the sound of video calls from your Mac.
+- Everything your Mac plays while you record is recorded, also music and notification sounds. To record your microphone only, turn off **Record the other people on calls** in **Settings**, **Recording**.
+- Meeting Desk does not tell the other people that you are recording. Ask them first; in many places you have to.
 - There is no summary and no calendar connection.
 - If the app's Keychain items are deleted, existing meetings cannot be opened again.
 - The app is not notarised by Apple, so macOS warns about it on other Macs.

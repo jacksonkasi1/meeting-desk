@@ -48,6 +48,8 @@ pub struct Settings {
     pub candidate_languages: Vec<String>,
     /// Last used microphones.
     pub sources: Vec<TrackSource>,
+    /// Also record what the Mac plays: the other people on a call.
+    pub computer_sound: bool,
     pub speech_model: String,
     pub speaker_model: String,
     pub hardware_acceleration: bool,
@@ -77,6 +79,7 @@ impl Default for Settings {
             default_language: None,
             candidate_languages: vec![],
             sources: vec![],
+            computer_sound: true,
             speech_model: "whisper-large-v3".into(),
             speaker_model: "pyannote-segmentation-3.0-wespeaker".into(),
             hardware_acceleration: true,

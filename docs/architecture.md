@@ -18,7 +18,7 @@ Related: [audio pipeline](audio-pipeline.md), [models](model-management.md), [se
 
 ## From sound to transcript
 
-1. **Capture.** `md-audio` records each microphone as its own track and hands it over in blocks. The store encrypts each block before writing it. An imported file is decoded into the same blocks by its job.
+1. **Capture.** `md-audio` records each microphone, and the sound the Mac plays, as its own track and hands it over in blocks. The store encrypts each block before writing it. An imported file is decoded into the same blocks by its job.
 2. **Queue.** Stopping a recording or importing a file adds a job. The database holds the jobs, so they survive a restart.
 3. **Prepare.** The job checks that the speech model knows the chosen language.
 4. **Transcribe.** Speech detection finds the speech. The language step below decides the window borders. Each window is at most 28 seconds, is cut in silence, and is transcribed on its own.
@@ -28,7 +28,7 @@ Related: [audio pipeline](audio-pipeline.md), [models](model-management.md), [se
 
 Finished windows, stretches and language answers are saved as checkpoints in the encrypted database. A retry or a restart continues from them. Checkpoints are deleted when the job completes.
 
-Without an installed speaker model, steps 5 and the voice check are skipped and the meeting is still completed: the transcript has no speakers, except on a microphone the user assigned to a person, and the meeting's `speaker_model` stays empty. Transcribing again after installing the model adds the speakers.
+Without an installed speaker model, steps 5 and the voice check are skipped and the meeting is still completed: the transcript has no speakers, except on a microphone the user assigned to a person and on a call, where the people in the room and the people on the call are two speakers, and the meeting's `speaker_model` stays empty. Transcribing again after installing the model adds the speakers.
 
 The speech model is unloaded before the speaker model loads, unless the Mac has at least 48 GB of memory and idle unloading is not set to zero. When memory is short for the next model, idle ones are closed first (`make_room` in `crates/inference/src/host/mod.rs`).
 
@@ -56,6 +56,16 @@ Voice data exists only in the job's checkpoints. It is never used to recognise a
 ### Duplicates (`duplicates.rs`)
 
 Two microphones can record the same sentence. When the same words appear on both at the same time, the quieter copy is removed. A doubtful case is flagged for review.
+
+### Calls (`echo.rs`, `speakers.rs`)
+
+The "Computer sound" track holds the people on the other side of a call.
+
+- **Loudspeakers.** The microphone hears them again, later and changed by the room. For each half minute the loudness of both tracks in eight bands is compared to find the delay and strength of that echo. Moments of the microphone that the echo explains are silenced, in memory and for the models only. The recording is not changed. Without an echo, as with headphones, nothing is removed.
+- **Repeats.** If the same words still appear on both, the copy from the call is kept.
+- **People.** Someone in the room and someone on the call are never joined, however alike they sound.
+
+`python3 tests/fixtures/make.py <folder> calls` makes test calls, which the `speakers` example then counts.
 
 ## Live preview (`live.rs`)
 
@@ -184,7 +194,7 @@ Arguments are in camelCase. Every command can fail with an `AppError`, except `m
 |---|---|
 | Meetings | `list_meetings(query)`: MeetingListItem[], `rename_meeting(id,title)`, `delete_meeting(id)`, `finish_review(id)`: Meeting, `meeting_overview(id)`: MeetingOverview, `reveal_meeting_audio(id)` (shows the encrypted audio in Finder; the path is built in Rust) |
 | Folders | `list_folders()`: Folder[], `create_folder(name)`: Folder, `rename_folder(id,name)`, `delete_folder(id)` (its meetings stay), `set_meeting_folder(meetingId,folderId)`: Meeting |
-| Recording | `list_input_devices()`, `mic_permission()`, `request_mic_permission()`, `open_mic_settings()`, `start_mic_test(sources)`, `mic_test_levels()`: TrackLevel[], `stop_mic_test()`, `start_recording(title,sources,language)`: RecordingStatus, `set_recording_language(language)`: RecordingStatus, `set_recording_sources(sources)`: RecordingStatus (the same recording goes on; each new microphone gets its own track), `pause_recording()`, `resume_recording()`, `stop_recording()`: Meeting, `recording_status()`: RecordingStatus or null, `live_transcript(meetingId)`: LiveTranscript or null, `early_notices()`: AppError[] from before the window was ready |
+| Recording | `list_input_devices()`, `mic_permission()`, `request_mic_permission()`, `open_mic_settings()`, the same three for the sound of the Mac (`computer_sound_permission()`, `request_computer_sound_permission()`, `open_computer_sound_settings()`), `start_mic_test(sources)`, `mic_test_levels()`: TrackLevel[], `stop_mic_test()`, `start_recording(title,sources,language)`: RecordingStatus, `set_recording_language(language)`: RecordingStatus, `set_recording_sources(sources)`: RecordingStatus (the same recording goes on; each new microphone gets its own track), `pause_recording()`, `resume_recording()`, `stop_recording()`: Meeting, `recording_status()`: RecordingStatus or null, `live_transcript(meetingId)`: LiveTranscript or null, `early_notices()`: AppError[] from before the window was ready |
 | Import | `pick_audio_files()`: string[], `import_audio(path,language,separateChannels)`: Meeting |
 | Transcript | `get_transcript(meetingId)`, `edit_segment(id,text)`, `reassign_segment(id,speakerId)`, `reassign_to_new_speaker(id,name)`, `set_segment_flag(id,flagged)`, `rename_speaker(id,name)`, `merge_speakers(fromId,intoId)`, `undo_edit(meetingId)`; each edit returns the updated Transcript. `play_segment(id)`, `stop_playback()` |
 | Queue | `list_jobs()`: Job[], `cancel_job(id)`, `retry_job(id)`, `transcribe_again(meetingId)` |

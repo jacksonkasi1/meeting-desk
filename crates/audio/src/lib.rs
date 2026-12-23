@@ -7,6 +7,8 @@
 
 mod capture;
 mod clock;
+#[cfg(target_os = "macos")]
+mod computer;
 mod decode;
 mod devices;
 mod drift;
@@ -17,6 +19,8 @@ mod permission;
 mod player;
 
 pub use capture::{Capture, CaptureConfig, CaptureReport, CaptureTrack};
+#[cfg(target_os = "macos")]
+pub use computer::{computer_permission, request_computer_permission};
 pub use decode::decode_file;
 pub use devices::input_devices;
 pub use permission::{mic_permission, request_mic_permission};

@@ -2,7 +2,7 @@
 
 use std::sync::atomic::Ordering;
 
-use md_types::ErrorCode;
+use md_types::{ErrorCode, TrackSource, COMPUTER_SOUND};
 
 use super::support::*;
 
@@ -34,6 +34,25 @@ fn a_new_microphone_continues_the_same_recording_on_its_own_track() {
     assert_eq!(first.spans().last().unwrap().1, 12_500_000);
     assert_eq!(second.spans()[0], (12_500_000, 17_500_000, true));
     assert_eq!(rig.capture.blocks_written(), 3);
+}
+
+#[test]
+fn the_other_people_on_a_call_stay_when_the_microphone_changes() {
+    let (a, b, call) = (FakeDevice::new(1), FakeDevice::new(1), FakeDevice::new(1));
+    let mut rig = open(&[(&a, false)], config());
+    rig.plug("other", &b);
+    rig.plug(COMPUTER_SOUND, &call);
+    let mut signal = Signal::default();
+    rig.start();
+    rig.switch(&[source("fake:0", false), TrackSource::computer()])
+        .unwrap();
+    rig.play(&[&a, &call], 40, &mut signal);
+    rig.switch(&[source("other", false), TrackSource::computer()])
+        .unwrap();
+    rig.play(&[&b, &call], 40, &mut signal);
+    assert_eq!(call.opens.load(Ordering::Relaxed), 1);
+    assert!(rig.capture.levels().iter().all(|l| l.connected));
+    rig.capture.stop().unwrap();
 }
 
 #[test]

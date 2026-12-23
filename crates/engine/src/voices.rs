@@ -48,10 +48,16 @@ pub enum Verdict {
 }
 
 pub fn judge(voice: &[f32], assigned: Option<usize>, known: &[Vec<f32>]) -> Verdict {
-    let score = |s: usize| known.get(s).map_or(-1.0, |k| cosine(voice, k));
+    let score = |s: usize| match known.get(s) {
+        Some(k) if !k.is_empty() => cosine(voice, k),
+        _ => -1.0,
+    };
     let Some(best) = (0..known.len()).max_by(|a, b| score(*a).total_cmp(&score(*b))) else {
         return Verdict::Agrees;
     };
+    if score(best) <= -1.0 {
+        return Verdict::Agrees;
+    }
     if assigned == Some(best) {
         return Verdict::Agrees;
     }

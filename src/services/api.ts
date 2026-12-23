@@ -67,6 +67,10 @@ export const api = {
   micPermission: () => call<MicPermission>("mic_permission"),
   requestMicPermission: () => call<MicPermission>("request_mic_permission"),
   openMicSettings: () => call<unknown>("open_mic_settings"),
+  /** Whether what the Mac plays may be recorded: the other people on a call. */
+  computerSoundPermission: () => call<MicPermission>("computer_sound_permission"),
+  requestComputerSoundPermission: () => call<MicPermission>("request_computer_sound_permission"),
+  openComputerSoundSettings: () => call<unknown>("open_computer_sound_settings"),
   startMicTest: (sources: TrackSource[]) => call<unknown>("start_mic_test", { sources }),
   micTestLevels: () => call<TrackLevel[]>("mic_test_levels"),
   stopMicTest: () => call<unknown>("stop_mic_test"),

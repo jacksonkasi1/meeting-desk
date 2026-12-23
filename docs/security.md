@@ -8,7 +8,7 @@ Protected against someone who gets the files but not the unlocked Mac account: a
 
 Not protected against:
 
-- Software running as the same user or as root while the Mac is unlocked. It can read process memory, record the microphone, or ask the Keychain.
+- Software running as the same user or as root while the Mac is unlocked. It can read process memory, record the microphone and the sound of the Mac, or ask the Keychain.
 - A person at the unlocked Mac.
 - Anyone who has both the files and the Keychain items.
 - Rollback. Restoring an older copy of the whole data folder is not noticed.

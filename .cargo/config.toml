@@ -1,5 +1,5 @@
-# The app must run on every Apple Silicon Mac from macOS 13, not only on the
-# one that built it. Changing these needs `cargo clean`.
+# The app must run on every Apple Silicon Mac the app supports, not
+# only on the one that built it. Changing these needs `cargo clean`.
 [env]
-MACOSX_DEPLOYMENT_TARGET = "13.0" # as in src-tauri/tauri.conf.json
+MACOSX_DEPLOYMENT_TARGET = "13.0" # the app itself asks for more, see src-tauri/tauri.conf.json
 GGML_NATIVE = "OFF" # otherwise whisper.cpp uses this Mac's own instructions

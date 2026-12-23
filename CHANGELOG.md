@@ -2,6 +2,25 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/vtshreeram/meeting-desk/releases).
 
+## 0.1.7 (23 December 2026)
+
+### New
+
+- **The other people on your calls are recorded.** Before, only your microphone was, so a friend on Discord was missing when you wore headphones. It works with any app that plays sound on your Mac, also Google Meet in a browser, and it does not record your screen.
+- You and the people on the call are always kept apart as different speakers, also without a speaker model.
+- **Record the other people on calls** in **Settings → Recording** turns this off. While recording, use **Other people on the call**.
+
+### Fixed
+
+- With loudspeakers, what the other person says is not written a second time from your microphone.
+
+### Known
+
+- macOS asks for permission to record the sound of your Mac when you first record, and again after an update. Choose **Allow**.
+- Everything your Mac plays is recorded, also music and notifications.
+- Calls recorded with an earlier version cannot get the other person's voice back.
+- Meeting Desk now needs macOS 14.2 or later.
+
 ## 0.1.6 (23 December 2026)
 
 ### New

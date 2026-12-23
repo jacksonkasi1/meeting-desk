@@ -1,9 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
+import { usePolling } from "@/hooks/use-polling";
 import { api, toAppError } from "@/services/api";
 import type { AppError, InputDevice, MicPermission } from "@/types";
-
-/** There is no device event, so plugging in a microphone is found by asking. */
-const POLL_MS = 3000;
 
 export interface Devices {
   permission: MicPermission | null;
@@ -29,14 +27,8 @@ export function useDevices(): Devices {
     }
   }, []);
 
-  useEffect(() => {
-    const first = setTimeout(() => void refresh(), 0);
-    const timer = setInterval(() => void refresh(), POLL_MS);
-    return () => {
-      clearTimeout(first);
-      clearInterval(timer);
-    };
-  }, [refresh]);
+  // There is no device event, so plugging in a microphone is found by asking.
+  usePolling(refresh);
 
   const requestPermission = async () => {
     try {

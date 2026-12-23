@@ -1,4 +1,5 @@
-import type { TrackLevel } from "@/types";
+import { isComputer, isComputerLevel, microphonesOf } from "@/lib/sources";
+import type { TrackLevel, TrackSource } from "@/types";
 import type { Commands } from "./backend";
 import { bus } from "./bus";
 import { enqueue } from "./commands-meetings";
@@ -29,6 +30,10 @@ function tick(state: State, now = Date.now()): void {
   bus.emit("recording-status", live);
 }
 
+/** Without permission the recording runs with the microphones alone. */
+const opened = (state: State, sources: TrackSource[]): TrackSource[] =>
+  state.computerPermission === "granted" ? sources : microphonesOf(sources);
+
 let timer: ReturnType<typeof setInterval> | undefined;
 
 /** Stops the status events of a state that is being replaced. */
@@ -45,6 +50,9 @@ export const recordingCommands: Commands = {
   mic_permission: (state) => state.permission,
   request_mic_permission: (state) => (state.permission = "granted"),
   open_mic_settings: () => null,
+  computer_sound_permission: (state) => state.computerPermission,
+  request_computer_sound_permission: (state) => (state.computerPermission = "granted"),
+  open_computer_sound_settings: () => null,
   start_mic_test: (state, { sources }) => {
     if (state.recording) fail("invalid_state", "A recording is already using the microphone.");
     state.testing = sources;
@@ -61,20 +69,23 @@ export const recordingCommands: Commands = {
   start_recording: (state, { title, sources, language }) => {
     if (state.recording) fail("invalid_state", "A recording is already in progress.");
     state.testing = null;
-    state.recording = makeRecording(title, sources, language);
-    if (state.scenario === "mic-silent") state.recording.levels.forEach((level) => (level.silent = true));
+    state.recording = makeRecording(title, opened(state, sources), language);
+    if (state.scenario === "mic-silent") state.recording.levels.forEach((level) => (level.silent = !isComputerLevel(level)));
     if (state.settings.liveTranscript && state.scenario !== "no-model") {
       state.live = { meetingId: "m-live", state: "starting", message: null, lines: [] };
     }
     run(state);
-    state.settings.sources = sources;
+    state.settings.sources = microphonesOf(sources);
     bus.emit("settings-changed");
     return state.recording;
   },
   set_recording_language: (state, { language }) =>
     Object.assign(found(state.recording ?? undefined), { language }),
   set_recording_sources: (state, { sources }) => {
-    state.settings.sources = sources;
+    if (state.computerPermission !== "granted" && sources.some(isComputer)) {
+      fail("permission_denied", "Meeting Desk may not record the sound of this Mac.");
+    }
+    state.settings.sources = microphonesOf(sources);
     bus.emit("settings-changed");
     return Object.assign(found(state.recording ?? undefined), { sources, levels: makeLevels(sources) });
   },

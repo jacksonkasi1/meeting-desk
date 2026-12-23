@@ -2348,7 +2348,7 @@ dependencies = [
 
 [[package]]
 name = "md-audio"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "block2",
  "handy-cpal",
@@ -2358,6 +2358,9 @@ dependencies = [
  "md-types",
  "objc2",
  "objc2-av-foundation",
+ "objc2-core-audio",
+ "objc2-core-foundation",
+ "objc2-foundation",
  "rubato",
  "symphonia",
  "zeroize",
@@ -2365,7 +2368,7 @@ dependencies = [
 
 [[package]]
 name = "md-engine"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "libc",
  "log",
@@ -2382,7 +2385,7 @@ dependencies = [
 
 [[package]]
 name = "md-inference"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "libc",
  "log",
@@ -2400,7 +2403,7 @@ dependencies = [
 
 [[package]]
 name = "md-store"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "aes-gcm",
  "getrandom 0.3.4",
@@ -2419,7 +2422,7 @@ dependencies = [
 
 [[package]]
 name = "md-types"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -2429,7 +2432,7 @@ dependencies = [
 
 [[package]]
 name = "md-worker-core"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "libc",
  "md-types",
@@ -2440,7 +2443,7 @@ dependencies = [
 
 [[package]]
 name = "md-worker-fluid"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "md-types",
  "md-worker-core",
@@ -2451,7 +2454,7 @@ dependencies = [
 
 [[package]]
 name = "md-worker-gguf"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "md-types",
  "md-worker-core",
@@ -2462,7 +2465,7 @@ dependencies = [
 
 [[package]]
 name = "meeting-desk"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "block2",
  "env_logger",
@@ -2794,7 +2797,9 @@ version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e1eebcea8b0dbff5f7c8504f3107c68fc061a3eb44932051c8cf8a68d969c3b2"
 dependencies = [
+ "block2",
  "dispatch2",
+ "libc",
  "objc2",
  "objc2-core-audio-types",
  "objc2-core-foundation",

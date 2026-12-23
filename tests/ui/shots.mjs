@@ -69,6 +69,11 @@ export const SHOTS = {
   } },
   "11-start-change": { scenario: "live", act: then((p) => button(p, /Board preparation/), (p) => button(p, /^Microphone and language/), (p) => p.getByRole("checkbox", { name: /USB/ }).click()) },
   "12-start-change-advanced": { scenario: "recording", act: then((p) => button(p, /Board preparation/), (p) => button(p, /^Microphone and language/), (p) => button(p, "Advanced")) },
+  "12b-start-change-call-denied": { scenario: "call-denied", act: then((p) => button(p, "Start Recording"), (p) => button(p, /^Microphone and language/)) },
+  "12c-call-not-recorded": { scenario: "call-denied", act: async (p) => {
+    await button(p, "Start Recording");
+    await p.getByText(/aren't being recorded/).waitFor();
+  } },
   "13-start-denied": { scenario: "mic-denied", act: (p) => button(p, "Start Recording") },
   "14-start-no-microphone": { scenario: "mic-none", act: (p) => button(p, "Start Recording") },
   "15-start-silent": { scenario: "mic-silent", act: async (p) => {
@@ -186,6 +191,7 @@ export const SHOTS = {
   "79c-models-no-speaker": { scenario: "no-speaker-model", act: (p) => nav(p, "AI Models") },
   "80-settings-general": { act: settings("General") },
   "81-settings-recording": { act: then(settings("Recording"), (p) => button(p, "Test Microphones")) },
+  "81b-settings-call-denied": { scenario: "call-denied", act: settings("Recording") },
   "82-settings-recording-advanced": { act: then(settings("Recording"), (p) => button(p, "Advanced")) },
   "82b-settings-live-unsupported": { scenario: "live-off", act: settings("Recording") },
   "83-settings-privacy": { act: settings("Privacy") },

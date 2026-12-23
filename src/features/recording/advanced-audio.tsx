@@ -1,7 +1,7 @@
 import { useId } from "react";
 import { Disclosure } from "@/components/ui/disclosure";
 import { DraftInput } from "@/components/ui/draft-input";
-import { Switch } from "@/components/ui/switch";
+import { SwitchField } from "@/components/ui/switch-field";
 import type { InputDevice, TrackSource } from "@/types";
 
 interface AdvancedAudioProps {
@@ -60,20 +60,16 @@ function SourceOptions({ device, source, named, onChange }: SourceOptionsProps) 
     <fieldset className="space-y-3">
       <legend className={named ? "mb-2 text-label font-medium" : "sr-only"}>{device.name}</legend>
       {device.channels > 1 && (
-        <div className="flex items-center justify-between gap-4">
-          <div className="text-label">
-            Record each channel separately
-            <p className="text-caption text-muted">For a device with several microphones plugged in.</p>
-          </div>
-          <Switch
-            label={`Record each channel of ${device.name} separately`}
-            checked={source.separateChannels}
-            // Several channels cannot belong to one named person.
-            onChange={(separateChannels) =>
-              onChange({ separateChannels, participant: separateChannels ? null : source.participant })
-            }
-          />
-        </div>
+        <SwitchField
+          label="Record each channel separately"
+          hint="For a device with several microphones plugged in."
+          fullLabel={`Record each channel of ${device.name} separately`}
+          checked={source.separateChannels}
+          // Several channels cannot belong to one named person.
+          onChange={(separateChannels) =>
+            onChange({ separateChannels, participant: separateChannels ? null : source.participant })
+          }
+        />
       )}
       {!source.separateChannels && (
         <div>

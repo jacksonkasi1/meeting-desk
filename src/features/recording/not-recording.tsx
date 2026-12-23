@@ -4,6 +4,7 @@ import { COLUMN } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { ErrorNote, Note } from "@/components/ui/note";
 import { cn } from "@/lib/cn";
+import type { Access } from "@/services/access";
 import { startRecording } from "@/stores/nav";
 import { type StartProblem, useStarting } from "@/stores/starting";
 import { PermissionNote } from "./permission-note";
@@ -11,8 +12,9 @@ import { PermissionNote } from "./permission-note";
 /** The recording screen before a recording runs: starting, or why it can't. */
 export function NotRecording() {
   const phase = useStarting((s) => s.phase);
+  const asks = useStarting((s) => s.asks);
   const problem = useStarting((s) => s.problem);
-  if (phase !== "idle") return <Starting asking={phase === "asking"} />;
+  if (phase !== "idle") return <Starting asks={phase === "asking" ? asks : null} />;
   if (problem) return <CannotStart problem={problem} />;
   return (
     <EmptyState
@@ -27,12 +29,17 @@ export function NotRecording() {
   );
 }
 
-function Starting({ asking }: { asking: boolean }) {
+const ASKING: Record<Access, string> = {
+  microphone: "Allow Meeting Desk to use the microphone, and recording starts.",
+  computer: "Allow Meeting Desk to record the other people on your call. Recording starts once you choose.",
+};
+
+function Starting({ asks }: { asks: Access | null }) {
   return (
     <div role="status" className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
       <LoaderCircle aria-hidden className="size-6 animate-spin text-muted" />
       <p className="text-reading text-muted">
-        {asking ? "Allow Meeting Desk to use the microphone, and recording starts." : "Starting…"}
+        {asks ? ASKING[asks] : "Starting…"}
       </p>
     </div>
   );
@@ -53,7 +60,7 @@ function CannotStart({ problem }: { problem: StartProblem }) {
 function Problem({ problem }: { problem: StartProblem }) {
   switch (problem.kind) {
     case "permission":
-      return <PermissionNote permission={problem.permission} onRequest={startRecording} />;
+      return <PermissionNote access="microphone" permission={problem.permission} onRequest={startRecording} />;
     case "no-microphone":
       return (
         <Note tone="warn" role="alert">

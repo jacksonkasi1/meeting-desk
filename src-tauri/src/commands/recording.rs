@@ -24,6 +24,21 @@ pub fn open_mic_settings() -> Result<()> {
     platform::open_microphone_settings()
 }
 
+#[tauri::command]
+pub fn computer_sound_permission() -> MicPermission {
+    md_audio::computer_permission()
+}
+
+#[tauri::command]
+pub async fn request_computer_sound_permission() -> Result<MicPermission> {
+    blocking(|| Ok(md_audio::request_computer_permission())).await
+}
+
+#[tauri::command]
+pub fn open_computer_sound_settings() -> Result<()> {
+    platform::open_computer_sound_settings()
+}
+
 /// Opens the microphones to show levels. Nothing is kept.
 #[tauri::command]
 pub async fn start_mic_test(app: AppHandle, sources: Vec<TrackSource>) -> Result<()> {
@@ -81,7 +96,9 @@ pub async fn start_recording(
 }
 
 /// Only remembers the microphones; they are already recording.
-fn remember_sources(app: &AppHandle, sources: Vec<TrackSource>) {
+/// Whether the sound of the Mac is recorded has a setting of its own.
+fn remember_sources(app: &AppHandle, mut sources: Vec<TrackSource>) {
+    sources.retain(|s| !s.is_computer());
     let state = app.state::<App>();
     let store = &state.engine.store;
     let saved = store.settings().and_then(|settings| {

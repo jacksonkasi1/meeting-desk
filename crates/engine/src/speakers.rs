@@ -1,7 +1,7 @@
 //! Joins the diarizer's per-stretch speaker numbers into meeting-wide
 //! speakers, so someone who returns after an hour keeps their label.
 
-use md_types::SpeakerTurn;
+use md_types::{SpeakerTurn, Track};
 
 /// Minimum mean cosine similarity to treat two voices as one person. Tuned on
 /// the default embedding model; see docs/benchmark-results.md.
@@ -23,10 +23,31 @@ const SEVERAL_MS: i64 = 6_000;
 const BRIEF_MS: i64 = 8_000;
 const BRIEF_SAME_VOICE: f32 = 0.45;
 
+/// Where a voice was heard. The Mac never plays the person who sits at it, so
+/// nobody is on both sides, however alike two people sound.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    Room,
+    Call,
+}
+
+impl Side {
+    pub const COUNT: usize = 2;
+
+    pub fn of(track: &Track) -> Self {
+        if track.is_computer() {
+            Self::Call
+        } else {
+            Self::Room
+        }
+    }
+}
+
 /// One speaker as the diarizer saw them in one stretch of one track.
 #[derive(Debug, Clone)]
 pub struct LocalSpeaker {
     pub track: u32,
+    pub side: Side,
     pub stretch: u32,
     pub speech_ms: i64,
     /// Length of the excerpts where nobody else speaks, see [`clean_excerpts`].
@@ -52,7 +73,8 @@ pub fn reconcile(locals: &[LocalSpeaker], expected: Option<u32>) -> Vec<Option<u
 
     while let Some((a, b)) = closest(&pairs) {
         let too_many = expected.is_some_and(|n| clusters.len() > n.max(1) as usize);
-        if pairs[a][b].margin() < 0.0 && !too_many {
+        let margin = pairs[a][b].margin();
+        if margin == NEVER || (margin < 0.0 && !too_many) {
             break;
         }
         let merged = clusters.swap_remove(b);
@@ -136,7 +158,8 @@ fn likeness(a: &[usize], b: &[usize], locals: &[LocalSpeaker]) -> f32 {
             }
         }
     }
-    all.map_or(0.0, |e| e.sum / e.weight.max(1.0))
+    all.filter(|e| !e.apart)
+        .map_or(0.0, |e| e.sum / e.weight.max(1.0))
 }
 
 fn swapped(mut row: Vec<Evidence>, i: usize) -> Vec<Evidence> {
@@ -150,7 +173,11 @@ struct Evidence {
     sum: f32,
     weight: f32,
     strict: bool,
+    /// On different sides of a call.
+    apart: bool,
 }
+
+const NEVER: f32 = f32::NEG_INFINITY;
 
 impl Evidence {
     fn new(x: &LocalSpeaker, y: &LocalSpeaker) -> Self {
@@ -159,6 +186,7 @@ impl Evidence {
             sum: weight * similarity(x, y),
             weight,
             strict: x.track != y.track || x.stretch == y.stretch,
+            apart: x.side != y.side,
         }
     }
 
@@ -166,10 +194,14 @@ impl Evidence {
         self.sum += other.sum;
         self.weight += other.weight;
         self.strict |= other.strict;
+        self.apart |= other.apart;
     }
 
     /// Above zero when they are one person.
     fn margin(&self) -> f32 {
+        if self.apart {
+            return NEVER;
+        }
         let needed = if self.strict {
             SAME_VOICE_STRICT
         } else {
@@ -200,11 +232,12 @@ fn similarity(a: &LocalSpeaker, b: &LocalSpeaker) -> f32 {
     }
 }
 
-/// The average voice of each meeting-wide speaker, weighted by speech.
-pub fn centroids(locals: &[LocalSpeaker], global: &[Option<usize>]) -> Vec<Vec<f32>> {
+/// The average voice of each meeting-wide speaker, weighted by speech. Empty
+/// for those on the other side.
+pub fn centroids(locals: &[LocalSpeaker], global: &[Option<usize>], side: Side) -> Vec<Vec<f32>> {
     let count = global.iter().flatten().max().map_or(0, |m| m + 1);
     let mut out: Vec<Vec<f32>> = vec![vec![]; count];
-    for (local, speaker) in locals.iter().zip(global) {
+    for (local, speaker) in locals.iter().zip(global).filter(|(l, _)| l.side == side) {
         if let (Some(e), Some(s)) = (&local.embedding, speaker) {
             let weight = local.clear_ms.iter().sum::<i64>() as f32;
             out[*s].resize(e.len(), 0.0);
@@ -278,6 +311,7 @@ mod tests {
     fn local(track: u32, stretch: u32, v: Option<[f32; 3]>) -> LocalSpeaker {
         LocalSpeaker {
             track,
+            side: Side::Room,
             stretch,
             speech_ms: 10_000,
             clear_ms: vec![5_000, 4_000],
@@ -351,6 +385,26 @@ mod tests {
     fn short_remarks_alone_still_have_speakers() {
         let locals = [heard(1_800, &[1_500], ANN), heard(1_900, &[1_600], BOB)];
         assert_eq!(reconcile(&locals, None), [Some(0), Some(1)]);
+    }
+
+    #[test]
+    fn nobody_is_on_both_sides_of_a_call() {
+        let call = |v| LocalSpeaker {
+            side: Side::Call,
+            ..local(1, 1, Some(v))
+        };
+        let locals = [local(0, 0, Some(ANN)), call(ANN), call(BOB)];
+        for expected in [None, Some(3), Some(1)] {
+            let found = reconcile(&locals, expected);
+            assert_ne!(found[0], found[1], "{expected:?}");
+        }
+        // Nor is a short remark given to the voice it resembles over there.
+        let brief = LocalSpeaker {
+            speech_ms: 1_800,
+            clear_ms: vec![1_500],
+            ..local(0, 0, Some(ANN))
+        };
+        assert_ne!(reconcile(&[call(ANN), brief], None)[1], Some(0));
     }
 
     #[test]

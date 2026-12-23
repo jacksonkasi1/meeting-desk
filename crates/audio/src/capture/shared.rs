@@ -62,6 +62,8 @@ impl Shared {
 /// One track's live state.
 pub struct TrackStatus {
     pub label: String,
+    /// The sound of the Mac, which is often silent for good reasons.
+    pub computer: bool,
     pub connected: AtomicBool,
     /// Latest level and the host time it was measured.
     pub level: Mutex<(Level, i64)>,
@@ -77,6 +79,7 @@ impl TrackStatus {
     pub fn new(label: String, now: i64) -> Self {
         Self {
             label,
+            computer: false,
             connected: AtomicBool::new(true),
             level: Mutex::new((Level::FLOOR, now)),
             dropped: AtomicU64::new(0),

@@ -95,8 +95,19 @@ pub fn terminate() {
 }
 
 pub fn open_microphone_settings() -> Result<()> {
+    open_privacy_settings("Privacy_Microphone")
+}
+
+/// macOS lists this under "Screen & System Audio Recording".
+pub fn open_computer_sound_settings() -> Result<()> {
+    open_privacy_settings("Privacy_ScreenCapture")
+}
+
+fn open_privacy_settings(page: &str) -> Result<()> {
     Command::new("/usr/bin/open")
-        .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
+        .arg(format!(
+            "x-apple.systempreferences:com.apple.preference.security?{page}"
+        ))
         .status()
         .ok()
         .filter(|s| s.success())

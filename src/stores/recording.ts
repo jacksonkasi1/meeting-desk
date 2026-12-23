@@ -1,7 +1,8 @@
 import { create } from "zustand";
 import { LevelHistory } from "@/lib/level-history";
+import { microphoneLevels, microphonesOf } from "@/lib/sources";
 import { api } from "@/services/api";
-import type { RecordingStatus } from "@/types";
+import type { RecordingStatus, TrackSource } from "@/types";
 
 interface RecordingState {
   status: RecordingStatus | null;
@@ -16,8 +17,11 @@ interface RecordingState {
 /** Long enough for people to start talking. */
 const NO_SOUND_AFTER_MS = 5000;
 
+const microphonesIn = (sources: TrackSource[] = []) => JSON.stringify(microphonesOf(sources));
+
+/** Computer sound counts for nothing here: it must not hide a dead microphone. */
 const soundless = (status: RecordingStatus | null, since: number | null): number | null =>
-  !status || status.levels.some((level) => level.connected && !level.silent) ? null : since;
+  !status || microphoneLevels(status.levels).some((level) => level.connected && !level.silent) ? null : since;
 
 export const useRecording = create<RecordingState>((set, get) => ({
   status: null,
@@ -29,7 +33,7 @@ export const useRecording = create<RecordingState>((set, get) => ({
     const history = same || status === null ? before.history : new LevelHistory();
     if (status?.phase === "recording") history.add(status.levels);
     const sameMicrophones =
-      same && JSON.stringify(status.sources) === JSON.stringify(before.status?.sources);
+      same && microphonesIn(status.sources) === microphonesIn(before.status?.sources);
     const since = sameMicrophones ? before.soundlessSinceMs : (status?.elapsedMs ?? null);
     set({ status, history, soundlessSinceMs: soundless(status, since) });
   },
@@ -45,6 +49,6 @@ export const useNoSound = (): boolean =>
     ({ status, soundlessSinceMs }) =>
       status?.phase === "recording" &&
       soundlessSinceMs !== null &&
-      status.levels.some((level) => level.connected) &&
+      microphoneLevels(status.levels).some((level) => level.connected) &&
       status.elapsedMs - soundlessSinceMs >= NO_SOUND_AFTER_MS,
   );

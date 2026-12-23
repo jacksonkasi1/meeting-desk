@@ -5,10 +5,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use md_types::ErrorCode;
+use md_types::{ErrorCode, TrackSource, COMPUTER_SOUND};
 
 use super::support::*;
-use crate::capture::{shared::lock, Capture, CaptureConfig};
+use crate::capture::{mic::CHUNK_FRAMES, shared::lock, Capture, CaptureConfig};
 
 fn block_of(ms: u64) -> CaptureConfig {
     CaptureConfig {
@@ -154,7 +154,7 @@ fn a_write_error_stops_the_recording_and_keeps_what_was_saved() {
     wait("the fault", || rig.capture.fault().is_some());
     assert_eq!(rig.capture.fault().unwrap().code, ErrorCode::DiskFull);
     let elapsed = rig.capture.elapsed_ms();
-    for _ in 0..40 {
+    for _ in 0..200 {
         rig.clock.advance(CHUNK_US);
         a.push(&signal.chunk());
         b.push(&signal.chunk());
@@ -306,6 +306,28 @@ fn a_dead_signal_is_reported_and_a_stalled_level_falls() {
     assert!(rig.capture.levels()[0].peak_db > -7.0);
     rig.clock.advance(1_500_000);
     assert_eq!(rig.capture.levels()[0].peak_db, -90.0);
+}
+
+#[test]
+fn a_silent_call_is_no_problem_but_a_dead_microphone_is() {
+    let (mic, call) = (FakeDevice::new(1), FakeDevice::new(2));
+    let mut rig = open(&[(&mic, false)], config());
+    rig.plug(COMPUTER_SOUND, &call);
+    rig.start();
+    rig.switch(&[source("fake:0", false), TrackSource::computer()])
+        .unwrap();
+    for _ in 0..200 {
+        rig.clock.advance(CHUNK_US);
+        mic.push(&[0.1; CHUNK_FRAMES]);
+        call.push(&[0.0; 2 * CHUNK_FRAMES]);
+        rig.throttle();
+    }
+    assert_eq!(rig.capture.warnings(), Vec::<String>::new());
+    assert!(rig.capture.levels()[1].silent);
+
+    mic.unplug();
+    let warnings = rig.capture.warnings();
+    assert!(warnings[0].starts_with("No microphone"), "{warnings:?}");
 }
 
 #[test]

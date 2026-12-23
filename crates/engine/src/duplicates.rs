@@ -14,7 +14,10 @@ const CLEARLY_LOUDER_DB: f32 = 6.0;
 
 /// Removes the quieter copy of clear duplicates and flags doubtful ones.
 /// Returns the number removed. Passages must be sorted by start time.
-pub fn resolve(passages: &mut Vec<Passage>) -> usize {
+///
+/// Of a call and a microphone, the call has the original, however loud the
+/// loudspeakers are.
+pub fn resolve(passages: &mut Vec<Passage>, is_call: impl Fn(u32) -> bool) -> usize {
     let tokens: Vec<Vec<String>> = passages.iter().map(|p| tokenize(&p.text)).collect();
     let longest = passages
         .iter()
@@ -31,15 +34,20 @@ pub fn resolve(passages: &mut Vec<Passage>) -> usize {
                 continue;
             }
             // Contained in the quieter copy means nothing is lost by removing it.
-            let (loud, quiet) = if passages[a].level_db >= passages[b].level_db {
-                (a, b)
+            let calls = (is_call(passages[a].track), is_call(passages[b].track));
+            let certain = calls.0 != calls.1;
+            let first = if certain {
+                calls.0
             } else {
-                (b, a)
+                passages[a].level_db >= passages[b].level_db
             };
+            let (loud, quiet) = if first { (a, b) } else { (b, a) };
             let copied = containment(&tokens[quiet], &tokens[loud]);
             if copied >= SAME_TEXT && tokens[quiet].len() >= 2 {
                 removed[quiet] = true;
-                if passages[loud].level_db - passages[quiet].level_db < CLEARLY_LOUDER_DB {
+                if !certain
+                    && passages[loud].level_db - passages[quiet].level_db < CLEARLY_LOUDER_DB
+                {
                     flag(&mut passages[loud], ReviewReason::PossibleDuplicate);
                 }
             } else if copied.max(containment(&tokens[loud], &tokens[quiet])) >= SIMILAR_TEXT
@@ -116,8 +124,19 @@ mod tests {
             p(0, 0, "Please send the report today.", -18.0),
             p(1, 200, "please send the report today", -40.0),
         ];
-        assert_eq!(resolve(&mut v), 1);
+        assert_eq!(resolve(&mut v, |_| false), 1);
         assert_eq!((v.len(), v[0].track), (1, 0));
+        assert!(v[0].review.is_empty());
+    }
+
+    #[test]
+    fn a_call_keeps_its_own_words_however_loud_the_loudspeakers_are() {
+        let mut v = vec![
+            p(0, 0, "Please send the report today.", -18.0),
+            p(1, 200, "please send the report today", -40.0),
+        ];
+        assert_eq!(resolve(&mut v, |track| track == 1), 1);
+        assert_eq!((v.len(), v[0].track), (1, 1));
         assert!(v[0].review.is_empty());
     }
 
@@ -127,7 +146,7 @@ mod tests {
             p(0, 0, "அறிக்கையை இன்று அனுப்புங்கள்.", -20.0),
             p(1, 0, "அறிக்கையை இன்று அனுப்புங்கள்", -22.0),
         ];
-        assert_eq!(resolve(&mut v), 1);
+        assert_eq!(resolve(&mut v, |_| false), 1);
         assert_eq!(v[0].review, vec![ReviewReason::PossibleDuplicate]);
     }
 
@@ -137,7 +156,7 @@ mod tests {
             p(0, 0, "Can we close this today?", -18.0),
             p(1, 100, "I disagree with that figure", -19.0),
         ];
-        assert_eq!(resolve(&mut v), 0);
+        assert_eq!(resolve(&mut v, |_| false), 0);
         assert!(v.iter().all(|p| p.review.is_empty()));
     }
 
@@ -148,12 +167,12 @@ mod tests {
             p(0, 500, "yes I agree", -18.0),
             p(1, 60_000, "yes I agree", -30.0),
         ];
-        assert_eq!(resolve(&mut v), 0);
+        assert_eq!(resolve(&mut v, |_| false), 0);
     }
 
     #[test]
     fn a_short_reply_is_not_mistaken_for_leakage() {
         let mut v = vec![p(0, 0, "Yes.", -18.0), p(1, 300, "Yes.", -30.0)];
-        assert_eq!(resolve(&mut v), 0);
+        assert_eq!(resolve(&mut v, |_| false), 0);
     }
 }

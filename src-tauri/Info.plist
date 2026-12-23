@@ -4,5 +4,7 @@
 <dict>
   <key>NSMicrophoneUsageDescription</key>
   <string>Meeting Desk records meetings with your microphone. Audio is encrypted and stays on this Mac.</string>
+  <key>NSAudioCaptureUsageDescription</key>
+  <string>Meeting Desk records the other people on your calls from the sound your Mac plays. Your screen is not recorded. Audio is encrypted and stays on this Mac.</string>
 </dict>
 </plist>

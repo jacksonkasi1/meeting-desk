@@ -4,7 +4,7 @@
 
 | Need | Notes |
 |---|---|
-| Apple Silicon Mac, macOS 13+ | Metal is used for speech recognition |
+| Apple Silicon Mac, macOS 14.2+ | Metal is used for speech recognition |
 | Xcode command line tools | Full Xcode is not required |
 | Rust 1.90+, Node 22.12+, pnpm | `package.json` names the pnpm version |
 | CMake on `PATH` | Builds whisper.cpp and transcribe.cpp. `python3 -m venv tools && tools/bin/pip install cmake` avoids a system install |
@@ -48,7 +48,7 @@ pnpm check
 
 `pnpm types` regenerates the TypeScript types after a change in `crates/types`.
 
-`.cargo/config.toml` makes the native code run on every Apple Silicon Mac from macOS 13. Without it, whisper.cpp is compiled for the processor of the Mac that builds it and crashes on older ones. After changing that file, run `cargo clean`.
+`.cargo/config.toml` makes the native code run on every Apple Silicon Mac. Without it, whisper.cpp is compiled for the processor of the Mac that builds it and crashes on older ones. After changing that file, run `cargo clean`.
 
 After a dependency changes, run `python3 scripts/notices.py`. It writes `THIRD_PARTY_NOTICES.md`, which ships inside the app. It works offline from the packages already fetched by cargo and pnpm. It stops if a licence is not on its list of accepted ones, or if a licence text is missing. Decide such a case by hand before adding the licence to the list. The introduction is in `scripts/notices-header.md`.
 
@@ -60,7 +60,7 @@ pnpm build:app       # scripts/build-app.sh: checks the native library, builds t
 
 The app and disk image are written to `target/release/bundle/`. Copy **Meeting Desk.app** to Applications.
 
-Local builds are ad-hoc signed. macOS therefore blocks them on other Macs until opened from System Settings > Privacy & Security, and may ask again for Keychain and microphone access after each rebuild. Distribution needs a Developer ID certificate (`APPLE_SIGNING_IDENTITY`) and notarisation.
+Local builds are ad-hoc signed. macOS therefore blocks them on other Macs until opened from System Settings > Privacy & Security, and may ask again for Keychain, microphone and computer sound access after each rebuild. Distribution needs a Developer ID certificate (`APPLE_SIGNING_IDENTITY`) and notarisation.
 
 ## Where data lives
 

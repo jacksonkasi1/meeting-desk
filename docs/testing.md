@@ -50,7 +50,7 @@ A fake model recognises a tone as speech. Passing tests with fake models say not
 
 ## Interface tests
 
-`pnpm test` runs `tests/ui` with vitest. The real screens run in jsdom against a sample backend in `tests/ui/mock`, which replaces the Tauri calls. The files follow the screens: `app`, `format`, `live`, `meetings`, `model-facts`, `models`, `navigation`, `processing`, `recording`, `settings`, `stores`, `transcript`. `styles` fails when a screen sets its own colour, size or radius instead of using a shared one. Accessibility rules are checked with axe. jsdom has no layout, so these tests cannot see visual faults.
+`pnpm test` runs `tests/ui` with vitest. The real screens run in jsdom against a sample backend in `tests/ui/mock`, which replaces the Tauri calls. The files follow the screens: `app`, `call-sound`, `format`, `live`, `meetings`, `model-facts`, `models`, `navigation`, `processing`, `recording`, `settings`, `stores`, `transcript`. `styles` fails when a screen sets its own colour, size or radius instead of using a shared one. Accessibility rules are checked with axe. jsdom has no layout, so these tests cannot see visual faults.
 
 `tests/ui/check-bundle.mjs` runs at the end of `pnpm build`. It fails if sample data, a remote address or an inline script reaches the production files.
 
@@ -78,12 +78,14 @@ python3 tests/e2e/local_models.py <meeting.wav with its .ref> [pictures] [Handy 
 python3 tests/e2e/mixed_languages.py <meeting.wav> <language>...
 python3 tests/e2e/two_models.py <Whisper Large v3, SraVaani 1.5 and silero-vad> <meeting.wav>
 python3 tests/e2e/version_history.py <meeting.wav> [pictures]
+python3 tests/e2e/call_sound.py <SraVaani 1.5, Speaker separation and silero-vad> [pictures]
 python3 tests/e2e/screens.py <installed models> <meeting.wav> <pictures> [light or dark]
 ```
 
 - `<installed models>` is a `models` folder from an installed app. It is copied. `run.py` also accepts `local`, for the models of Handy and FluidVoice on this Mac.
 - `<script.ref>` has one line per sentence: start, end, speaker and text, separated by tabs.
 - It needs a microphone and permission to use it. It records less than a minute, then a second short recording that is cut off on purpose.
+- `call_sound.py` plays two short sentences. macOS must allow the terminal to record the sound of this Mac.
 - Data and keys are kept in a temporary folder, not in your library or Keychain.
 
 ## Measuring programs
@@ -106,7 +108,7 @@ The `live` example needs a 16 kHz, mono, 16-bit WAV file. Results belong in [ben
 
 | Area | Automatic | By hand or with models |
 |---|---|---|
-| Capture | `md-audio` in `src` (`capture/tests`), `decode.rs` | `real_microphone_levels`, `run.py` |
+| Capture | `md-audio` in `src` (`capture/tests`), `decode.rs` | `real_microphone_levels`, `run.py`, `call_sound.py` |
 | Encryption | `md-store` in `src`, `store/tests/audio.rs`, `store/tests/database.rs` | Keychain test, `run.py` (no readable text on disk) |
 | Queue | `store/tests/database.rs`, `workflow.rs`, `failures.rs`, `processing.test.tsx` | `run.py` (recording while a job runs) |
 | Recovery | `store/tests/audio.rs`, `store/tests/database.rs`, `workflow.rs`, `failures.rs` | `run.py` (crash while recording, restart) |
@@ -131,6 +133,7 @@ These need a person and real equipment:
 
 - A real microphone being unplugged and plugged in again, including Bluetooth.
 - Several real microphones recording at once.
+- A real call with Discord, Google Meet or another app, and connecting or removing headphones during it. `call_sound.py` plays the other person with a small program instead.
 - An external SSD being removed during a recording or a job. The disk image test covers only a forced unmount.
 - Real people speaking. All speech fixtures are synthetic voices. Accents, noise, laughter and people talking over each other in a real room are untested.
 - A recording of several hours in real time. The long tests run faster than real time.

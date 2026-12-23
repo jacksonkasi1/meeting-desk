@@ -34,6 +34,26 @@ pub struct TrackSource {
     pub participant: Option<String>,
 }
 
+/// The `device_id` of everything the Mac plays, such as the other people on a
+/// call.
+pub const COMPUTER_SOUND: &str = "computer-sound";
+/// How its track is labelled.
+pub const COMPUTER_SOUND_NAME: &str = "Computer sound";
+
+impl TrackSource {
+    pub fn is_computer(&self) -> bool {
+        self.device_id == COMPUTER_SOUND
+    }
+
+    pub fn computer() -> Self {
+        Self {
+            device_id: COMPUTER_SOUND.into(),
+            separate_channels: false,
+            participant: None,
+        }
+    }
+}
+
 /// Levels are measured from captured samples, in dBFS, floored at -90.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]

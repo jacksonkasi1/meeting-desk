@@ -7,6 +7,7 @@ pub fn input_devices() -> Result<Vec<InputDevice>> {
     let devices = handy_recorder::list_input_devices().map_err(|e| app_error(&e))?;
     Ok(devices
         .into_iter()
+        .filter(|d| !crate::computer::is_own_device(&d.id))
         .filter(|d| !d.is_monitor && d.channels != Some(0))
         .map(|d| InputDevice {
             name: display_name(&d.name, d.occurrence),

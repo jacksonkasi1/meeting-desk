@@ -6,6 +6,7 @@ import { connectedSources } from "@/lib/sources";
 import { useDevices } from "@/features/recording/use-devices";
 import { useSettings } from "@/stores/settings";
 import type { PanelProps } from "./panel";
+import { CallSoundRow } from "./call-sound-row";
 import { MicrophonesRow } from "./microphones-row";
 import { RecordingAdvanced } from "./recording-advanced";
 
@@ -22,6 +23,7 @@ export function RecordingSettings({ settings, update }: PanelProps) {
           sources={sources}
           onChange={(next) => update({ sources: next })}
         />
+        <CallSoundRow settings={settings} update={update} />
         <Row
           title="Languages you speak"
           description="Choose them all, such as Tamil and English. It prevents words in the wrong language."

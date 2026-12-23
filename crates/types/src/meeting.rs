@@ -101,6 +101,13 @@ pub struct Track {
     pub participant: Option<String>,
 }
 
+impl Track {
+    /// Holds the other people on a call, never the person at the Mac.
+    pub fn is_computer(&self) -> bool {
+        self.label == crate::COMPUTER_SOUND_NAME
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 #[ts(export)]

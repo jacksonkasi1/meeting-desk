@@ -63,7 +63,7 @@ impl Session {
             )
             .with_action("Free at least 1 GB, or choose another storage location in Settings."));
         }
-        let capture = Capture::open(sources)?;
+        let (capture, sources) = open(sources)?;
         let tracks = new_tracks(&capture.tracks());
         let title = Some(title.trim())
             .filter(|t| !t.is_empty())
@@ -97,7 +97,7 @@ impl Session {
             meeting_id: meeting.id,
             title: Mutex::new(title),
             language: Mutex::new(language),
-            sources: Mutex::new(sources.to_vec()),
+            sources: Mutex::new(sources),
             capture,
             phase: Mutex::new(RecordingPhase::Recording),
             free_bytes: free.into(),
@@ -219,6 +219,25 @@ impl Microphones {
         *lock(current) = sources.to_vec();
         Ok(())
     }
+}
+
+/// A meeting is never lost because the sound of the Mac could not be opened.
+/// The status then lists the microphones alone, and the window says so.
+fn open(sources: &[TrackSource]) -> Result<(Capture, Vec<TrackSource>)> {
+    let error = match Capture::open(sources) {
+        Ok(capture) => return Ok((capture, sources.to_vec())),
+        Err(error) => error,
+    };
+    let microphones: Vec<_> = sources
+        .iter()
+        .filter(|s| !s.is_computer())
+        .cloned()
+        .collect();
+    if microphones.is_empty() || microphones.len() == sources.len() {
+        return Err(error);
+    }
+    log::warn!("recording without the sound of this Mac: {:?}", error.code);
+    Ok((Capture::open(&microphones)?, microphones))
 }
 
 fn new_tracks(tracks: &[CaptureTrack]) -> Vec<NewTrack> {

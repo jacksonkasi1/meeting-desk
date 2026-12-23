@@ -34,7 +34,7 @@ use crate::{
     level::Level,
 };
 use device::Device;
-use mic::{DeviceMic, Microphone, CHUNK_FRAMES};
+use mic::{ComputerSound, DeviceMic, Microphone, CHUNK_FRAMES};
 use shared::{lock, Shared, TrackStatus};
 use supervisor::{Backoff, Control, Supervisor};
 use track_writer::TrackWriter;
@@ -149,9 +149,13 @@ impl Capture {
             longest: Duration::from_secs(10),
         };
         Self::build(sources, config, Arc::new(HostClock), backoff, |source| {
-            Box::new(DeviceMic {
-                id: source.device_id.clone(),
-            })
+            if source.is_computer() {
+                Box::new(ComputerSound)
+            } else {
+                Box::new(DeviceMic {
+                    id: source.device_id.clone(),
+                })
+            }
         })
     }
 
@@ -205,7 +209,9 @@ impl Capture {
                 } else {
                     info.name.clone()
                 };
-                Arc::new(TrackStatus::new(label, now))
+                let mut status = TrackStatus::new(label, now);
+                status.computer = source.is_computer();
+                Arc::new(status)
             })
             .collect();
 
@@ -437,7 +443,8 @@ impl Capture {
             .iter()
             .map(|t| t.connected.load(Ordering::Acquire))
             .collect();
-        if !connected.contains(&true) {
+        let mut microphones = statuses.iter().zip(&connected).filter(|(t, _)| !t.computer);
+        if !microphones.any(|(_, connected)| *connected) {
             out.push(
                 "No microphone is connected. Audio captured so far is kept. \
                  Reconnect a microphone to continue."
@@ -448,7 +455,7 @@ impl Capture {
             let label = &track.label;
             if !connected {
                 out.push(format!("{label} is disconnected. Reconnecting."));
-            } else if self.current_level(track, connected).digital_silence {
+            } else if !track.computer && self.current_level(track, connected).digital_silence {
                 out.push(format!(
                     "{label} is sending no signal. Check that it is not muted."
                 ));

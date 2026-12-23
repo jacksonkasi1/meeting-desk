@@ -1,9 +1,10 @@
 //! The seam between capture and a microphone. Tests substitute a fake.
 
 use handy_recorder::{Channels, Error, Recorder, RecorderConfig};
-use md_types::{AppError, MicPermission, Result, SAMPLE_RATE};
+use md_types::{AppError, MicPermission, Result, COMPUTER_SOUND_NAME, SAMPLE_RATE};
 
 use super::device::DeviceSink;
+use crate::computer::{self, computer_permission, ComputerTap};
 use crate::devices::{app_error, display_name, permission_error};
 
 /// 50 ms: twenty level updates a second.
@@ -41,13 +42,57 @@ impl Microphone for DeviceMic {
         if crate::mic_permission() != MicPermission::Granted {
             return Err(permission_error());
         }
-        let config = config(Some(self.id.clone()));
-        let recorder = Recorder::open_with_failure_handler(config, move |error: Error| {
-            on_failure(app_error(&error));
-        })
-        .map_err(|e| app_error(&e))?;
-        Ok(Box::new(recorder))
+        Ok(open_recorder(self.id.clone(), on_failure)?)
     }
+}
+
+/// Everything the Mac plays, such as the other people on a call.
+pub struct ComputerSound;
+
+impl Microphone for ComputerSound {
+    fn open(&self, on_failure: FailureHandler) -> Result<Box<dyn OpenMic>> {
+        // Without permission macOS delivers silence and says nothing.
+        if computer_permission() != MicPermission::Granted {
+            return Err(computer::permission_error());
+        }
+        let tap = ComputerTap::new()?;
+        let recorder = open_recorder(tap.device_id()?, on_failure)?;
+        Ok(Box::new(OpenComputer { recorder, tap }))
+    }
+}
+
+struct OpenComputer {
+    recorder: Box<Recorder<DeviceSink>>,
+    tap: ComputerTap,
+}
+
+impl OpenMic for OpenComputer {
+    fn info(&self) -> MicInfo {
+        MicInfo {
+            name: COMPUTER_SOUND_NAME.to_owned(),
+            channels: OpenMic::info(&*self.recorder).channels,
+        }
+    }
+
+    fn start(&mut self, sink: DeviceSink) -> Result<()> {
+        OpenMic::start(&mut *self.recorder, sink)
+    }
+
+    fn finish(self: Box<Self>) -> u64 {
+        let Self { recorder, tap } = *self;
+        let lost = recorder.finish();
+        // The device goes only after the recorder has let go of it.
+        drop(tap);
+        lost
+    }
+}
+
+fn open_recorder(device: String, on_failure: FailureHandler) -> Result<Box<Recorder<DeviceSink>>> {
+    Recorder::open_with_failure_handler(config(Some(device)), move |error: Error| {
+        on_failure(app_error(&error));
+    })
+    .map(Box::new)
+    .map_err(|e| app_error(&e))
 }
 
 pub fn config(device: Option<String>) -> RecorderConfig {

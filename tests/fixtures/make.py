@@ -1,7 +1,10 @@
 """Makes the test meetings from macOS voices, so no real person's speech is
 stored. Each NAME.wav has a NAME.ref: start, end, speaker, text.
 
-Usage: python3 tests/fixtures/make.py <folder>
+Usage: python3 tests/fixtures/make.py <folder> [calls]
+
+With `calls` only the calls are made: NAME.wav is the microphone and
+NAME.computer.wav what the Mac played.
 
 Synthetic voices show that the pipeline works. They say little about accuracy
 with real people in a room.
@@ -58,6 +61,55 @@ HARD = [
 ]
 
 
+# "me" sits at the Mac, everyone else is heard through it. Some lines overlap.
+CALL = [
+    ("friend", "FRIEND", "Hello, can you hear me now? I just joined from the browser.", 0.5),
+    ("me", "ME", "Yes, I can hear you very well. How was your trip to Chennai?", 0.4),
+    ("friend", "FRIEND", "It was good. The trains were late, but we met everybody we wanted to meet.", -0.8),
+    ("me", "ME", "That is nice to hear.", 0.5),
+    ("friend", "FRIEND", "They want to see the new application next week, before the board decides anything.", 0.6),
+    ("me", "ME", "Then I will finish the last screens tomorrow and send you the installer.", 0.5),
+    ("friend", "FRIEND", "Please also write a short guide. Nobody there has used something like this before.", 0.3),
+    ("me", "ME", "Okay.", 0.6),
+    ("friend", "FRIEND", "And please ask your manager about the budget, because they will certainly ask me.", 0.4),
+    ("me", "ME", "I already did. We can spend about two thousand this month, and more in February.", -1.0),
+    ("friend", "FRIEND", "Perfect, that is more than I expected.", 0.6),
+    ("me", "ME", "Let us talk again on Friday morning, when both things are ready.", 0.5),
+]
+
+
+def in_a_room(samples, delay_ms, gain):
+    """What a microphone hears of a loudspeaker: later, quieter, with echoes."""
+    out = [0.0] * len(samples)
+    rng = random.Random(5)
+    paths = [(0, 1.0)] + [(rng.uniform(4, 220), 0) for _ in range(40)]
+    for ms, share in paths:
+        share = share or rng.choice((-1, 1)) * 0.35 * 10 ** (-ms / 110)
+        shift = int((delay_ms + ms) * RATE / 1000)
+        for i in range(shift, len(samples)):
+            out[i] += samples[i - shift] * share * gain
+    return out
+
+
+def make_call(folder, name, me, friend, loudspeakers=0.0, delay_ms=70, times=2):
+    room, played, ref, at = [], [], [], RATE // 2
+    length = lambda n: [s.extend([0] * (n - len(s))) for s in (room, played) if len(s) < n]
+    for who, _, text, gap in CALL * times:
+        clip = speech(me if who == "me" else friend, text, folder)
+        length(at + len(clip) + RATE)
+        side = room if who == "me" else played
+        for i, s in enumerate(clip):
+            side[at + i] += s
+        ref.append(f"{at / RATE:.2f}\t{(at + len(clip)) / RATE:.2f}\t{who}\t{text}")
+        at += len(clip) + int(gap * RATE)
+    echo = in_a_room(played, delay_ms, loudspeakers) if loudspeakers else [0] * len(room)
+    rng = random.Random(2)
+    limit = lambda s: max(-32768, min(32767, int(s)))
+    write(folder, name, array("h", (limit(0.5 * m + e + rng.gauss(0, 25)) for m, e in zip(room, echo))))
+    write(folder, f"{name}.computer", array("h", map(limit, played)))
+    (folder / f"{name}.ref").write_text("\n".join(ref))
+
+
 def speech(voice, text, folder):
     clip = folder / "clip.wav"
     subprocess.run(["say", "-v", voice, "-o", clip, f"--data-format=LEI16@{RATE}", text], check=True)
@@ -100,6 +152,16 @@ def make(folder, name, lines, noise=0):
 
 folder = pathlib.Path(sys.argv[1])
 folder.mkdir(parents=True, exist_ok=True)
+SAM, DAN = "Samantha", "Daniel (English (UK))"
+AMAN, RISHI = "Aman (English (India))", "Rishi (English (India))"
+make_call(folder, "call-headphones", DAN, SAM)
+make_call(folder, "call-loudspeakers", DAN, SAM, loudspeakers=0.25)
+make_call(folder, "call-very-loud", SAM, DAN, loudspeakers=0.7, delay_ms=30)
+make_call(folder, "call-wireless-speaker", AMAN, SAM, loudspeakers=0.3, delay_ms=280)
+make_call(folder, "call-alike", AMAN, RISHI, loudspeakers=0.25)
+make_call(folder, "call-same-voice", RISHI, RISHI)
+if sys.argv[2:] == ["calls"]:
+    sys.exit()
 board = make(folder, "board", BOARD)
 make(folder, "languages", LANGUAGES)
 make(folder, "one", ONE)

@@ -10,6 +10,7 @@ import { languageName } from "@/lib/languages";
 import { microphoneSummary, sourceLevels, toggleSource } from "@/lib/sources";
 import type { RecordingStatus } from "@/types";
 import { AdvancedAudio } from "./advanced-audio";
+import { CallSoundSwitch } from "./call-sound";
 import { MicrophoneList } from "./microphone-list";
 import { useDevices } from "./use-devices";
 import { useRecordingChanges } from "./use-recording-changes";
@@ -57,7 +58,8 @@ export function RecordingSetup({ status, open, onOpenChange }: RecordingSetupPro
 function Setup({ status }: { status: RecordingStatus }) {
   const id = useId();
   const { devices, error: deviceError } = useDevices();
-  const { error, setLanguage, editSources } = useRecordingChanges();
+  const changes = useRecordingChanges();
+  const { error, setLanguage, editMicrophones } = changes;
   const connected = status.sources.filter((s) => devices?.some((d) => d.id === s.deviceId));
   const problem = error ?? deviceError;
   return (
@@ -72,24 +74,19 @@ function Setup({ status }: { status: RecordingStatus }) {
             sources={connected}
             test={{ levels: sourceLevels(connected, devices, status.levels), silent: [] }}
             onToggle={(deviceId) =>
-              editSources((sources) =>
-                toggleSource(
-                  // One that was unplugged cannot be opened again.
-                  sources.filter((s) => devices.some((d) => d.id === s.deviceId)),
-                  deviceId,
-                ),
-              )
+              void editMicrophones((microphones) => toggleSource(microphones, deviceId))
             }
           />
         ) : (
           <Card className="h-12" />
         )}
       </section>
+      <CallSoundSwitch status={status} changes={changes} />
       <Field label="Language" htmlFor={`${id}-language`}>
         <LanguagePicker
           id={`${id}-language`}
           value={status.language}
-          onChange={setLanguage}
+          onChange={(language) => void setLanguage(language)}
           className="w-full"
         />
       </Field>
@@ -98,7 +95,7 @@ function Setup({ status }: { status: RecordingStatus }) {
         <AdvancedAudio
           devices={devices}
           sources={connected}
-          onChange={(sources) => editSources(() => sources)}
+          onChange={(sources) => void editMicrophones(() => sources)}
         />
       )}
     </div>

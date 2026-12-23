@@ -97,6 +97,7 @@ export const makeSettings = (): Settings => ({
   defaultLanguage: null,
   candidateLanguages: ["en", "hi", "ta"],
   sources: [{ deviceId: "builtin", separateChannels: false, participant: null }],
+  computerSound: true,
   speechModel: "whisper-large-v3",
   speakerModel: "pyannote-segmentation-3.0-wespeaker",
   hardwareAcceleration: true,

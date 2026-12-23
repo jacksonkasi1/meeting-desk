@@ -2,8 +2,9 @@
 //! is checkpointed, so a retry continues where the last attempt stopped.
 
 use crate::align::{align, flag, Heard, Passage, Turn};
+use crate::echo::Playback;
 use crate::reader::{ms_to_samples, samples_to_ms, Block, TrackReader};
-use crate::speakers::{centroids, clean_excerpts, reconcile, LocalSpeaker};
+use crate::speakers::{centroids, clean_excerpts, reconcile, LocalSpeaker, Side};
 use crate::voices::{self, Verdict};
 use crate::{duplicates, languages, legible, pauses, windows, Providers};
 use md_store::{NewSegment, NewSpeaker, NewTrack, Store};
@@ -60,11 +61,20 @@ impl Pipeline<'_> {
             ));
         }
 
+        // Read apart from the tracks themselves, beside a microphone.
+        let mut played = Playback::new(
+            tracks
+                .iter()
+                .filter(|t| t.is_computer())
+                .map(|t| self.reader(t.index))
+                .collect::<Result<_>>()?,
+        );
+
         progress.stage(JobState::Transcribing)?;
         let mut heard = Vec::new();
         let mut meter = Meter::new(&readers, progress);
         for (t, r) in tracks.iter().zip(&mut readers) {
-            heard.push(self.transcribe(t.index, r, speech, &mut meter)?);
+            heard.push(self.transcribe(t, r, &mut played, speech, &mut meter)?);
         }
         self.providers.release_speech(speech, self.settings);
 
@@ -89,9 +99,9 @@ impl Pipeline<'_> {
         let diarized = if tells_speakers {
             progress.stage(JobState::IdentifyingSpeakers)?;
             let mut meter = Meter::new(&readers, progress);
-            self.identify(&tracks, &mut readers, &heard, &mut meter)?
+            self.identify(&tracks, &mut readers, &mut played, &heard, &mut meter)?
         } else {
-            Diarized::by_microphone(&tracks)
+            Diarized::by_track(&tracks, &heard)
         };
 
         progress.stage(JobState::Aligning)?;
@@ -120,7 +130,8 @@ impl Pipeline<'_> {
             }
         }
         passages.sort_by_key(|p| (p.start_ms, p.track));
-        let duplicates = duplicates::resolve(&mut passages);
+        let duplicates =
+            duplicates::resolve(&mut passages, |track| tracks[track as usize].is_computer());
         self.cancel.check()?;
         self.save(&tracks, &passages, duplicates, &models)
     }
@@ -194,12 +205,15 @@ impl Pipeline<'_> {
 
     fn transcribe(
         &self,
-        track: u32,
+        track: &Track,
         reader: &mut TrackReader,
+        played: &mut Playback,
         speech: &mut dyn SpeechToTextProvider,
         meter: &mut Meter,
     ) -> Result<Vec<Heard>> {
         let mut vad = self.providers.vad()?;
+        let own = !track.is_computer();
+        let track = track.index;
         let options = TranscribeOptions {
             language: self.meeting.language.clone(),
             candidate_languages: self.settings.candidate_languages.clone(),
@@ -218,7 +232,10 @@ impl Pipeline<'_> {
             while at < run_end {
                 self.cancel.check()?;
                 let limit = (at + ms_to_samples(STRETCH_MS)).min(run_end);
-                let pcm = reader.read(at, limit)?;
+                let mut pcm = reader.read(at, limit)?;
+                if own {
+                    played.silence_in(reader, at, &mut pcm)?;
+                }
                 let spans = vad.detect(&pcm, self.cancel)?;
                 let len = if limit < run_end {
                     windows::stretch_end(&spans, &pcm)
@@ -371,6 +388,7 @@ impl Pipeline<'_> {
         &self,
         tracks: &[Track],
         readers: &mut [TrackReader],
+        played: &mut Playback,
         heard: &[Vec<Heard>],
         meter: &mut Meter,
     ) -> Result<Diarized> {
@@ -409,7 +427,10 @@ impl Pipeline<'_> {
                     let result: Stretch = match self.load(&stage, &key)? {
                         Some(done) => done,
                         None => {
-                            let pcm = reader.read(at, end)?;
+                            let mut pcm = reader.read(at, end)?;
+                            if !t.is_computer() {
+                                played.silence_in(reader, at, &mut pcm)?;
+                            }
                             let turns = diarizer.diarize(&pcm, per_stretch, self.cancel)?;
                             let voices = self.voices(&turns, &pcm, embedder.as_mut())?;
                             let from = reader.timeline_ms(at);
@@ -449,6 +470,7 @@ impl Pipeline<'_> {
                         let clear = clean_excerpts(&result.turns, speaker as u32);
                         locals.push(LocalSpeaker {
                             track: t.index,
+                            side: Side::of(t),
                             stretch,
                             speech_ms,
                             clear_ms: clear.iter().map(|(a, b)| b - a).collect(),
@@ -496,7 +518,9 @@ impl Pipeline<'_> {
             voices::drop_echoes(t);
         }
 
-        let known = centroids(&locals, &global);
+        let known = |side| centroids(&locals, &global, side);
+        let known = [known(Side::Room), known(Side::Call)];
+        let side = |track: u32| Side::of(&tracks[track as usize]);
         let mut doubtful = Vec::new();
         for (track, s) in &sentences {
             let turns = &mut turns[*track as usize];
@@ -504,7 +528,7 @@ impl Pipeline<'_> {
             let Some(assigned) = voices::sole_speaker(turns, s.start_ms, s.end_ms) else {
                 continue;
             };
-            match voices::judge(&s.voice, assigned, &known) {
+            match voices::judge(&s.voice, assigned, &known[side(*track) as usize]) {
                 Verdict::Agrees => {}
                 Verdict::Doubtful => doubtful.push((*track, s.start_ms, s.end_ms)),
                 Verdict::Other(speaker) => voices::reassign(turns, s.start_ms, s.end_ms, speaker),
@@ -636,19 +660,28 @@ struct Diarized {
 }
 
 impl Diarized {
-    /// Without a speaker model, only a microphone assigned to a person says
-    /// who is talking.
-    fn by_microphone(tracks: &[Track]) -> Self {
+    /// Without a speaker model, a microphone assigned to a person says who is
+    /// talking. So does a call: whoever it lets hear is not in the room.
+    fn by_track(tracks: &[Track], heard: &[Vec<Heard>]) -> Self {
         let count = tracks.iter().map(|t| t.index as usize + 1).max();
         let mut turns = vec![Vec::new(); count.unwrap_or(0)];
+        let call = tracks
+            .iter()
+            .zip(heard)
+            .any(|(t, heard)| t.is_computer() && !heard.is_empty());
         for t in tracks {
-            if t.participant.as_ref().is_some_and(|p| !p.trim().is_empty()) {
-                turns[t.index as usize].push(Turn {
-                    start_ms: 0,
-                    end_ms: i64::MAX / 4,
-                    speaker: Some(t.index as usize),
-                });
-            }
+            let named = t.participant.as_ref().is_some_and(|p| !p.trim().is_empty());
+            // One number per side, as microphones may change during a call.
+            let speaker = match Side::of(t) {
+                _ if named => Side::COUNT + t.index as usize,
+                side if call => side as usize,
+                _ => continue,
+            };
+            turns[t.index as usize].push(Turn {
+                start_ms: 0,
+                end_ms: i64::MAX / 4,
+                speaker: Some(speaker),
+            });
         }
         Self {
             turns,

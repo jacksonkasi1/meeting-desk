@@ -51,8 +51,17 @@ fn record(store: &Store, tracks: &[&[(u32, i16)]]) -> String {
             participant: (i == 0).then(|| PARTICIPANT.into()),
         })
         .collect();
+    record_on(store, new, &labels, tracks)
+}
+
+fn record_on(
+    store: &Store,
+    new: NewMeeting,
+    labels: &[NewTrack],
+    tracks: &[&[(u32, i16)]],
+) -> String {
     let (meeting, stored) = store
-        .create_meeting(new, RecoveryPolicy::Recoverable, &labels)
+        .create_meeting(new, RecoveryPolicy::Recoverable, labels)
         .unwrap();
     for (parts, track) in tracks.iter().zip(&stored) {
         let samples: Vec<i16> = parts
@@ -601,6 +610,40 @@ fn a_named_microphone_never_gives_its_name_to_a_voice_leaking_into_it() {
     for s in &t.segments {
         let ann = s.text.contains("voice0");
         assert_eq!(s.speaker_id.as_ref() == Some(&named.id), ann, "{s:?}");
+    }
+}
+
+/// Ann is at the Mac. Bob is on a call, heard only in what the Mac plays.
+#[test]
+fn a_call_has_two_people_even_without_a_speaker_model() {
+    let b = Bench::new();
+    b.fakes.no_speaker_model.store(true, Ordering::SeqCst);
+    let engine = b.start(b.store());
+    let new = NewMeeting {
+        title: TITLE.into(),
+        origin: MeetingOrigin::Recorded,
+        source_name: None,
+        language: Some("en".into()),
+        expected_speakers: None,
+    };
+    let track = |label: &str| NewTrack {
+        label: label.into(),
+        participant: None,
+    };
+    let (mut ann, mut bob) = (vec![(500, 0)], vec![(500, 0)]);
+    for _ in 0..4 {
+        ann.extend([(3_000, ANN), (7_000, 0)]);
+        bob.extend([(5_000, 0), (3_000, BOB), (2_000, 0)]);
+    }
+    let labels = [track("Microphone"), track(COMPUTER_SOUND_NAME)];
+    let id = record_on(&engine.store, new, &labels, &[&ann, &bob]);
+    engine.enqueue(&id).unwrap();
+    succeed(&engine, &id);
+    let t = engine.store.transcript(&id).unwrap();
+    assert_eq!((t.segments.len(), t.speakers.len()), (8, 2));
+    for pair in t.segments.windows(2) {
+        assert!(pair[0].speaker_id.is_some());
+        assert_ne!(pair[0].speaker_id, pair[1].speaker_id, "{pair:?}");
     }
 }
 

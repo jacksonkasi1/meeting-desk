@@ -1,6 +1,6 @@
 # Audio pipeline
 
-`md-audio` turns microphones and files into 16 kHz mono 16-bit blocks and hands each to a `BlockWriter`. The store's writer encrypts and fsyncs the block before returning. Nothing in `md-audio` writes audio to disk or logs it, a path, or a device name.
+`md-audio` turns microphones, the sound of the Mac and files into 16 kHz mono 16-bit blocks and hands each to a `BlockWriter`. The store's writer encrypts and fsyncs the block before returning. Nothing in `md-audio` writes audio to disk or logs it, a path, or a device name.
 
 ## Capture path
 
@@ -14,6 +14,16 @@ Core Audio callback ─► 2 s ring ─► delivery thread ─► pooled 50 ms c
 - The delivery thread measures levels, places the chunk on the timeline, splits or averages channels, and copies the result into a buffer from a fixed pool. It never waits for storage.
 - One writer thread per track joins chunks into blocks. A partial block is saved after one second without audio, so a pause or an outage does not leave it only in memory.
 - Levels flow from the moment a microphone is open, which is also how the microphone test works.
+
+## The other people on a call
+
+A microphone does not hear someone who speaks into your headphones. So the sound the Mac plays is recorded as a track of its own, labelled "Computer sound" (`computer.rs`).
+
+- A Core Audio process tap takes the sound of every app except Meeting Desk, before it reaches a loudspeaker or headphones. It does not matter which app plays it, or where. The tap is read through a private device that only this app sees, by the same recorder as a microphone.
+- macOS asks for **System Audio Recording**, which does not include the screen. It has no public call to read or request that permission, so `computer.rs` asks the system's privacy framework by name and carries on without it if it is missing. Without permission macOS delivers silence, so the app checks first and does not open the tap.
+- Refused or not available: the microphones are recorded and the window says that the other people are not.
+- Silence on this track is normal and gives no warning.
+- Everything the Mac plays is recorded, music and notifications too.
 
 Stored audio is not altered: no gain, gating or noise reduction. Quiet speech is normalised at inference, on a copy in memory.
 
@@ -108,6 +118,7 @@ Tests drive capture with simulated devices and clocks, including eight hours of 
 - An interface with eight or more channels, and a sample-rate change made in Audio MIDI Setup during a recording.
 - A real recording of several hours, with memory and energy use.
 - Permission denied, and revoked during a recording.
+- Headphones connected, disconnected or changed while a call is recorded.
 
 Run the short hardware check yourself, because it can show the macOS permission prompt. It prints levels only:
 

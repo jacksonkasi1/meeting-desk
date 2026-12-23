@@ -32,7 +32,11 @@ export function MicrophonesRow({ input, sources, onChange }: MicrophonesRowProps
       below={
         <div className="space-y-3">
           {permission && permission !== "granted" && (
-            <PermissionNote permission={permission} onRequest={() => void requestPermission()} />
+            <PermissionNote
+              access="microphone"
+              permission={permission}
+              onRequest={() => void requestPermission()}
+            />
           )}
           {devices && (
             <MicrophoneList
