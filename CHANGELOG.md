@@ -1,0 +1,33 @@
+# Changelog
+
+What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/vtshreeram/meeting-desk/releases).
+
+## 0.1.1 (23 December 2026)
+
+First published version.
+
+### New
+
+- Words appear one by one while you speak, about three updates a second, with Nemotron 3.5 or Parakeet Unified.
+- Folders, meetings grouped by day, and a quick look when you point at a meeting.
+- See where a meeting's recording is saved, and show it in Finder.
+
+### Changed
+
+- **Start Recording** begins at once, without a window in between. The title, microphone and language can be changed while it records.
+- Any model can be removed, including the one in use and the last one.
+- Without a speaker model, the transcript is divided at pauses instead of being one long passage.
+
+### Fixed
+
+- With Auto-detect, Nemotron wrote English spoken with an Indian accent in Hindi letters. Very short phrases can still be wrong.
+- Live words took up to 16 seconds to start after installing.
+
+### Known
+
+- The app is not signed with an Apple Developer ID. macOS warns when it is first opened, and asks for your Mac password so the app can reach its own encryption keys. This happens again after each update.
+- Nemotron 3.5 does not understand Tamil. Use Whisper Large v3.
+
+## 0.1.0 (22 December 2026)
+
+Test version, not published.

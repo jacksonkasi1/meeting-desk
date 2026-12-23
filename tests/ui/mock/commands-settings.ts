@@ -1,0 +1,61 @@
+import type { Commands } from "./backend";
+import { bus } from "./bus";
+import { fail, found } from "./fail";
+import type { State } from "./state";
+
+const modelOf = (state: State, id: string) => found(state.models.find((m) => m.descriptor.id === id));
+
+export const settingsCommands: Commands = {
+  get_settings: (state) =>
+    state.scenario === "boot-error"
+      ? fail("encryption", "Meeting Desk could not unlock its database.", "Unlock your Mac's login keychain, then try again.")
+      : state.settings,
+  update_settings: (state, { settings }) => {
+    state.settings = settings;
+    bus.emit("settings-changed");
+    return state.settings;
+  },
+  system_info: (state) => state.info,
+  choose_storage_folder: (state) => {
+    state.settings.storagePath = state.info.storagePath = "/Volumes/Secure/Meetings";
+    return state.settings;
+  },
+  list_models: (state) => state.models,
+  download_model: (state, { id }) => {
+    const model = modelOf(state, id);
+    const totalBytes = model.descriptor.files.reduce((sum, f) => sum + f.bytes, 0);
+    model.status = { kind: "downloading", receivedBytes: 0, totalBytes };
+    bus.emit("models-changed");
+    return null;
+  },
+  cancel_download: (state, { id }) => {
+    modelOf(state, id).status = { kind: "notInstalled" };
+    bus.emit("models-changed");
+    return null;
+  },
+  import_model: () => null,
+  verify_model: () => null,
+  activate_model: (state, { id }) => {
+    const model = modelOf(state, id);
+    for (const other of state.models) {
+      if (other.descriptor.purpose === model.descriptor.purpose) other.active = other === model;
+    }
+    bus.emit("models-changed");
+    return null;
+  },
+  unload_model: (state, { id }) => {
+    modelOf(state, id).loaded = false;
+    bus.emit("models-changed");
+    return null;
+  },
+  remove_model: (state, { id }) => {
+    const model = modelOf(state, id);
+    const next = state.models.find(
+      (m) => m !== model && m.descriptor.purpose === model.descriptor.purpose && m.status.kind === "installed",
+    );
+    if (model.active && next) Object.assign(next, { active: true });
+    Object.assign(model, { active: model.active && !next, status: { kind: "notInstalled" }, loaded: false, diskBytes: 0 });
+    bus.emit("models-changed");
+    return null;
+  },
+};

@@ -1,0 +1,25 @@
+import { MeetingsScreen } from "@/features/meetings/meetings-screen";
+import { ModelsScreen } from "@/features/models/models-screen";
+import { QueueScreen } from "@/features/queue/queue-screen";
+import { RecordingScreen } from "@/features/recording/recording-screen";
+import { SettingsScreen } from "@/features/settings/settings-screen";
+import { TranscriptScreen } from "@/features/transcript/transcript-screen";
+import { useNav } from "@/stores/nav";
+
+export function Screen() {
+  const route = useNav((s) => s.route);
+  switch (route.name) {
+    case "meetings":
+      return <MeetingsScreen />;
+    case "recording":
+      return <RecordingScreen />;
+    case "transcript":
+      return <TranscriptScreen key={route.id} meetingId={route.id} />;
+    case "queue":
+      return <QueueScreen />;
+    case "models":
+      return <ModelsScreen />;
+    case "settings":
+      return <SettingsScreen tab={route.tab ?? "general"} />;
+  }
+}

@@ -1,0 +1,118 @@
+use crate::TrackSource;
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum Appearance {
+    System,
+    Light,
+    Dark,
+}
+
+/// When application-managed audio is destroyed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum RetentionPolicy {
+    /// As soon as the saved transcript is validated.
+    AfterTranscription,
+    /// When a person marks the review finished.
+    AfterReview,
+    AfterSevenDays,
+    AfterThirtyDays,
+    Keep,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum RecoveryPolicy {
+    /// Audio key wrapped by a Keychain key; survives a crash.
+    Recoverable,
+    /// Audio key only in memory; a crash or quit makes the audio unreadable.
+    MemoryOnly,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct Settings {
+    pub appearance: Appearance,
+    pub start_at_login: bool,
+    /// Closing the window keeps the app in the menu bar.
+    pub close_to_menu_bar: bool,
+    pub default_language: Option<String>,
+    /// Languages automatic detection may choose. Empty means all.
+    pub candidate_languages: Vec<String>,
+    /// Last used microphones.
+    pub sources: Vec<TrackSource>,
+    pub speech_model: String,
+    pub speaker_model: String,
+    pub hardware_acceleration: bool,
+    /// Seconds an idle model stays loaded.
+    pub idle_unload_seconds: u32,
+    pub process_while_recording: bool,
+    /// Show words during a recording. The full pass afterwards replaces them.
+    pub live_transcript: bool,
+    /// 1 or 2.
+    pub max_concurrent_jobs: u32,
+    pub retention: RetentionPolicy,
+    pub recovery: RecoveryPolicy,
+    /// Delete transcripts after this many days. Null keeps them.
+    pub transcript_retention_days: Option<u32>,
+    /// Refuse every network request, including model downloads.
+    pub block_network: bool,
+    /// Null uses the application's data folder.
+    pub storage_path: Option<String>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            appearance: Appearance::System,
+            start_at_login: false,
+            close_to_menu_bar: true,
+            default_language: None,
+            candidate_languages: vec![],
+            sources: vec![],
+            speech_model: "whisper-large-v3".into(),
+            speaker_model: "pyannote-segmentation-3.0-wespeaker".into(),
+            hardware_acceleration: true,
+            idle_unload_seconds: 60,
+            process_while_recording: true,
+            live_transcript: true,
+            max_concurrent_jobs: 1,
+            retention: RetentionPolicy::AfterReview,
+            recovery: RecoveryPolicy::Recoverable,
+            transcript_retention_days: None,
+            block_network: false,
+            storage_path: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SystemInfo {
+    pub app_version: String,
+    pub chip: String,
+    #[ts(type = "number")]
+    pub memory_bytes: u64,
+    /// Settings recommended for this Mac, in plain language.
+    pub recommended_speech_model: String,
+    /// Whether this Mac is powerful enough to transcribe during a recording.
+    pub live_transcript_supported: bool,
+    pub storage_path: String,
+    pub storage_available: bool,
+    #[ts(type = "number")]
+    pub free_bytes: u64,
+    #[ts(type = "number")]
+    pub audio_bytes: u64,
+    #[ts(type = "number")]
+    pub model_bytes: u64,
+    #[ts(type = "number")]
+    pub database_bytes: u64,
+}

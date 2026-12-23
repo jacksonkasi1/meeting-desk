@@ -1,0 +1,691 @@
+//! Turns one meeting's encrypted audio into a saved transcript. Every window
+//! is checkpointed, so a retry continues where the last attempt stopped.
+
+use crate::align::{align, flag, Heard, Passage, Turn};
+use crate::reader::{ms_to_samples, samples_to_ms, Block, TrackReader};
+use crate::speakers::{centroids, clean_excerpts, reconcile, LocalSpeaker};
+use crate::voices::{self, Verdict};
+use crate::{duplicates, languages, windows, Providers};
+use md_store::{NewSegment, NewSpeaker, NewTrack, Store};
+use md_types::*;
+use std::path::Path;
+
+/// Audio examined at once for speech detection: about 10 MB.
+const STRETCH_MS: i64 = 5 * 60_000;
+/// Audio given to the diarizer at once: about 20 MB. Longer stretches make
+/// speaker counts steadier but take longer to redo after an interruption.
+const DIARIZE_MS: i64 = 10 * 60_000;
+/// Clean speech used to characterise one voice in one stretch.
+const VOICE_SAMPLE_MS: i64 = 20_000;
+
+/// Reports real work done. `fraction` is of the current stage.
+pub trait Progress {
+    fn stage(&mut self, state: JobState) -> Result<()>;
+    fn advance(&mut self, fraction: f32) -> Result<()>;
+}
+
+pub struct Outcome {
+    pub segments: usize,
+    pub needs_review: bool,
+}
+
+pub struct Pipeline<'a> {
+    pub store: &'a Store,
+    pub providers: &'a dyn Providers,
+    pub settings: &'a Settings,
+    pub job: &'a Job,
+    pub meeting: &'a Meeting,
+    pub cancel: &'a CancelToken,
+}
+
+impl Pipeline<'_> {
+    pub fn run(
+        &self,
+        speech: &mut dyn SpeechToTextProvider,
+        progress: &mut dyn Progress,
+    ) -> Result<Outcome> {
+        progress.stage(JobState::Preparing)?;
+        languages::check(speech.descriptor(), self.meeting.language.as_deref())?;
+        self.import_if_needed(progress)?;
+        let tracks = self.store.tracks(&self.meeting.id)?;
+        let mut readers = Vec::new();
+        for t in &tracks {
+            readers.push(self.reader(t.index)?);
+        }
+        if readers.iter().all(|r| r.total_samples() == 0) {
+            return Err(AppError::new(
+                ErrorCode::InvalidInput,
+                "This recording contains no audio.",
+            ));
+        }
+
+        progress.stage(JobState::Transcribing)?;
+        let mut heard = Vec::new();
+        let mut meter = Meter::new(&readers, progress);
+        for (t, r) in tracks.iter().zip(&mut readers) {
+            heard.push(self.transcribe(t.index, r, speech, &mut meter)?);
+        }
+        self.providers.release_speech(speech, self.settings);
+
+        // The words matter most, so they are not held back when the model
+        // that tells voices apart is not installed.
+        let tells_speakers = match self.providers.diarizer(&self.settings.speaker_model) {
+            Ok(_) => true,
+            Err(e) if e.code == ErrorCode::ModelMissing => false,
+            Err(e) => return Err(e),
+        };
+        let diarized = if tells_speakers {
+            progress.stage(JobState::IdentifyingSpeakers)?;
+            let mut meter = Meter::new(&readers, progress);
+            self.identify(&tracks, &mut readers, &heard, &mut meter)?
+        } else {
+            Diarized::by_microphone(&tracks)
+        };
+
+        progress.stage(JobState::Aligning)?;
+        let mut passages: Vec<Passage> = Vec::new();
+        for ((t, r), h) in tracks.iter().zip(&readers).zip(&heard) {
+            passages.extend(align(
+                t.index,
+                h,
+                &diarized.turns[t.index as usize],
+                &r.gaps_ms(),
+            ));
+        }
+        for p in &mut passages {
+            let unsure = |d: &&(u32, i64, i64)| {
+                let shared = p.end_ms.min(d.2) - p.start_ms.max(d.1);
+                d.0 == p.track && shared * 2 > d.2 - d.1
+            };
+            if diarized.doubtful.iter().any(|d| unsure(&d)) {
+                flag(p, ReviewReason::UncertainSpeaker);
+            }
+        }
+        if !tells_speakers {
+            // Nobody was looked for, so there is nothing to check.
+            for p in &mut passages {
+                p.review.retain(|r| *r != ReviewReason::UncertainSpeaker);
+            }
+        }
+        passages.sort_by_key(|p| (p.start_ms, p.track));
+        let duplicates = duplicates::resolve(&mut passages);
+        self.cancel.check()?;
+        self.save(&tracks, &passages, duplicates, tells_speakers)
+    }
+
+    fn reader(&self, track: u32) -> Result<TrackReader<'_>> {
+        let blocks = self
+            .store
+            .blocks(&self.meeting.id, track)?
+            .into_iter()
+            .map(|b| Block {
+                seq: b.seq,
+                start_us: b.start_us,
+                end_us: b.end_us,
+                samples: b.samples as usize,
+                gap_before: b.gap_before,
+            })
+            .collect();
+        Ok(TrackReader::new(blocks, move |seq| {
+            self.store.read_block(&self.meeting.id, track, seq)
+        }))
+    }
+
+    /// Copies a chosen file into encrypted blocks. The source is only read.
+    fn import_if_needed(&self, progress: &mut dyn Progress) -> Result<()> {
+        let Some(raw) = self.store.checkpoint(&self.job.id, "import", "source")? else {
+            return Ok(());
+        };
+        let source: ImportSource = serde_json::from_slice(&raw)
+            .map_err(|_| AppError::internal("Import details are damaged."))?;
+        let id = &self.meeting.id;
+        let mut failed = None;
+        let duration = md_audio::decode_file(
+            Path::new(&source.path),
+            source.separate_channels,
+            |channels| {
+                let tracks: Vec<NewTrack> = (0..channels.max(1))
+                    .map(|c| NewTrack {
+                        label: if channels > 1 {
+                            format!("Channel {}", c + 1)
+                        } else {
+                            "Imported audio".into()
+                        },
+                        participant: None,
+                    })
+                    .collect();
+                // A new key each attempt: block numbers restart, and a nonce
+                // must never repeat under one key.
+                let tracks = self
+                    .store
+                    .reset_audio(id, self.settings.recovery, &tracks)?;
+                tracks
+                    .iter()
+                    .map(|t| self.store.block_writer(id, &t.id))
+                    .collect()
+            },
+            |f| {
+                if let Err(e) = progress.advance(f) {
+                    failed = Some(e);
+                    self.cancel.cancel();
+                }
+            },
+            self.cancel,
+        );
+        if let Some(e) = failed {
+            return Err(e);
+        }
+        self.store.set_meeting_duration(id, duration?)?;
+        self.store.finish_audio(id)?;
+        self.store.clear_checkpoints(&self.job.id)
+    }
+
+    fn transcribe(
+        &self,
+        track: u32,
+        reader: &mut TrackReader,
+        speech: &mut dyn SpeechToTextProvider,
+        meter: &mut Meter,
+    ) -> Result<Vec<Heard>> {
+        let mut vad = self.providers.vad()?;
+        let options = TranscribeOptions {
+            language: self.meeting.language.clone(),
+            candidate_languages: self.settings.candidate_languages.clone(),
+            draft: false,
+        };
+        // Results from another model or language are never mixed in.
+        let stage = format!(
+            "speech:{}:{}:{}",
+            speech.descriptor().id,
+            options.language.as_deref().unwrap_or("auto"),
+            options.candidate_languages.join("+"),
+        );
+        let mut out = Vec::new();
+        for (run_start, run_end) in reader.runs() {
+            let mut at = run_start;
+            while at < run_end {
+                self.cancel.check()?;
+                let limit = (at + ms_to_samples(STRETCH_MS)).min(run_end);
+                let pcm = reader.read(at, limit)?;
+                let spans = vad.detect(&pcm, self.cancel)?;
+                let len = if limit < run_end {
+                    windows::stretch_end(&spans, &pcm)
+                } else {
+                    pcm.len()
+                };
+                let len = len.clamp(1, pcm.len());
+                let pcm = &pcm[..len];
+                let end_ms = samples_to_ms(len);
+                let spans: Vec<Span> = spans
+                    .into_iter()
+                    .filter(|s| s.start_ms < end_ms)
+                    .map(|s| Span {
+                        end_ms: s.end_ms.min(end_ms),
+                        ..s
+                    })
+                    .collect();
+                let place = format!("{track}:{at}");
+                let mut runs = self.languages(&spans, pcm, &place, &stage, speech)?;
+                if !speech.descriptor().word_timestamps {
+                    // Without word times a window can only go to one person,
+                    // so each phrase gets its own.
+                    runs = languages::by_phrase(runs);
+                }
+                for w in windows::plan(&runs, pcm) {
+                    self.cancel.check()?;
+                    let from = ms_to_samples(w.span.start_ms).min(len);
+                    let to = ms_to_samples(w.span.end_ms).min(len);
+                    let key = format!("{track}:{}-{}", at + from, at + to);
+                    let segments: Vec<SpeechSegment> = match self.load(&stage, &key)? {
+                        Some(done) => done,
+                        None => {
+                            speech.load()?;
+                            let options = TranscribeOptions {
+                                language: w.language.clone(),
+                                ..options.clone()
+                            };
+                            let found = speech.transcribe(&pcm[from..to], &options, self.cancel)?;
+                            self.save_checkpoint(&stage, &key, &found)?;
+                            found
+                        }
+                    };
+                    for s in segments {
+                        out.push(self.place(s, at + from, &pcm[from..to], reader));
+                    }
+                    meter.reach(track, at + to)?;
+                }
+                at += len;
+                meter.reach(track, at)?;
+            }
+        }
+        vad.unload();
+        Ok(out)
+    }
+
+    /// Splits speech where the language changes, unless the user chose one.
+    fn languages(
+        &self,
+        speech: &[Span],
+        pcm: &[i16],
+        place: &str,
+        stage: &str,
+        model: &mut dyn SpeechToTextProvider,
+    ) -> Result<Vec<languages::LanguageRun>> {
+        if self.meeting.language.is_some() || speech.is_empty() {
+            return Ok(vec![languages::LanguageRun {
+                language: self.meeting.language.clone(),
+                speech: speech.to_vec(),
+            }]);
+        }
+        let phrases = languages::phrases(speech);
+        let stage = format!("language:{stage}");
+        let detected: Vec<Option<(String, f32)>> = match self.load(&stage, place)? {
+            Some(done) => done,
+            None => {
+                model.load()?;
+                let mut found = Vec::with_capacity(phrases.len());
+                for p in &phrases {
+                    let (start, end) = (p[0].start_ms, p[p.len() - 1].end_ms);
+                    if end - start < languages::MIN_PHRASE_MS {
+                        found.push(None);
+                        continue;
+                    }
+                    let from = ms_to_samples(start).min(pcm.len());
+                    let to = ms_to_samples(end).min(pcm.len());
+                    found.push(model.detect_language(
+                        &pcm[from..to],
+                        &self.settings.candidate_languages,
+                        self.cancel,
+                    )?);
+                }
+                // A sentence that mixes languages often looks like a third one.
+                // Those clearly heard nearby are the likely answers.
+                let mut heard: Vec<String> = phrases
+                    .iter()
+                    .zip(&found)
+                    .filter_map(|(p, f)| languages::certain(p, f).map(str::to_owned))
+                    .collect();
+                heard.sort_unstable();
+                heard.dedup();
+                if heard.len() > 1 {
+                    for (p, f) in phrases.iter().zip(&mut found) {
+                        if f.is_none() || languages::certain(p, f).is_some() {
+                            continue;
+                        }
+                        let from = ms_to_samples(p[0].start_ms).min(pcm.len());
+                        let to = ms_to_samples(p[p.len() - 1].end_ms).min(pcm.len());
+                        *f = model.detect_language(&pcm[from..to], &heard, self.cancel)?;
+                    }
+                }
+                self.save_checkpoint(&stage, place, &found)?;
+                found
+            }
+        };
+        Ok(languages::runs(phrases, &detected))
+    }
+
+    /// Moves window-relative times onto the meeting timeline.
+    fn place(&self, mut s: SpeechSegment, base: usize, pcm: &[i16], reader: &TrackReader) -> Heard {
+        let a = ms_to_samples(s.start_ms).min(pcm.len());
+        let b = ms_to_samples(s.end_ms).clamp(a, pcm.len());
+        let level_db = level(&pcm[a..b]);
+        let last = pcm.len().saturating_sub(1);
+        let starts = |ms: i64| reader.timeline_ms(base + ms_to_samples(ms).min(last));
+        let ends = |ms: i64| reader.end_ms(base + ms_to_samples(ms).min(pcm.len()));
+        s.start_ms = starts(s.start_ms);
+        s.end_ms = ends(s.end_ms).max(s.start_ms);
+        for w in &mut s.words {
+            w.start_ms = starts(w.start_ms);
+            w.end_ms = ends(w.end_ms).max(w.start_ms);
+        }
+        Heard {
+            segment: s,
+            level_db,
+        }
+    }
+
+    fn identify(
+        &self,
+        tracks: &[Track],
+        readers: &mut [TrackReader],
+        heard: &[Vec<Heard>],
+        meter: &mut Meter,
+    ) -> Result<Diarized> {
+        let model = &self.settings.speaker_model;
+        let mut diarizer = self.providers.diarizer(model)?;
+        let mut embedder = self.providers.embedder(model)?;
+        let expected = self.meeting.expected_speakers;
+        // The number of people on one track is known only when it is the one.
+        let per_stretch = if tracks.len() == 1 { expected } else { None };
+        let stage = format!("speakers:{model}:{per_stretch:?}");
+
+        // Voice embeddings live only in this function and in the job's
+        // checkpoints, which are deleted when the job finishes.
+        let mut locals: Vec<LocalSpeaker> = Vec::new();
+        let mut found: Vec<(u32, i64, i64, usize)> = Vec::new();
+        let mut sentences: Vec<(u32, Sentence)> = Vec::new();
+        let mut stretch = 0;
+        for ((t, reader), heard) in tracks.iter().zip(readers.iter_mut()).zip(heard) {
+            let said = voices::sentences(heard);
+            for (run_start, run_end) in reader.runs() {
+                let mut at = run_start;
+                while at < run_end {
+                    self.cancel.check()?;
+                    let mut end = (at + ms_to_samples(DIARIZE_MS)).min(run_end);
+                    // Avoid a tail too short to tell voices apart.
+                    if run_end - end < ms_to_samples(60_000) {
+                        end = run_end;
+                    }
+                    let key = format!("{}:{at}-{end}", t.index);
+                    let result: Stretch = match self.load(&stage, &key)? {
+                        Some(done) => done,
+                        None => {
+                            let pcm = reader.read(at, end)?;
+                            let turns = diarizer.diarize(&pcm, per_stretch, self.cancel)?;
+                            let voices = self.voices(&turns, &pcm, embedder.as_mut())?;
+                            let from = reader.timeline_ms(at);
+                            let to = reader.end_ms(end);
+                            let mut sentences = Vec::new();
+                            for &(start_ms, end_ms) in
+                                said.iter().filter(|s| s.0 >= from && s.1 <= to)
+                            {
+                                self.cancel.check()?;
+                                let (a, b) = reader.samples_for(start_ms, end_ms);
+                                let clip = &pcm[a.clamp(at, end) - at..b.clamp(at, end) - at];
+                                if let Some(voice) = embedder.embed(clip, self.cancel)? {
+                                    sentences.push(Sentence {
+                                        start_ms,
+                                        end_ms,
+                                        voice,
+                                    });
+                                }
+                            }
+                            let result = Stretch {
+                                turns,
+                                voices,
+                                sentences,
+                            };
+                            self.save_checkpoint(&stage, &key, &result)?;
+                            result
+                        }
+                    };
+                    let first = locals.len();
+                    for (speaker, v) in result.voices.iter().enumerate() {
+                        let speech_ms = result
+                            .turns
+                            .iter()
+                            .filter(|x| x.speaker as usize == speaker)
+                            .map(|x| x.end_ms - x.start_ms)
+                            .sum();
+                        locals.push(LocalSpeaker {
+                            track: t.index,
+                            stretch,
+                            speech_ms,
+                            embedding: v.clone(),
+                        });
+                    }
+                    for turn in &result.turns {
+                        let from = reader.timeline_ms(at + ms_to_samples(turn.start_ms));
+                        let to = reader.end_ms((at + ms_to_samples(turn.end_ms)).min(end));
+                        let local = first + turn.speaker as usize;
+                        found.push((t.index, from, to.max(from), local));
+                    }
+                    sentences.extend(result.sentences.into_iter().map(|s| (t.index, s)));
+                    stretch += 1;
+                    at = end;
+                    meter.reach(t.index, at)?;
+                }
+            }
+        }
+        diarizer.unload();
+        embedder.unload();
+
+        let global = reconcile(&locals, expected);
+        let mut turns = vec![
+            Vec::new();
+            tracks
+                .iter()
+                .map(|t| t.index as usize + 1)
+                .max()
+                .unwrap_or(0)
+        ];
+        for (track, start_ms, end_ms, local) in found {
+            turns[track as usize].push(Turn {
+                start_ms,
+                end_ms,
+                speaker: global[local],
+            });
+        }
+        for t in &mut turns {
+            t.sort_by_key(|t| t.start_ms);
+        }
+
+        let known = centroids(&locals, &global);
+        let mut doubtful = Vec::new();
+        for (track, s) in &sentences {
+            let turns = &mut turns[*track as usize];
+            // Several voices at once is overlap, which alignment reports.
+            let Some(assigned) = voices::sole_speaker(turns, s.start_ms, s.end_ms) else {
+                continue;
+            };
+            match voices::judge(&s.voice, assigned, &known) {
+                Verdict::Agrees => {}
+                Verdict::Doubtful => doubtful.push((*track, s.start_ms, s.end_ms)),
+                Verdict::Other(speaker) => voices::reassign(turns, s.start_ms, s.end_ms, speaker),
+            }
+        }
+        Ok(Diarized { turns, doubtful })
+    }
+
+    fn voices(
+        &self,
+        turns: &[SpeakerTurn],
+        pcm: &[i16],
+        embedder: &mut dyn SpeakerEmbeddingProvider,
+    ) -> Result<Vec<Option<Vec<f32>>>> {
+        let count = turns.iter().map(|t| t.speaker + 1).max().unwrap_or(0);
+        (0..count)
+            .map(|speaker| {
+                let mut clip = zeroize::Zeroizing::new(Vec::new());
+                for (a, b) in clean_excerpts(turns, speaker, VOICE_SAMPLE_MS) {
+                    let a = ms_to_samples(a).min(pcm.len());
+                    let b = ms_to_samples(b).min(pcm.len());
+                    clip.extend_from_slice(&pcm[a..b]);
+                }
+                if clip.is_empty() {
+                    return Ok(None);
+                }
+                embedder.embed(&clip, self.cancel)
+            })
+            .collect()
+    }
+
+    fn save(
+        &self,
+        tracks: &[Track],
+        passages: &[Passage],
+        duplicates: usize,
+        tells_speakers: bool,
+    ) -> Result<Outcome> {
+        // Only people who said something in the transcript, in order.
+        let mut order: Vec<usize> = Vec::new();
+        for s in passages.iter().filter_map(|p| p.speaker) {
+            if !order.contains(&s) {
+                order.push(s);
+            }
+        }
+        let names = participant_names(tracks, passages);
+        let speakers: Vec<NewSpeaker> = order
+            .iter()
+            .enumerate()
+            .map(|(i, s)| NewSpeaker {
+                name: names
+                    .iter()
+                    .find(|n| n.0 == *s)
+                    .map_or_else(|| format!("Speaker {}", i + 1), |n| n.1.clone()),
+            })
+            .collect();
+        let segments: Vec<NewSegment> = passages
+            .iter()
+            .map(|p| NewSegment {
+                track_index: p.track,
+                start_ms: p.start_ms,
+                end_ms: p.end_ms,
+                speaker: p.speaker.and_then(|s| order.iter().position(|o| *o == s)),
+                text: p.text.clone(),
+                language: p.language.clone(),
+                review: p.review.clone(),
+            })
+            .collect();
+        let id = &self.meeting.id;
+        self.store.replace_transcript(id, &speakers, &segments)?;
+        self.store.set_meeting_models(
+            id,
+            &self.settings.speech_model,
+            tells_speakers.then_some(self.settings.speaker_model.as_str()),
+        )?;
+        self.store.verify_transcript(id, segments.len())?;
+        if duplicates > 0 {
+            self.store
+                .audit("duplicates_removed", Some(id), &duplicates.to_string())?;
+        }
+        Ok(Outcome {
+            segments: segments.len(),
+            // An empty transcript may mean the speech was missed.
+            needs_review: segments.is_empty() || segments.iter().any(|s| !s.review.is_empty()),
+        })
+    }
+
+    fn load<T: serde::de::DeserializeOwned>(&self, stage: &str, key: &str) -> Result<Option<T>> {
+        let raw = self.store.checkpoint(&self.job.id, stage, key)?;
+        Ok(raw.and_then(|r| serde_json::from_slice(&r).ok()))
+    }
+
+    fn save_checkpoint<T: serde::Serialize>(
+        &self,
+        stage: &str,
+        key: &str,
+        value: &T,
+    ) -> Result<()> {
+        let raw = zeroize::Zeroizing::new(
+            serde_json::to_vec(value)
+                .map_err(|_| AppError::internal("Progress could not be saved."))?,
+        );
+        self.store.save_checkpoint(&self.job.id, stage, key, &raw)
+    }
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct ImportSource {
+    pub path: String,
+    pub separate_channels: bool,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Stretch {
+    turns: Vec<SpeakerTurn>,
+    voices: Vec<Option<Vec<f32>>>,
+    sentences: Vec<Sentence>,
+}
+
+/// A sentence's own voice, to check the diarizer's answer against.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Sentence {
+    start_ms: i64,
+    end_ms: i64,
+    voice: Vec<f32>,
+}
+
+struct Diarized {
+    /// By track index, on the meeting timeline.
+    turns: Vec<Vec<Turn>>,
+    /// Track and time of sentences whose voice fits two people.
+    doubtful: Vec<(u32, i64, i64)>,
+}
+
+impl Diarized {
+    /// Without a speaker model, only a microphone assigned to a person says
+    /// who is talking.
+    fn by_microphone(tracks: &[Track]) -> Self {
+        let count = tracks.iter().map(|t| t.index as usize + 1).max();
+        let mut turns = vec![Vec::new(); count.unwrap_or(0)];
+        for t in tracks {
+            if t.participant.as_ref().is_some_and(|p| !p.trim().is_empty()) {
+                turns[t.index as usize].push(Turn {
+                    start_ms: 0,
+                    end_ms: i64::MAX / 4,
+                    speaker: Some(t.index as usize),
+                });
+            }
+        }
+        Self {
+            turns,
+            doubtful: vec![],
+        }
+    }
+}
+
+/// A microphone the user assigned to one participant names the voice heard
+/// most on it. Other voices on that microphone stay separate speakers.
+/// `passages` must be free of duplicates, so that a neighbour picked up by the
+/// microphone is not counted.
+fn participant_names(tracks: &[Track], passages: &[Passage]) -> Vec<(usize, String)> {
+    let mut names: Vec<(usize, String)> = Vec::new();
+    for t in tracks {
+        let Some(name) = t.participant.as_ref().filter(|n| !n.trim().is_empty()) else {
+            continue;
+        };
+        let mut speech: Vec<(usize, i64)> = Vec::new();
+        for p in passages.iter().filter(|p| p.track == t.index) {
+            let Some(s) = p.speaker else { continue };
+            match speech.iter_mut().find(|x| x.0 == s) {
+                Some(x) => x.1 += p.end_ms - p.start_ms,
+                None => speech.push((s, p.end_ms - p.start_ms)),
+            }
+        }
+        speech.sort_by_key(|x| -x.1);
+        if let Some(&(s, _)) = speech.iter().find(|x| names.iter().all(|n| n.0 != x.0)) {
+            names.push((s, name.trim().to_owned()));
+        }
+    }
+    names
+}
+
+fn level(pcm: &[i16]) -> f32 {
+    if pcm.is_empty() {
+        return -90.0;
+    }
+    let power = pcm
+        .iter()
+        .map(|&s| (s as f64 / 32768.0).powi(2))
+        .sum::<f64>()
+        / pcm.len() as f64;
+    (10.0 * power.max(1e-9).log10()) as f32
+}
+
+/// Progress as a share of audio across all tracks.
+struct Meter<'a> {
+    totals: Vec<usize>,
+    done: Vec<usize>,
+    progress: &'a mut dyn Progress,
+}
+
+impl<'a> Meter<'a> {
+    fn new(readers: &[TrackReader], progress: &'a mut dyn Progress) -> Self {
+        let totals: Vec<usize> = readers.iter().map(TrackReader::total_samples).collect();
+        Self {
+            done: vec![0; totals.len()],
+            totals,
+            progress,
+        }
+    }
+
+    fn reach(&mut self, track: u32, sample: usize) -> Result<()> {
+        if let Some(d) = self.done.get_mut(track as usize) {
+            *d = sample;
+        }
+        let total: usize = self.totals.iter().sum();
+        let done: usize = self.done.iter().sum();
+        self.progress.advance(done as f32 / total.max(1) as f32)
+    }
+}

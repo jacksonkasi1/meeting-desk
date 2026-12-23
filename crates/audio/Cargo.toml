@@ -1,0 +1,35 @@
+[package]
+name = "md-audio"
+description = "Microphone capture, timeline, file decoding and playback"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+md-types.workspace = true
+log.workspace = true
+zeroize.workspace = true
+# Pinned: capture behaviour is part of the recording guarantees. MIT.
+handy-recorder = "=0.1.2"
+# The same resampler, at the same version, that handy-recorder uses. MIT.
+rubato = "=5.0.0"
+# File decoding without external processes. MPL-2.0, used unmodified.
+symphonia = { version = "0.5.5", default-features = false, features = [
+    "aac", "adpcm", "alac", "flac", "isomp4", "mp3", "pcm", "wav",
+] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Playback, through the cpal build handy-recorder already links. Apache-2.0.
+cpal = { package = "handy-cpal", version = "=0.18.2" }
+# A host clock that keeps running while the Mac sleeps.
+libc = "0.2"
+# The microphone permission prompt.
+block2 = "0.6"
+objc2 = "0.6"
+objc2-av-foundation = { version = "0.3.2", default-features = false, features = [
+    "std", "AVCaptureDevice", "AVMediaFormat", "block2",
+] }
+
+[dev-dependencies]
+handy-recorder = { version = "=0.1.2", features = ["test-backend"] }

@@ -1,0 +1,540 @@
+use crate::live::{self, Live};
+use crate::pipeline::ImportSource;
+use crate::queue::Queue;
+use crate::session::Session;
+use crate::{retention, Providers};
+use md_store::{NewMeeting, Store};
+use md_types::*;
+use std::path::Path;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
+use std::time::Duration;
+
+#[derive(Debug, Clone)]
+pub enum Event {
+    MeetingsChanged,
+    JobsChanged,
+    Recording(Option<RecordingStatus>),
+    Live(LiveTranscript),
+    Notice(AppError),
+}
+
+pub type Events = Arc<dyn Fn(Event) + Send + Sync>;
+
+/// The application without its window. Cheap to clone.
+#[derive(Clone)]
+pub struct Engine {
+    pub store: Store,
+    events: Events,
+    queue: Queue,
+    session: Arc<Mutex<Option<Session>>>,
+    /// Held while a recording starts or stops, so that the two never overlap.
+    changing: Arc<Mutex<()>>,
+    providers: Arc<dyn Providers>,
+    live: Arc<Mutex<Preview>>,
+    /// Dropping it ends the retention thread, which holds the store open.
+    retention: Arc<Mutex<Option<std::sync::mpsc::Sender<()>>>>,
+}
+
+/// At most one live preview: the running one, or the last one shown.
+#[derive(Default)]
+struct Preview {
+    running: Option<Live>,
+    last: Option<LiveTranscript>,
+}
+
+impl Engine {
+    /// Recovers interrupted work, then starts the background queue.
+    pub fn start(store: Store, providers: Arc<dyn Providers>, events: Events) -> Result<Self> {
+        let queue = Queue::new(store.clone(), providers.clone(), events.clone());
+        let engine = Self {
+            store,
+            events,
+            queue,
+            session: Arc::default(),
+            changing: Arc::default(),
+            providers,
+            live: Arc::default(),
+            retention: Arc::default(),
+        };
+        engine.recover()?;
+        engine.queue.spawn();
+        *engine
+            .retention
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(retention::spawn(
+            engine.store.clone(),
+            engine.events.clone(),
+        ));
+        Ok(engine)
+    }
+
+    // Recording
+
+    pub fn start_recording(
+        &self,
+        title: &str,
+        sources: &[TrackSource],
+        language: Option<String>,
+    ) -> Result<RecordingStatus> {
+        let _changing = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut slot = self.session();
+        if slot.is_some() {
+            return Err(AppError::new(
+                ErrorCode::InvalidState,
+                "A recording is already in progress.",
+            ));
+        }
+        let ended = {
+            let engine = self.clone();
+            // The monitor calls this when recording can't continue.
+            Arc::new(move |reason: AppError| {
+                engine.emit(Event::Notice(reason));
+                match engine.finish_recording(false) {
+                    // The user stopped it at the same moment.
+                    Err(e) if e.code == ErrorCode::InvalidState => {}
+                    Err(e) => engine.emit(Event::Notice(e)),
+                    Ok(_) => {}
+                }
+            })
+        };
+        let settings = self.store.settings()?;
+        let wanted = settings.live_transcript && live::supported();
+        self.queue.set_recording(true);
+        let mut started = None;
+        let session = Session::start(
+            &self.store,
+            title,
+            sources,
+            language.clone(),
+            self.events.clone(),
+            ended,
+            |id, writers| {
+                if !wanted {
+                    return writers;
+                }
+                let room = self.queue.reserve_for_live();
+                let (live, writers) = Live::start(
+                    id,
+                    language,
+                    writers,
+                    self.providers.clone(),
+                    settings,
+                    self.events.clone(),
+                    move |cancel| {
+                        room.clear(cancel);
+                        room
+                    },
+                );
+                started = Some(live);
+                writers
+            },
+        );
+        let session = match session {
+            Ok(session) => session,
+            Err(e) => {
+                started.map(Live::stop);
+                self.queue.set_recording(false);
+                return Err(e);
+            }
+        };
+        let status = session.status();
+        *slot = Some(session);
+        *self.preview() = Preview {
+            running: started,
+            last: None,
+        };
+        drop(slot);
+        self.emit(Event::MeetingsChanged);
+        Ok(status)
+    }
+
+    pub fn pause_recording(&self) -> Result<RecordingStatus> {
+        self.with_session(Session::pause)
+    }
+
+    pub fn resume_recording(&self) -> Result<RecordingStatus> {
+        self.with_session(Session::resume)
+    }
+
+    pub fn recording_status(&self) -> Option<RecordingStatus> {
+        self.session().as_ref().map(Session::status)
+    }
+
+    /// Applies to the live words at once, and to the whole final transcript.
+    pub fn set_recording_language(&self, language: Option<String>) -> Result<RecordingStatus> {
+        let status = {
+            let mut slot = self.session();
+            let session = slot.as_mut().ok_or_else(not_recording)?;
+            if session.status().language == language {
+                return Ok(session.status());
+            }
+            session.set_language(&self.store, language.clone())?;
+            session.status()
+        };
+        if let Some(live) = &self.preview().running {
+            live.set_language(language);
+        }
+        self.emit(Event::MeetingsChanged);
+        Ok(status)
+    }
+
+    /// Continues the running or paused recording with other microphones. If
+    /// one cannot be opened, the current ones keep recording.
+    pub fn set_recording_sources(&self, sources: &[TrackSource]) -> Result<RecordingStatus> {
+        // Keeps the recording from stopping meanwhile. The session itself
+        // stays free, so status and pausing never wait for a slow microphone.
+        let _changing = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
+        let microphones = self
+            .session()
+            .as_ref()
+            .map(Session::microphones)
+            .ok_or_else(not_recording)?;
+        microphones.switch(&self.store, sources, |writers| {
+            match &self.preview().running {
+                Some(live) => live.replace_tracks(writers),
+                None => writers,
+            }
+        })?;
+        self.emit(Event::MeetingsChanged);
+        self.recording_status().ok_or_else(not_recording)
+    }
+
+    pub fn rename_recording(&self, title: &str) {
+        if let Some(s) = self.session().as_mut() {
+            s.rename(title);
+        }
+    }
+
+    /// Finalises the audio and queues it for transcription.
+    pub fn stop_recording(&self) -> Result<Meeting> {
+        self.finish_recording(true)
+    }
+
+    fn finish_recording(&self, report_fault: bool) -> Result<Meeting> {
+        let _changing = self.ready_to_stop()?;
+        let session = self.session().take().ok_or_else(not_recording)?;
+        let id = session.meeting_id().to_owned();
+        let stopped = session.stop(&self.store);
+        let running = self.preview().running.take();
+        if let Some(live) = running {
+            // Frees the model before the full pass needs it.
+            let text = live.stop();
+            self.preview().last = Some(text);
+        }
+        self.queue.set_recording(false);
+        self.emit(Event::Recording(None));
+        // Whatever was captured is kept and transcribed, even after a fault.
+        let queued = stopped.and_then(|stopped| {
+            if let Some(fault) = stopped.fault.filter(|_| report_fault) {
+                self.emit(Event::Notice(fault));
+            }
+            if stopped.has_audio {
+                self.enqueue(&id).map(|_| ())
+            } else {
+                self.store.set_meeting_status(&id, MeetingStatus::Failed)?;
+                Err(AppError::new(
+                    ErrorCode::InvalidInput,
+                    "No audio was captured in this recording.",
+                )
+                .with_action("Check the microphone and its input level, then record again."))
+            }
+        });
+        self.emit(Event::MeetingsChanged);
+        queued?;
+        self.store.meeting(&id)
+    }
+
+    /// The live preview, during a recording and afterwards until the full
+    /// transcript is ready.
+    pub fn live_transcript(&self, meeting_id: &str) -> Option<LiveTranscript> {
+        let mut preview = self.preview();
+        if let Some(live) = &preview.running {
+            return Some(live.text()).filter(|t| t.meeting_id == meeting_id);
+        }
+        let shown = preview.last.as_ref()?.meeting_id.clone();
+        let done = self
+            .store
+            .meeting(&shown)
+            .map_or(true, |m| m.speech_model.is_some());
+        if done {
+            preview.last = None;
+        }
+        preview.last.clone().filter(|_| shown == meeting_id)
+    }
+
+    /// Fails instead of waiting when someone else is already stopping: they
+    /// may be waiting for this very thread.
+    fn ready_to_stop(&self) -> Result<MutexGuard<'_, ()>> {
+        loop {
+            match self.changing.try_lock() {
+                Ok(guard) => return Ok(guard),
+                Err(TryLockError::Poisoned(e)) => return Ok(e.into_inner()),
+                Err(TryLockError::WouldBlock) if self.session().is_none() => {
+                    return Err(not_recording())
+                }
+                Err(TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(10)),
+            }
+        }
+    }
+
+    // Import and queue
+
+    pub fn import(
+        &self,
+        path: &Path,
+        language: Option<String>,
+        separate_channels: bool,
+    ) -> Result<Meeting> {
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .filter(|_| path.is_file())
+            .ok_or_else(|| {
+                AppError::new(ErrorCode::NotFound, "The selected file could not be found.")
+            })?;
+        let title = Path::new(name)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or(name);
+        let settings = self.store.settings()?;
+        let (meeting, _) = self.store.create_meeting(
+            NewMeeting {
+                title: title.to_owned(),
+                origin: MeetingOrigin::Imported,
+                source_name: Some(name.to_owned()),
+                language,
+                expected_speakers: None,
+            },
+            settings.recovery,
+            &[],
+        )?;
+        let source = ImportSource {
+            path: path.to_string_lossy().into_owned(),
+            separate_channels,
+        };
+        let source = serde_json::to_vec(&source)
+            .map_err(|_| AppError::internal("The import could not be saved."))?;
+        self.queue.enqueue_with(&meeting.id, |job| {
+            self.store.save_checkpoint(job, "import", "source", &source)
+        })?;
+        self.emit(Event::MeetingsChanged);
+        self.store.meeting(&meeting.id)
+    }
+
+    /// Also used to transcribe a finished meeting again with other models.
+    pub fn enqueue(&self, meeting_id: &str) -> Result<Job> {
+        if !self.store.audio_available(meeting_id)? {
+            return Err(audio_gone());
+        }
+        self.queue.enqueue_with(meeting_id, |_| Ok(()))
+    }
+
+    pub fn retry(&self, job_id: &str) -> Result<()> {
+        self.queue.retry(job_id)
+    }
+
+    pub fn cancel(&self, job_id: &str) -> Result<()> {
+        self.queue.cancel(job_id)
+    }
+
+    // Meetings
+
+    pub fn delete_meeting(&self, id: &str) -> Result<()> {
+        if self
+            .session()
+            .as_ref()
+            .is_some_and(|s| s.meeting_id() == id)
+        {
+            return Err(AppError::new(
+                ErrorCode::InvalidState,
+                "Stop the recording before deleting it.",
+            ));
+        }
+        self.queue.cancel_meeting(id)?;
+        let mut preview = self.preview();
+        if preview.last.as_ref().is_some_and(|t| t.meeting_id == id) {
+            preview.last = None;
+        }
+        drop(preview);
+        self.store.delete_meeting(id)?;
+        self.emit(Event::MeetingsChanged);
+        self.emit(Event::JobsChanged);
+        Ok(())
+    }
+
+    /// The reviewer is done. Applies the retention policy.
+    pub fn finish_review(&self, id: &str) -> Result<Meeting> {
+        let meeting = self.store.meeting(id)?;
+        if !matches!(
+            meeting.status,
+            MeetingStatus::Ready | MeetingStatus::NeedsReview
+        ) {
+            return Err(AppError::new(
+                ErrorCode::InvalidState,
+                "This meeting is not waiting for review.",
+            ));
+        }
+        self.store
+            .set_meeting_status(id, MeetingStatus::Completed)?;
+        let disposed = match self.store.settings()?.retention {
+            RetentionPolicy::AfterReview | RetentionPolicy::AfterTranscription => {
+                retention::dispose(&self.store, id)
+            }
+            _ => Ok(()),
+        };
+        self.emit(Event::MeetingsChanged);
+        disposed?;
+        self.store.meeting(id)
+    }
+
+    /// Samples of one passage, for playback while audio is retained.
+    pub fn segment_audio(&self, segment_id: &str) -> Result<zeroize::Zeroizing<Vec<i16>>> {
+        use crate::reader::{Block, TrackReader};
+        let (meeting, segment) = self.store.segment(segment_id)?;
+        if !self.store.audio_available(&meeting)? {
+            return Err(audio_gone());
+        }
+        let blocks = self.store.blocks(&meeting, segment.track_index)?;
+        let blocks = blocks
+            .into_iter()
+            .map(|b| Block {
+                seq: b.seq,
+                start_us: b.start_us,
+                end_us: b.end_us,
+                samples: b.samples as usize,
+                gap_before: b.gap_before,
+            })
+            .collect();
+        let mut reader = TrackReader::new(blocks, |seq| {
+            self.store.read_block(&meeting, segment.track_index, seq)
+        });
+        // Bounded so a very long passage cannot hold the meeting in memory.
+        let end = segment.end_ms.min(segment.start_ms + 120_000) + 150;
+        let (from, to) = reader.samples_for(segment.start_ms - 150, end);
+        reader.read(from, to)
+    }
+
+    pub fn settings_changed(&self) {
+        self.queue.wake();
+    }
+
+    /// Quitting now would lose a recording for good, because its key is only
+    /// in memory.
+    pub fn quitting_loses_audio(&self) -> bool {
+        self.store.lost_on_exit().map_or(true, |n| n > 0)
+    }
+
+    /// Whether a recording is running, starting or stopping. Never waits.
+    pub fn is_recording(&self) -> bool {
+        let changing = matches!(self.changing.try_lock(), Err(TryLockError::WouldBlock));
+        changing || self.session.try_lock().map_or(true, |s| s.is_some())
+    }
+
+    pub fn is_busy(&self) -> bool {
+        self.is_recording() || self.queue.is_running()
+    }
+
+    /// Safe shutdown: finishes the recording and stops workers. Unfinished
+    /// jobs resume at next launch.
+    pub fn shutdown(&self) {
+        if self.session().is_some() {
+            let _ = self.stop_recording();
+        }
+        // One that was already stopping still has audio to save.
+        drop(self.changing.lock());
+        self.queue.shutdown();
+        *self
+            .retention
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
+    }
+
+    fn recover(&self) -> Result<()> {
+        let interrupted = self.store.list_meetings(&MeetingQuery {
+            statuses: vec![MeetingStatus::Recording],
+            ..Default::default()
+        })?;
+        for m in interrupted {
+            let id = &m.meeting.id;
+            let recovered = self.store.recover_audio(id);
+            if let Err(e) = &recovered {
+                if e.code == ErrorCode::StorageUnavailable {
+                    // Still marked as recording, so the next launch tries again.
+                    self.emit(Event::Notice(
+                        AppError::new(
+                            ErrorCode::StorageUnavailable,
+                            "An interrupted recording is on a drive that is not connected.",
+                        )
+                        .with_action(
+                            "Connect the drive, then quit and reopen Meeting Desk to recover it.",
+                        ),
+                    ));
+                    continue;
+                }
+            }
+            self.store
+                .set_meeting_status(id, MeetingStatus::Interrupted)?;
+            let notice = match recovered {
+                Ok(r) if r.blocks > 0 => {
+                    self.queue.enqueue_with(id, |_| Ok(()))?;
+                    format!(
+                        "A recording was interrupted. {} of audio was recovered and queued for transcription.",
+                        plain_duration(r.duration_ms)
+                    )
+                }
+                Ok(_) => "A recording was interrupted before any audio was saved.".to_owned(),
+                Err(e) => format!(
+                    "A recording was interrupted and its audio could not be recovered. {}",
+                    e.message
+                ),
+            };
+            self.emit(Event::Notice(AppError::new(
+                ErrorCode::InvalidState,
+                notice,
+            )));
+        }
+        self.queue.resume_interrupted()
+    }
+
+    fn with_session(&self, f: impl FnOnce(&mut Session) -> Result<()>) -> Result<RecordingStatus> {
+        let mut slot = self.session();
+        let session = slot.as_mut().ok_or_else(not_recording)?;
+        f(session)?;
+        Ok(session.status())
+    }
+
+    fn preview(&self) -> MutexGuard<'_, Preview> {
+        self.live.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn session(&self) -> MutexGuard<'_, Option<Session>> {
+        // A panic elsewhere must not make a live recording unreachable.
+        self.session.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn emit(&self, event: Event) {
+        (self.events)(event)
+    }
+}
+
+fn not_recording() -> AppError {
+    AppError::new(
+        ErrorCode::InvalidState,
+        "There is no recording in progress.",
+    )
+}
+
+pub(crate) fn audio_gone() -> AppError {
+    AppError::new(
+        ErrorCode::AudioDisposed,
+        "The audio for this meeting is no longer available.",
+    )
+}
+
+fn plain_duration(ms: i64) -> String {
+    match ms / 60_000 {
+        0 => format!("{} seconds", ms / 1000),
+        1 => "1 minute".into(),
+        m => format!("{m} minutes"),
+    }
+}

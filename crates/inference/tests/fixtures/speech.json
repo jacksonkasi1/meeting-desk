@@ -1,0 +1,140 @@
+[
+ {
+  "id": "en-rishi-a",
+  "voice": "com.apple.voice.compact.en-IN.Rishi",
+  "language": "en",
+  "text": "Good morning everyone. Let us review the quarterly budget before the audit committee meets on Thursday. The branch team has reduced operating costs by twelve percent, but we still need approval for the new vendor contract."
+ },
+ {
+  "id": "en-rishi-b",
+  "voice": "com.apple.voice.compact.en-IN.Rishi",
+  "language": "en",
+  "text": "I agree with most of that plan. However, the security review is not finished yet, and the legal department asked for two more weeks. Can we move the deadline to the end of January without delaying the launch?"
+ },
+ {
+  "id": "en-rishi-c",
+  "voice": "com.apple.voice.compact.en-IN.Rishi",
+  "language": "en",
+  "text": "The customer survey shows strong interest in the mobile application. Several people reported slow loading on older phones, so engineering will measure performance and share the results in the next meeting."
+ },
+ {
+  "id": "en-samantha-a",
+  "voice": "com.apple.voice.super-compact.en-US.Samantha",
+  "language": "en",
+  "text": "Good morning everyone. Let us review the quarterly budget before the audit committee meets on Thursday. The branch team has reduced operating costs by twelve percent, but we still need approval for the new vendor contract."
+ },
+ {
+  "id": "en-samantha-b",
+  "voice": "com.apple.voice.super-compact.en-US.Samantha",
+  "language": "en",
+  "text": "I agree with most of that plan. However, the security review is not finished yet, and the legal department asked for two more weeks. Can we move the deadline to the end of January without delaying the launch?"
+ },
+ {
+  "id": "en-samantha-c",
+  "voice": "com.apple.voice.super-compact.en-US.Samantha",
+  "language": "en",
+  "text": "The customer survey shows strong interest in the mobile application. Several people reported slow loading on older phones, so engineering will measure performance and share the results in the next meeting."
+ },
+ {
+  "id": "en-daniel-a",
+  "voice": "com.apple.voice.super-compact.en-GB.Daniel",
+  "language": "en",
+  "text": "Good morning everyone. Let us review the quarterly budget before the audit committee meets on Thursday. The branch team has reduced operating costs by twelve percent, but we still need approval for the new vendor contract."
+ },
+ {
+  "id": "en-daniel-b",
+  "voice": "com.apple.voice.super-compact.en-GB.Daniel",
+  "language": "en",
+  "text": "I agree with most of that plan. However, the security review is not finished yet, and the legal department asked for two more weeks. Can we move the deadline to the end of January without delaying the launch?"
+ },
+ {
+  "id": "en-daniel-c",
+  "voice": "com.apple.voice.super-compact.en-GB.Daniel",
+  "language": "en",
+  "text": "The customer survey shows strong interest in the mobile application. Several people reported slow loading on older phones, so engineering will measure performance and share the results in the next meeting."
+ },
+ {
+  "id": "en-karen-a",
+  "voice": "com.apple.voice.super-compact.en-AU.Karen",
+  "language": "en",
+  "text": "Good morning everyone. Let us review the quarterly budget before the audit committee meets on Thursday. The branch team has reduced operating costs by twelve percent, but we still need approval for the new vendor contract."
+ },
+ {
+  "id": "en-karen-b",
+  "voice": "com.apple.voice.super-compact.en-AU.Karen",
+  "language": "en",
+  "text": "I agree with most of that plan. However, the security review is not finished yet, and the legal department asked for two more weeks. Can we move the deadline to the end of January without delaying the launch?"
+ },
+ {
+  "id": "en-karen-c",
+  "voice": "com.apple.voice.super-compact.en-AU.Karen",
+  "language": "en",
+  "text": "The customer survey shows strong interest in the mobile application. Several people reported slow loading on older phones, so engineering will measure performance and share the results in the next meeting."
+ },
+ {
+  "id": "en-moira-a",
+  "voice": "com.apple.voice.super-compact.en-IE.Moira",
+  "language": "en",
+  "text": "Good morning everyone. Let us review the quarterly budget before the audit committee meets on Thursday. The branch team has reduced operating costs by twelve percent, but we still need approval for the new vendor contract."
+ },
+ {
+  "id": "en-moira-b",
+  "voice": "com.apple.voice.super-compact.en-IE.Moira",
+  "language": "en",
+  "text": "I agree with most of that plan. However, the security review is not finished yet, and the legal department asked for two more weeks. Can we move the deadline to the end of January without delaying the launch?"
+ },
+ {
+  "id": "en-moira-c",
+  "voice": "com.apple.voice.super-compact.en-IE.Moira",
+  "language": "en",
+  "text": "The customer survey shows strong interest in the mobile application. Several people reported slow loading on older phones, so engineering will measure performance and share the results in the next meeting."
+ },
+ {
+  "id": "en-tessa-a",
+  "voice": "com.apple.voice.super-compact.en-ZA.Tessa",
+  "language": "en",
+  "text": "Good morning everyone. Let us review the quarterly budget before the audit committee meets on Thursday. The branch team has reduced operating costs by twelve percent, but we still need approval for the new vendor contract."
+ },
+ {
+  "id": "en-tessa-b",
+  "voice": "com.apple.voice.super-compact.en-ZA.Tessa",
+  "language": "en",
+  "text": "I agree with most of that plan. However, the security review is not finished yet, and the legal department asked for two more weeks. Can we move the deadline to the end of January without delaying the launch?"
+ },
+ {
+  "id": "en-tessa-c",
+  "voice": "com.apple.voice.super-compact.en-ZA.Tessa",
+  "language": "en",
+  "text": "The customer survey shows strong interest in the mobile application. Several people reported slow loading on older phones, so engineering will measure performance and share the results in the next meeting."
+ },
+ {
+  "id": "hi-lekha-a",
+  "voice": "com.apple.voice.super-compact.hi-IN.Lekha",
+  "language": "hi",
+  "text": "सभी को नमस्कार। आज हम नई परियोजना के बजट पर चर्चा करेंगे। पिछले महीने खर्च थोड़ा बढ़ गया था, इसलिए हमें अगले सप्ताह तक एक नई योजना बनानी होगी।"
+ },
+ {
+  "id": "hi-lekha-b",
+  "voice": "com.apple.voice.super-compact.hi-IN.Lekha",
+  "language": "hi",
+  "text": "मुझे लगता है कि ग्राहकों की शिकायतों को पहले हल करना चाहिए। उसके बाद हम नए कर्मचारियों की नियुक्ति के बारे में बात कर सकते हैं।"
+ },
+ {
+  "id": "ta-vani-a",
+  "voice": "com.apple.voice.super-compact.ta-IN.Vani",
+  "language": "ta",
+  "text": "அனைவருக்கும் வணக்கம். இன்று நாம் புதிய திட்டத்தின் செலவுகளைப் பற்றி பேசுவோம். கடந்த மாதம் வேலை சற்று தாமதமாக நடந்தது, எனவே அடுத்த வாரம் மீண்டும் சந்திப்போம்."
+ },
+ {
+  "id": "ta-vani-b",
+  "voice": "com.apple.voice.super-compact.ta-IN.Vani",
+  "language": "ta",
+  "text": "வாடிக்கையாளர்களின் கருத்துகளை முதலில் கவனிக்க வேண்டும். அதன் பிறகு புதிய பணியாளர்களை நியமிப்பது பற்றி முடிவு செய்யலாம்."
+ },
+ {
+  "id": "mix-lekha",
+  "voice": "com.apple.voice.super-compact.hi-IN.Lekha",
+  "language": "hi",
+  "text": "हमें यह project अगले Friday तक complete करना है, और client को final report भेजनी है।"
+ }
+]

@@ -1,0 +1,116 @@
+# Audio pipeline
+
+`md-audio` turns microphones and files into 16 kHz mono 16-bit blocks and hands each to a `BlockWriter`. The store's writer encrypts and fsyncs the block before returning. Nothing in `md-audio` writes audio to disk or logs it, a path, or a device name.
+
+## Capture path
+
+```
+Core Audio callback ─► 2 s ring ─► delivery thread ─► pooled 50 ms chunks ─► writer thread ─► BlockWriter
+     (per device, handy-recorder)    levels, timeline,      (per track)        10 s blocks      (md-store)
+                                     channels, pause gate
+```
+
+- Each microphone is opened separately with [handy-recorder](https://github.com/handy-computer/handy-recorder), which owns the real-time callback and resamples to 16 kHz.
+- The delivery thread measures levels, places the chunk on the timeline, splits or averages channels, and copies the result into a buffer from a fixed pool. It never waits for storage.
+- One writer thread per track joins chunks into blocks. A partial block is saved after one second without audio, so a pause or an outage does not leave it only in memory.
+- Levels flow from the moment a microphone is open, which is also how the microphone test works.
+
+Stored audio is not altered: no gain, gating or noise reduction. Quiet speech is normalised at inference, on a copy in memory.
+
+## Bounds
+
+| Buffer | Bound | When full |
+|---|---|---|
+| Recorder ring, per device | 2 s | Newest audio dropped, counted in `dropped_frames`, found as a gap |
+| Chunk pool, per track | 30 s (`CaptureConfig::queue`) | Chunk dropped, counted, warned about, marked as a gap |
+| Block being filled, per track | 10 s (`CaptureConfig::block`), 15 s while a possible gap is being settled | Written |
+| Drift history, per device | 120 points | Oldest dropped |
+| Pauses | One small entry each | Not limited |
+
+A track needs at most about 2 MB, whatever the recording length. A 32-channel interface with separate channels therefore needs about 60 MB.
+
+A crash normally loses at most the block being filled. If storage is slow, it also loses what is waiting in the pool. `blocks_written` counts blocks the writer has accepted.
+
+Buffers this crate owns are wiped after use and never reallocated while they hold audio. Buffers inside handy-recorder, rubato, symphonia and Core Audio are not wiped.
+
+## Timeline
+
+Meeting time comes from the Mac's monotonic clock (`CLOCK_MONOTONIC_RAW`), minus pauses. This clock keeps running during sleep, so a sleep appears as a gap of its real length.
+
+Each device runs on its own clock, and a chunk's arrival time is its capture time plus a delay that varies but is never negative. For each device:
+
+1. Every 10 s window keeps its smallest delay, which is the least disturbed measurement.
+2. The median slope between those minima over the last 20 minutes (Theil-Sen) is the drift. It is reported as `drift_ppm`, positive when the device runs fast, and is 0 until about a minute has been measured.
+3. The mapping from samples to time is steered towards the fitted line by at most 0.5 ms per second, so time never steps while audio is continuous.
+
+Samples are never stretched. A block's `start_us` and `end_us` carry the correction, and readers map samples linearly between them. Blocks in a track are ordered and never overlap; a block without a gap starts exactly where the previous one ended.
+
+If every chunk stays more than 100 ms late for a second, audio is missing rather than delayed. The block is split at the sample where the delay appeared, and the later part is moved and marked `gap_before`. A shorter loss is absorbed by the slow correction and is not marked.
+
+A pause takes no meeting time and is not marked as a gap.
+
+**This is not sample-accurate synchronisation.** Constant input latency is not measured: it is typically 10 to 30 ms for wired microphones and can exceed 100 ms for Bluetooth, so tracks can be offset by the difference. This is sufficient for ordering speech and comparing passages between tracks. It is not sufficient for beamforming, echo cancellation or mixing tracks sample by sample.
+
+## Changing microphones while recording
+
+`Engine::set_recording_sources` opens the new microphones first, then gives every microphone in the new choice its own new track on the same timeline. If one cannot be opened, nothing changes and the recording goes on. Old and new overlap by about 0.1 s. A microphone that stays is not reopened. A meeting can have 64 tracks at most.
+
+Speakers are compared more strictly between tracks, so one person can appear as two speakers after a change.
+
+## Failures
+
+| Event | Result |
+|---|---|
+| Microphone unplugged, stalled for 5 s, or the Mac slept | That track shows `connected = false`. The same device is retried after 0.25 s, doubling to 10 s, for as long as the capture lives. Audio resumes on the same track after a gap |
+| Last microphone lost | The same, with a warning. Captured audio is kept |
+| Another microphone becomes the default | Nothing. A device is only opened by its own id |
+| Device returns with fewer channels | Missing channel tracks stay disconnected |
+| `BlockWriter` returns an error or panics | Fatal. All tracks stop accepting audio, the clock stops, `fault()` is set, and saved blocks are kept |
+| Storage too slow | See the pool above. `warnings()` reports it from half full |
+| Writer or driver hangs during `stop` | `stop` returns after 20 s (`CaptureConfig::stop_timeout`). An unfinished write sets `fault()`, so check it after `stop` |
+| Exact digital silence for 5 s | `warnings()` reports no signal: muted, denied or stale |
+
+## Files
+
+`decode_file` reads WAV, MP3, M4A (AAC-LC, ALAC) and FLAC one packet at a time with symphonia, opened read-only. It resamples with rubato, removes the filter's delay, and gives each track the source's exact duration.
+
+- An undecodable packet, or a jump in the container's timestamps, becomes a gap of the same length.
+- A file cut short is imported up to the cut. The missing end is not marked, because the container does not reliably say where it was.
+- MP3 has no timestamps. If damage makes the reader skip whole frames, later audio moves earlier by that amount.
+- AAC encoder padding is removed when Apple's or iTunes' tag states it. Otherwise audio can start about 50 ms late. MP4 edit lists are not applied.
+- HE-AAC decodes without its bandwidth extension, which leaves speech intelligible but duller.
+- Progress is the share of the file read.
+
+## Several microphones: independent streams or an aggregate device
+
+Core Audio can combine devices into one aggregate device with a shared clock and optional drift correction.
+
+| | Independent streams (used) | Aggregate device |
+|---|---|---|
+| Alignment | Within tens of milliseconds, limited by unknown latency | Better: one clock, with Apple's resampler correcting drift |
+| One device unplugged | Other tracks are unaffected | The whole stream is reconfigured or stops, which interrupts every track |
+| Reconnect | Same track, after a gap | The aggregate must be rebuilt |
+| Bluetooth | Works like any other device | Known to be fragile: device format changes when its microphone opens |
+| System state | None | Creates an audio device. A private one is hidden from other applications |
+| Channel identity | Direct | Must be derived from sub-device order |
+
+Independent streams suit this application because losing one microphone must never damage another track, and transcription does not need sample alignment. An aggregate would be worth revisiting for signal processing across microphones. The statements about aggregates come from Core Audio's documented design and general experience. They were not measured here.
+
+## Not yet validated on hardware
+
+Tests drive capture with simulated devices and clocks, including eight hours of accelerated input. These still need physical devices:
+
+- Two to four USB microphones for at least two hours: drift against a shared reference click, and false gaps on a busy machine.
+- Built-in, USB and Bluetooth microphones together, including constant offsets between them.
+- Unplugging and reconnecting in a different USB port, where some devices without a serial number change their id and would then not be recognised.
+- Lid close, sleep and wake during a recording.
+- AirPods moving to another device or running out of battery.
+- An interface with eight or more channels, and a sample-rate change made in Audio MIDI Setup during a recording.
+- A real recording of several hours, with memory and energy use.
+- Permission denied, and revoked during a recording.
+
+Run the short hardware check yourself, because it can show the macOS permission prompt. It prints levels only:
+
+```sh
+cargo test -p md-audio real_microphone_levels -- --ignored --nocapture
+```

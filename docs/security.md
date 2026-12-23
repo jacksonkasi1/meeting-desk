@@ -1,0 +1,159 @@
+# Security
+
+What Meeting Desk protects, how, and where protection ends. This describes the implementation; it is not a compliance statement and has had no independent review.
+
+## Threat model
+
+Protected against someone who gets the files but not the unlocked Mac account: a lost or stolen disk or external SSD, a copied data folder, a backup, a support bundle, or another user on the same Mac. Changed, swapped, missing or shortened audio is detected.
+
+Not protected against:
+
+- Software running as the same user or as root while the Mac is unlocked. It can read process memory, record the microphone, or ask the Keychain.
+- A person at the unlocked Mac.
+- Anyone who has both the files and the Keychain items.
+- Rollback. Restoring an older copy of the whole data folder is not noticed.
+- Metadata. File sizes, block counts, times and random meeting ids are visible, so an observer can tell how long meetings were and how many microphones were used.
+
+## Keys
+
+| Key | Purpose | Kept in | Lifetime |
+|---|---|---|---|
+| `database-key` | SQLCipher | Keychain | Until the item is deleted |
+| `audio-wrapping-key` | Wraps recoverable audio keys | Keychain | Until the item is deleted |
+| Audio key, one per meeting | Encrypts that meeting's blocks | `audio_keys` (wrapped) or memory only | Until disposal, deletion or import restart |
+
+All are 256-bit and come from the system random generator. The wrapping key is separate from the database key. Wrapping is AES-256-GCM with a random nonce and the meeting id as authenticated data, so a wrapped key moved to another meeting does not open.
+
+Keychain service: `com.meetingdesk.app`. Items are created in the data protection keychain as "when unlocked, this device only", not synchronised. That keychain requires a signed app with an application identifier. **Without that entitlement the code falls back to the login keychain**, which is not synchronised but lacks the "this device only" rule: its file can be copied by a migration or full backup and opened with the login password. **The build this repository produces is signed ad hoc, so it uses the fallback.** For the stronger keychain, sign with a Developer ID, a provisioning profile and the `keychain-access-groups` entitlement.
+
+A key that is missing while encrypted data exists is an error. The store never creates a replacement, which would hide the loss. Lost Keychain items mean lost data; there is no escrow.
+
+Rust-side key buffers are wiped when dropped. The database key is passed to SQLCipher by function call, not as SQL text. Copies made by the CPU, the compiler, CommonCrypto or the Keychain framework are outside this control.
+
+## Database
+
+SQLCipher through `rusqlite`, using CommonCrypto on macOS. Opening fails if `cipher_version` is empty, because plain SQLite would silently ignore the key. Settings: WAL, foreign keys, `secure_delete`, in-memory temporary storage, `cipher_memory_security`, full flush on commit. The WAL is encrypted; the shm file holds only page indexes. Transcripts, titles, names, search text, checkpoints and undo history are all in this database.
+
+A file lock allows one open store per data folder.
+
+## Audio blocks
+
+One file per block, `<audio folder>/<meeting id>/tTTT-SSSSSSSSSS.mdab`:
+
+| Offset | Bytes | Field |
+|---|---|---|
+| 0 | 4 | `MDAB` |
+| 4 | 2 | Version, 1 |
+| 6 | 1 | Flags; bit 0: audio is missing before this block |
+| 7 | 1 | Reserved, 0 |
+| 8 | 16 | Meeting id |
+| 24 | 4 | Track index |
+| 28 | 8 | Sequence number |
+| 36 | 8 | Start, µs |
+| 44 | 8 | End, µs |
+| 52 | 4 | Sample count |
+| 56 | 4 | Sample rate |
+| 60 | 2 × samples | Ciphertext |
+| end | 16 | GCM tag |
+
+Integers are little-endian. The 60-byte header is authenticated in full. The nonce is the track index (32 bits, big-endian) followed by the sequence number (64 bits, big-endian). It is not stored.
+
+A nonce must never repeat under one key. Therefore a track accepts one writer, ever; a sequence number is used for one attempt; any failed write ends the writer; a file is never replaced; and restarting an import makes a new key.
+
+Samples are encrypted in memory first. The ciphertext goes to a `.part` file, is flushed to the drive, is renamed without replacing, the folder is flushed, and then the row is saved. Some external file systems support only a weaker flush, which is then used.
+
+Reading checks the size, header, position, tag and database row. `finish_audio` records block counts, so a lost tail is noticed.
+
+## Storage location
+
+Folders are 0700 and files 0600. exFAT and similar drives ignore permissions, so only encryption protects files there. A missing drive is an error: nothing is written elsewhere and the missing folder is not recreated.
+
+Data folders carry the Time Machine exclusion attribute and `.metadata_never_index`. Both are requests to macOS and are best effort: other backup tools ignore them, and Spotlight's treatment of the marker inside a folder is not documented. **Because of the exclusion, Time Machine does not back up transcripts either.**
+
+## Recovery choice
+
+| | Recoverable | Memory only |
+|---|---|---|
+| After a crash or quit | Audio can be read and transcribed | Audio is permanently unreadable |
+| Key at rest | Wrapped, in the encrypted database | Never written |
+| Exposure if files and Keychain are both taken | Audio kept so far | None, once the app has quit |
+
+After a restart, meetings whose memory-only key is gone are marked `KeyLost`. An unfinished import can still start over from its source file.
+
+`recover_audio` authenticates every block, adopts files that have no row, marks unreadable or missing blocks as gaps and reports them. Audio that was still in memory at the crash is lost. If the final blocks vanished together with their rows, nothing remains to show it.
+
+Quitting while a memory-only recording is running or not yet transcribed asks first and says that it will be lost. This covers the menu bar, the window, Cmd+Q, the Dock and logging out. A forced quit or a power cut cannot be asked.
+
+## Disposal
+
+Audio is removed automatically according to the retention setting. Two cases wait for the user instead: a meeting that is not transcribed yet, and one whose transcript is empty, because the speech may have been missed. The age limit for whole meetings applies to every meeting that is not being processed.
+
+1. Delete the wrapped key and all unfinished work, which holds text and voice fingerprints, and mark the meeting `DisposalFailed`, so that an interruption is never taken for success.
+2. Remove key copies from memory, including those of live writers.
+3. Remove the files.
+4. Checkpoint and truncate the WAL.
+5. Through a new connection, check that the key and unfinished work are gone and that the transcript opens with the same number of passages and characters. Check that the folder is gone.
+6. Mark the meeting `Disposed` and save an audit event without content.
+
+If a step fails, the error is returned and the state stays `DisposalFailed`. The key is already gone, and disposal can be repeated. Deleting a meeting works the same way and also removes its rows. If its drive is absent, the undecryptable files are removed when the store next opens with the drive connected.
+
+Honest limits:
+
+- Files are unlinked, not overwritten. Overwriting proves nothing on an SSD or APFS. Protection comes from destroying the key.
+- The old wrapped key may survive in SSD spare cells, APFS local snapshots or a copy made earlier. It is inside database pages encrypted with `database-key` and is itself encrypted with `audio-wrapping-key`. Someone with such a remnant **and both Keychain keys** could recover the audio. Memory-only keys do not have this weakness.
+- Decrypted audio and keys may have reached swap, a hibernation image or a macOS crash report while in use. macOS encrypts swap; FileVault covers the rest at rest. The app and its workers disable core dumps, which does not stop crash reports.
+- The source file of an import, and any copy made outside the app, is not touched.
+
+## Live words
+
+While recording, a copy of the audio goes to the speech model so that words can be shown. The copy and the words stay in memory, are never logged, and are gone when the app quits. The words are replaced by the final transcript. The preview never delays the encrypted recording: if it cannot keep up, it drops audio.
+
+## AI workers
+
+Speech and speaker models run in separate programs. macOS denies them all network access and all file writes, and they can read only the model and system files outside the user's folders. They start with an empty environment and exchange size-checked messages with the app over pipes. If the restrictions cannot be proven, no model is loaded.
+
+This is a second layer, not full isolation: the rules start from "allow" and deny, so a worker can still reach most system services and world-readable files.
+
+Models are checked by SHA-256 when installed, verified or chosen. When loaded they are checked by size and modification time only. Software running as the same user could replace a model file; the model would still run inside the restrictions above.
+
+## Network
+
+The only network use is downloading a model when the user presses Download, over HTTPS from an address fixed in the catalogue. "Block network" refuses new downloads and stops running ones.
+
+## Supply chain
+
+`sherpa-onnx-sys` downloads a prebuilt library when it is built and does not check it. `scripts/build-app.sh` checks the publisher's SHA-256 before building. Always use it for a build that others will run. Run `cargo audit` and `pnpm audit --prod` before each release. On 22 December 2026 neither reported a known vulnerability.
+
+## What the tests show
+
+Run with `cargo test -p md-store -p md-engine`. They use temporary folders and an in-memory secret store.
+
+| Claim | Test |
+|---|---|
+| Every changed byte, shortened file or wrong header is refused | `every_changed_byte_is_detected`, `header_is_authenticated`, `truncated_or_extended_files_are_rejected` |
+| Missing, reordered and swapped blocks are refused | `missing_swapped_truncated_and_changed_files_are_detected`, `a_shortened_block_list_is_detected` |
+| Nonces do not repeat | `nonces_differ_for_every_position`, `block_numbers_are_never_reused`, `reset_starts_over_with_a_new_key` |
+| No audio, transcript, name or key bytes in any file, WAL and shm included | `no_file_holds_plaintext` |
+| CommonCrypto SQLCipher is in use | `database_settings` |
+| Wrong and missing keys are refused and not replaced | `a_wrong_or_missing_key_is_refused_and_not_replaced`, `a_missing_wrapping_key_is_reported_and_not_replaced` |
+| Wrapped keys are bound to their meeting | `wrapped_key_opens_only_for_its_meeting_and_wrapping_key` |
+| Memory-only keys are not stored and their loss is reported | `memory_only_keys_are_never_stored_and_are_lost_on_restart` |
+| Crash recovery | `recovery_adopts_files_and_reports_damage` |
+| Disposal ends access to audio and keeps the transcript | `disposal_destroys_audio_and_keeps_the_transcript`, `disposal_reaches_a_live_writer`, `failed_disposal_is_recorded_and_can_be_retried` |
+| Disposal removes unfinished work; an empty transcript keeps the audio; age limits | `crates/engine/tests/retention.rs` |
+| No fallback to another location | `a_missing_drive_is_reported_and_never_replaced`, `does_not_create_missing_parents` |
+| Permissions | `only_the_user_can_open_the_files` |
+| Backup attribute is well formed | `backup_attribute_is_a_valid_property_list` |
+
+By hand, with `-- --ignored`: `full_and_ejected_volumes` fills and ejects a small disk image; `round_trip` uses the real Keychain.
+
+Not tested: a real power cut, memory after disposal, whether Time Machine and Spotlight obey the exclusions, exFAT or network drives, and the data protection keychain in a signed build.
+
+## Risks left to the operating system
+
+- Copied text goes to the system clipboard, where clipboard managers and Universal Clipboard can take it. Screen sharing shows the window.
+
+- Require FileVault. It covers swap, hibernation images and file metadata.
+- Any app with Full Disk Access or root can copy the encrypted files; administrators can install software that runs as the user.
+- Keychain access depends on code signing. An unsigned build, or one signed by another team, may prompt or fail to see existing items.
+- The SQLCipher source is the copy pinned by `libsqlite3-sys`. Updates need a dependency review.

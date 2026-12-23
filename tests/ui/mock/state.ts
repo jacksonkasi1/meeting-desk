@@ -1,0 +1,145 @@
+import type { Folder, InputDevice, LiveTranscript, MicPermission, RecordingStatus, TrackLevel, TrackSource, Transcript } from "@/types";
+import { saidBefore } from "./live";
+import { makeJobs, makeMeetings } from "./meetings";
+import { makeModels, makeSettings, makeSystemInfo } from "./models";
+import { makeTranscript } from "./transcripts";
+
+export type Scenario =
+  | "default"
+  | "empty"
+  | "recording"
+  | "warnings"
+  | "live"
+  | "live-starting"
+  | "live-behind"
+  | "live-off"
+  | "mic-denied"
+  | "mic-new"
+  | "mic-silent"
+  | "mic-one"
+  | "mic-none"
+  | "no-model"
+  | "no-speaker-model"
+  | "offline"
+  | "disk-missing"
+  | "boot-error";
+
+const DEVICES: InputDevice[] = [
+  { id: "builtin", name: "MacBook Pro Microphone", channels: 1, isDefault: true },
+  { id: "usb", name: "USB audio interface", channels: 2, isDefault: false },
+  { id: "headset", name: "Headset", channels: 1, isDefault: false },
+];
+
+export const makeLevels = (sources: TrackSource[]): TrackLevel[] =>
+  sources.map((source, index) => ({
+    index,
+    label: DEVICES.find((d) => d.id === source.deviceId)?.name ?? "Microphone",
+    rmsDb: -90,
+    peakDb: -90,
+    clipping: false,
+    silent: false,
+    connected: true,
+  }));
+
+export function makeRecording(title: string, sources: TrackSource[], language: string | null = null): RecordingStatus {
+  return {
+    meetingId: "m-live",
+    title,
+    phase: "recording",
+    elapsedMs: 0,
+    language,
+    sources,
+    levels: makeLevels(sources),
+    blocksWritten: 0,
+    freeBytes: 212_000_000_000,
+    warnings: [],
+  };
+}
+
+export function makeState(scenario: Scenario) {
+  const meetings = scenario === "empty" ? [] : makeMeetings();
+  const state = {
+    scenario,
+    meetings,
+    folders: (scenario === "empty" ? [] : [{ id: "f-risk", name: "Risk committee" }, { id: "f-hiring", name: "Hiring" }]) as Omit<Folder, "meetingCount">[],
+    jobs: scenario === "empty" ? [] : makeJobs(meetings),
+    models: makeModels(),
+    settings: makeSettings(),
+    info: makeSystemInfo(),
+    devices: structuredClone(DEVICES),
+    permission: "granted" as MicPermission,
+    testing: null as TrackSource[] | null,
+    recording: null as RecordingStatus | null,
+    live: null as LiveTranscript | null,
+    transcripts: new Map<string, Transcript>(),
+    undo: new Map<string, Transcript[]>(),
+  };
+  if (scenario === "mic-denied") state.permission = "denied";
+  if (scenario === "mic-new") state.permission = "not_determined";
+  if (scenario === "mic-one") state.devices.length = 1;
+  if (scenario === "mic-none") state.devices.length = 0;
+  if (scenario === "no-speaker-model") {
+    for (const model of state.models) {
+      if (model.descriptor.purpose !== "speaker_diarization") continue;
+      Object.assign(model, { status: { kind: "notInstalled" }, active: false, loaded: false, diskBytes: 0 });
+    }
+    const made = state.meetings.find((m) => m.id === "m-ready");
+    if (made) Object.assign(made, { speakerModel: null, speakerCount: 0 });
+  }
+  if (scenario === "offline") state.settings.blockNetwork = true;
+  if (scenario === "disk-missing") {
+    state.info.storageAvailable = false;
+    state.settings.storagePath = "/Volumes/Secure/Meetings";
+    state.info.storagePath = "/Volumes/Secure/Meetings";
+  }
+  if (scenario === "no-model") {
+    state.settings.recovery = "memory_only";
+    for (const model of state.models) {
+      if (model.descriptor.bundled) continue;
+      Object.assign(model, { status: { kind: "notInstalled" }, active: false, loaded: false });
+    }
+  }
+  const live = scenario.startsWith("live");
+  const troubled = scenario === "warnings" || scenario === "live-behind";
+  if (scenario === "recording" || live || troubled) {
+    state.settings.liveTranscript = live;
+    const ids = troubled ? ["builtin", "usb", "headset"] : ["builtin"];
+    const sources = ids.map((deviceId) => ({ deviceId, separateChannels: false, participant: null }));
+    state.recording = { ...makeRecording("Board preparation", sources), elapsedMs: 754_000 };
+  }
+  if (live) {
+    const mode = { "live-starting": "starting", "live-behind": "behind", "live-off": "off" } as const;
+    state.live = {
+      meetingId: "m-live",
+      state: mode[scenario as keyof typeof mode] ?? "on",
+      message:
+        scenario === "live-off"
+          ? "Live words stopped because this Mac cannot keep up with the chosen speech model. The recording is not affected."
+          : null,
+      lines: ["live", "live-behind"].includes(scenario) ? saidBefore(28, 750_000) : [],
+    };
+    state.info.liveTranscriptSupported = scenario !== "live-off";
+  }
+  if (troubled && state.recording) {
+    Object.assign(state.recording.levels[1] ?? {}, { connected: false });
+    Object.assign(state.recording.levels[2] ?? {}, { silent: true });
+    state.recording.freeBytes = 1_900_000_000;
+    state.recording.warnings = [
+      "USB audio interface was disconnected. Recording continues with the other microphones.",
+      "This disk has less than 2 GB free. Free some space soon, or the recording will stop.",
+    ];
+  }
+  return state;
+}
+
+export type State = ReturnType<typeof makeState>;
+
+export function transcriptOf(state: State, meetingId: string): Transcript | undefined {
+  const known = state.transcripts.get(meetingId);
+  if (known) return known;
+  const meeting = state.meetings.find((m) => m.id === meetingId);
+  if (!meeting) return undefined;
+  const made = makeTranscript(meeting);
+  state.transcripts.set(meetingId, made);
+  return made;
+}

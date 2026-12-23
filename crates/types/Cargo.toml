@@ -1,0 +1,13 @@
+[package]
+name = "md-types"
+description = "Shared domain types and provider interfaces"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+zeroize.workspace = true
+ts-rs = { version = "11", features = ["serde-compat"] }

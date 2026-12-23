@@ -1,0 +1,29 @@
+[package]
+name = "md-store"
+description = "Encryption, key management, database and audio block storage"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+md-types.workspace = true
+log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+zeroize.workspace = true
+uuid.workspace = true
+# SQLCipher, built from bundled source. On macOS it uses CommonCrypto.
+rusqlite = { version = "0.44", features = ["bundled-sqlcipher", "fallible_uint"] }
+aes-gcm = { version = "0.10.3", features = ["zeroize"] }
+getrandom = "0.3"
+# Search must match Hindi and Tamil text however its marks were composed.
+unicode-normalization = "0.1"
+# Full-flush, exclusive rename, free space and extended attributes.
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = { version = "3", features = ["OSX_10_15"] }
+
+[dev-dependencies]
+tempfile.workspace = true

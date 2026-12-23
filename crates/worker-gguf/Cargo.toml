@@ -1,0 +1,15 @@
+[package]
+name = "md-worker-gguf"
+description = "Isolated worker for speech models in GGUF format (transcribe.cpp)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# An executable of its own: transcribe.cpp and whisper.cpp each contain a
+# different ggml, and one program cannot hold both.
+[dependencies]
+md-types.workspace = true
+md-worker-core = { path = "../worker-core" }
+transcribe-cpp = { version = "=0.6.0", default-features = false, features = ["metal"] }
+zeroize.workspace = true

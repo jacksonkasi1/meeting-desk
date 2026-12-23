@@ -1,0 +1,137 @@
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import axe from "axe-core";
+import { expect, it } from "vitest";
+import { App } from "@/app/app";
+import { backend } from "./mock/backend";
+import { bus } from "./mock/bus";
+import type { Scenario } from "./mock/state";
+import { button, renderApp } from "./render-app";
+import { system } from "./setup";
+
+const isDark = () => document.documentElement.classList.contains("dark");
+
+it("follows macOS until a theme is chosen", async () => {
+  const user = await renderApp();
+  expect(isDark()).toBe(false);
+  system.dark = true;
+  act(() => system.listeners.forEach((listener) => listener()));
+  expect(isDark()).toBe(true);
+
+  await user.click(button("Settings"));
+  await user.click(await screen.findByRole("combobox", { name: "Appearance" }));
+  await user.click(await screen.findByRole("option", { name: "Light" }));
+  await waitFor(() => expect(isDark()).toBe(false));
+  expect(backend.state.settings.appearance).toBe("light");
+});
+
+it("puts a setting back when it cannot be saved", async () => {
+  const user = await renderApp();
+  await user.click(button("Settings"));
+  backend.failNext("update_settings", { code: "internal", message: "Settings were not saved.", action: null });
+  const login = await screen.findByRole("switch", { name: "Open at login" });
+  await user.click(login);
+  expect((await screen.findAllByText("Settings were not saved."))[0]).toBeVisible();
+  expect(login).not.toBeChecked();
+});
+
+it("warns that memory-only recovery can lose a recording", async () => {
+  const user = await renderApp();
+  await user.click(button("Settings"));
+  await user.click(await screen.findByRole("tab", { name: "Privacy & storage" }));
+  await user.click(await screen.findByRole("button", { name: "Advanced" }));
+  await user.click(await screen.findByRole("combobox", { name: "After a crash" }));
+  await user.click(await screen.findByRole("option", { name: "Memory only" }));
+  expect(await screen.findByText(/that recording is lost/)).toBeVisible();
+});
+
+it("confirms before old transcripts are deleted automatically", async () => {
+  const user = await renderApp();
+  await user.click(button("Settings"));
+  await user.click(await screen.findByRole("tab", { name: "Privacy & storage" }));
+  await user.click(await screen.findByRole("combobox", { name: "Delete transcripts" }));
+  await user.click(await screen.findByRole("option", { name: "After 90 days" }));
+  expect(backend.state.settings.transcriptRetentionDays).toBeNull();
+  await user.click(button("Delete Old Transcripts"));
+  await waitFor(() => expect(backend.state.settings.transcriptRetentionDays).toBe(90));
+});
+
+it("opens screens and dialogs with the keyboard", async () => {
+  const user = await renderApp();
+  await user.keyboard("{Meta>},{/Meta}");
+  expect(await screen.findByRole("heading", { name: "Settings" })).toBeVisible();
+  await user.keyboard("{Meta>}f{/Meta}");
+  await waitFor(() => expect(screen.getByRole("searchbox")).toHaveFocus());
+  await user.click(button("Help"));
+  const dialog = await screen.findByRole("dialog", { name: "Help" });
+  // The open dialog keeps the keyboard.
+  await user.keyboard("{Meta>}o{/Meta}");
+  expect(backend.called("pick_audio_files")).toHaveLength(0);
+  for (let i = 0; i < 12; i += 1) {
+    await user.tab();
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+  }
+  await user.keyboard("{Escape}{Meta>}n{/Meta}");
+  expect(await screen.findByRole("timer")).toBeVisible();
+});
+
+it("moves through the meetings with the arrow keys", async () => {
+  const user = await renderApp();
+  (await screen.findByRole("button", { name: "Vendor onboarding review" })).focus();
+  await user.keyboard("{ArrowDown}{ArrowDown}{ArrowUp}");
+  expect(button("Quarterly risk committee")).toHaveFocus();
+  await user.keyboard("{End}");
+  expect(button("Room test")).toHaveFocus();
+});
+
+it("shows notices and follows the menu bar", async () => {
+  await renderApp();
+  act(() => bus.emit("notice", { code: "disk_full", message: "The disk is full.", action: "Free some space." }));
+  expect((await screen.findAllByText("The disk is full."))[0]).toBeVisible();
+  act(() => bus.emit("navigate", "record"));
+  expect(await screen.findByRole("timer")).toBeVisible();
+  act(() => bus.emit("navigate", "/queue"));
+  expect(await screen.findByRole("heading", { name: "In progress" })).toBeVisible();
+  act(() => bus.emit("navigate", "nowhere"));
+  expect(screen.getByRole("heading", { name: "In progress" })).toBeVisible();
+});
+
+it("recovers when the app could not open its database", async () => {
+  backend.reset("boot-error");
+  const user = userEvent.setup();
+  render(<App />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("could not unlock its database");
+  backend.state.scenario = "default";
+  await user.click(button("Try again"));
+  expect(await screen.findByRole("navigation")).toBeVisible();
+});
+
+const SCREENS: [string, Scenario, (string | RegExp)[]][] = [
+  ["meetings", "default", []],
+  ["meetings filter", "default", ["Filter"]],
+  ["sidebar with icons only", "recording", ["Hide sidebar"]],
+  ["no meetings", "empty", []],
+  ["cannot record", "mic-denied", ["Start Recording"]],
+  ["changing a recording", "recording", [/Board preparation/, /^Microphone and language/, "Advanced"]],
+  ["no speaker model", "no-speaker-model", ["Weekly operations sync"]],
+  ["import", "default", ["Import Audio", "Advanced"]],
+  ["recording", "warnings", [/Board preparation/]],
+  ["live recording", "live-behind", [/Board preparation/]],
+  ["transcript", "default", ["Vendor onboarding review"]],
+  ["edit speakers", "default", ["Vendor onboarding review", "Edit Speakers"]],
+  ["queue", "default", [/^Transcribing/, "Finished"]],
+  ["models", "offline", ["AI Models", /Parakeet/, "Technical details"]],
+  ["settings", "default", ["Settings"]],
+  ["help", "default", ["Help", "Keyboard shortcuts"]],
+];
+
+// jsdom cannot measure contrast. Check that in a real browser when colours change.
+it.each(SCREENS)("has no accessibility violations: %s", async (_, scenario, clicks) => {
+  const user = await renderApp(scenario);
+  for (const name of clicks) await user.click(await screen.findByRole("button", { name }));
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 60)));
+  const { violations } = await axe.run(document.body, {
+    rules: { "color-contrast": { enabled: false }, region: { enabled: false } },
+  });
+  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(" | ")}`)).toEqual([]);
+});

@@ -1,0 +1,87 @@
+use crate::error::{state, R};
+use rusqlite::{Connection, TransactionBehavior};
+
+/// Applied in order; the database's `user_version` counts those done. Never
+/// edit a released entry, only append.
+pub(crate) const MIGRATIONS: &[&str] = &[
+    include_str!("schema/001_initial.sql"),
+    include_str!("schema/002_folders.sql"),
+];
+
+pub(crate) fn migrate(db: &mut Connection, migrations: &[&str]) -> R<()> {
+    let done: usize = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
+    if done > migrations.len() {
+        return Err(
+            state("This data was saved by a newer version of Meeting Desk.")
+                .with_action("Update Meeting Desk to open it.")
+                .into(),
+        );
+    }
+    for (i, sql) in migrations.iter().enumerate().skip(done) {
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute_batch(sql)?;
+        tx.pragma_update(None, "user_version", i + 1)?;
+        tx.commit()?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn version(db: &Connection) -> usize {
+        db.pragma_query_value(None, "user_version", |r| r.get(0))
+            .unwrap()
+    }
+
+    #[test]
+    fn upgrades_keep_data_and_failures_roll_back() {
+        let mut db = Connection::open_in_memory().unwrap();
+        let one = "CREATE TABLE a(x); INSERT INTO a VALUES(7);";
+        let two = "ALTER TABLE a ADD COLUMN y DEFAULT 3;";
+        migrate(&mut db, &[one]).unwrap();
+        migrate(&mut db, &[one, two]).unwrap();
+        migrate(&mut db, &[one, two]).unwrap();
+        assert_eq!(version(&db), 2);
+        assert_eq!(
+            db.query_row("SELECT x + y FROM a", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            10
+        );
+
+        assert!(migrate(&mut db, &[one, two, "CREATE TABLE b(x); nonsense;"]).is_err());
+        assert_eq!(version(&db), 2);
+        assert!(db.prepare("SELECT * FROM b").is_err());
+        // Two steps applied but only one known: this is an older application.
+        assert!(migrate(&mut db, &[one]).is_err());
+    }
+
+    #[test]
+    fn meetings_from_before_folders_are_untouched() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.pragma_update(None, "foreign_keys", true).unwrap();
+        migrate(&mut db, &MIGRATIONS[..1]).unwrap();
+        db.execute_batch(
+            "INSERT INTO meetings (id, title, title_search, origin, created_at_ms, status, recovery)
+             VALUES ('m', 'Board', 'board', 'recorded', 5, 'ready', 'recoverable');",
+        )
+        .unwrap();
+        migrate(&mut db, MIGRATIONS).unwrap();
+        let row = db
+            .query_row(
+                "SELECT title, created_at_ms, folder_id FROM meetings",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(row, ("Board".to_owned(), 5, None::<String>));
+    }
+
+    #[test]
+    fn current_schema_applies() {
+        let mut db = Connection::open_in_memory().unwrap();
+        migrate(&mut db, MIGRATIONS).unwrap();
+        assert_eq!(version(&db), MIGRATIONS.len());
+    }
+}

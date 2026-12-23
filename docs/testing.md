@@ -1,0 +1,177 @@
+# Testing
+
+Most tests need no models, microphone or network. The ones that do are marked `ignored` or are separate programs, and must be run by hand. Report a test that was not run as not run.
+
+All speech used in the tests is made by computer voices or is a plain tone. See [what the tests cannot cover](#what-automated-tests-cannot-cover).
+
+## Everyday checks
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+pnpm check          # types, lint, interface tests, production build and bundle check
+```
+
+## Rust tests
+
+Run one crate with `cargo test -p <crate>`. Run one file with `cargo test -p <crate> --test <file>`.
+
+| Layer | What it covers | Real or fake |
+|---|---|---|
+| `md-types` | Exports the TypeScript types. No behaviour of its own | |
+| `md-store`, in `src` | Block format, nonces, tampering, key handling, schema, search folding, system errors | Real encryption |
+| `crates/store/tests` | `audio.rs`: recovery, damage, missing drive, key loss, disposal. `database.rs`: no plaintext in files, wrong key, job claims, checkpoints, search. `transcript.rs`: edits, undo, speakers | Real store in a temporary folder, keys in memory |
+| `md-audio`, in `src` | Levels, resampling, clock drift, dropouts, pauses, lost and returning devices, slow or stuck storage | Fake microphones. One test uses the real recorder library with a fake device |
+| `crates/audio/tests/decode.rs` | WAV, MP3, AAC, HE-AAC, ALAC and FLAC files, damaged and cut files, cancelling | Real decoder, generated files |
+| `md-worker-core`, `md-worker-gguf` | Message protocol, audio preparation, language choice, word joining | No model |
+| `md-inference`, in `src` | Catalogue, downloads and resume, import, memory, a worker that crashes or hangs | Local test server, fake worker |
+| `crates/inference/tests/worker.rs` | A real worker process: sandbox, crash, cancel, closed input | Real process with the bundled speech detector |
+| `crates/inference/tests/real_models.rs` | Speech, languages, speakers and their settings | Real models, computer voices. By hand |
+| `md-engine`, in `src` | Windows, languages, alignment, speaker joining, voice check, duplicates, microphone mixing, choice of the live model | No model |
+| `crates/engine/tests/workflow.rs` | Import to reviewed transcript, restart, retry, cancel, languages, speakers, audio removal | Real store and queue, fake models |
+| `crates/engine/tests/failures.rs` | Missing models, damaged audio, unplugged drive, destroyed key, cancel and quit in every stage | Real store and queue, fake models |
+| `crates/engine/tests/retention.rs` | When audio, unfinished work and old meetings are removed, and when they must not be | Real store and queue, fake models |
+| `crates/engine/tests/live.rs` | Live preview: lines settle, long speech, a failing model, stopping | Fake models |
+| `crates/engine/tests/long.rs` | Meetings of 1 to 8 hours: nothing lost, bounded memory | Generated tones, fake models, faster than real time |
+
+A fake model recognises a tone as speech. Passing tests with fake models say nothing about accuracy.
+
+### Tests run by hand
+
+| Test | Command | Needs |
+|---|---|---|
+| Real models | `cargo test -p md-inference --test real_models -- --ignored --nocapture --test-threads=1` | Models in `MD_TEST_MODELS` or `../dev-models`, Swift, and the macOS voices named in `crates/inference/tests/fixtures/speech.json` |
+| Real microphone | `cargo test -p md-audio real_microphone_levels -- --ignored --nocapture` | A microphone. macOS may ask for permission |
+| Playback | `cargo test -p md-audio plays_to_the_end_and_stops -- --ignored` | Speakers. Plays a short tone |
+| Keychain | `cargo test -p md-store round_trip -- --ignored` | Writes to your real Keychain |
+| Full and ejected disk | `cargo test -p md-store --test audio full_and_ejected_volumes -- --ignored` | Mounts a small disk image |
+| 2, 4 and 8 hour meetings | `cargo test -p md-engine --test long -- --ignored --nocapture two_hours`, then `four_hours` and `eight_hours` | Time. Run each on its own, so its memory figure is its own |
+
+## Interface tests
+
+`pnpm test` runs `tests/ui` with vitest. The real screens run in jsdom against a sample backend in `tests/ui/mock`, which replaces the Tauri calls. The files follow the screens: `app`, `format`, `live`, `meetings`, `model-facts`, `models`, `navigation`, `processing`, `recording`, `settings`, `stores`, `transcript`. `styles` fails when a screen sets its own colour, size or radius instead of using a shared one. Accessibility rules are checked with axe. jsdom has no layout, so these tests cannot see visual faults.
+
+`tests/ui/check-bundle.mjs` runs at the end of `pnpm build`. It fails if sample data, a remote address or an inline script reaches the production files.
+
+**Screenshots** show the screens and states listed in `shots.mjs`, in four window sizes, light and dark. The script reports page errors, steps that failed and sideways scrolling. A person has to look at the pictures.
+
+```sh
+pnpm dev --mode mock
+PLAYWRIGHT_CORE=<path to playwright-core> CHROMIUM=<browser executable> \
+  node tests/ui/screenshots.mjs http://localhost:<port> <output folder> [name filter]
+```
+
+`ONLY=1280x800-dark` limits the run to one size and theme.
+
+## End-to-end tests
+
+`tests/e2e/desk.py` starts a `dev-harness` build and operates its real window. It can click, type, call commands, take pictures, and end the app abruptly. `tests/e2e/run.py` uses it for one workflow with real models: live words, import, transcription, recording, pause, speakers, editing, search, quitting and a crash while recording, audio removal and a restart. `tests/e2e/first_day.py` does the same for a new user with one small speech model and no speaker model. `tests/e2e/while_recording.py` starts a recording, uses the rest of the app meanwhile and comes back. `tests/e2e/screens.py` takes pictures of every screen in four sizes, light and dark, and reports content that is cut off or a page that ignores the theme. A person still has to look at the pictures. During the run it also looks for network connections, readable text on disk and transcript text in the log.
+
+```sh
+python3 tests/fixtures/make.py <fixtures>      # board.wav, board.ref and others
+pnpm build:test-app
+python3 tests/e2e/run.py <installed models> <meeting.wav> <script.ref> [screenshot folder]
+python3 tests/e2e/first_day.py <one speech model and silero-vad> <meeting.wav>
+python3 tests/e2e/while_recording.py
+python3 tests/e2e/screens.py <installed models> <meeting.wav> <pictures> [light or dark]
+```
+
+- `<installed models>` is a `models` folder from an installed app. It is copied.
+- `<script.ref>` has one line per sentence: start, end, speaker and text, separated by tabs.
+- It needs a microphone and permission to use it. It records less than a minute, then a second short recording that is cut off on purpose.
+- Data and keys are kept in a temporary folder, not in your library or Keychain.
+
+## Measuring programs
+
+Both use real models and temporary data. They need a worker: `cargo build --release -p md-inference` makes `target/release/md-worker`.
+
+```sh
+# The whole pipeline on audio files: time, memory and, with --text, the transcript
+cargo run --release -p md-engine --example bench -- <models> <worker> <speech model id> <language|auto> <audio>... [--text] [--import=<model file>]
+
+# The live preview at real speed: how long after each sentence its words appear
+cargo run --release -p md-engine --example live -- <models> <worker> <speech model id> <language|auto> <wav>
+```
+
+To compare a transcript with its script, add `--text` and pipe the output into `python3 tests/fixtures/score.py <name.ref>`.
+
+The `live` example needs a 16 kHz, mono, 16-bit WAV file. Results belong in [benchmark results](benchmark-results.md).
+
+## Requirements and their tests
+
+| Area | Automatic | By hand or with models |
+|---|---|---|
+| Capture | `md-audio` in `src` (`capture/tests`), `decode.rs` | `real_microphone_levels`, `run.py` |
+| Encryption | `md-store` in `src`, `store/tests/audio.rs`, `store/tests/database.rs` | Keychain test, `run.py` (no readable text on disk) |
+| Queue | `store/tests/database.rs`, `workflow.rs`, `failures.rs`, `processing.test.tsx` | `run.py` (recording while a job runs) |
+| Recovery | `store/tests/audio.rs`, `store/tests/database.rs`, `workflow.rs`, `failures.rs` | `run.py` (crash while recording, restart) |
+| Speakers | `md-engine` in `src` (`speakers`, `voices`, `align`, `duplicates`), `workflow.rs`, `failures.rs`, `transcript.test.tsx` | `real_models.rs`, `run.py`, `bench` |
+| Languages | `md-engine` in `src` (`languages`), `md-worker-gguf`, `workflow.rs`, `models.test.tsx` | `real_models.rs`, `run.py`, `bench` |
+| Live preview | `engine/tests/live.rs`, `live.test.tsx` | `live` example, `run.py` |
+| Failures | `failures.rs`, `worker.rs`, `md-inference` in `src`, `capture/tests`, `decode.rs` | Full and ejected disk |
+| Security | `worker.rs` (sandbox), `store/tests`, `retention.rs`, `check-bundle.mjs` | `run.py` (connections, log, readable text) |
+| Long duration | `capture/tests/timing.rs`, `long.rs` (1 hour), `workflow.rs` (returning speaker) | `long.rs` (2, 4 and 8 hours) |
+| Interface | `tests/ui/*.test.ts*` | Screenshots, `run.py` |
+
+### Gaps
+
+No automatic test covers these:
+
+- A job giving way to the live preview. Only `run.py` checks it.
+- `transcribe.cpp` with a real model. Only `real_models.rs` and `bench` check it.
+
+## What automated tests cannot cover
+
+These need a person and real equipment:
+
+- A real microphone being unplugged and plugged in again, including Bluetooth.
+- Several real microphones recording at once.
+- An external SSD being removed during a recording or a job. The disk image test covers only a forced unmount.
+- Real people speaking. All speech fixtures are synthetic voices. Accents, noise, laughter and people talking over each other in a real room are untested.
+- A recording of several hours in real time. The long tests run faster than real time.
+- Keychain prompts, including the ones macOS shows after an update or a rebuild.
+- Notarised builds on another Mac: first opening, microphone permission and an update over an older version.
+
+## Results
+
+23 December 2026, Mac mini M6, 24 GB, macOS 27.2. The long meetings, disk tests, audits and the quality table are from the day before.
+
+| Check | Result |
+|---|---|
+| `cargo fmt`, `cargo clippy -D warnings` | Clean |
+| `cargo test --workspace` | 280 passed, 0 failed, 19 marked `ignored` |
+| `pnpm check` | 173 passed. Types, lint, production build and bundle check clean |
+| `tests/e2e/run.py`, the real app with Whisper Large v3 and Parakeet v3 | 35 of 35 passed |
+| `tests/e2e/first_day.py`, the real app with only Whisper Large v3 Turbo (compact) | 4 of 4 passed. Live words were ready about a second after the click |
+| `tests/e2e/screens.py`, the real app | 256 pictures in four window sizes, light and dark, 0 problems. The display allowed 1728 x 1050, not 1728 x 1117 |
+| Meetings of 2, 4 and 8 hours (generated audio, fake models, faster than real time) | Passed. Memory grew by 75, 80 and 81 MB |
+| Full and ejected disk | Passed |
+| Real speech models, languages, speakers | Passed, with computer voices. Every model in the catalogue ran on this Mac |
+| Release app | Signature valid, no test code inside, starts, and reads its key back from the Keychain at the second start |
+| `cargo audit`, `pnpm audit --prod` | No known vulnerability |
+
+One audio test failed once in about ten runs. It assumed that the writer was already stuck when audio arrived. The test now waits for that; the application was right.
+
+**Quality with computer voices**, whole pipeline, Whisper Large v3, automatic language:
+
+| Meeting (`tests/fixtures/make.py`) | English words wrong | Lines in their own language | Lines with the right speaker |
+|---|---|---|---|
+| Four people, one Hindi sentence | 0 of 129 | 12 of 12 | 12 of 12 |
+| The same with background noise | 0 of 129 | 12 of 12 | 12 of 12 |
+| One person | 0 of 18 | 2 of 2 | 2 of 2 |
+| 45 s silence, a returning speaker, quiet speech, two people at once | 0 of 71 | 6 of 6 | 6 of 6 |
+| Indian English, Hindi, Tamil and mixed sentences | 0 of 27 | 8 of 8 | 4 of 8 |
+
+- In the last meeting the Hindi and the Tamil voice were taken for one person, so two speakers were found instead of three.
+- English words inside Hindi or Tamil sentences are written in Hindi or Tamil letters.
+
+**Live words**, Whisper Large v3 Turbo (compact), computer voices with Indian accents, short phrases with pauses: the first word appeared after 1.5 to 2.6 s, before the change after 6.9 s. The speech detector had been compiling graphics code for 5 s at every start. Later words follow about one second behind. Finished lines were right for an Indian English and a Tamil voice, apart from one word; a Hindi voice's last two English words were written in Hindi letters.
+
+**Live words while following speech**, Nemotron 3.5, the same voices: words appeared 0.3 to 0.9 s after they were spoken, in steps of about 0.3 s, using 4 % of the time of the sound. Before, each step read the whole sentence again.
+
+**Not run**
+
+- Everything in [What automated tests cannot cover](#what-automated-tests-cannot-cover).
+- `real_microphone_levels`, `plays_to_the_end_and_stops`, and `round_trip` for the Keychain. The end-to-end test records from a real microphone, and the release app used the real Keychain.
+- Any Mac other than this one.

@@ -1,0 +1,71 @@
+import { defaultRangeExtractor, type Range as VisibleRange, useVirtualizer } from "@tanstack/react-virtual";
+import { type Ref, useCallback, useImperativeHandle, useRef } from "react";
+import type { Segment } from "@/types";
+
+/** Typical heights, until a row is measured. */
+const WITH_NAME = 96;
+const WITHOUT_NAME = 52;
+/** Frames to wait for a row far away to be rendered before focusing it. */
+const FOCUS_FRAMES = 20;
+
+export interface SegmentListHandle {
+  reveal: (index: number) => void;
+  /** Scrolls to the row, makes it active and gives it keyboard focus. */
+  focus: (index: number) => void;
+}
+
+interface VirtualRowsOptions {
+  ref: Ref<SegmentListHandle>;
+  segments: Segment[];
+  starts: ReadonlySet<string>;
+  activeId: string | null;
+  onActive: (id: string) => void;
+}
+
+/** Renders only the rows near the view, so an all-day meeting stays quick. */
+export function useVirtualRows({ ref, segments, starts, activeId, onActive }: VirtualRowsOptions) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const activeIndex = Math.max(0, segments.findIndex((s) => s.id === activeId));
+
+  // The active row stays mounted when scrolled away, keeping focus and drafts.
+  const rangeExtractor = useCallback(
+    (range: VisibleRange) => {
+      const rows = defaultRangeExtractor(range);
+      if (activeIndex < range.count && !rows.includes(activeIndex)) rows.push(activeIndex);
+      return rows.sort((a, b) => a - b);
+    },
+    [activeIndex],
+  );
+
+  // This project does not use the React Compiler, which the rule is about.
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const virtualizer = useVirtualizer({
+    count: segments.length,
+    getScrollElement: () => scroller.current,
+    estimateSize: (index) => (starts.has(segments[index]?.id ?? "") ? WITH_NAME : WITHOUT_NAME),
+    getItemKey: (index) => segments[index]?.id ?? index,
+    overscan: 8,
+    rangeExtractor,
+  });
+
+  const focus = (index: number) => {
+    const segment = segments[index];
+    if (!segment) return;
+    onActive(segment.id);
+    virtualizer.scrollToIndex(index, { align: "auto" });
+    let frames = 0;
+    const attempt = () => {
+      const row = scroller.current?.querySelector<HTMLElement>(`[data-index="${index}"]`);
+      if (row) row.focus({ preventScroll: true });
+      else if (frames++ < FOCUS_FRAMES) requestAnimationFrame(attempt);
+    };
+    requestAnimationFrame(attempt);
+  };
+
+  useImperativeHandle(ref, () => ({
+    focus,
+    reveal: (index) => virtualizer.scrollToIndex(index, { align: "center" }),
+  }));
+
+  return { scroller, virtualizer, activeIndex, focus };
+}

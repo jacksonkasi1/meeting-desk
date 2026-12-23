@@ -1,0 +1,88 @@
+//! Recording sessions, the processing queue, alignment and retention. See
+//! docs/architecture.md.
+
+pub mod align;
+pub mod duplicates;
+mod engine;
+pub mod languages;
+pub mod live;
+pub mod pipeline;
+mod queue;
+pub mod reader;
+pub mod retention;
+mod session;
+pub mod speakers;
+pub mod voices;
+pub mod windows;
+
+pub use engine::{Engine, Event, Events};
+pub use live::supported as live_supported;
+
+use md_types::*;
+
+/// Enough to keep two heavy models loaded.
+const AMPLE_MEMORY: u64 = 48 << 30;
+
+/// Where the pipeline gets its models. The engine never names one.
+pub trait Providers: Send + Sync {
+    fn speech(&self, id: &str, gpu: bool) -> Result<Box<dyn SpeechToTextProvider>>;
+    fn diarizer(&self, id: &str) -> Result<Box<dyn SpeakerDiarizationProvider>>;
+    fn embedder(&self, id: &str) -> Result<Box<dyn SpeakerEmbeddingProvider>>;
+    fn vad(&self) -> Result<Box<dyn VoiceActivityProvider>>;
+
+    /// Installed speech models, for choosing one quick enough for live words.
+    fn installed_speech(&self) -> Vec<ModelDescriptor> {
+        vec![]
+    }
+
+    /// Called before the diarizer loads. Two heavy models stay resident only
+    /// on machines with memory to spare.
+    fn release_speech(&self, speech: &mut dyn SpeechToTextProvider, settings: &Settings) {
+        if settings.idle_unload_seconds == 0 || total_memory() < AMPLE_MEMORY {
+            speech.unload();
+        }
+    }
+}
+
+impl Providers for md_inference::ModelManager {
+    fn speech(&self, id: &str, gpu: bool) -> Result<Box<dyn SpeechToTextProvider>> {
+        self.speech_to_text(id, gpu)
+    }
+    fn diarizer(&self, id: &str) -> Result<Box<dyn SpeakerDiarizationProvider>> {
+        self.diarizer(id)
+    }
+    fn embedder(&self, id: &str) -> Result<Box<dyn SpeakerEmbeddingProvider>> {
+        self.embedder(id)
+    }
+    fn vad(&self) -> Result<Box<dyn VoiceActivityProvider>> {
+        self.vad()
+    }
+    fn installed_speech(&self) -> Vec<ModelDescriptor> {
+        self.models(&Settings::default())
+            .into_iter()
+            .filter(|m| m.status == ModelStatus::Installed)
+            .map(|m| m.descriptor)
+            .filter(|d| d.purpose == ModelPurpose::SpeechToText)
+            .collect()
+    }
+}
+
+pub fn total_memory() -> u64 {
+    let mut value = 0u64;
+    let mut size = std::mem::size_of::<u64>();
+    // SAFETY: the name is NUL-terminated and `value` is as large as `size`.
+    let status = unsafe {
+        libc::sysctlbyname(
+            c"hw.memsize".as_ptr(),
+            (&raw mut value).cast(),
+            &mut size,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    if status == 0 {
+        value
+    } else {
+        0
+    }
+}

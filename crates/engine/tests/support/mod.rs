@@ -1,0 +1,433 @@
+//! Fake models with the real encrypted store and queue. "Speech" is a tone:
+//! its loudness decides the speaker, and each window yields known words.
+
+use md_engine::{Engine, Event, Providers};
+use md_store::{MemorySecretStore, Store};
+use md_types::*;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+#[derive(Default)]
+pub struct Fakes {
+    pub transcribed: AtomicUsize,
+    pub largest_input: AtomicUsize,
+    /// Fail with a worker crash once this many windows are done.
+    pub crash_after: Mutex<Option<usize>>,
+    pub slow: AtomicBool,
+    pub loaded: AtomicUsize,
+    /// True if speech and speaker models were ever loaded together.
+    pub loaded_together: AtomicBool,
+    /// The quiet voice speaks Hindi and the loud one English.
+    pub bilingual: AtomicBool,
+    /// The diarizer gives this turn to the wrong person.
+    pub misheard_turn: Mutex<Option<usize>>,
+    /// Languages the speech model claims. Empty means any.
+    pub languages: Mutex<Vec<String>>,
+    /// Loading the speech model fails with this.
+    pub speech_load_error: Mutex<Option<AppError>>,
+    /// Every attempt to tell speakers apart fails with this.
+    pub speaker_error: Mutex<Option<AppError>>,
+    /// The model that tells speakers apart is not installed.
+    pub no_speaker_model: AtomicBool,
+    /// Which languages the speech model was asked for, None to recognise it.
+    pub asked_language: Mutex<Vec<Option<String>>>,
+    /// The speech adapter panics with this text.
+    pub speech_panic: Mutex<Option<String>>,
+    /// Each sentence ends with the name of the model that wrote it.
+    pub sign_text: AtomicBool,
+    /// The speech model follows speech instead of reading it again.
+    pub follows: AtomicBool,
+    /// Sound it was given for the line it is following.
+    pub followed: Mutex<Vec<i16>>,
+    speech_loaded: AtomicBool,
+}
+
+#[allow(dead_code)]
+impl Fakes {
+    pub fn speech_is_loaded(&self) -> bool {
+        self.speech_loaded.load(Ordering::SeqCst)
+    }
+}
+
+struct Fake(Arc<Fakes>, ModelDescriptor);
+
+impl ModelProvider for Fake {
+    fn descriptor(&self) -> &ModelDescriptor {
+        &self.1
+    }
+    fn load(&mut self) -> Result<()> {
+        if self.1.purpose == ModelPurpose::SpeechToText {
+            if let Some(e) = self.0.speech_load_error.lock().unwrap().clone() {
+                return Err(e);
+            }
+            self.0.speech_loaded.store(true, Ordering::SeqCst);
+        }
+        self.0.loaded.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+    fn unload(&mut self) {
+        if self.1.purpose == ModelPurpose::SpeechToText {
+            self.0.speech_loaded.store(false, Ordering::SeqCst);
+        }
+    }
+    fn health(&self) -> Health {
+        Health::Loaded
+    }
+}
+
+impl Fake {
+    fn saw(&self, pcm: &[i16]) {
+        self.0.largest_input.fetch_max(pcm.len(), Ordering::SeqCst);
+    }
+}
+
+const FRAME: usize = 1600;
+/// Speech this quiet mixes Hindi and English in one sentence.
+#[allow(dead_code)]
+pub const MIXED_SPEECH: i32 = 2000;
+
+fn loudness(frame: &[i16]) -> i32 {
+    frame
+        .iter()
+        .map(|s| i32::from(s.unsigned_abs()))
+        .max()
+        .unwrap_or(0)
+}
+
+/// (start_ms, end_ms, speaker) runs of 100 ms frames.
+fn runs(pcm: &[i16]) -> Vec<(i64, i64, u32)> {
+    let mut out: Vec<(i64, i64, u32)> = Vec::new();
+    for (i, f) in pcm.chunks(FRAME).enumerate() {
+        let who = match loudness(f) {
+            0..=500 => continue,
+            501..=9000 => 1,
+            _ => 0,
+        };
+        let at = i as i64 * 100;
+        match out.last_mut() {
+            Some(r) if r.1 == at && r.2 == who => r.1 += 100,
+            _ => out.push((at, at + 100, who)),
+        }
+    }
+    out
+}
+
+impl SpeechToTextProvider for Fake {
+    fn transcribe(
+        &mut self,
+        pcm: &[i16],
+        options: &TranscribeOptions,
+        cancel: &CancelToken,
+    ) -> Result<Vec<SpeechSegment>> {
+        self.saw(pcm);
+        cancel.check()?;
+        if self.0.slow.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let panic = self.0.speech_panic.lock().unwrap().clone();
+        if let Some(words) = panic {
+            panic!("{words}");
+        }
+        let done = self.0.transcribed.fetch_add(1, Ordering::SeqCst);
+        if self
+            .0
+            .crash_after
+            .lock()
+            .unwrap()
+            .is_some_and(|n| done >= n)
+        {
+            return Err(AppError::new(
+                ErrorCode::WorkerCrashed,
+                "The speech model stopped unexpectedly.",
+            ));
+        }
+        if !runs(pcm).is_empty() {
+            let mut asked = self.0.asked_language.lock().unwrap();
+            asked.push(options.language.clone());
+        }
+        let last = if self.0.sign_text.load(Ordering::SeqCst) {
+            format!(" {}.", self.1.id)
+        } else {
+            " speaks.".into()
+        };
+        Ok(runs(pcm)
+            .into_iter()
+            .map(|(start_ms, end_ms, who)| {
+                let half = (end_ms - start_ms) / 2;
+                let word = |text: &str, a, b| Word {
+                    start_ms: a,
+                    end_ms: b,
+                    text: text.into(),
+                    probability: 0.9,
+                };
+                SpeechSegment {
+                    start_ms,
+                    end_ms,
+                    text: format!(" voice{who}{last}"),
+                    language: options.language.clone().or(Some("en".into())),
+                    words: vec![
+                        word(&format!(" voice{who}"), start_ms, start_ms + half),
+                        word(&last, start_ms + half, end_ms),
+                    ],
+                    no_speech_probability: 0.0,
+                    confidence: 0.9,
+                }
+            })
+            .collect())
+    }
+
+    fn listen(
+        &mut self,
+        pcm: &[i16],
+        _: &TranscribeOptions,
+        new_line: bool,
+        cancel: &CancelToken,
+    ) -> Result<Option<String>> {
+        cancel.check()?;
+        if !self.0.follows.load(Ordering::SeqCst) {
+            return Ok(None);
+        }
+        let mut followed = self.0.followed.lock().unwrap();
+        if new_line {
+            followed.clear();
+        }
+        followed.extend_from_slice(pcm);
+        let heard = followed.iter().filter(|s| s.abs() > 500).count() / 16;
+        Ok(Some(format!("heard {heard}")))
+    }
+
+    fn detect_language(
+        &mut self,
+        pcm: &[i16],
+        candidates: &[String],
+        _: &CancelToken,
+    ) -> Result<Option<(String, f32)>> {
+        if !self.0.bilingual.load(Ordering::SeqCst) {
+            return Ok(None);
+        }
+        // A sentence in two languages looks like a third one.
+        if loudness(pcm) <= MIXED_SPEECH && !candidates.iter().any(|c| c == "hi") {
+            return Ok(Some(("ml".into(), 0.4)));
+        }
+        let quiet = loudness(pcm) <= 9000;
+        Ok(Some((if quiet { "hi" } else { "en" }.into(), 0.95)))
+    }
+}
+
+impl VoiceActivityProvider for Fake {
+    fn detect(&mut self, pcm: &[i16], _: &CancelToken) -> Result<Vec<Span>> {
+        self.saw(pcm);
+        Ok(runs(pcm)
+            .into_iter()
+            .map(|(start_ms, end_ms, _)| Span { start_ms, end_ms })
+            .collect())
+    }
+}
+
+impl SpeakerDiarizationProvider for Fake {
+    fn diarize(
+        &mut self,
+        pcm: &[i16],
+        _: Option<u32>,
+        _: &CancelToken,
+    ) -> Result<Vec<SpeakerTurn>> {
+        self.saw(pcm);
+        if self.0.speech_loaded.load(Ordering::SeqCst) {
+            self.0.loaded_together.store(true, Ordering::SeqCst);
+        }
+        if let Some(e) = self.0.speaker_error.lock().unwrap().clone() {
+            return Err(e);
+        }
+        // Real diarizers number speakers per call, in order of appearance.
+        let runs = runs(pcm);
+        let first = runs.first().map_or(0, |r| r.2);
+        let wrong = *self.0.misheard_turn.lock().unwrap();
+        Ok(runs
+            .into_iter()
+            .enumerate()
+            .map(|(i, (start_ms, end_ms, who))| SpeakerTurn {
+                start_ms,
+                end_ms,
+                speaker: who ^ first ^ u32::from(wrong == Some(i)),
+            })
+            .collect())
+    }
+}
+
+impl SpeakerEmbeddingProvider for Fake {
+    fn embed(&mut self, pcm: &[i16], _: &CancelToken) -> Result<Option<Vec<f32>>> {
+        Ok(Some(if loudness(pcm) > 9000 {
+            vec![1.0, 0.0]
+        } else {
+            vec![0.0, 1.0]
+        }))
+    }
+}
+
+pub fn descriptor(id: &str, purpose: ModelPurpose) -> ModelDescriptor {
+    ModelDescriptor {
+        id: id.into(),
+        name: id.into(),
+        version: "1".into(),
+        purpose,
+        runtime: "fake".into(),
+        languages: vec![],
+        platforms: vec![],
+        memory_bytes: 0,
+        gpu: false,
+        word_timestamps: true,
+        license: String::new(),
+        files: vec![],
+        bundled: false,
+        recommended: false,
+        maker: String::new(),
+        summary: String::new(),
+        speed: None,
+        accuracy: Default::default(),
+        live: true,
+    }
+}
+
+pub struct FakeProviders(pub Arc<Fakes>);
+
+impl FakeProviders {
+    fn make(&self, id: &str, purpose: ModelPurpose) -> Box<Fake> {
+        let descriptor = ModelDescriptor {
+            languages: self.0.languages.lock().unwrap().clone(),
+            ..descriptor(id, purpose)
+        };
+        Box::new(Fake(self.0.clone(), descriptor))
+    }
+}
+
+impl Providers for FakeProviders {
+    fn speech(&self, id: &str, _: bool) -> Result<Box<dyn SpeechToTextProvider>> {
+        Ok(self.make(id, ModelPurpose::SpeechToText))
+    }
+    fn diarizer(&self, id: &str) -> Result<Box<dyn SpeakerDiarizationProvider>> {
+        if self.0.no_speaker_model.load(Ordering::SeqCst) {
+            return Err(AppError::new(
+                ErrorCode::ModelMissing,
+                "This model is not installed.",
+            ));
+        }
+        Ok(self.make(id, ModelPurpose::SpeakerDiarization))
+    }
+    fn embedder(&self, id: &str) -> Result<Box<dyn SpeakerEmbeddingProvider>> {
+        Ok(self.make(id, ModelPurpose::SpeakerDiarization))
+    }
+    fn vad(&self) -> Result<Box<dyn VoiceActivityProvider>> {
+        Ok(self.make("vad", ModelPurpose::VoiceActivity))
+    }
+}
+
+pub struct Bench {
+    pub dir: tempfile::TempDir,
+    pub secrets: Arc<MemorySecretStore>,
+    pub fakes: Arc<Fakes>,
+    pub notices: Arc<Mutex<Vec<String>>>,
+}
+
+impl Bench {
+    pub fn new() -> Self {
+        Self {
+            dir: tempfile::tempdir().unwrap(),
+            secrets: Arc::new(MemorySecretStore::new()),
+            fakes: Arc::default(),
+            notices: Arc::default(),
+        }
+    }
+
+    pub fn store(&self) -> Store {
+        // Background threads take a moment to release the previous store.
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            match Store::open(&self.dir.path().join("data"), self.secrets.clone()) {
+                Ok(store) => return store,
+                Err(e) if e.code == ErrorCode::InvalidState && Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                Err(e) => panic!("{e}"),
+            }
+        }
+    }
+
+    pub fn start(&self, store: Store) -> Engine {
+        let providers = Arc::new(FakeProviders(self.fakes.clone()));
+        self.start_with(store, providers, |_| {})
+    }
+
+    /// `watch` runs on the thread that caused the event, so work pauses there.
+    pub fn start_with(
+        &self,
+        store: Store,
+        providers: Arc<dyn Providers>,
+        watch: impl Fn(&Event) + Send + Sync + 'static,
+    ) -> Engine {
+        let notices = self.notices.clone();
+        let events = Arc::new(move |e: Event| {
+            watch(&e);
+            if let Event::Notice(n) = e {
+                notices.lock().unwrap().push(n.message);
+            }
+        });
+        Engine::start(store, providers, events).unwrap()
+    }
+
+    /// A WAV where each entry is (milliseconds, amplitude).
+    pub fn wav(&self, name: &str, parts: &[(u32, i16)]) -> PathBuf {
+        let mut pcm: Vec<u8> = Vec::new();
+        for &(ms, amplitude) in parts {
+            for i in 0..ms * 16 {
+                let s = (f64::from(i) * 0.2).sin() * f64::from(amplitude);
+                pcm.extend((s as i16).to_le_bytes());
+            }
+        }
+        let mut out = Vec::new();
+        out.extend(b"RIFF");
+        out.extend((36 + pcm.len() as u32).to_le_bytes());
+        out.extend(b"WAVEfmt ");
+        out.extend(16u32.to_le_bytes());
+        for v in [1u16, 1] {
+            out.extend(v.to_le_bytes());
+        }
+        out.extend(16_000u32.to_le_bytes());
+        out.extend(32_000u32.to_le_bytes());
+        for v in [2u16, 16] {
+            out.extend(v.to_le_bytes());
+        }
+        out.extend(b"data");
+        out.extend((pcm.len() as u32).to_le_bytes());
+        out.extend(pcm);
+        let path = self.dir.path().join(name);
+        std::fs::write(&path, out).unwrap();
+        path
+    }
+}
+
+pub fn wait_for(engine: &Engine, id: &str, done: impl Fn(&Meeting) -> bool) -> Meeting {
+    wait_up_to(Duration::from_secs(45), engine, id, done)
+}
+
+pub fn wait_up_to(
+    limit: Duration,
+    engine: &Engine,
+    id: &str,
+    done: impl Fn(&Meeting) -> bool,
+) -> Meeting {
+    let deadline = Instant::now() + limit;
+    loop {
+        let m = engine.store.meeting(id).unwrap();
+        if done(&m) {
+            return m;
+        }
+        assert!(Instant::now() < deadline, "timed out in {:?}", m.status);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+pub fn finished(m: &Meeting) -> bool {
+    !matches!(m.status, MeetingStatus::Queued | MeetingStatus::Processing)
+}

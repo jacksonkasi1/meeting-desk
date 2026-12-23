@@ -1,0 +1,200 @@
+# Architecture
+
+```
+React UI  ──typed commands / events──  src-tauri (commands, menu bar, window)
+                                          │
+                                      md-engine   sessions, live preview, queue, pipeline, retention
+                             ┌────────────┼─────────────┐
+                         md-audio     md-store      md-inference ──stdio──► worker processes
+                         capture,     keys, SQLCipher,  catalogue, download,   one model each,
+                         decode       encrypted blocks  provider adapters      sandboxed, no network
+                             └────────────┴─────────────┘
+                                       md-types   domain types, provider traits
+```
+
+`md-types` is the contract. `md-audio`, `md-store` and `md-inference` do not depend on each other. `md-engine` joins them. `md-worker-core` holds what every worker process shares: the message protocol, the sandbox and the request loop.
+
+Related: [audio pipeline](audio-pipeline.md), [models](model-management.md), [security and recovery](security.md), [testing](testing.md).
+
+## From sound to transcript
+
+1. **Capture.** `md-audio` records each microphone as its own track and hands it over in blocks. The store encrypts each block before writing it. An imported file is decoded into the same blocks by its job.
+2. **Queue.** Stopping a recording or importing a file adds a job. The database holds the jobs, so they survive a restart.
+3. **Prepare.** The job checks that the speech model knows the chosen language.
+4. **Transcribe.** Speech detection finds the speech. The language step below decides the window borders. Each window is at most 28 seconds, is cut in silence, and is transcribed on its own.
+5. **Identify speakers.** Speakers are separated in stretches of up to 10 minutes. Voice comparison then joins the stretches, so someone who returns after an hour keeps their label.
+6. **Align.** Words are matched to speakers. The voice check and the duplicate check below run here.
+7. **Save.** The transcript is written in one transaction and read back on a new connection. Only then does the job count as finished.
+
+Finished windows, stretches and language answers are saved as checkpoints in the encrypted database. A retry or a restart continues from them. Checkpoints are deleted when the job completes.
+
+Without an installed speaker model, steps 5 and the voice check are skipped and the meeting is still completed: the transcript has no speakers, except on a microphone the user assigned to a person, and the meeting's `speaker_model` stays empty. Transcribing again after installing the model adds the speakers.
+
+The speech model is unloaded before the speaker model loads, unless the Mac has at least 48 GB of memory and idle unloading is not set to zero.
+
+### Languages (`languages.rs`)
+
+A window that holds two languages can make a speech model translate one into the other. Each window therefore holds one language.
+
+- Speech is split into phrases at pauses of 350 ms.
+- The model names the language of each phrase of at least 800 ms, among the languages chosen in Settings.
+- An unsure answer is replaced by the language of the phrases around it.
+- A change of language starts a new window.
+
+This step is skipped when the user chose a language for the meeting. It has no effect with a model that cannot name a language on its own.
+
+### Second opinion on speakers (`voices.rs`)
+
+The speaker model can miss a quick reply. Each sentence of at least 1.2 seconds therefore has its voice compared with the voices already found in the meeting. The label changes only when another voice matches clearly better. A close result keeps the label and is flagged for review. Overlapping speech is left alone.
+
+Voice data exists only in the job's checkpoints. It is never used to recognise a person across meetings.
+
+### Duplicates (`duplicates.rs`)
+
+Two microphones can record the same sentence. When the same words appear on both at the same time, the quieter copy is removed. A doubtful case is flagged for review.
+
+## Live preview (`live.rs`)
+
+**Following speech.** Models that can stream (Nemotron, Parakeet Unified) get only the new sound, ten times a second, and answer with the line so far (`SpeechToTextProvider::listen`). They look 0.24 s ahead; without that wish they wait for about a second. At a pause the line is read once more for punctuation. Other models are given the unfinished sentence again each time.
+
+**Passages without a speaker model.** Pauses divide the text: 0.7 s, or 0.3 s after a finished sentence (`align.rs`).
+
+**First start.** The app has its workers compile their GPU code when it opens (`ModelManager::warm_up`). macOS keeps the result.
+
+The live preview shows words during a recording. It is a draft. The full pass after the recording replaces it.
+
+- `BlockWriter::preview` receives a copy of the audio before it is stored. A small wrapper around the store's writer passes that copy to the preview through a bounded channel. If the channel is full, the copy is dropped. The recording never waits.
+- All microphones are mixed on one timeline, so one voice does not appear twice.
+- The text and its audio stay in memory. They are never written to disk.
+- There are no speakers.
+- One line at a time is unsettled and may still change. It settles after a pause of 600 ms or after 15 seconds.
+- A line sent again with the same id replaces the old one. A line with empty text is removed.
+- Both models are loaded before the state becomes `on`.
+- The language is worked out once per line. An unclear line takes the language heard before it.
+- Unfinished text uses a quicker pass (`TranscribeOptions::draft`): Whisper then encodes half of its usual 30 seconds. With less than that, short phrases came out wrong or repeated. A settled line always gets the full pass.
+- `set_language` applies to the next line. `replace_tracks` moves the preview to other microphones.
+- The chosen speech model is used if the catalogue marks it as quick enough (`live`). Otherwise an installed quick model is used if it knows every language that may be spoken: the meeting's language, or the languages to detect in Settings. In all other cases the chosen model is used.
+- The preview reports `behind` when more than 30 seconds of audio wait. It ends itself after 90 seconds, with a message. The recording goes on.
+
+It needs at least 16 GB of memory and can be switched off in Settings. After the recording stops, the last text stays available until the final transcript exists.
+
+**Queue and preview.** The two do not run together. While a live preview runs, no job starts, and a running job is put back in the queue with its checkpoints. `LiveRoom` in `queue.rs` stands for this: the queue carries on when it is dropped, which also happens when the preview stops by itself.
+
+**Starting and stopping.** `Engine::changing` is held while a recording starts or stops, so that the two never overlap. Code on the main thread asks `is_recording`, which never waits.
+
+## Worker processes
+
+A model runs in a separate process, so a crash in native code cannot end a recording. The application starts its own executable again with `--inference-worker`. The worker enters a sandbox before it opens the model. The sandbox denies network, writing files, starting programs, and reading `/Users` and `/Volumes` apart from the model folder. If the sandbox cannot be proven, the model is not loaded. Speaker separation and voice comparison share one process.
+
+Adding a runtime means adding a row to `RUNTIMES` in `crates/inference/src/worker/mod.rs`. Adding a model of a known runtime means adding data to `crates/inference/catalogue.json`.
+
+**Second speech runtime.** `transcribe.cpp` runs speech models in GGUF format through the `transcribe-cpp` package. It has its own executable, `md-worker-gguf`, because it contains a different version of ggml than whisper.cpp and one program cannot hold both. `scripts/build-app.sh` puts it beside the app's executable, where `md-inference` expects it. It uses the same protocol and sandbox.
+
+## Crate APIs
+
+These lists show the main calls, not every one.
+
+### md-types
+
+Provider traits: `SpeechToTextProvider`, `VoiceActivityProvider`, `SpeakerDiarizationProvider` and `SpeakerEmbeddingProvider`. `SummaryProvider` is reserved for Phase 2 and has no implementation. The engine never names a model.
+
+`ModelDescriptor` fields used to compare models:
+
+| Field | Meaning |
+|---|---|
+| `maker` | Who made the model |
+| `summary` | One sentence on when to choose it |
+| `speed` | 0 to 100, empty when not measured |
+| `accuracy` | Percent of words right per language in published tests |
+| `live` | Quick enough to show words during a recording |
+| `recommended`, `bundled` | Suggested first; ships inside the application |
+
+### md-store
+
+```rust
+pub trait SecretStore: Send + Sync { fn get(&self, name:&str)->Result<Option<Zeroizing<Vec<u8>>>>; fn set(&self,name:&str,v:&[u8])->Result<()>; fn delete(&self,name:&str)->Result<()>; }
+pub struct KeychainStore; pub struct MemorySecretStore;           // memory: tests and examples
+pub struct Store;  // cheap to clone, Send + Sync
+Store::open(data_dir:&Path, secrets:Arc<dyn SecretStore>) -> Result<Store>   // migrates, sets 0700 dirs, excludes from backup
+// settings
+settings()->Result<Settings>; save_settings(&Settings)
+// meetings
+create_meeting(NewMeeting{title,origin,source_name,language,expected_speakers}, RecoveryPolicy, &[NewTrack{label,participant}]) -> Result<(Meeting, Vec<Track>)>  // makes the audio key
+meeting(id); tracks(meeting_id); list_meetings(&MeetingQuery)->Vec<MeetingListItem>; rename_meeting; set_meeting_status; set_meeting_duration; set_meeting_models; delete_meeting(id)   // key, files, rows
+// audio
+block_writer(meeting_id, track_id) -> Result<Box<dyn BlockWriter>>
+blocks(meeting_id, track_index) -> Result<Vec<BlockInfo{seq,start_us,end_us,samples,gap_before}>>
+read_block(meeting_id, track_index, seq) -> Result<Zeroizing<Vec<i16>>>      // verifies header, order and tag
+finish_audio(meeting_id)            // records expected block counts; later reads detect missing tails
+recover_audio(meeting_id) -> Result<RecoveredAudio{duration_ms, blocks, problems}>   // after a crash; adopts durable files without rows
+check_encryption(meeting_id) -> Result<()>   // seal and open a random buffer in memory with the meeting key, before recording
+reset_audio(meeting_id, RecoveryPolicy, &[NewTrack]) -> Result<Vec<Track>>   // restart an interrupted import: old key, files, tracks and blocks go; a NEW key is made
+dispose_audio(meeting_id) -> Result<()>   // destroys keys, removes files, verifies, sets AudioState, writes audit event
+audio_available(meeting_id) -> Result<bool>
+// jobs
+enqueue(meeting_id)->Job (idempotent while one is open); jobs(); job(id); requeue(id); claim_next()->Option<Job> (atomic); update_job(id, JobUpdate{state,progress,remaining_ms,error,add_elapsed_ms}); interrupted_on_startup()->usize
+checkpoint(job_id, stage:&str, key:&str)->Option<Zeroizing<Vec<u8>>>; save_checkpoint(...); checkpoints(job_id, stage)->Vec<(String,Zeroizing<Vec<u8>>)>; clear_checkpoints(job_id)   // blobs live in the encrypted database
+// transcript
+replace_transcript(meeting_id, &[NewSpeaker{name}], &[NewSegment{track_index,start_ms,end_ms,speaker:Option<usize>,text,language,review}])  // one transaction
+transcript(meeting_id)->Transcript; segment(id); verify_transcript(meeting_id, expected_segments)->Result<()>  // reopens on a fresh connection
+edit_segment(id,text); reassign_segment(id, Option<speaker_id>); reassign_to_new_speaker(id,name); set_flag(id,bool); rename_speaker; merge_speakers(from,into); undo(meeting_id)->bool
+// maintenance
+audit(kind:&str, meeting_id:Option<&str>, detail:&str); sizes()->Sizes{audio,database}; free_bytes(); storage_available(); audio_dir(); set_audio_dir(Option<&Path>)
+```
+
+### md-audio
+
+```rust
+input_devices()->Result<Vec<InputDevice>>; mic_permission()->MicPermission; request_mic_permission()->MicPermission
+Capture::open(sources:&[TrackSource]) -> Result<Capture>          // opens every microphone; levels flow at once (also used for the microphone test)
+Capture::open_with(sources, CaptureConfig{block, queue, stop_timeout})   // block duration and buffer bounds
+capture.tracks()->Vec<CaptureTrack{label,participant}>            // one per device, or per channel when separate
+capture.start(writers:Vec<Box<dyn BlockWriter>>)->Result<()>; pause(); resume(); stop()->Result<CaptureReport{duration_ms,dropped_frames,gaps,drift_ppm:Vec<f32>}>
+capture.levels()->Vec<TrackLevel>; warnings()->Vec<String>; elapsed_ms(); blocks_written(); fault()->Option<AppError>   // fatal: a write failed
+decode_file(path:&Path, separate_channels:bool, make_writers:FnMut(channels:u16)->Result<Vec<Box<dyn BlockWriter>>>, progress:FnMut(f32), &CancelToken)->Result<i64 /*duration ms*/>
+Player::new(); play(samples:Zeroizing<Vec<i16>>); stop(); is_playing()
+```
+
+### md-inference
+
+```rust
+ModelManager::new(models_dir:PathBuf, worker_exe:PathBuf) -> Result<ModelManager>   // Clone + Send + Sync
+models(&Settings)->Vec<ModelInfo>; download(id, allow_network:bool, on_change:Arc<dyn Fn()+Send+Sync>); cancel_download(id); import(path)->Result<ModelInfo>; verify(id); disk_bytes()
+unload(id)                               // frees memory unless the model is working
+remove(id)                               // refuses only a model that is working right now
+validate_activation(id)->Result<()>      // files, checksum, platform, free memory, and a real load in a worker
+speech_to_text(id, gpu:bool)->Box<dyn SpeechToTextProvider>; diarizer(id)->Box<dyn SpeakerDiarizationProvider>; embedder(id)->Box<dyn SpeakerEmbeddingProvider>; vad()->Box<dyn VoiceActivityProvider>
+workers()->Vec<WorkerStats>              // running processes and their peak memory
+pub fn worker_main() -> !                // the app relaunches itself with `--inference-worker`
+```
+
+## Tauri commands
+
+Arguments are in camelCase. Every command can fail with an `AppError`, except `mic_permission`.
+
+| Area | Commands |
+|---|---|
+| Meetings | `list_meetings(query)`: MeetingListItem[], `rename_meeting(id,title)`, `delete_meeting(id)`, `finish_review(id)`: Meeting, `meeting_overview(id)`: MeetingOverview, `reveal_meeting_audio(id)` (shows the encrypted audio in Finder; the path is built in Rust) |
+| Folders | `list_folders()`: Folder[], `create_folder(name)`: Folder, `rename_folder(id,name)`, `delete_folder(id)` (its meetings stay), `set_meeting_folder(meetingId,folderId)`: Meeting |
+| Recording | `list_input_devices()`, `mic_permission()`, `request_mic_permission()`, `open_mic_settings()`, `start_mic_test(sources)`, `mic_test_levels()`: TrackLevel[], `stop_mic_test()`, `start_recording(title,sources,language)`: RecordingStatus, `set_recording_language(language)`: RecordingStatus, `set_recording_sources(sources)`: RecordingStatus (the same recording goes on; each new microphone gets its own track), `pause_recording()`, `resume_recording()`, `stop_recording()`: Meeting, `recording_status()`: RecordingStatus or null, `live_transcript(meetingId)`: LiveTranscript or null, `early_notices()`: AppError[] from before the window was ready |
+| Import | `pick_audio_files()`: string[], `import_audio(path,language,separateChannels)`: Meeting |
+| Transcript | `get_transcript(meetingId)`, `edit_segment(id,text)`, `reassign_segment(id,speakerId)`, `reassign_to_new_speaker(id,name)`, `set_segment_flag(id,flagged)`, `rename_speaker(id,name)`, `merge_speakers(fromId,intoId)`, `undo_edit(meetingId)`; each edit returns the updated Transcript. `play_segment(id)`, `stop_playback()` |
+| Queue | `list_jobs()`: Job[], `cancel_job(id)`, `retry_job(id)`, `transcribe_again(meetingId)` |
+| Models | `list_models()`: ModelInfo[], `download_model(id)`, `cancel_download(id)`, `import_model()`: ModelInfo or null, `verify_model(id)`, `activate_model(id)`, `unload_model(id)`, `remove_model(id)` |
+| Settings | `get_settings()`, `update_settings(settings)`: Settings, `system_info()`: SystemInfo, `choose_storage_folder()`: Settings or null |
+
+## Events
+
+| Event | Payload |
+|---|---|
+| `meetings-changed`, `jobs-changed`, `models-changed`, `settings-changed` | None. Fetch again |
+| `recording-status` | RecordingStatus or null, about 10 per second |
+| `live-transcript` | LiveTranscript with only the lines that changed. Match them by `id`. `live_transcript` returns all lines |
+| `notice` | AppError |
+| `navigate` | Route from the menu bar |
+
+Only `src/services/api.ts` may import from Tauri. ESLint enforces this.
+
+## Test driver
+
+`src-tauri/src/driver.rs` lets the end-to-end tests operate the real window. It runs any script placed in the data folder. It is compiled only with the `dev-harness` feature, and a release build with that feature does not compile. See [testing](testing.md).

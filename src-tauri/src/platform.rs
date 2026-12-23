@@ -1,0 +1,137 @@
+//! The few macOS services Tauri does not cover.
+
+use crate::tray;
+use md_types::{AppError, Result};
+use objc2::ffi::class_addMethod;
+use objc2::rc::Retained;
+use objc2::runtime::{AnyObject, Imp, NSObjectProtocol, ProtocolObject, Sel};
+use objc2::{class, msg_send, sel};
+use objc2_foundation::{NSActivityOptions, NSProcessInfo, NSString};
+use std::path::Path;
+use std::process::Command;
+use std::sync::OnceLock;
+use tauri::AppHandle;
+
+pub fn disable_core_dumps() {
+    let none = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    // SAFETY: a valid pointer to an initialised struct.
+    if unsafe { libc::setrlimit(libc::RLIMIT_CORE, &none) } != 0 {
+        log::warn!("core dumps could not be disabled");
+    }
+}
+
+/// Prevents idle sleep and App Nap until dropped.
+pub struct StayAwake(Retained<ProtocolObject<dyn NSObjectProtocol>>);
+
+// SAFETY: the token is only passed back to NSProcessInfo, which is thread-safe.
+unsafe impl Send for StayAwake {}
+
+impl StayAwake {
+    pub fn new() -> Self {
+        let options = NSActivityOptions::UserInitiated | NSActivityOptions::LatencyCritical;
+        let reason = NSString::from_str("Recording a meeting");
+        Self(NSProcessInfo::processInfo().beginActivityWithOptions_reason(options, &reason))
+    }
+}
+
+impl Drop for StayAwake {
+    fn drop(&mut self) {
+        // SAFETY: the token came from beginActivityWithOptions and ends once.
+        unsafe { NSProcessInfo::processInfo().endActivity(&self.0) };
+    }
+}
+
+/// Lets Cmd+Q, the Dock and logging out ask before they end a recording.
+/// Without this, macOS ends the app without giving Tauri a say.
+pub fn confirm_quit(app: &AppHandle) {
+    static APP: OnceLock<AppHandle> = OnceLock::new();
+    type Method = extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject) -> usize;
+    const CANCEL: usize = 0;
+    const NOW: usize = 1;
+
+    extern "C-unwind" fn should_terminate(_: *mut AnyObject, _: Sel, _: *mut AnyObject) -> usize {
+        match APP.get() {
+            Some(app) if tray::must_confirm_quit(app) => {
+                tray::request_quit(app);
+                CANCEL
+            }
+            _ => NOW,
+        }
+    }
+
+    let _ = APP.set(app.clone());
+    // SAFETY: called on the main thread. The delegate exists once Tauri runs
+    // its setup, and the function matches the method's signature "Q@:@".
+    let added = unsafe {
+        let ns_app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+        let delegate: *mut AnyObject = msg_send![ns_app, delegate];
+        delegate.as_ref().is_some_and(|delegate| {
+            class_addMethod(
+                std::ptr::from_ref(delegate.class()).cast_mut(),
+                sel!(applicationShouldTerminate:),
+                std::mem::transmute::<Method, Imp>(should_terminate),
+                c"Q@:@".as_ptr(),
+            )
+            .as_bool()
+        })
+    };
+    if !added {
+        log::warn!("quitting from the Dock will not ask first");
+    }
+}
+
+/// What Cmd+Q, the Dock and logging out do. For end-to-end tests.
+#[cfg(feature = "dev-harness")]
+pub fn terminate() {
+    // SAFETY: called on the main thread; `terminate:` accepts nil.
+    unsafe {
+        let ns_app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+        let nil: *mut AnyObject = std::ptr::null_mut();
+        let _: () = msg_send![ns_app, terminate: nil];
+    }
+}
+
+pub fn open_microphone_settings() -> Result<()> {
+    Command::new("/usr/bin/open")
+        .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
+        .status()
+        .ok()
+        .filter(|s| s.success())
+        .map(|_| ())
+        .ok_or_else(|| AppError::internal("System Settings could not be opened."))
+}
+
+/// Selects the item in a Finder window. Nothing in it is opened.
+pub fn reveal_in_finder(path: &Path) -> Result<()> {
+    Command::new("/usr/bin/open")
+        .arg("-R")
+        .arg(path)
+        .status()
+        .ok()
+        .filter(|s| s.success())
+        .map(|_| ())
+        .ok_or_else(|| AppError::internal("Finder could not be opened."))
+}
+
+/// Before there is a window, a system dialog is the only way to explain.
+pub fn show_startup_error(message: &str) {
+    let text = format!("Meeting Desk could not start.\n\n{message}");
+    // The message is an argument, never part of the script.
+    let script =
+        "on run argv\ndisplay alert \"Meeting Desk\" message (item 1 of argv) as critical\nend run";
+    let _ = Command::new("/usr/bin/osascript")
+        .args(["-e", script, &text])
+        .status();
+}
+
+pub fn chip_name() -> String {
+    Command::new("/usr/sbin/sysctl")
+        .args(["-n", "machdep.cpu.brand_string"])
+        .output()
+        .ok()
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .map_or_else(|| "Mac".into(), |s| s.trim().to_owned())
+}

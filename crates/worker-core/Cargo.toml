@@ -1,0 +1,16 @@
+[package]
+name = "md-worker-core"
+description = "What every isolated model process shares: messages, sandbox and request loop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# No model runtime belongs here. Each one brings its own copy of ggml, and two
+# copies cannot be linked into the same executable.
+[dependencies]
+md-types.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+zeroize.workspace = true
+libc = "0.2"

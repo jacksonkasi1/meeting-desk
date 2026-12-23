@@ -1,0 +1,135 @@
+//! The provider interfaces, implemented on top of a shared worker.
+
+use super::process::crashed;
+use super::shared::Shared;
+use crate::protocol::{Response, Task};
+use md_types::*;
+use std::sync::Arc;
+
+pub struct Provider {
+    descriptor: ModelDescriptor,
+    worker: Arc<Shared>,
+    /// Whether this provider counts as a user of the worker.
+    holding: bool,
+}
+
+impl Provider {
+    pub fn new(descriptor: ModelDescriptor, worker: Arc<Shared>) -> Self {
+        Self {
+            descriptor,
+            worker,
+            holding: false,
+        }
+    }
+
+    fn hold(&mut self) {
+        if !self.holding {
+            self.holding = true;
+            self.worker.retain();
+        }
+    }
+
+    fn run(&mut self, task: Task, pcm: &[i16], cancel: &CancelToken) -> Result<Response> {
+        self.hold();
+        self.worker.run(task, pcm, cancel)
+    }
+}
+
+impl ModelProvider for Provider {
+    fn descriptor(&self) -> &ModelDescriptor {
+        &self.descriptor
+    }
+
+    fn load(&mut self) -> Result<()> {
+        self.hold();
+        self.worker.load(&CancelToken::default())
+    }
+
+    fn unload(&mut self) {
+        if std::mem::take(&mut self.holding) {
+            self.worker.release();
+        }
+    }
+
+    fn health(&self) -> Health {
+        self.worker.health()
+    }
+}
+
+impl Drop for Provider {
+    fn drop(&mut self) {
+        self.unload();
+    }
+}
+
+impl SpeechToTextProvider for Provider {
+    fn transcribe(
+        &mut self,
+        pcm: &[i16],
+        options: &TranscribeOptions,
+        cancel: &CancelToken,
+    ) -> Result<Vec<SpeechSegment>> {
+        match self.run(Task::Transcribe(options.clone()), pcm, cancel)? {
+            Response::Segments(segments) => Ok(segments),
+            _ => Err(crashed()),
+        }
+    }
+
+    fn listen(
+        &mut self,
+        pcm: &[i16],
+        options: &TranscribeOptions,
+        new_line: bool,
+        cancel: &CancelToken,
+    ) -> Result<Option<String>> {
+        let options = options.clone();
+        match self.run(Task::Listen { options, new_line }, pcm, cancel)? {
+            Response::Line(text) => Ok(text),
+            _ => Err(crashed()),
+        }
+    }
+
+    fn detect_language(
+        &mut self,
+        pcm: &[i16],
+        candidates: &[String],
+        cancel: &CancelToken,
+    ) -> Result<Option<(String, f32)>> {
+        match self.run(Task::DetectLanguage(candidates.to_vec()), pcm, cancel)? {
+            Response::Language(found) => Ok(found),
+            _ => Err(crashed()),
+        }
+    }
+}
+
+impl VoiceActivityProvider for Provider {
+    fn detect(&mut self, pcm: &[i16], cancel: &CancelToken) -> Result<Vec<Span>> {
+        match self.run(Task::DetectSpeech, pcm, cancel)? {
+            Response::Spans(spans) => Ok(spans),
+            _ => Err(crashed()),
+        }
+    }
+}
+
+impl SpeakerDiarizationProvider for Provider {
+    fn diarize(
+        &mut self,
+        pcm: &[i16],
+        expected_speakers: Option<u32>,
+        cancel: &CancelToken,
+    ) -> Result<Vec<SpeakerTurn>> {
+        match self.run(Task::Diarize { expected_speakers }, pcm, cancel)? {
+            Response::Turns(turns) => Ok(turns),
+            _ => Err(crashed()),
+        }
+    }
+}
+
+impl SpeakerEmbeddingProvider for Provider {
+    fn embed(&mut self, pcm: &[i16], cancel: &CancelToken) -> Result<Option<Vec<f32>>> {
+        match self.run(Task::Embed, pcm, cancel)? {
+            Response::Embedding(values) => Ok(values),
+            _ => Err(crashed()),
+        }
+    }
+}

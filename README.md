@@ -1,0 +1,69 @@
+# Meeting Desk
+
+A macOS app that records meetings, writes down what was said and labels who spoke. All of this happens on your Mac. Recordings are encrypted before they are saved. The app uses the internet only to download AI models, and you can block that in Settings.
+
+## What you need
+
+- A Mac with Apple Silicon and macOS 13 or later.
+- Free disk space for the models. Each model's size is shown before you download it.
+- 16 GB of memory or more to see words while you record. Other Macs make the transcript after the meeting.
+
+## Install
+
+1. Download the `.dmg` file of the [latest release](https://github.com/vtshreeram/meeting-desk/releases/latest). You need access to this repository.
+2. Quit Meeting Desk if it is running.
+3. Open the file and drag **Meeting Desk** to Applications. Choose **Replace** when updating. Your meetings and models are kept.
+4. The app is not signed with an Apple Developer ID yet, so macOS may refuse to open it the first time. If you trust this copy, open **System Settings**, **Privacy & Security**, and choose **Open Anyway**.
+5. macOS may ask for your Mac password so that Meeting Desk can use its own encryption keys in the Keychain. Check that the request names Meeting Desk, then choose **Always Allow**. It asks again after an update.
+
+The version you use is shown at the bottom of **Settings**, **General**. The [changelog](CHANGELOG.md) says what is new. To build the app yourself, see [Development](docs/development.md).
+
+## First run
+
+1. Open **AI Models**.
+2. Choose a speech model and download it. The recommended one is marked. Then choose **Use This Model**.
+3. Download the speaker model too. Without it you still get the full text, but not who said what.
+4. Choose **Start Recording**. It records at once. Allow the microphone when macOS asks. You can change the title, microphone and language while it records.
+
+No internet on this Mac? Download the model files on another computer and use **Import Local Model**.
+
+## Finding things
+
+- **Folders** group meetings. Point at a meeting and choose **Add to Folder**.
+- Point at a meeting to see how it begins and where its recording is saved. In a small window choose **…**, then **Details**. The recording is encrypted: only Meeting Desk can open it.
+- **Remove** beside a model in **AI Models** deletes it and frees its space.
+- Command-B hides the sidebar. The button at the top right switches between light and dark.
+
+## How a meeting flows
+
+1. **Record** with one or more microphones, or **import** a WAV, MP3, M4A or FLAC file. Your original file is not changed.
+2. On a Mac with enough memory, words appear while people speak. This is a draft without speakers.
+3. When you stop, the transcript is made for you. A small card in the sidebar shows the progress. You can keep working, or quit. Unfinished work continues the next time you open the app.
+4. **Review** the transcript. Play a passage, correct the text, name the speakers. Passages the app is unsure about are marked.
+5. **Finish the review.** By default this removes the recording for good and keeps the transcript. You can change when recordings are removed in Settings.
+
+While it records you can look at other meetings, models and settings. The recording stays in the sidebar, one click away. Closing the window does not stop a recording. The app stays in the menu bar.
+
+## Known limits
+
+- Transcripts contain mistakes. Check names, numbers and anything important.
+- Speaker labels can be wrong, most often in quick replies, when people speak at once, and with voices that sound alike.
+- The app does not know who people are. You name the speakers in each meeting.
+- Languages differ in quality, and not every model knows every language.
+- It records microphones only. It does not capture the sound of video calls from your Mac.
+- There is no summary and no calendar connection.
+- If the app's Keychain items are deleted, existing meetings cannot be opened again.
+- The app is not notarised by Apple, so macOS warns about it on other Macs.
+
+## Documentation
+
+- [Development, build and installation](docs/development.md)
+- [Changelog](CHANGELOG.md)
+- [Architecture](docs/architecture.md)
+- [Audio pipeline](docs/audio-pipeline.md)
+- [Models](docs/model-management.md)
+- [Security and recovery](docs/security.md)
+- [Testing](docs/testing.md) and [benchmarks](docs/benchmark-results.md)
+- [Reference analysis](docs/reference-analysis.md)
+- [Third-party notices](THIRD_PARTY_NOTICES.md)
+- [Engineering rules](AGENTS.md)

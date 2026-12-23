@@ -1,0 +1,59 @@
+import { CancelJob, FixJob, RetryJob } from "@/components/job-actions";
+import { JobProgress } from "@/components/job-progress";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { ErrorNote, Note } from "@/components/ui/note";
+import { isOpen } from "@/lib/labels";
+import { useMeetingJob } from "@/stores/jobs";
+import { go } from "@/stores/nav";
+import type { Meeting } from "@/types";
+
+/** Conditions that apply while an existing transcript stays readable. */
+export function Banners({ meeting }: { meeting: Meeting }) {
+  const job = useMeetingJob(meeting.id);
+  return (
+    <>
+      {job && isOpen(job) && (
+        <Card className="mb-3 flex items-center gap-5 px-5 py-4">
+          <div className="min-w-0 flex-1">
+            <JobProgress job={job} />
+            <p className="mt-2 text-caption text-muted">
+              The new transcript replaces this one when it finishes.
+            </p>
+          </div>
+          <CancelJob job={job} />
+        </Card>
+      )}
+      {job?.state === "failed" && job.error && (
+        <ErrorNote
+          error={job.error}
+          className="mb-3"
+          action={
+            <>
+              <FixJob job={job} />
+              <RetryJob job={job} />
+            </>
+          }
+        />
+      )}
+      {meeting.audioState === "disposal_failed" && (
+        <Note tone="warn" className="mb-3">
+          Some of this meeting's audio is still on the disk, but nobody can play it. Meeting Desk
+          keeps trying to remove it. Check that your storage folder is connected.
+        </Note>
+      )}
+      {meeting.speakerModel === null && meeting.speakerCount === 0 && (
+        <Note
+          className="mb-3"
+          action={
+            <Button size="sm" onClick={() => go({ name: "models" })}>
+              Open AI Models
+            </Button>
+          }
+        >
+          This doesn't show who spoke, because the model that tells people apart wasn't installed.
+        </Note>
+      )}
+    </>
+  );
+}

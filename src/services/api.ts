@@ -1,0 +1,159 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import type {
+  AppError,
+  Folder,
+  InputDevice,
+  Job,
+  LiveTranscript,
+  Meeting,
+  MeetingListItem,
+  MeetingOverview,
+  MeetingQuery,
+  MicPermission,
+  ModelInfo,
+  RecordingStatus,
+  Settings,
+  SystemInfo,
+  TrackLevel,
+  TrackSource,
+  Transcript,
+} from "@/types";
+
+/** Commands reject with AppError; anything else is a fault in the bridge. */
+export function toAppError(value: unknown): AppError {
+  if (typeof value === "object" && value !== null && "code" in value && "message" in value) {
+    const error = value as AppError;
+    return { code: error.code, message: error.message, action: error.action ?? null };
+  }
+  return {
+    code: "internal",
+    message: "Meeting Desk could not complete that action.",
+    action: "Try again. If it keeps happening, quit and reopen Meeting Desk.",
+  };
+}
+
+async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  try {
+    return await invoke<T>(command, args);
+  } catch (cause) {
+    throw toAppError(cause);
+  }
+}
+
+export const api = {
+  // Meetings
+  listMeetings: (query: MeetingQuery) => call<MeetingListItem[]>("list_meetings", { query }),
+  renameMeeting: (id: string, title: string) => call<unknown>("rename_meeting", { id, title }),
+  deleteMeeting: (id: string) => call<unknown>("delete_meeting", { id }),
+  finishReview: (id: string) => call<Meeting>("finish_review", { id }),
+
+  meetingOverview: (id: string) => call<MeetingOverview>("meeting_overview", { id }),
+  revealMeetingAudio: (id: string) => call<unknown>("reveal_meeting_audio", { id }),
+
+  // Folders
+  listFolders: () => call<Folder[]>("list_folders"),
+  createFolder: (name: string) => call<Folder>("create_folder", { name }),
+  renameFolder: (id: string, name: string) => call<unknown>("rename_folder", { id, name }),
+  deleteFolder: (id: string) => call<unknown>("delete_folder", { id }),
+  setMeetingFolder: (meetingId: string, folderId: string | null) =>
+    call<unknown>("set_meeting_folder", { meetingId, folderId }),
+
+  // Recording
+  listInputDevices: () => call<InputDevice[]>("list_input_devices"),
+  micPermission: () => call<MicPermission>("mic_permission"),
+  requestMicPermission: () => call<MicPermission>("request_mic_permission"),
+  openMicSettings: () => call<unknown>("open_mic_settings"),
+  startMicTest: (sources: TrackSource[]) => call<unknown>("start_mic_test", { sources }),
+  micTestLevels: () => call<TrackLevel[]>("mic_test_levels"),
+  stopMicTest: () => call<unknown>("stop_mic_test"),
+  startRecording: (title: string, sources: TrackSource[], language: string | null) =>
+    call<RecordingStatus>("start_recording", { title, sources, language }),
+  /** Null detects the language. */
+  setRecordingLanguage: (language: string | null) =>
+    call<RecordingStatus>("set_recording_language", { language }),
+  setRecordingSources: (sources: TrackSource[]) =>
+    call<RecordingStatus>("set_recording_sources", { sources }),
+  pauseRecording: () => call<unknown>("pause_recording"),
+  resumeRecording: () => call<unknown>("resume_recording"),
+  stopRecording: () => call<Meeting>("stop_recording"),
+  /** Null when there is none. Kept in memory until the final transcript is saved. */
+  liveTranscript: (meetingId: string) =>
+    call<LiveTranscript | null>("live_transcript", { meetingId }),
+  earlyNotices: () => call<AppError[]>("early_notices"),
+  recordingStatus: () => call<RecordingStatus | null>("recording_status"),
+
+  // Import
+  pickAudioFiles: () => call<string[]>("pick_audio_files"),
+  importAudio: (path: string, language: string | null, separateChannels: boolean) =>
+    call<Meeting>("import_audio", { path, language, separateChannels }),
+
+  // Transcript
+  getTranscript: (meetingId: string) => call<Transcript>("get_transcript", { meetingId }),
+  editSegment: (id: string, text: string) => call<Transcript>("edit_segment", { id, text }),
+  reassignSegment: (id: string, speakerId: string | null) =>
+    call<Transcript>("reassign_segment", { id, speakerId }),
+  reassignToNewSpeaker: (id: string, name: string) =>
+    call<Transcript>("reassign_to_new_speaker", { id, name }),
+  setSegmentFlag: (id: string, flagged: boolean) =>
+    call<Transcript>("set_segment_flag", { id, flagged }),
+  renameSpeaker: (id: string, name: string) => call<Transcript>("rename_speaker", { id, name }),
+  mergeSpeakers: (fromId: string, intoId: string) =>
+    call<Transcript>("merge_speakers", { fromId, intoId }),
+  undoEdit: (meetingId: string) => call<Transcript>("undo_edit", { meetingId }),
+  playSegment: (id: string) => call<unknown>("play_segment", { id }),
+  stopPlayback: () => call<unknown>("stop_playback"),
+
+  // Queue
+  listJobs: () => call<Job[]>("list_jobs"),
+  cancelJob: (id: string) => call<unknown>("cancel_job", { id }),
+  retryJob: (id: string) => call<unknown>("retry_job", { id }),
+  transcribeAgain: (meetingId: string) => call<unknown>("transcribe_again", { meetingId }),
+
+  // Models
+  listModels: () => call<ModelInfo[]>("list_models"),
+  downloadModel: (id: string) => call<unknown>("download_model", { id }),
+  cancelDownload: (id: string) => call<unknown>("cancel_download", { id }),
+  importModel: () => call<ModelInfo | null>("import_model"),
+  verifyModel: (id: string) => call<unknown>("verify_model", { id }),
+  activateModel: (id: string) => call<unknown>("activate_model", { id }),
+  unloadModel: (id: string) => call<unknown>("unload_model", { id }),
+  removeModel: (id: string) => call<unknown>("remove_model", { id }),
+
+  // Settings
+  getSettings: () => call<Settings>("get_settings"),
+  updateSettings: (settings: Settings) => call<Settings>("update_settings", { settings }),
+  systemInfo: () => call<SystemInfo>("system_info"),
+  chooseStorageFolder: () => call<Settings | null>("choose_storage_folder"),
+};
+
+export interface AppEvents {
+  "meetings-changed": null;
+  "jobs-changed": null;
+  "models-changed": null;
+  "settings-changed": null;
+  "recording-status": RecordingStatus | null;
+  /** `lines` holds only the changes; see `mergeLines`. */
+  "live-transcript": LiveTranscript;
+  notice: AppError;
+  navigate: string;
+}
+
+export type ChangeEvent = "meetings-changed" | "jobs-changed" | "models-changed" | "settings-changed";
+
+/** Subscribes to a backend event and returns a synchronous unsubscribe. */
+export function on<K extends keyof AppEvents>(
+  event: K,
+  handler: (payload: AppEvents[K]) => void,
+): () => void {
+  let active = true;
+  const pending = listen<AppEvents[K]>(event, ({ payload }) => {
+    if (active) handler(payload);
+  });
+  // Without a backend there is nothing to unsubscribe from.
+  pending.catch(() => undefined);
+  return () => {
+    active = false;
+    void pending.then((unlisten) => unlisten()).catch(() => undefined);
+  };
+}

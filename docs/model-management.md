@@ -1,0 +1,136 @@
+# Models
+
+How Meeting Desk finds, installs, isolates and measures its AI models. The code is in `crates/inference` (application side, Whisper, speaker separation), `crates/worker-gguf` (second speech runtime) and `crates/worker-core` (what both workers share).
+
+## Catalogue
+
+`crates/inference/catalogue.json` is the list of models the application trusts. It is compiled into the application and checked as a whole: one bad entry rejects the list.
+
+| Field | Meaning |
+|---|---|
+| `id` | Permanent name, also the folder name on disk |
+| `name`, `maker`, `summary` | Shown to the user in plain words |
+| `purpose`, `runtime` | Select the adapter: `whisper.cpp`, `transcribe.cpp` or `sherpa-onnx` |
+| `languages` | Codes of the languages it is offered for (see Accuracy) |
+| `memoryBytes` | Peak use measured on the test Mac plus about 15 %. Checked against free memory before every load |
+| `speed`, `live`, `accuracy` | See below |
+| `wordTimestamps` | False when the model gives no time per word |
+| `files` | Name, https address with a pinned revision, SHA-256 and size of each file |
+| `options` | Settings for the adapter, which rejects anything it does not know |
+
+**Speed** is `44 x log10(times real time)`, rounded and at most 100. "Times real time" is measured on 30 s windows on the test Mac: 6x gives 34, 15x gives 52, 180x gives 99. It compares models with each other only.
+
+**Live** is true when a 3 s phrase returned in 0.5 s or less.
+
+**Accuracy** is 100 minus the published FLEURS word error rate, rounded. The figures come from Handy's model catalogue (MIT, (c) 2025 CJ Pais), measured with 8-bit versions; compact and full versions share the figure of the base model. A language with more than 40 % published error is not listed for that model. That is why Whisper Small does not offer Hindi. We did not repeat these tests.
+
+## Adding a model
+
+1. Find the file at a fixed revision (never `main`), its size and its SHA-256. Read the licence at the source and make sure it allows commercial use.
+2. Add an entry to `catalogue.json`. A model of a known runtime needs no code.
+3. Put the file in `dev-models` beside the repository and run the measurement at the end of this page. Copy memory, speed and live from it.
+
+Adding a runtime: implement `md_worker_core::Engine`, then add a row to `RUNTIMES` in `crates/inference/src/worker/mod.rs`. If its native libraries clash with those already linked, give it its own executable, as `md-worker-gguf` has, and use `Place::Beside`.
+
+## Two worker executables
+
+whisper.cpp and transcribe.cpp each contain a different version of ggml with the same symbol names, so one program cannot hold both. The application starts itself again with `--inference-worker` for `whisper.cpp` and `sherpa-onnx`, and starts `md-worker-gguf` for `transcribe.cpp`. That file must be in the same folder as the application's executable (`Contents/MacOS`) and signed with it. Without it those models report that a part of Meeting Desk is missing; everything else works.
+
+Building it needs CMake and a C++ compiler: `cargo build --release -p md-worker-gguf`.
+
+## Isolation
+
+Each model runs in a child process, so a native crash or running out of memory cannot end a recording, and unloading returns all memory.
+
+- Messages go over stdin and stdout: a fixed header, JSON of at most 4 MB and at most 30 minutes of audio. Standard output and error of the libraries go to `/dev/null`.
+- Before it opens a model the worker confines itself with a macOS sandbox profile: no network, no file writes, no new programs, and no reading of `/Users` or `/Volumes` except the model's folder. It then tries a connection and a file write, and refuses to work unless both are denied.
+- GPU code is compiled just before that, when the process has seen neither a model nor audio, because macOS then stores the result. Loading takes 0.1 to 2 s instead of 7 to 16 s. The first start after an update is still slow.
+- The environment is empty, core dumps are off, priority is low, and audio and message buffers are wiped.
+- Cancelling asks the model to stop and ends the process after 0.8 s. A crash or missed deadline is reported as such, and the next call starts a new worker.
+- `sandbox_init` is deprecated by Apple but works on the tested system (macOS 27). If it ever stops working, models refuse to load.
+
+## Installing
+
+**Download** happens only after the user asks and network access is allowed: https only, resumable, checked for free space, and installed only when the SHA-256 matches.
+
+**Import, for computers without a connection.** Download the files listed in the catalogue on another computer, copy them over and choose the file or its folder in Settings. File names do not matter; files are recognised by SHA-256. Speaker separation needs both of its files. A Whisper model in GGML format that is not in the list is accepted and marked as unverified. Unknown GGUF files and everything else are refused. Imported files are never run as programs, but they are read by native code, which is one reason for the sandbox.
+
+Any model can be removed at any time, also the one in use and the last one. If another of the same kind is installed, it takes over. Only a model that is working on a recording or a transcript at that moment has to finish first.
+
+## Measurements
+
+One Mac: Apple M6, 24 GB, macOS 27, development build with optimised native code, 22 December 2026, other programs running lightly. Each figure is from one final run; the time per phrase is the median of five phrases.
+
+**Synthetic macOS voices were used throughout. They are clear and evenly paced. These figures compare models and settings and show that everything works. They do not show how accurate a model is in a real meeting.**
+
+| Model | Times real time | 3 s phrase | 5 s phrase | Peak memory | Word times | Word start error, median / p90 | Test conversation, words wrong | Indian languages offered |
+|---|---|---|---|---|---|---|---|---|
+| Whisper Large v3 | 5.9 | 1.24 s | 1.37 s | 3.7 GB | yes | 70 / 232 ms | 7.2 % | Hindi, Tamil, and others |
+| Whisper Large v3 (compact) | 8.2 | 1.16 s | 1.26 s | 1.6 GB | yes | 70 / 232 ms | 7.2 % | the same |
+| Whisper Large v3 Turbo | 16 | 0.87 s | 0.92 s | 2.0 GB | yes | 160 / 388 ms | 8.0 % | the same |
+| Whisper Turbo (compact) | 17 | 0.90 s | 0.94 s | 0.9 GB | yes | 160 / 384 ms | 6.5 % | the same |
+| Whisper Small | 41 | 0.21 s | 0.23 s | 0.5 GB | yes | 180 / 341 ms | 8.5 % | Tamil |
+| Cohere Transcribe 2 | 78 | 0.08 s | 0.09 s | 2.6 GB | yes | 25 / 58 ms | 4.7 % * | none |
+| Cohere Transcribe 2 Nano | 182 | 0.03 s | 0.04 s | 0.7 GB | yes | 21 / 58 ms | 4.7 % * | none |
+| Cohere Transcribe (March 2026) | 66 | 0.09 s | 0.11 s | 2.6 GB | no | - | 2.3 % * | none |
+| Parakeet v3 | 176 | 0.03 s | 0.04 s | 1.0 GB | yes | 49 / 141 ms | 4.7 % * | none |
+| Parakeet English | 186 | 0.03 s | 0.04 s | 0.9 GB | yes | 39 / 105 ms | 4.7 % * | none |
+| Nemotron 3.5 | 99 | 0.05 s | 0.06 s | 1.0 GB | yes | 56 / 152 ms | 8.7 % | Hindi |
+| Qwen3 1.7B | 15 | 0.26 s | 0.35 s | 2.6 GB | no | - | 2.2 % | Hindi |
+| Qwen3 0.6B | 33 | 0.11 s | 0.15 s | 1.3 GB | no | - | 1.4 % | Hindi |
+
+`*` English sentences only. These models write the Hindi sentence as meaningless Latin text. Most of the "wrong" words are digits ("42" for "forty two"), so small differences here mean nothing.
+
+GGUF models are read straight from the file. Their memory figure includes the file, which macOS can drop when memory is short.
+
+### Choices made from measurements
+
+- **Whisper word times: alignment (DTW).** Median start error in English for Large v3 was 110 ms, against 305 ms from timestamp tokens. This needs flash attention off.
+- **Whisper decoding: greedy.** Beams of 2 and 5 were no more accurate on the test voices, and 5 was slower (3.1 to 3.7x against 4.9x) and used 0.5 GB more.
+- **Word lag.** Parakeet English and Nemotron report words 250 and 180 ms late, so the catalogue corrects them (`wordLagMs`). The table shows the corrected values.
+- **Language of a phrase (Whisper).** English is recognised from a short encoding in about 0.12 s; anything less than certain is repeated in full, about 1 s. Large v3, right answers for 1, 2 and 4 s phrases: English 45/45, 43/43, 35/35; Indian English 34/34, 32/32, 25/25; Hindi 17/17, 15/15, 12/12; Tamil 9/11, 10/10, 7/7. Turbo is weaker at 1 s: Hindi 14/17, Tamil 6/11.
+- **Speaker separation: threshold 0.6, window step 0.25.** Thresholds of 0.7 and more merged similar voices. A smaller step was slower and not clearly better. Speaker turns are then cut at pauses and compared by voice, which corrected a quick answer that had been given to the person who asked.
+
+Speaker separation on synthetic conversations with overlap: 2, 3 and 4 people were all counted correctly, with 3.0 %, 6.7 % and 9.6 % of time wrong. An 11 minute recording took 45 s (15x real time) and 0.4 GB.
+
+## Speaker separation is not pyannote Community-1
+
+It uses pyannote's segmentation model 3.0 and WeSpeaker voice prints, run by sherpa-onnx. Community-1 comes from the same model families but groups voices differently (VBx with PLDA), and this application does not have that step. Do not expect its published accuracy. Community-1 is offered on Hugging Face only after accepting its conditions with one's own account, so it is neither included nor downloaded.
+
+## Licences
+
+Read at the source on 22 December 2026. This is a summary, not legal advice.
+
+| Model | Licence | Note |
+|---|---|---|
+| Whisper (all) | MIT, OpenAI | Some Hugging Face cards say Apache-2.0 |
+| Cohere Transcribe (all) | Apache-2.0 | Cohere's own page for the March 2026 model asks for contact details first. The converted file used here is offered without that |
+| Qwen3-ASR | Apache-2.0 | |
+| Parakeet TDT 0.6B v3 | CC BY 4.0, NVIDIA | Credit required |
+| Parakeet Unified English 0.6B | NVIDIA Open Model License | States that commercial use is allowed. Also refers to NVIDIA's Trustworthy AI terms, contains an indemnity, and ends if one sues over the model. Have it reviewed before company use |
+| Nemotron 3.5 ASR | OpenMDW-1.1 | Free use; ends if one sues over the model |
+| Speaker segmentation 3.0 | MIT, (c) 2022 CNRS | |
+| WeSpeaker ResNet34-LM | CC BY 4.0 | Voice prints by the WeSpeaker project, trained on VoxCeleb. Used unchanged |
+| Silero VAD 6.2.0 | MIT, Silero Team | Included in the application, with its licence in `crates/inference/assets` |
+
+The GGUF conversions are by the handy-computer project. transcribe.cpp, whisper.cpp and ggml are MIT, sherpa-onnx is Apache-2.0.
+
+## Limits
+
+- Hindi and Tamil: only Whisper Large and Turbo offer both. English words inside Hindi are written in Devanagari.
+- Left to itself, Nemotron writes English with an Indian accent in Hindi letters. When it does, the worker reads the sound again as English and keeps that if the words are accounted for and the model is about as sure as of the Hindi letters (measured on computer voices: English at most 0.04 below; Hindi read as English at least 0.06 below, with words missing, or empty). It never names the language itself, so the same reading decides English or Hindi for each phrase. Very short phrases can still be wrong, so a fixed language is safer. Qwen3 0.6B dropped the English half of one window that held English and Hindi. Without word times the application sends one phrase at a time, which avoids most of this.
+- GGUF models do not report the language of a phrase. Models that cannot detect languages use the first allowed language they know, or English. A chosen language they do not know is an error.
+- Parakeet and Cohere do not report which language they heard, so it stays unknown when several are possible.
+- whisper.cpp ends the process when asked to align words to less than 160 ms of audio. The adapter prevents this, and a test covers odd lengths.
+- `sherpa-onnx-sys` downloads a prebuilt library during the build without checking it. For release builds set `SHERPA_ONNX_ARCHIVE_DIR` to a folder with a checked copy. The archive used here, `sherpa-onnx-v2.0.4-osx-arm64-static-lib.tar.bz2`, has SHA-256 `9ad41dac6b0dec78a6750a494eb596c9eadce91e0f232bfe1b361b1ced7cd25e`.
+- Only Apple Silicon Macs are supported.
+
+## Repeating the measurements
+
+Needs the models in `dev-models` beside the repository (or `MD_TEST_MODELS`) and the macOS voices named in `crates/inference/tests/fixtures/speech.json`.
+
+```sh
+cargo build -p md-worker-gguf
+cargo test -p md-inference --test speech_models -- --ignored --nocapture --test-threads=1
+cargo test -p md-inference --test real_models -- --ignored --nocapture --test-threads=1
+```

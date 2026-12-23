@@ -1,0 +1,93 @@
+import type { ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { Disclosure } from "@/components/ui/disclosure";
+import { api } from "@/services/api";
+import { attempt } from "@/stores/toasts";
+
+const SHORTCUTS: [string, string[]][] = [
+  ["Start recording", ["⌘", "N"]],
+  ["Import audio", ["⌘", "O"]],
+  ["Search", ["⌘", "F"]],
+  ["Hide or show the sidebar", ["⌘", "B"]],
+  ["Settings", ["⌘", ","]],
+  ["Undo in a transcript", ["⌘", "Z"]],
+  ["Move through a list", ["↑", "↓"]],
+  ["Edit the selected passage", ["Return"]],
+  ["Copy, flag or play it", ["C", "F", "P"]],
+];
+
+export function HelpDialog({ onClose }: { onClose: () => void }) {
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()} title="Help">
+      <div className="space-y-5">
+        <Topic title="Record a meeting">
+          Click Start Recording and it begins at once. You can rename it, or change the microphone and
+          language, while it runs. Click Stop Recording when you are done.
+        </Topic>
+        <Topic title="Use a recording you already have">
+          Click Import Audio and choose the file.
+        </Topic>
+        <Topic title="Correct a transcript">
+          Open the meeting and point at any passage to play it or fix its words. Edit Speakers gives
+          voices their names.
+        </Topic>
+        <Topic
+          title="If no sound is picked up"
+          action={
+            <Button size="sm" onClick={() => void attempt(api.openMicSettings)}>
+              Open Microphone Settings
+            </Button>
+          }
+        >
+          Make sure Meeting Desk is turned on in your Mac's microphone settings.
+        </Topic>
+        <Topic title="Your privacy">
+          Recordings are encrypted, and they never leave this Mac. The internet is used only when you
+          download an AI model.
+        </Topic>
+        <Disclosure label="Keyboard shortcuts">
+          <Shortcuts />
+        </Disclosure>
+      </div>
+    </Dialog>
+  );
+}
+
+interface TopicProps {
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}
+
+function Topic({ title, action, children }: TopicProps) {
+  return (
+    <section>
+      <h3 className="font-medium">{title}</h3>
+      <p className="mt-0.5 text-muted">{children}</p>
+      {action && <div className="mt-2.5">{action}</div>}
+    </section>
+  );
+}
+
+function Shortcuts() {
+  return (
+    <dl className="space-y-2">
+      {SHORTCUTS.map(([action, keys]) => (
+        <div key={action} className="flex min-h-6 items-center justify-between gap-3">
+          <dt>{action}</dt>
+          <dd className="flex gap-1">
+            {keys.map((key) => (
+              <kbd
+                key={key}
+                className="min-w-6 rounded-control bg-press px-1.5 py-0.5 text-center font-sans text-caption"
+              >
+                {key}
+              </kbd>
+            ))}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}

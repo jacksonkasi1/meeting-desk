@@ -1,0 +1,103 @@
+@import "tailwindcss" source("../");
+@import "./tokens.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Outside the layers so that it replaces the launch background in index.html,
+   which follows the Mac's appearance and not the one chosen in Settings. */
+html {
+  background: var(--sidebar);
+}
+
+@layer base {
+  * {
+    border-color: var(--line);
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  html {
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  body {
+    overflow: hidden;
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    /* Native controls and labels are not selectable; text content opts in. */
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: default;
+  }
+
+  input,
+  textarea,
+  [data-selectable] {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  :focus {
+    outline: none;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+
+/* Keeps fixed headers aligned with the scrolling content below them, whether
+   macOS shows scroll bars always or only while scrolling. */
+@utility gutter {
+  scrollbar-gutter: stable both-edges;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+
+@keyframes indeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  /* A still, partly filled bar: busy, without claiming an amount. */
+  .indeterminate-bar {
+    transform: translateX(100%);
+    animation: none !important;
+  }
+}

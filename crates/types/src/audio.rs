@@ -1,0 +1,161 @@
+use crate::{AppError, Result};
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+use zeroize::Zeroizing;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct InputDevice {
+    pub id: String,
+    pub name: String,
+    pub channels: u16,
+    pub is_default: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum MicPermission {
+    Granted,
+    Denied,
+    NotDetermined,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TrackSource {
+    pub device_id: String,
+    /// One track per input channel, for audio interfaces. Otherwise the
+    /// device's channels are averaged into a single track.
+    pub separate_channels: bool,
+    /// Set only when one participant uses this microphone alone.
+    pub participant: Option<String>,
+}
+
+/// Levels are measured from captured samples, in dBFS, floored at -90.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TrackLevel {
+    /// Track index while recording; position in the request while testing.
+    pub index: u32,
+    pub label: String,
+    pub rms_db: f32,
+    pub peak_db: f32,
+    pub clipping: bool,
+    pub silent: bool,
+    pub connected: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum RecordingPhase {
+    Recording,
+    Paused,
+    Stopping,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct RecordingStatus {
+    pub meeting_id: String,
+    pub title: String,
+    /// None means the language is recognised automatically.
+    pub language: Option<String>,
+    /// The microphones in use now.
+    pub sources: Vec<TrackSource>,
+    pub phase: RecordingPhase,
+    #[ts(type = "number")]
+    pub elapsed_ms: i64,
+    pub levels: Vec<TrackLevel>,
+    /// Encrypted blocks durably on disk, all tracks.
+    pub blocks_written: u32,
+    #[ts(type = "number")]
+    pub free_bytes: u64,
+    /// Plain-language problems the user should see now.
+    pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum LiveState {
+    /// The speech model is loading.
+    Starting,
+    On,
+    /// This Mac cannot keep up, so some speech is missing from the preview.
+    Behind,
+    /// Not available for this recording; `message` says why.
+    Off,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LiveLine {
+    pub id: u32,
+    #[ts(type = "number")]
+    pub start_ms: i64,
+    pub text: String,
+    /// False while the sentence is still being spoken and may change.
+    pub settled: bool,
+}
+
+/// A preview of what is being said. Held in memory only, never saved, and
+/// without speakers: those need the full pass after the recording.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LiveTranscript {
+    pub meeting_id: String,
+    pub state: LiveState,
+    pub message: Option<String>,
+    /// In an event, only lines that are new or changed (match them by `id`).
+    pub lines: Vec<LiveLine>,
+}
+
+/// One contiguous run of 16 kHz mono samples on the meeting timeline.
+/// `end_ms - start_ms` may differ slightly from the sample count when the
+/// device clock drifts; readers map samples linearly between the two.
+pub struct PcmBlock {
+    pub start_us: i64,
+    pub end_us: i64,
+    /// Audio is missing between the previous block and this one.
+    pub gap_before: bool,
+    pub samples: Zeroizing<Vec<i16>>,
+}
+
+/// Where captured or decoded audio goes. Implemented by the encrypted store.
+/// One writer per track; a returned error must stop that recording.
+pub trait BlockWriter: Send {
+    /// Encrypts and durably stores the block before returning.
+    fn write(&mut self, block: PcmBlock) -> Result<()>;
+
+    /// The same audio a moment after it was captured, for a live preview.
+    /// Called on the writing thread, so it must return at once.
+    fn preview(&mut self, _start_us: i64, _samples: &[i16]) {}
+}
+
+/// Shared cancellation flag.
+#[derive(Debug, Clone, Default)]
+pub struct CancelToken(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+impl CancelToken {
+    pub fn cancel(&self) {
+        self.0.store(true, std::sync::atomic::Ordering::Release);
+    }
+    pub fn is_cancelled(&self) -> bool {
+        self.0.load(std::sync::atomic::Ordering::Acquire)
+    }
+    pub fn check(&self) -> Result<()> {
+        if self.is_cancelled() {
+            Err(AppError::cancelled())
+        } else {
+            Ok(())
+        }
+    }
+}

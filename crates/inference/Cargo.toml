@@ -1,0 +1,35 @@
+[package]
+name = "md-inference"
+description = "Model registry and isolated local inference workers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+default-run = "md-worker"
+
+[[bin]]
+name = "md-worker"
+path = "src/bin/md-worker.rs"
+
+[dependencies]
+md-types.workspace = true
+md-worker-core = { path = "../worker-core" }
+log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+zeroize.workspace = true
+libc = "0.2"
+sha2 = "0.11"
+# Speech recognition and voice activity (whisper.cpp, Metal).
+whisper-rs = { version = "0.16", features = ["metal", "raw-api"] }
+# Diarization and speaker embeddings (ONNX Runtime, CPU).
+sherpa-onnx = { version = "=2.0.4", default-features = false, features = ["static"] }
+# User-started model downloads only. The system trust store lets it work
+# behind a company TLS proxy; every file is still pinned by SHA-256.
+ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+serde.workspace = true
+serde_json.workspace = true

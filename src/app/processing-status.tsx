@@ -1,0 +1,69 @@
+import { ChevronRight, LoaderCircle, Sparkles } from "lucide-react";
+import { IconButton } from "@/components/ui/icon-button";
+import { Progress } from "@/components/ui/progress";
+import { percent, plural } from "@/lib/format";
+import { isOpen, isRunning, JOB_LABEL } from "@/lib/labels";
+import { useJobs } from "@/stores/jobs";
+import { useSpeechModelMissing } from "@/stores/models";
+import { useLayout } from "@/stores/layout";
+import { type Route, useNav } from "@/stores/nav";
+
+/** Appears only while something is being transcribed or is missing. */
+export function ProcessingStatus() {
+  const jobs = useJobs((s) => s.jobs);
+  const error = useJobs((s) => s.error);
+  const missing = useSpeechModelMissing();
+  if (missing) return <StatusLink to="models" title="Choose a model" detail="Needed to make transcripts" />;
+  // The screen it opens says why, and can try again.
+  if (error) return <StatusLink to="queue" title="Progress isn't available" />;
+  const open = jobs?.filter(isOpen) ?? [];
+  const current = open.find(isRunning);
+  if (open.length === 0) return null;
+  if (!current) return <StatusLink to="queue" title={`${plural(open.length, "meeting")} waiting`} />;
+  const progress = current.progress;
+  return (
+    <StatusLink to="queue" title={JOB_LABEL[current.state]} detail={progress === null ? undefined : percent(progress)}>
+      <Progress label={JOB_LABEL[current.state]} value={progress} />
+    </StatusLink>
+  );
+}
+
+interface StatusLinkProps {
+  to: Extract<Route["name"], "models" | "queue">;
+  title: string;
+  detail?: string;
+  children?: React.ReactNode;
+}
+
+function StatusLink({ to, title, detail, children }: StatusLinkProps) {
+  const go = useNav((s) => s.go);
+  const collapsed = useLayout((s) => s.collapsed);
+  if (collapsed) {
+    return (
+      <IconButton
+        label={detail ? `${title}, ${detail}` : title}
+        variant="secondary"
+        data-nav-item
+        onClick={() => go({ name: to })}
+        className="mb-3 h-9 w-full"
+      >
+        {to === "models" ? <Sparkles /> : <LoaderCircle />}
+      </IconButton>
+    );
+  }
+  return (
+    <button
+      type="button"
+      data-nav-item
+      onClick={() => go({ name: to })}
+      className="mb-3 w-full shrink-0 rounded-card bg-raised p-3 text-left text-label shadow-card transition-colors hover:bg-hover"
+    >
+      <span className="flex items-center justify-between gap-2">
+        <span className="truncate font-medium">{title}</span>
+        <ChevronRight aria-hidden className="size-4 shrink-0 text-muted" />
+      </span>
+      {detail && <span className="block text-caption text-muted tabular-nums">{detail}</span>}
+      {children && <span className="mt-2 block">{children}</span>}
+    </button>
+  );
+}

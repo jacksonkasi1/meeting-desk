@@ -1,0 +1,512 @@
+//! The persistent background queue. Jobs live in the database; this module
+//! only decides when to run them.
+
+use crate::pipeline::{Pipeline, Progress};
+use crate::retention::{self, is_open};
+use crate::{Event, Events, Providers};
+use md_store::{JobUpdate, Store};
+use md_types::*;
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+const MAX_WORKERS: u32 = 2;
+/// Progress reaches the database and UI at most this often.
+const REPORT_EVERY: Duration = Duration::from_millis(500);
+
+#[derive(Clone)]
+pub struct Queue(Arc<Inner>);
+
+struct Inner {
+    store: Store,
+    providers: Arc<dyn Providers>,
+    events: Events,
+    /// Cancellation for jobs being processed now, by job id.
+    running: Mutex<HashMap<String, (String, CancelToken)>>,
+    wake: Condvar,
+    recording: AtomicBool,
+    /// The live preview has the models to itself.
+    live: AtomicBool,
+    /// Jobs interrupted to make room, to be queued again.
+    gave_way: Mutex<HashSet<String>>,
+    /// Which workers keep a speech model loaded.
+    holding: [AtomicBool; MAX_WORKERS as usize],
+    stopping: AtomicBool,
+}
+
+type Loaded = Option<(String, bool, Box<dyn SpeechToTextProvider>)>;
+
+impl Queue {
+    pub fn new(store: Store, providers: Arc<dyn Providers>, events: Events) -> Self {
+        Self(Arc::new(Inner {
+            store,
+            providers,
+            events,
+            running: Mutex::default(),
+            wake: Condvar::new(),
+            recording: AtomicBool::new(false),
+            live: AtomicBool::new(false),
+            gave_way: Mutex::default(),
+            holding: Default::default(),
+            stopping: AtomicBool::new(false),
+        }))
+    }
+
+    pub fn spawn(&self) {
+        for index in 0..MAX_WORKERS {
+            let inner = self.0.clone();
+            let spawned = std::thread::Builder::new()
+                .name(format!("processing-{index}"))
+                .spawn(move || inner.work(index));
+            if spawned.is_err() {
+                log::error!("a processing thread could not start");
+            }
+        }
+    }
+
+    pub fn enqueue_with(
+        &self,
+        meeting_id: &str,
+        prepare: impl FnOnce(&str) -> Result<()>,
+    ) -> Result<Job> {
+        // Holding the lock keeps a worker from claiming the job before its
+        // details are saved.
+        let guard = self.0.running();
+        let job = self.0.store.enqueue(meeting_id)?;
+        prepare(&job.id)?;
+        // It may already be running.
+        if job.state == JobState::Queued {
+            self.0
+                .store
+                .set_meeting_status(meeting_id, MeetingStatus::Queued)?;
+        }
+        drop(guard);
+        self.changed();
+        Ok(job)
+    }
+
+    pub fn retry(&self, job_id: &str) -> Result<()> {
+        let job = self.0.store.job(job_id)?;
+        if is_open(job.state) && job.state != JobState::Interrupted {
+            return Err(AppError::new(
+                ErrorCode::InvalidState,
+                "This job is already in the queue.",
+            ));
+        }
+        if !job.can_retry {
+            return Err(crate::engine::audio_gone());
+        }
+        self.0.store.requeue(job_id)?;
+        self.0
+            .store
+            .set_meeting_status(&job.meeting_id, MeetingStatus::Queued)?;
+        self.changed();
+        Ok(())
+    }
+
+    pub fn cancel(&self, job_id: &str) -> Result<()> {
+        let running = self.0.running();
+        if let Some((_, token)) = running.get(job_id) {
+            self.0.gave_way().remove(job_id);
+            token.cancel();
+            return Ok(());
+        }
+        let job = self.0.store.job(job_id)?;
+        if is_open(job.state) {
+            self.0
+                .finish(&job, JobState::Cancelled, MeetingStatus::Cancelled, None)?;
+        }
+        drop(running);
+        self.changed();
+        Ok(())
+    }
+
+    /// Stops any work on a meeting and waits until its files are not in use.
+    pub fn cancel_meeting(&self, meeting_id: &str) -> Result<()> {
+        let mut running = self.0.running();
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while let Some((job, (_, token))) = running.iter().find(|(_, (m, _))| m == meeting_id) {
+            self.0.gave_way().remove(job);
+            token.cancel();
+            if Instant::now() > deadline {
+                return Err(AppError::new(
+                    ErrorCode::InvalidState,
+                    "Processing has not stopped yet.",
+                )
+                .with_action("Try again in a moment."));
+            }
+            let wait = Duration::from_millis(200);
+            running = self
+                .0
+                .wake
+                .wait_timeout(running, wait)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+        Ok(())
+    }
+
+    /// Requeues work cut off by a quit or crash, keeping its checkpoints.
+    pub fn resume_interrupted(&self) -> Result<()> {
+        self.0.store.interrupted_on_startup()?;
+        for job in self.0.store.jobs()? {
+            if job.state == JobState::Interrupted {
+                if job.can_retry {
+                    self.retry(&job.id)?;
+                } else {
+                    self.0.finish(
+                        &job,
+                        JobState::Failed,
+                        MeetingStatus::Failed,
+                        Some(crate::engine::audio_gone()),
+                    )?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn set_recording(&self, on: bool) {
+        self.0.recording.store(on, Ordering::Release);
+        self.wake();
+    }
+
+    /// No work starts from now until the returned value is dropped.
+    pub fn reserve_for_live(&self) -> LiveRoom {
+        self.0.live.store(true, Ordering::Release);
+        LiveRoom(self.clone())
+    }
+
+    pub fn is_running(&self) -> bool {
+        !self.0.running().is_empty()
+    }
+
+    pub fn wake(&self) {
+        self.0.wake.notify_all();
+    }
+
+    pub fn shutdown(&self) {
+        self.0.stopping.store(true, Ordering::Release);
+        let mut running = self.0.running();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !running.is_empty() && Instant::now() < deadline {
+            running.values().for_each(|(_, token)| token.cancel());
+            let wait = Duration::from_millis(100);
+            running = self
+                .0
+                .wake
+                .wait_timeout(running, wait)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+        self.0.wake.notify_all();
+    }
+
+    fn changed(&self) {
+        self.wake();
+        (self.0.events)(Event::JobsChanged);
+        (self.0.events)(Event::MeetingsChanged);
+    }
+}
+
+impl Inner {
+    fn running(&self) -> MutexGuard<'_, HashMap<String, (String, CancelToken)>> {
+        self.running.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn gave_way(&self) -> MutexGuard<'_, HashSet<String>> {
+        self.gave_way.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn work(&self, index: u32) {
+        let mut speech: Loaded = None;
+        let mut idle_since = Instant::now();
+        while !self.stopping.load(Ordering::Acquire) {
+            let next = self.claim(index);
+            if let Some((job, token)) = next {
+                self.holding[index as usize].store(true, Ordering::Release);
+                self.process(&job, &token, &mut speech);
+                self.running().remove(&job.id);
+                self.wake.notify_all();
+                (self.events)(Event::JobsChanged);
+                (self.events)(Event::MeetingsChanged);
+                idle_since = Instant::now();
+                continue;
+            }
+            let keep = self.store.settings().map_or(0, |s| s.idle_unload_seconds);
+            let idle = idle_since.elapsed() >= Duration::from_secs(keep.into());
+            if idle || self.live.load(Ordering::Acquire) {
+                if let Some((_, _, mut model)) = speech.take() {
+                    model.unload();
+                }
+            }
+            self.holding[index as usize].store(speech.is_some(), Ordering::Release);
+            let guard = self.running();
+            // Timed, so idle unloading and missed wake-ups are both handled.
+            drop(self.wake.wait_timeout(guard, Duration::from_secs(2)));
+        }
+    }
+
+    fn claim(&self, index: u32) -> Option<(Job, CancelToken)> {
+        let settings = self.store.settings().ok()?;
+        if index >= settings.max_concurrent_jobs.clamp(1, MAX_WORKERS) {
+            return None;
+        }
+        let mut running = self.running();
+        let live = self.live.load(Ordering::Acquire);
+        if live || self.recording.load(Ordering::Acquire) && !settings.process_while_recording {
+            return None;
+        }
+        match self.store.claim_next() {
+            Ok(Some(job)) => {
+                let token = CancelToken::default();
+                running.insert(job.id.clone(), (job.meeting_id.clone(), token.clone()));
+                Some((job, token))
+            }
+            Ok(None) => None,
+            Err(e) => {
+                log::error!("the queue could not be read: {:?}", e.code);
+                None
+            }
+        }
+    }
+
+    fn process(&self, job: &Job, cancel: &CancelToken, speech: &mut Loaded) {
+        let mut report = Report::new(self, job);
+        let run = std::panic::AssertUnwindSafe(|| self.run(job, cancel, speech, &mut report));
+        let result = std::panic::catch_unwind(run).unwrap_or_else(|_| {
+            Err(AppError::internal(
+                "Processing stopped because of an internal fault.",
+            ))
+        });
+        let result = report.flush().and(result);
+        let gave_way = self.gave_way().remove(&job.id);
+        let saved = match result {
+            Ok(outcome) => {
+                let status = if outcome.needs_review {
+                    MeetingStatus::NeedsReview
+                } else {
+                    MeetingStatus::Ready
+                };
+                self.finish(job, JobState::Completed, status, None)
+                    .and_then(|()| self.store.clear_checkpoints(&job.id))
+                    .and_then(|()| self.dispose_if_due(&job.meeting_id))
+            }
+            // Left as it was; it resumes at next launch.
+            Err(_) if self.stopping.load(Ordering::Acquire) => Ok(()),
+            Err(e) if e.code == ErrorCode::Cancelled && gave_way => self
+                .store
+                .update_job(
+                    &job.id,
+                    JobUpdate {
+                        state: Some(JobState::Interrupted),
+                        ..Default::default()
+                    },
+                )
+                .and_then(|()| self.store.requeue(&job.id))
+                .and_then(|()| {
+                    self.store
+                        .set_meeting_status(&job.meeting_id, MeetingStatus::Queued)
+                }),
+            Err(e) if e.code == ErrorCode::Cancelled => {
+                self.finish(job, JobState::Cancelled, MeetingStatus::Cancelled, None)
+            }
+            Err(e) => {
+                log::warn!("processing failed: {:?}", e.code);
+                // A model that failed is reloaded from scratch next time.
+                if let Some((_, _, mut model)) = speech.take() {
+                    model.unload();
+                }
+                self.finish(job, JobState::Failed, MeetingStatus::Failed, Some(e))
+            }
+        };
+        if let Err(e) = saved {
+            (self.events)(Event::Notice(e));
+        }
+    }
+
+    fn run(
+        &self,
+        job: &Job,
+        cancel: &CancelToken,
+        loaded: &mut Loaded,
+        report: &mut Report,
+    ) -> Result<crate::pipeline::Outcome> {
+        let settings = self.store.settings()?;
+        let meeting = self.store.meeting(&job.meeting_id)?;
+        self.store
+            .set_meeting_status(&meeting.id, MeetingStatus::Processing)?;
+        let wanted = (&settings.speech_model, settings.hardware_acceleration);
+        if loaded
+            .as_ref()
+            .is_none_or(|(id, gpu, _)| (id, *gpu) != wanted)
+        {
+            if let Some((_, _, mut old)) = loaded.take() {
+                old.unload();
+            }
+            let model = self.providers.speech(wanted.0, wanted.1)?;
+            *loaded = Some((wanted.0.clone(), wanted.1, model));
+        }
+        let Some((_, _, speech)) = loaded.as_mut() else {
+            return Err(AppError::internal("The speech model is not available."));
+        };
+        Pipeline {
+            store: &self.store,
+            providers: &*self.providers,
+            settings: &settings,
+            job,
+            meeting: &meeting,
+            cancel,
+        }
+        .run(speech.as_mut(), report)
+    }
+
+    fn dispose_if_due(&self, meeting_id: &str) -> Result<()> {
+        let policy = self.store.settings()?.retention;
+        if policy == RetentionPolicy::AfterTranscription
+            && retention::has_words(&self.store, meeting_id)?
+        {
+            retention::dispose(&self.store, meeting_id)?;
+        }
+        Ok(())
+    }
+
+    /// A meeting that already has a transcript keeps it, and its usable
+    /// status, when a later attempt fails or is cancelled.
+    fn finish(
+        &self,
+        job: &Job,
+        state: JobState,
+        status: MeetingStatus,
+        error: Option<AppError>,
+    ) -> Result<()> {
+        self.store.update_job(
+            &job.id,
+            JobUpdate {
+                state: Some(state),
+                error: Some(error),
+                remaining_ms: Some(None),
+                ..Default::default()
+            },
+        )?;
+        let status = if state == JobState::Completed {
+            status
+        } else {
+            let segments = self.store.transcript(&job.meeting_id)?.segments;
+            match segments.iter().any(|s| !s.review.is_empty()) {
+                _ if segments.is_empty() => status,
+                true => MeetingStatus::NeedsReview,
+                false => MeetingStatus::Ready,
+            }
+        };
+        self.store.set_meeting_status(&job.meeting_id, status)
+    }
+}
+
+/// Held by the live preview, which needs the models to itself.
+pub struct LiveRoom(Queue);
+
+impl LiveRoom {
+    /// Puts running work back in the queue and waits until its model is
+    /// unloaded. Checkpoints keep everything already done.
+    pub fn clear(&self, cancel: &CancelToken) {
+        let inner = &self.0 .0;
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while !cancel.is_cancelled() && Instant::now() < deadline {
+            let running = inner.running();
+            for (job, (_, token)) in running.iter() {
+                // One the user has cancelled stays cancelled.
+                if !token.is_cancelled() {
+                    inner.gave_way().insert(job.clone());
+                    token.cancel();
+                }
+            }
+            let holding = inner.holding.iter().any(|h| h.load(Ordering::Acquire));
+            if running.is_empty() && !holding {
+                return;
+            }
+            inner.wake.notify_all();
+            drop(inner.wake.wait_timeout(running, Duration::from_millis(100)));
+        }
+    }
+}
+
+impl Drop for LiveRoom {
+    fn drop(&mut self) {
+        self.0 .0.live.store(false, Ordering::Release);
+        self.0.wake();
+    }
+}
+
+/// Saves measured progress and estimates the time left in the stage.
+struct Report<'a> {
+    inner: &'a Inner,
+    job: &'a Job,
+    stage_started: Instant,
+    first: Option<f32>,
+    saved: Instant,
+}
+
+impl<'a> Report<'a> {
+    fn new(inner: &'a Inner, job: &'a Job) -> Self {
+        let now = Instant::now();
+        Self {
+            inner,
+            job,
+            stage_started: now,
+            first: None,
+            saved: now,
+        }
+    }
+
+    fn save(&mut self, mut update: JobUpdate) -> Result<()> {
+        update.add_elapsed_ms = Some(self.saved.elapsed().as_millis() as i64);
+        self.saved = Instant::now();
+        self.inner.store.update_job(&self.job.id, update)?;
+        (self.inner.events)(Event::JobsChanged);
+        Ok(())
+    }
+
+    fn flush(&mut self) -> Result<()> {
+        self.save(JobUpdate::default())
+    }
+}
+
+impl Progress for Report<'_> {
+    fn stage(&mut self, state: JobState) -> Result<()> {
+        self.stage_started = Instant::now();
+        self.first = None;
+        let progress = if state == JobState::Aligning {
+            None
+        } else {
+            Some(0.0)
+        };
+        self.save(JobUpdate {
+            state: Some(state),
+            progress: Some(progress),
+            remaining_ms: Some(None),
+            ..Default::default()
+        })
+    }
+
+    fn advance(&mut self, fraction: f32) -> Result<()> {
+        let fraction = fraction.clamp(0.0, 1.0);
+        // Work restored from checkpoints is instant and would distort the rate.
+        let first = *self.first.get_or_insert_with(|| {
+            self.stage_started = Instant::now();
+            fraction
+        });
+        if self.saved.elapsed() < REPORT_EVERY && fraction < 1.0 {
+            return Ok(());
+        }
+        let spent = self.stage_started.elapsed();
+        let remaining = (spent > Duration::from_secs(5) && fraction - first > 0.01)
+            .then(|| (spent.as_millis() as f32 * (1.0 - fraction) / (fraction - first)) as i64);
+        self.save(JobUpdate {
+            progress: Some(Some(fraction)),
+            remaining_ms: Some(remaining),
+            ..Default::default()
+        })
+    }
+}

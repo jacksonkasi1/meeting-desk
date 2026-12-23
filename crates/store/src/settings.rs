@@ -1,0 +1,48 @@
+use crate::db::{json, to_json};
+use crate::error::R;
+use crate::Store;
+use md_types::{Result, Settings};
+use rusqlite::{Connection, OptionalExtension};
+
+const SETTINGS: &str = "settings";
+
+impl Store {
+    pub fn settings(&self) -> Result<Settings> {
+        self.0.read(load)
+    }
+
+    /// Saves everything except `storage_path`, which only `set_audio_dir`
+    /// changes because it must first prove the folder usable.
+    pub fn save_settings(&self, settings: &Settings) -> Result<()> {
+        self.0.write(|tx| {
+            let storage_path = load(tx)?.storage_path;
+            save(
+                tx,
+                &Settings {
+                    storage_path,
+                    ..settings.clone()
+                },
+            )
+        })
+    }
+}
+
+pub(crate) fn load(db: &Connection) -> R<Settings> {
+    let saved = db
+        .query_row(
+            "SELECT value FROM application_settings WHERE key = ?1",
+            [SETTINGS],
+            |r| json(r, 0),
+        )
+        .optional()?;
+    Ok(saved.unwrap_or_default())
+}
+
+pub(crate) fn save(db: &Connection, settings: &Settings) -> R<()> {
+    db.execute(
+        "INSERT INTO application_settings (key, value) VALUES (?1, ?2)
+         ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        (SETTINGS, to_json(settings)?),
+    )?;
+    Ok(())
+}
