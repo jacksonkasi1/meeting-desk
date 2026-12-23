@@ -57,9 +57,9 @@ export const SegmentRow = memo(function SegmentRow(props: SegmentRowProps) {
       <div className="flex items-start gap-2">
         <div
           className={cn(
-            "min-w-0 rounded-card px-4 py-2.5 text-reading outline-focus transition-colors group-focus-visible:outline-2",
+            "min-w-0 rounded-card border border-transparent px-4 py-2.5 text-reading outline-focus transition-colors group-focus-visible:outline-2",
             playing ? "bg-accent-soft" : "bg-subtle",
-            editing && "flex-1 outline-2",
+            editing && "flex-1 border-focus bg-raised ring-2 ring-focus/20",
           )}
         >
           {editing ? (

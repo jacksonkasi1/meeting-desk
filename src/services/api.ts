@@ -19,6 +19,8 @@ import type {
   TrackLevel,
   TrackSource,
   Transcript,
+  TranscriptVersion,
+  TranscriptVersionInfo,
 } from "@/types";
 
 /** Commands reject with AppError; anything else is a fault in the bridge. */
@@ -102,6 +104,12 @@ export const api = {
   mergeSpeakers: (fromId: string, intoId: string) =>
     call<Transcript>("merge_speakers", { fromId, intoId }),
   undoEdit: (meetingId: string) => call<Transcript>("undo_edit", { meetingId }),
+  listTranscriptVersions: (meetingId: string) =>
+    call<TranscriptVersionInfo[]>("list_transcript_versions", { meetingId }),
+  getTranscriptVersion: (meetingId: string, versionId: string) =>
+    call<TranscriptVersion>("get_transcript_version", { meetingId, versionId }),
+  restoreTranscriptVersion: (meetingId: string, versionId: string) =>
+    call<Transcript>("restore_transcript_version", { meetingId, versionId }),
   playSegment: (id: string) => call<unknown>("play_segment", { id }),
   stopPlayback: () => call<unknown>("stop_playback"),
 

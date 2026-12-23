@@ -53,7 +53,7 @@ export function SegmentEditor({ text, onSave, onCancel }: SegmentEditorProps) {
       onChange={(event) => setDraft(event.target.value)}
       onKeyDown={onKeyDown}
       onBlur={() => document.hasFocus() && finish(true)}
-      className="block w-full resize-none overflow-hidden bg-transparent outline-none"
+      className="m-0 block w-full resize-none overflow-hidden bg-transparent p-0 text-reading leading-inherit outline-none"
     />
   );
 }

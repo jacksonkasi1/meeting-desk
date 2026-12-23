@@ -56,7 +56,7 @@ export function Dialog(props: DialogProps) {
 }
 
 /** A panel on the right edge, for editing beside the content it changes. */
-export function Sheet({ open, onOpenChange, title, description, children }: DialogProps) {
+export function Sheet({ open, onOpenChange, title, description, className, children }: DialogProps) {
   const returnFocus = useReturnFocus(open);
   return (
     <Radix.Root open={open} onOpenChange={onOpenChange}>
@@ -65,7 +65,10 @@ export function Sheet({ open, onOpenChange, title, description, children }: Dial
         <Radix.Content
           onCloseAutoFocus={returnFocus}
           {...(description ? {} : { "aria-describedby": undefined })}
-          className="fixed inset-y-0 right-0 z-40 flex w-sheet flex-col bg-raised shadow-modal animate-sheet-in"
+          className={cn(
+            "fixed inset-y-0 right-0 z-40 flex w-sheet max-w-full flex-col bg-raised shadow-modal animate-sheet-in",
+            className,
+          )}
         >
           <header className="px-6 pt-6 pb-4">
             <Radix.Title className="pr-8 text-heading font-semibold">{title}</Radix.Title>

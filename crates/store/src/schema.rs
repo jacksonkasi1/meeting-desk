@@ -6,6 +6,7 @@ use rusqlite::{Connection, TransactionBehavior};
 pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("schema/001_initial.sql"),
     include_str!("schema/002_folders.sql"),
+    include_str!("schema/003_versions.sql"),
 ];
 
 pub(crate) fn migrate(db: &mut Connection, migrations: &[&str]) -> R<()> {

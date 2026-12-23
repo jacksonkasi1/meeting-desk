@@ -13,16 +13,18 @@ interface MoveToFolderProps {
   meeting: Meeting;
   /** The open folder, which its own rows need not name again. */
   openFolder: string | null;
+  /** Keep the trigger visible without hover (e.g., inside the meeting view). */
+  alwaysShow?: boolean;
 }
 
 /** Flow-style folder assignment popover with search, existing folders, and create action. */
-export function MoveToFolder({ meeting: { id, title, folderId }, openFolder }: MoveToFolderProps) {
+export function MoveToFolder({ meeting: { id, title, folderId }, openFolder, alwaysShow }: MoveToFolderProps) {
   const folders = useFolders((s) => s.folders);
   const folder = useFolder(folderId);
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const move = (to: string | null) => api.setMeetingFolder(id, to);
-  const showAlways = Boolean(folder && folderId !== openFolder);
+  const showAlways = Boolean(alwaysShow || (folder && folderId !== openFolder));
 
   return (
     <>
@@ -30,7 +32,7 @@ export function MoveToFolder({ meeting: { id, title, folderId }, openFolder }: M
         label={`Folders for ${title}`}
         open={open}
         onOpenChange={setOpen}
-        align="end"
+        align={alwaysShow ? "start" : "end"}
         className="flex max-h-list w-64 flex-col overflow-hidden rounded-card bg-raised shadow-pop"
         trigger={
           <Button
@@ -40,7 +42,7 @@ export function MoveToFolder({ meeting: { id, title, folderId }, openFolder }: M
             className={cn(
               "h-7 gap-1.5 text-caption transition-opacity",
               showAlways
-                ? "relative ml-1 px-2 font-normal text-muted"
+                ? cn("relative px-2 font-normal text-muted hover:text-ink", !alwaysShow && "ml-1")
                 : "w-0 overflow-hidden px-0 font-medium opacity-0 pointer-events-none group-hover:ml-1 group-hover:w-auto group-hover:px-2 group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:ml-1 group-focus-within:w-auto group-focus-within:px-2 group-focus-within:opacity-100 group-focus-within:pointer-events-auto data-[state=open]:ml-1 data-[state=open]:w-auto data-[state=open]:px-2 data-[state=open]:opacity-100 data-[state=open]:pointer-events-auto aria-expanded:ml-1 aria-expanded:w-auto aria-expanded:px-2 aria-expanded:opacity-100 aria-expanded:pointer-events-auto",
             )}
           >

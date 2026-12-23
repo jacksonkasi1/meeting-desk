@@ -8,6 +8,7 @@ use crate::meetings::{clean_name, found};
 use crate::search::fold;
 use crate::store::now_ms;
 use crate::transcript::load_segment;
+use crate::versions::{apply_snapshot, ensure_original, record_version, Snapshot};
 use crate::Store;
 use md_types::{Result, ReviewReason, Segment};
 use rusqlite::{Connection, OptionalExtension};
@@ -34,6 +35,13 @@ enum Before {
         from: String,
         segments: Vec<String>,
     },
+    Restore {
+        snapshot: Snapshot,
+    },
+}
+
+pub(crate) fn remember_restore(db: &Connection, meeting_id: &str, snapshot: Snapshot) -> R<()> {
+    remember(db, meeting_id, &Before::Restore { snapshot })
 }
 
 fn remember(db: &Connection, meeting_id: &str, before: &Before) -> R<()> {
@@ -62,12 +70,16 @@ fn change_segment(
     db: &Connection,
     id: &str,
     created_speaker: Option<String>,
+    version_label: Option<&str>,
     change: impl FnOnce(&mut Segment),
 ) -> R<String> {
     let (meeting_id, before) = load_segment(db, id)?;
     let mut after = before.clone();
     change(&mut after);
     if after != before {
+        if version_label.is_some() {
+            ensure_original(db, &meeting_id)?;
+        }
         save_segment(db, &after)?;
         remember(
             db,
@@ -77,6 +89,9 @@ fn change_segment(
                 created_speaker,
             },
         )?;
+        if let Some(label) = version_label {
+            record_version(db, &meeting_id, label)?;
+        }
     }
     Ok(meeting_id)
 }
@@ -108,7 +123,7 @@ impl Store {
             return Err(invalid("That passage is too long."));
         }
         self.0.write(|tx| {
-            change_segment(tx, id, None, |s| {
+            change_segment(tx, id, None, Some("Edited text"), |s| {
                 if s.text != text {
                     s.text = text.into();
                     s.edited = true;
@@ -126,7 +141,9 @@ impl Store {
                     return Err(invalid("That speaker belongs to another meeting.").into());
                 }
             }
-            change_segment(tx, id, None, |s| assign(s, speaker_id))
+            change_segment(tx, id, None, Some("Changed speaker"), |s| {
+                assign(s, speaker_id)
+            })
         })
     }
 
@@ -134,13 +151,16 @@ impl Store {
         let name = clean_name(name)?;
         self.0.write(|tx| {
             let meeting_id = load_segment(tx, id)?.0;
+            ensure_original(tx, &meeting_id)?;
             let speaker = Uuid::new_v4().to_string();
             tx.execute(
                 "INSERT INTO speakers (id, meeting_id, name, renamed, color) VALUES (?1, ?2, ?3, 1,
                      (SELECT coalesce(max(color) + 1, 0) FROM speakers WHERE meeting_id = ?2))",
                 (&speaker, &meeting_id, name),
             )?;
-            change_segment(tx, id, Some(speaker.clone()), |s| assign(s, Some(&speaker)))
+            change_segment(tx, id, Some(speaker.clone()), Some("Added speaker"), |s| {
+                assign(s, Some(&speaker))
+            })
         })
     }
 
@@ -148,7 +168,7 @@ impl Store {
     /// checked the passage.
     pub fn set_flag(&self, id: &str, flagged: bool) -> Result<String> {
         self.0.write(|tx| {
-            change_segment(tx, id, None, |s| {
+            change_segment(tx, id, None, None, |s| {
                 if !flagged {
                     s.review.clear();
                 } else if !s.review.contains(&ReviewReason::Manual) {
@@ -163,6 +183,7 @@ impl Store {
         self.0.write(|tx| {
             let (meeting_id, old, renamed) = load_speaker(tx, id)?;
             if old != name {
+                ensure_original(tx, &meeting_id)?;
                 tx.execute(
                     "UPDATE speakers SET name = ?2, renamed = 1 WHERE id = ?1",
                     (id, name),
@@ -176,6 +197,7 @@ impl Store {
                         renamed,
                     },
                 )?;
+                record_version(tx, &meeting_id, "Renamed speaker")?;
             }
             Ok(meeting_id)
         })
@@ -191,12 +213,14 @@ impl Store {
             if load_speaker(tx, into)?.0 != meeting_id {
                 return Err(invalid("Those speakers belong to different meetings.").into());
             }
+            ensure_original(tx, &meeting_id)?;
             let segments = tx
                 .prepare("UPDATE transcript_segments SET speaker_id = ?2 WHERE speaker_id = ?1 RETURNING id")?
                 .query_map([from, into], |r| r.get(0))?
                 .collect::<rusqlite::Result<_>>()?;
             tx.execute("UPDATE speakers SET merged_into = ?2 WHERE id = ?1", [from, into])?;
             remember(tx, &meeting_id, &Before::Merge { from: from.into(), segments })?;
+            record_version(tx, &meeting_id, "Merged speakers")?;
             Ok(meeting_id)
         })
     }
@@ -247,6 +271,9 @@ impl Store {
                             [&segment, &from],
                         )?;
                     }
+                }
+                Before::Restore { snapshot } => {
+                    apply_snapshot(tx, meeting_id, &snapshot)?;
                 }
             }
             tx.execute("DELETE FROM transcript_revisions WHERE id = ?1", [revision])?;

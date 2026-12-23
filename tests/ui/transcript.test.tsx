@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { backend } from "./mock/backend";
 import { button, openTranscript, renderApp } from "./render-app";
 
@@ -174,4 +174,66 @@ it("reads well without speakers and says how to get them", async () => {
   expect(screen.getByText(/doesn't show who spoke/)).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Open AI Models" }));
   expect(await screen.findByText(/Transcripts don't show who spoke yet/)).toBeVisible();
+});
+
+it("copies the full transcript with speaker names and timestamps", async () => {
+  const user = await openTranscript();
+  const spy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+  await user.click(button("Copy transcript"));
+  await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+  const copied = String(spy.mock.calls[0]?.[0] ?? "");
+  expect(copied).toMatch(/\[\d+:\d{2}\] Priya Raman: Good morning, everyone\./);
+  expect(await screen.findByText("Transcript copied")).toBeVisible();
+  spy.mockRestore();
+});
+
+it("assigns and creates folders directly inside a meeting", async () => {
+  const user = await openTranscript();
+  await user.click(screen.getByRole("button", { name: /folder/i }));
+  const picker = await screen.findByRole("dialog", { name: /Folders for/i });
+  await user.click(within(picker).getByRole("option", { name: "Hiring" }));
+  await waitFor(() => expect(backend.called("set_meeting_folder").at(-1)?.folderId).toBe("f-hiring"));
+});
+
+it("opens version history, highlights changes, and restores without breaking undo", async () => {
+  const user = await openTranscript();
+  await user.click(within(row(0)).getByRole("button", { name: "Edit text" }));
+  const field = await screen.findByRole("textbox", { name: "Edit text" });
+  await user.clear(field);
+  await user.type(field, "Good afternoon, everyone.{Enter}");
+  expect(await screen.findByText("Good afternoon, everyone.")).toBeVisible();
+
+  await user.click(button("Version history"));
+  const sheet = await screen.findByRole("dialog", { name: "Version history" });
+  const versions = within(sheet).getByRole("complementary", { name: "Versions" });
+  expect(await within(versions).findByText("Edited text")).toBeVisible();
+  expect(within(versions).getByText("Original transcript")).toBeVisible();
+
+  // Show changes highlights the replacement word.
+  const preview = within(sheet).getByRole("region", { name: "Version preview" });
+  await waitFor(() => expect(preview.querySelector("ins")).not.toBeNull());
+  expect(preview.querySelector("del")).not.toBeNull();
+
+  // Toggling Show changes off hides diff markers.
+  await user.click(within(sheet).getByRole("switch", { name: "Show changes" }));
+  expect(preview.querySelector("ins")).toBeNull();
+
+  // Select original and restore it.
+  await user.click(within(versions).getByRole("button", { name: /Original transcript/ }));
+  await user.click(await within(sheet).findByRole("button", { name: "Restore this version" }));
+  expect(await screen.findByText("Version restored")).toBeVisible();
+  await waitFor(() => expect(row(0)).toHaveTextContent("Good morning, everyone."));
+
+  // Undo still works independently after restoring.
+  await user.click(button("Undo"));
+  await waitFor(() => expect(row(0)).toHaveTextContent("Good afternoon, everyone."));
+});
+
+it("edits the meeting title inline cleanly", async () => {
+  const user = await openTranscript();
+  await user.click(screen.getByRole("button", { name: /Rename$/ }));
+  const input = await screen.findByRole("textbox", { name: "Meeting title" });
+  await user.clear(input);
+  await user.type(input, "Quarterly Board Review{Enter}");
+  expect(await screen.findByRole("button", { name: "Quarterly Board Review. Rename" })).toBeVisible();
 });

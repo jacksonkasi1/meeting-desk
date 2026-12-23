@@ -1,4 +1,4 @@
-import type { Folder, InputDevice, LiveTranscript, LocalModels, MicPermission, RecordingStatus, TrackLevel, TrackSource, Transcript } from "@/types";
+import type { Folder, InputDevice, LiveTranscript, LocalModels, MicPermission, RecordingStatus, TrackLevel, TrackSource, Transcript, TranscriptVersion } from "@/types";
 import { saidBefore } from "./live";
 import { makeJobs, makeMeetings } from "./meetings";
 import { makeModels, makeSettings, makeSystemInfo } from "./models";
@@ -74,6 +74,7 @@ export function makeState(scenario: Scenario) {
     live: null as LiveTranscript | null,
     transcripts: new Map<string, Transcript>(),
     undo: new Map<string, Transcript[]>(),
+    versions: new Map<string, TranscriptVersion[]>(),
   };
   if (scenario === "mic-denied") state.permission = "denied";
   if (scenario === "mic-new") state.permission = "not_determined";

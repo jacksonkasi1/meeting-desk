@@ -21,6 +21,7 @@ mod secrets;
 mod settings;
 mod store;
 mod transcript;
+mod versions;
 
 pub use audio::{BlockInfo, RecoveredAudio};
 pub use jobs::JobUpdate;

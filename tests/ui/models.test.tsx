@@ -190,3 +190,25 @@ it("blocks downloads but not imports when the network is blocked", async () => {
   expect(row("Whisper Small").getByRole("button", { name: "Download" })).toBeDisabled();
   expect(button("Import Local Model")).toBeEnabled();
 });
+
+it("expands and collapses details when clicking the chevron directly", async () => {
+  const { user } = await openModels();
+  const item = screen.getByRole("heading", { name: "Parakeet v3", level: 3 }).closest("li");
+  const chevron = item ? Array.from(item.querySelectorAll("button")).at(-1) : undefined;
+  expect(chevron).toBeDefined();
+  if (!chevron) return;
+  expect(button("Parakeet v3")).toHaveAttribute("aria-expanded", "false");
+  await user.click(chevron);
+  expect(button("Parakeet v3")).toHaveAttribute("aria-expanded", "true");
+  await user.click(chevron);
+  expect(button("Parakeet v3")).toHaveAttribute("aria-expanded", "false");
+});
+
+it("colours speed lightning icons for slow, fast and very fast models", async () => {
+  await openModels();
+  const iconOf = (name: string) =>
+    screen.getByRole("heading", { name, level: 3 }).closest("li")?.querySelector('[title="Speed"] svg');
+  expect(iconOf("Qwen3 ASR 1.7B")).toHaveClass("text-speed-slow");
+  expect(iconOf("Whisper Large v3")).toHaveClass("text-speed-fast");
+  expect(iconOf("Parakeet v3")).toHaveClass("text-speed-very-fast");
+});

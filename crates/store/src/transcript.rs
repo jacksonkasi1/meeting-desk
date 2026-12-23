@@ -50,7 +50,7 @@ pub(crate) fn load_segment(db: &Connection, id: &str) -> R<(String, Segment)> {
         .query_row([id], |r| Ok((r.get(10)?, segment_from_row(r)?)))?)
 }
 
-fn load_segments(db: &Connection, meeting_id: &str) -> R<Vec<Segment>> {
+pub(crate) fn load_segments(db: &Connection, meeting_id: &str) -> R<Vec<Segment>> {
     let mut statement = db.prepare_cached(&format!(
         "{SEGMENT} WHERE meeting_id = ?1 ORDER BY start_ms, position"
     ))?;
@@ -88,8 +88,13 @@ impl Store {
         segments: &[NewSegment],
     ) -> Result<()> {
         self.0.write(|tx| {
-            meetings::load(tx, meeting_id)?;
-            for table in ["transcript_revisions", "transcript_segments", "speakers"] {
+            let meeting = meetings::load(tx, meeting_id)?;
+            for table in [
+                "transcript_versions",
+                "transcript_revisions",
+                "transcript_segments",
+                "speakers",
+            ] {
                 tx.execute(&format!("DELETE FROM {table} WHERE meeting_id = ?1"), [meeting_id])?;
             }
             let mut ids = Vec::with_capacity(speakers.len());
@@ -127,6 +132,9 @@ impl Store {
                     s.language,
                     to_json(&s.review)?
                 ])?;
+            }
+            if !segments.is_empty() {
+                crate::versions::record_original(tx, meeting_id, meeting.created_at_ms)?;
             }
             Ok(())
         })

@@ -91,6 +91,49 @@ pub async fn undo_edit(app: AppHandle, meeting_id: String) -> Result<Transcript>
 }
 
 #[tauri::command]
+pub async fn list_transcript_versions(
+    app: AppHandle,
+    meeting_id: String,
+) -> Result<Vec<TranscriptVersionInfo>> {
+    blocking(move || {
+        app.state::<App>()
+            .engine
+            .store
+            .list_transcript_versions(&meeting_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn get_transcript_version(
+    app: AppHandle,
+    meeting_id: String,
+    version_id: String,
+) -> Result<TranscriptVersion> {
+    blocking(move || {
+        app.state::<App>()
+            .engine
+            .store
+            .transcript_version(&meeting_id, &version_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn restore_transcript_version(
+    app: AppHandle,
+    meeting_id: String,
+    version_id: String,
+) -> Result<Transcript> {
+    blocking(move || {
+        let store = &app.state::<App>().engine.store;
+        store.restore_transcript_version(&meeting_id, &version_id)?;
+        store.transcript(&meeting_id)
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn play_segment(app: AppHandle, id: String) -> Result<()> {
     blocking(move || {
         let state = app.state::<App>();

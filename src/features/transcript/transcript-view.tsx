@@ -7,9 +7,11 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { useSearchRequest } from "@/hooks/use-search-request";
 import { api } from "@/services/api";
+import { attempt, notify } from "@/stores/toasts";
 import type { Segment, Transcript } from "@/types";
 import { Banners } from "./banners";
 import { EditSpeakers } from "./edit-speakers";
+import { formatTranscript } from "./format-transcript";
 import type { SegmentHandlers } from "./segment-actions";
 import { SegmentList } from "./segment-list";
 import { SpeakerStrip } from "./speaker-strip";
@@ -22,6 +24,7 @@ import { useSearch } from "./use-search";
 import { useSegments } from "./use-segments";
 import { useUndoKey } from "./use-undo-key";
 import type { SegmentListHandle } from "./use-virtual-rows";
+import { VersionHistory } from "./version-history";
 
 interface TranscriptViewProps {
   transcript: Transcript;
@@ -33,6 +36,7 @@ export function TranscriptView({ transcript, onEdited }: TranscriptViewProps) {
   const list = useRef<SegmentListHandle>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const [editingSpeakers, setEditingSpeakers] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [namingFor, setNamingFor] = useState<Segment | null>(null);
 
   const filter = useSegments(transcript);
@@ -74,9 +78,18 @@ export function TranscriptView({ transcript, onEdited }: TranscriptViewProps) {
     [edits, audible, toggle, setActiveId, setEditingId],
   );
 
+  const copyTranscript = () => {
+    void attempt(async () => {
+      await navigator.clipboard.writeText(formatTranscript(transcript));
+      return true;
+    }).then((ok) => {
+      if (ok) notify("Transcript copied");
+    });
+  };
+
   return (
     <div className="flex h-full flex-col">
-      <div className="gutter shrink-0 overflow-hidden">
+      <div className="gutter shrink-0">
         <div className={cn(COLUMN, "pb-2")}>
           <TranscriptHeader
             meeting={meeting}
@@ -84,6 +97,8 @@ export function TranscriptView({ transcript, onEdited }: TranscriptViewProps) {
               search,
               canUndo,
               onUndo: undo,
+              onCopy: copyTranscript,
+              onHistory: () => setHistoryOpen(true),
               // There is nobody to rename when no speakers were identified.
               onEditSpeakers: speakers.length > 0 ? () => setEditingSpeakers(true) : null,
             }}
@@ -125,6 +140,12 @@ export function TranscriptView({ transcript, onEdited }: TranscriptViewProps) {
         open={editingSpeakers}
         onOpenChange={setEditingSpeakers}
         onEdited={onEdited}
+      />
+      <VersionHistory
+        transcript={transcript}
+        open={historyOpen}
+        onOpenChange={setHistoryOpen}
+        onRestored={onEdited}
       />
       {namingFor && (
         <NameDialog

@@ -34,6 +34,15 @@
   --warn-text: #875200;
   --warn-soft: #fdf4e1;
 
+  --speed-slow: #c25700;
+  --speed-fast: #1d5fbf;
+  --speed-very-fast: #1b7a3d;
+
+  --diff-add-soft: #e2f5e9;
+  --diff-add-text: #155c2e;
+  --diff-remove-soft: #fde8e8;
+  --diff-remove-text: #9f1c24;
+
   --mark: #fdeba6;
   --mark-current: #f7c03e;
   --mark-ink: #1b2021;
@@ -53,6 +62,21 @@
   --speaker-7: #8a4b3a;
   --speaker-8: #0b6f8f;
   --speaker-9: #6b6a12;
+
+  /* Official provider icon colours (@lobehub/icons-static-svg, MIT). */
+  --brand-tile-dark: #232325;
+  --brand-tile-light: #ffffff;
+  --brand-tile-ink: #f6f6f5;
+  --brand-nvidia: #7ed321;
+  --brand-qwen: #082dff;
+  --brand-cohere-a: #5e9682;
+  --brand-cohere-b: #d99ae9;
+  --brand-cohere-c: #ff7759;
+  --brand-mistral-1: #ffd700;
+  --brand-mistral-2: #ffaf00;
+  --brand-mistral-3: #ff8205;
+  --brand-mistral-4: #fa500f;
+  --brand-mistral-5: #e10500;
 }
 
 .dark {
@@ -88,6 +112,15 @@
   --warn-text: #ecbd66;
   --warn-soft: #382e1b;
 
+  --speed-slow: #f5a142;
+  --speed-fast: #73aaf7;
+  --speed-very-fast: #5ed487;
+
+  --diff-add-soft: #1b3826;
+  --diff-add-text: #8ce0a8;
+  --diff-remove-soft: #432124;
+  --diff-remove-text: #ffa0a3;
+
   --mark: #5f4f17;
   --mark-current: #f0b93a;
   --mark-ink: #1b2021;
@@ -107,6 +140,20 @@
   --speaker-7: #dda392;
   --speaker-8: #72c4e0;
   --speaker-9: #c9c76c;
+
+  --brand-tile-dark: #18181a;
+  --brand-tile-light: #f6f6f5;
+  --brand-tile-ink: #f6f6f5;
+  --brand-nvidia: #87cc28;
+  --brand-qwen: #082dff;
+  --brand-cohere-a: #74ab97;
+  --brand-cohere-b: #daa3e8;
+  --brand-cohere-c: #ff8c72;
+  --brand-mistral-1: #ffd700;
+  --brand-mistral-2: #ffaf00;
+  --brand-mistral-3: #ff8205;
+  --brand-mistral-4: #fa500f;
+  --brand-mistral-5: #e10500;
 }
 
 /* A dialog is lighter than the page in the dark, so the cards on it are too. */
@@ -146,6 +193,16 @@
   --color-danger-soft: var(--danger-soft);
   --color-warn-text: var(--warn-text);
   --color-warn-soft: var(--warn-soft);
+  --color-speed-slow: var(--speed-slow);
+  --color-speed-fast: var(--speed-fast);
+  --color-speed-very-fast: var(--speed-very-fast);
+  --color-diff-add-soft: var(--diff-add-soft);
+  --color-diff-add-text: var(--diff-add-text);
+  --color-diff-remove-soft: var(--diff-remove-soft);
+  --color-diff-remove-text: var(--diff-remove-text);
+  --color-brand-tile-dark: var(--brand-tile-dark);
+  --color-brand-tile-light: var(--brand-tile-light);
+  --color-brand-tile-ink: var(--brand-tile-ink);
   --color-scrim: var(--scrim);
 
   --shadow-card: var(--shadow-card);
@@ -180,6 +237,7 @@
   --spacing-rail: 64px; /* the sidebar with icons only */
   --spacing-overview: 300px; /* the panel beside the meetings */
   --spacing-sheet: 380px;
+  --spacing-history: 760px;
   --container-page: 860px; /* every screen shares one column */
   --container-dialog: 480px;
   --spacing-list: 340px; /* tallest open list */

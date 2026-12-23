@@ -202,3 +202,29 @@ pub struct Transcript {
     pub segments: Vec<Segment>,
     pub can_undo: bool,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TranscriptVersionInfo {
+    pub id: String,
+    #[ts(type = "number")]
+    pub at_ms: i64,
+    pub label: String,
+    pub is_original: bool,
+    pub speaker_count: u32,
+    pub segment_count: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TranscriptVersion {
+    pub id: String,
+    #[ts(type = "number")]
+    pub at_ms: i64,
+    pub label: String,
+    pub is_original: bool,
+    pub speakers: Vec<Speaker>,
+    pub segments: Vec<Segment>,
+}

@@ -38,10 +38,10 @@ export function ModelRow({ model, main, recommended, blocked, open, onToggle }: 
 
   return (
     <li ref={row} className="py-3">
-      <div className="group relative flex items-center gap-3">
+      <div className="group relative flex items-center gap-3.5">
         <ProviderIcon descriptor={descriptor} unverified={unverified} />
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <h3 className="min-w-0 text-body font-medium break-words">
               <button
                 id={nameId}
@@ -50,11 +50,14 @@ export function ModelRow({ model, main, recommended, blocked, open, onToggle }: 
                 aria-expanded={open}
                 aria-controls={open ? detailsId : undefined}
                 onClick={onToggle}
-                className="rounded-control text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus"
+                className="cursor-pointer rounded-control text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus"
               >
                 {descriptor.name}
               </button>
             </h3>
+            {descriptor.maker && (
+              <span className="text-caption text-muted">{descriptor.maker}</span>
+            )}
             {recommended && <Badge tone="accent">Recommended</Badge>}
             {installed && !active && !recommended && <Badge tone="neutral">Installed</Badge>}
             {fits !== "well" && <Badge tone="warn">{fits === "no" ? "Too large" : "Heavy"}</Badge>}
@@ -66,7 +69,7 @@ export function ModelRow({ model, main, recommended, blocked, open, onToggle }: 
             <p className="sr-only">{FIT_LABEL[fits]}</p>
           )}
         </div>
-        <div className="relative z-10 flex shrink-0 items-center gap-1">
+        <div className="relative z-10 flex shrink-0 items-center gap-1.5">
           <ModelAction
             model={model}
             blocked={blocked}
@@ -74,13 +77,20 @@ export function ModelRow({ model, main, recommended, blocked, open, onToggle }: 
             variant={main && !active ? "primary" : "secondary"}
           />
           <ModelMenu model={model} open={open} onToggle={onToggle} />
-          <ChevronDown
+          <button
+            type="button"
+            tabIndex={-1}
             aria-hidden
-            className={cn(
-              "size-4 shrink-0 text-muted transition-transform group-hover:text-ink",
-              open && "rotate-180",
-            )}
-          />
+            onClick={onToggle}
+            className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-control text-muted transition-colors hover:bg-hover hover:text-ink group-hover:text-ink"
+          >
+            <ChevronDown
+              className={cn(
+                "size-4 transition-transform duration-150",
+                open && "rotate-180",
+              )}
+            />
+          </button>
         </div>
       </div>
       <ModelProgress model={model} />

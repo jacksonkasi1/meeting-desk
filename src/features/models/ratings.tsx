@@ -1,4 +1,5 @@
 import { Globe, HardDrive, Target, Zap } from "lucide-react";
+import { cn } from "@/lib/cn";
 import { bytes } from "@/lib/format";
 import type { ModelDescriptor } from "@/types";
 import { compactAccuracy, compactLanguages, modelBytes, speedRating } from "./model-facts";
@@ -21,11 +22,26 @@ export function Ratings({ model }: { model: ModelDescriptor }) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-muted">
       <Metric icon={Globe} label="Languages" value={compactLanguages(model)} />
-      {speed && <Metric icon={Zap} label="Speed" value={capitalize(speed.word)} />}
+      {speed && (
+        <Metric
+          icon={Zap}
+          label="Speed"
+          value={capitalize(speed.word)}
+          iconClassName={speedTone(speed.level)}
+          filledIcon
+        />
+      )}
       {accuracy && <Metric icon={Target} label="Accuracy" value={accuracy} numeric />}
       <Metric icon={HardDrive} label="Download size" value={size} numeric />
     </div>
   );
+}
+
+function speedTone(level: 1 | 2 | 3 | null): string {
+  if (level === 3) return "text-speed-very-fast";
+  if (level === 2) return "text-speed-fast";
+  if (level === 1) return "text-speed-slow";
+  return "text-muted/80";
 }
 
 function Metric({
@@ -33,15 +49,27 @@ function Metric({
   label,
   value,
   numeric,
+  iconClassName,
+  filledIcon,
 }: {
   icon: typeof Globe;
   label: string;
   value: string;
   numeric?: boolean;
+  iconClassName?: string;
+  filledIcon?: boolean;
 }) {
   return (
     <span title={label} className="inline-flex items-center gap-1.5 whitespace-nowrap">
-      <Icon aria-hidden strokeWidth={1.75} className="size-3.5 shrink-0 text-muted/80" />
+      <Icon
+        aria-hidden
+        strokeWidth={1.75}
+        className={cn(
+          "size-3.5 shrink-0",
+          iconClassName ?? "text-muted/80",
+          filledIcon && "fill-current",
+        )}
+      />
       <span className={numeric ? "tabular-nums" : undefined}>{value}</span>
     </span>
   );

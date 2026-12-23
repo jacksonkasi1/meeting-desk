@@ -23,35 +23,42 @@ export function EditableTitle({ value, onSave, className }: EditableTitleProps) 
     else if (event.key === "Escape") finish(false);
   };
 
-  // Both states share a box, so switching does not move the text.
-  const box = "-ml-2 h-9 min-w-0 rounded-control px-2 text-title font-semibold";
+  // Both states share identical outer geometry so switching never shifts surrounding controls.
+  const box =
+    "box-border block h-10 min-w-0 rounded-control border px-2 text-title leading-none font-semibold";
 
-  if (draft !== null) {
-    return (
-      <input
-        autoFocus
-        aria-label="Meeting title"
-        value={draft}
-        onChange={(event) => setDraft(event.target.value)}
-        onFocus={(event) => event.target.select()}
-        onKeyDown={onKeyDown}
-        // Switching to another app also blurs; keep editing then.
-        onBlur={() => document.hasFocus() && finish(true)}
-        className={cn(box, "w-full flex-1 bg-subtle outline-2 outline-focus", className)}
-      />
-    );
-  }
   return (
-    <h1 className={cn("min-w-0", className)}>
-      <button
-        type="button"
-        title="Rename"
-        aria-label={`${value}. Rename`}
-        onClick={() => setDraft(value)}
-        className={cn(box, "block max-w-full cursor-text truncate text-left hover:bg-hover")}
-      >
-        {value}
-      </button>
-    </h1>
+    <div className={cn("min-w-0", className)}>
+      <div className="-mx-2">
+        {draft !== null ? (
+          <input
+            autoFocus
+            aria-label="Meeting title"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onFocus={(event) => event.target.select()}
+            onKeyDown={onKeyDown}
+            // Switching to another app also blurs; keep editing then.
+            onBlur={() => document.hasFocus() && finish(true)}
+            className={cn(box, "w-full border-focus bg-subtle ring-2 ring-focus/20 outline-none")}
+          />
+        ) : (
+          <h1 className="min-w-0">
+            <button
+              type="button"
+              title="Rename"
+              aria-label={`${value}. Rename`}
+              onClick={() => setDraft(value)}
+              className={cn(
+                box,
+                "max-w-full cursor-text truncate border-transparent text-left hover:bg-hover focus-visible:border-focus focus-visible:ring-2 focus-visible:ring-focus/20 focus-visible:outline-none",
+              )}
+            >
+              {value}
+            </button>
+          </h1>
+        )}
+      </div>
+    </div>
   );
 }
