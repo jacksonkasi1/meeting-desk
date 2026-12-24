@@ -246,6 +246,9 @@ fn about_this(q: &Question) -> bool {
 }
 
 fn move_to(mind: &mut Mind, q: &Question, folder: &str) -> Result<Reply> {
+    if let Some(reply) = nothing_then(q) {
+        return Ok(reply);
+    }
     let entries = choose::chosen(mind, q)?;
     let changes = entries
         .iter()
@@ -288,6 +291,10 @@ fn propose(
     if left > 0 && !plan.changes.is_empty() {
         text.push(' ');
         text.push_str(&say::library_left(l, left));
+        if mind.is_small() {
+            text.push(' ');
+            text.push_str(&say::small_model(l));
+        }
     }
     if !q.reach.everything && !about_this(q) {
         text.push(' ');
@@ -327,11 +334,42 @@ fn spelled(name: &str, folders: &[Folder]) -> String {
     found.map_or_else(|| name.to_owned(), |f| f.name.clone())
 }
 
+/// What a model writes when it has no name.
+fn is_blank(name: &str) -> bool {
+    const BLANK: &[&str] = &[
+        "none",
+        "n a",
+        "unknown",
+        "untitled",
+        "unnamed",
+        "no title",
+        "no name",
+        "no folder",
+        "title",
+        "new title",
+        "meeting title",
+        "folder",
+        "folder name",
+        "not available",
+    ];
+    crate::text::is_nothing(name) || BLANK.contains(&words(name).join(" ").as_str())
+}
+
+/// A time was named, and there are no meetings of it. Never all of them
+/// instead.
+fn nothing_then(q: &Question) -> Option<Reply> {
+    let r = &q.request;
+    let this = says_this(r) || q.reach.this.is_some() && r.has(&["this", "it", "இதை", "इसे"]);
+    (q.reach.timed && q.reach.named.is_empty() && !this)
+        .then(|| Reply::text(say::nothing_then(q.language)))
+}
+
 /// A name that can be given to something.
 fn usable(name: &str, most: usize) -> Option<String> {
     let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
     let name = name.trim_matches(|c: char| matches!(c, '"' | '“' | '”' | '.' | '।'));
     let fine = name.chars().any(char::is_alphanumeric)
+        && !is_blank(name)
         && name.chars().count() <= most
         && !name.chars().any(char::is_control);
     fine.then(|| name.to_owned())

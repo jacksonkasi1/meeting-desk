@@ -1,5 +1,8 @@
 //! Which meetings a question is about.
 
+mod period;
+
+use self::period::period;
 use super::request::{appears, words, Request};
 use md_store::{LibraryEntry, Store};
 use md_types::*;
@@ -17,7 +20,28 @@ pub struct Reach {
     pub everything: bool,
     /// A time was named, such as "last week".
     pub timed: bool,
+    period: Option<(i64, i64)>,
+    /// Those of that time, or all.
+    in_time: Vec<LibraryEntry>,
 }
+
+/// Asks about what is still to come.
+const AHEAD: &[&str] = &[
+    "due",
+    "deadline*",
+    "should",
+    "have to",
+    "has to",
+    "need to",
+    "needs to",
+    "must",
+    "to do",
+    "todo*",
+    "will",
+    "செய்ய வேண்டும்",
+    "करना है",
+    "करने हैं",
+];
 
 impl Reach {
     /// `running` is the meeting being recorded, which "this meeting" means
@@ -39,12 +63,25 @@ impl Reach {
             (None, [only]) => Some(only.clone()),
             _ => None,
         };
-        let named = named(&all, request, crate::retention::now_ms());
+        let now = crate::retention::now_ms();
+        let everything = ask.scope == AssistantScope::All;
+        let period = period(request, now).filter(|(from, to)| {
+            // "What is due today?" is about today, and not about a recording
+            // of today. Neither is a time that the chosen meetings are not of.
+            let some = all.iter().any(|e| (*from..*to).contains(&e.created_at_ms));
+            some || everything && !request.has(AHEAD)
+        });
+        let named = named(&all, request, period);
+        let within = |e: &&LibraryEntry| {
+            period.is_none_or(|(from, to)| (from..to).contains(&e.created_at_ms))
+        };
         Ok(Self {
             named,
             this,
-            timed: period(request, crate::retention::now_ms()).is_some(),
-            everything: ask.scope == AssistantScope::All,
+            timed: period.is_some(),
+            in_time: all.iter().filter(within).cloned().collect(),
+            period,
+            everything,
             all,
         })
     }
@@ -58,14 +95,27 @@ impl Reach {
         }
     }
 
-    /// What to read for an answer.
+    /// The meetings of the time a person names, which can be none.
+    pub fn in_time(&self) -> &[LibraryEntry] {
+        &self.in_time
+    }
+
+    pub fn holds(&self, at_ms: i64) -> bool {
+        self.period
+            .is_none_or(|(from, to)| (from..to).contains(&at_ms))
+    }
+
+    /// What to read for an answer. Of a time, all of it: what somebody said
+    /// about the rent is not only in the meeting that is called so.
     pub fn to_read(&self, request: &Request) -> &[LibraryEntry] {
         if says_this(request) {
             if let Some(this) = &self.this {
                 return std::slice::from_ref(this);
             }
         }
-        if self.named.is_empty() {
+        if self.timed {
+            &self.in_time
+        } else if self.named.is_empty() {
             &self.all
         } else {
             &self.named
@@ -127,8 +177,11 @@ pub const COMMON: &[&str] = &[
     "बैठक",
 ];
 
-fn named(all: &[LibraryEntry], request: &Request, now: i64) -> Vec<LibraryEntry> {
-    let by_time = period(request, now);
+fn named(
+    all: &[LibraryEntry],
+    request: &Request,
+    by_time: Option<(i64, i64)>,
+) -> Vec<LibraryEntry> {
     let in_time =
         |e: &&LibraryEntry| by_time.is_none_or(|(from, to)| (from..to).contains(&e.created_at_ms));
     let telling: Vec<Vec<String>> = all.iter().map(|e| telling_words(&e.title)).collect();
@@ -191,44 +244,6 @@ pub fn best_title<'a>(all: &'a [LibraryEntry], request: &Request) -> Option<&'a 
     best.map(|(e, _)| e)
 }
 
-/// "Yesterday", "last week" and the like. Weeks begin on Monday.
-fn period(request: &Request, now: i64) -> Option<(i64, i64)> {
-    let today = crate::text::start_of_day(now);
-    // 1970 began on a Thursday. Half a day keeps clear of changes of the clock.
-    let weekday = ((today + DAY_MS / 2).div_euclid(DAY_MS) + 3).rem_euclid(7);
-    let monday = today - weekday * DAY_MS;
-    let later = now + DAY_MS;
-    if request.has(&["yesterday*", "நேற்று", "நேற்றைய", "बीते कल", "कल की", "कल के"])
-    {
-        Some((today - DAY_MS, today))
-    } else if request.has(&["today*", "இன்று", "இன்றைய", "आज"]) {
-        Some((today, later))
-    } else if request.has(&[
-        "last week*",
-        "கடந்த வார",
-        "போன வார",
-        "पिछले हफ़्ते",
-        "पिछले हफ्ते",
-        "पिछले सप्ताह",
-    ]) {
-        Some((monday - 7 * DAY_MS, monday))
-    } else if request.has(&["this week*", "இந்த வார", "इस हफ़्ते", "इस हफ्ते", "इस सप्ताह"])
-    {
-        Some((monday, later))
-    } else if request.has(&[
-        "last month*",
-        "past month",
-        "கடந்த மாத",
-        "போன மாத",
-        "पिछले महीने",
-    ]) {
-        // Good enough: what a person means is seldom a calendar month.
-        Some((today - 45 * DAY_MS, later))
-    } else {
-        None
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -245,7 +260,8 @@ mod tests {
 
     fn found(all: &[LibraryEntry], text: &str) -> Vec<String> {
         let now = crate::retention::now_ms();
-        let found = named(all, &Request::new(text), now);
+        let request = Request::new(text);
+        let found = named(all, &request, period(&request, now));
         found.into_iter().map(|e| e.title).collect()
     }
 

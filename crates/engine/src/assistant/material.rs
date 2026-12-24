@@ -11,8 +11,11 @@ use md_store::{FoundPassage, LibraryEntry};
 use md_types::*;
 use std::collections::{HashMap, HashSet};
 
-/// More takes long to read, and a small model loses the thread.
-const MOST_TOKENS: u32 = 12_000;
+/// A small model loses the thread beyond this.
+const MOST_SMALL: u32 = 12_000;
+/// More takes a minute or longer to read. The memory of the Mac may set a
+/// lower limit.
+const MOST_TOKENS: u32 = 24_000;
 /// Reading holds up the live words, which share the graphics chip.
 const MOST_BESIDE: u32 = 6000;
 /// The same for a large model, which reads several times as slowly.
@@ -66,6 +69,7 @@ fn collect(
     let room = room.min(match beside {
         true if mind.has_to_be_brief() => MOST_BRIEF,
         true => MOST_BESIDE,
+        false if mind.is_small() => MOST_SMALL,
         false => MOST_TOKENS,
     });
     if let [only] = entries {

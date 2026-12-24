@@ -270,7 +270,9 @@ fn real_owner(name: &str, said: &str) -> Option<String> {
 fn usable_title<'de, D: serde::Deserializer<'de>>(
     d: D,
 ) -> std::result::Result<Option<String>, D::Error> {
-    let title = String::deserialize(d)?;
+    let Some(title) = Option::<String>::deserialize(d)? else {
+        return Ok(None);
+    };
     let title = title.trim_matches(|c: char| c.is_whitespace() || matches!(c, '"' | '.' | '।'));
     let words = title.split_whitespace().count();
     Ok(tidy(title, shape::TITLE).filter(|_| (3..=8).contains(&words)))

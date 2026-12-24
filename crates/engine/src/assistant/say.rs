@@ -186,6 +186,42 @@ say!(library_nothing(looked: usize)
     "I looked at the titles, summaries and first words of {looked} meeting(s) and found none to change. Name the folders you want or the meetings you mean, for example: “Put the Coimbatore and Salem meetings in a folder called Branches”."
     "{looked} கூட்டங்களின் தலைப்பு, சுருக்கம், முதல் சொற்களைப் பார்த்தேன்; மாற்ற எதுவும் கிடைக்கவில்லை. வேண்டிய கோப்புறைகளையோ கூட்டங்களையோ பெயரிட்டுச் சொல்லுங்கள்."
     "मैंने {looked} मीटिंग के शीर्षक, सारांश और पहले शब्द देखे, बदलने लायक कुछ नहीं मिला। जो फ़ोल्डर या मीटिंग चाहिए, उनके नाम लिखें।");
+say!(titles_left(left: usize)
+    "Not renamed, because too little was said in them: {left}."
+    "மிகக் குறைவாகவே பேசியதால் பெயர் மாற்றாதவை: {left}."
+    "बहुत कम बातचीत होने से नाम नहीं बदला: {left}।");
+say!(titles_nothing(left: usize)
+    "I found no better name for {left} meeting(s), because too little was said in them. Open one and tell me the name you want."
+    "{left} கூட்டங்களில் மிகக் குறைவாகவே பேசியதால் நல்ல பெயர் கிடைக்கவில்லை. ஒன்றைத் திறந்து வேண்டிய பெயரைச் சொல்லுங்கள்."
+    "{left} मीटिंग में बहुत कम बात हुई, इसलिए बेहतर नाम नहीं मिला। एक खोलें और मनचाहा नाम बताएं।");
+say!(small_model()
+    "A larger summary model in AI Models sorts better."
+    "AI Models-இல் பெரிய சுருக்க மாடல் இன்னும் நன்றாக வகைப்படுத்தும்."
+    "AI Models में बड़ा सारांश मॉडल बेहतर छाँटता है।");
+say!(nothing_then()
+    "There are no meetings from that time."
+    "அந்தக் காலத்தில் கூட்டங்கள் எதுவும் இல்லை."
+    "उस समय की कोई मीटिंग नहीं है।");
+say!(quick_note()
+    "Quick Note"
+    "விரைவுக் குறிப்பு"
+    "त्वरित नोट");
+say!(notes_found(count: usize)
+    "Your own notes, from {count} place(s):"
+    "உங்கள் குறிப்புகள், {count} இடங்களிலிருந்து:"
+    "आपके अपने नोट्स, {count} जगहों से:");
+say!(more_notes(left: usize)
+    "There are {left} more. Name a word or a time to see fewer."
+    "இன்னும் {left} உள்ளன. குறைவாகப் பார்க்க ஒரு சொல்லையோ காலத்தையோ சொல்லுங்கள்."
+    "{left} और हैं। कम देखने के लिए कोई शब्द या समय बताएं।");
+say!(no_own_notes()
+    "I found no notes of yours there."
+    "அங்கே உங்கள் குறிப்புகள் எதுவும் இல்லை."
+    "वहाँ आपके कोई नोट्स नहीं मिले।");
+say!(no_own_notes_about(what: &str)
+    "None of your own notes mention “{what}”. Ask “What was said about {what}?” to search the meetings."
+    "உங்கள் குறிப்புகளில் “{what}” இல்லை. கூட்டங்களில் தேட “{what} பற்றி என்ன பேசினார்கள்?” என்று கேளுங்கள்."
+    "आपके नोट्स में “{what}” नहीं है। मीटिंग में खोजने के लिए पूछें “{what} के बारे में क्या कहा गया?”");
 say!(library_already()
     "The meetings I found are already named and sorted that way."
     "கண்ட கூட்டங்கள் ஏற்கனவே அப்படியே பெயரிடப்பட்டு வரிசைப்படுத்தப்பட்டுள்ளன."

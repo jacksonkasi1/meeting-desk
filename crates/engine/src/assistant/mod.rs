@@ -7,6 +7,7 @@
 
 mod chat;
 mod each;
+mod fetch;
 mod kind;
 mod language;
 mod library;
@@ -198,6 +199,7 @@ pub(crate) fn answer(mind: &mut Mind, asked: Asked) -> Result<Reply> {
     mind.reads(selected.map(|f| f.meeting_id.as_str()));
     let reply = match kind {
         Kind::Answer => chat::answer(mind, &question),
+        Kind::Fetch => fetch::fetch(mind, &question),
         Kind::Rework => rework::rework(mind, &question),
         Kind::Summary => summary::change(mind, &question),
         Kind::Notes => notes::write(mind, &question),

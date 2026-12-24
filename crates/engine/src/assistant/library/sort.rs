@@ -29,8 +29,11 @@ Between <request> and </request> is how the person wants to sort. Between <folde
 Say null for a meeting that clearly belongs in none of them. Answer with one JSON object that has every number: {\"1\": \"...\", \"2\": null}";
 
 pub fn sort(mind: &mut Mind, q: &Question, folders: &[Folder]) -> Result<Reply> {
+    if let Some(reply) = nothing_then(q) {
+        return Ok(reply);
+    }
     let r = &q.request;
-    let entries = if q.reach.named.len() > 1 {
+    let entries = if q.reach.timed || q.reach.named.len() > 1 {
         &q.reach.named
     } else {
         &q.reach.all
@@ -102,9 +105,9 @@ fn labels(
         value: format!("value ::= \"null\" | \"\\\"\" char{{1,30}} \"\\\"\"\n{CHAR}"),
         tokens_each: 30,
     };
-    let found = each(mind, &task, entries, |value, _| {
+    let found = each(mind, &task, entries, |value, entry| {
         let label = usable(value.as_str()?, FOLDER)?;
-        (!label.eq_ignore_ascii_case("null")).then_some(label)
+        is_telling(&label, entry).then_some(label)
     })?;
     let mut out = joined(&found);
     if entries.len() > FEW {
@@ -123,6 +126,27 @@ fn labels(
         .into_iter()
         .map(|o| o.map(|name| spelled(&name, folders)))
         .collect())
+}
+
+/// Whether a folder of that name would say anything.
+fn is_telling(label: &str, entry: &LibraryEntry) -> bool {
+    const VAGUE: &[&str] = &[
+        "general",
+        "other",
+        "others",
+        "misc",
+        "miscellaneous",
+        "various",
+        "project",
+        "customer",
+        "topic",
+        "nothing",
+    ];
+    let label = words(label);
+    // A small model repeats the example of the instructions.
+    let copied = label.iter().any(|w| w == "orion")
+        && !appears("orion", &format!("{} {}", entry.title, entry.about));
+    !copied && !titles::says_nothing(&label.join(" ")) && !VAGUE.contains(&label.join(" ").as_str())
 }
 
 fn with_folders<'a>(r: &Request, names: impl Iterator<Item = &'a str>) -> String {

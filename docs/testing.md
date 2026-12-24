@@ -157,6 +157,8 @@ These need a person and real equipment:
 
 23 December 2026, Mac mini M6, 24 GB, macOS 27.2. The long meetings, disk tests, audits and the quality table are from the day before.
 
+Version 0.4.3 changes how the Assistant reads the answers of a model. The new cases are tested with written answers such as "null" (`crates/engine/src/assistant/tests/careless.rs`). No real model was run, so how good its names and folders are was not measured.
+
 Version 0.4.2 renews the Accessibility permission after an update and silences other sounds during dictation. The interface and Rust tests passed again, and `cargo test -p md-audio --lib hush -- --ignored` silenced this Mac's real output and set it back. That macOS then asks and typing works needs a person at System Settings and is not covered by a test.
 
 Version 0.4.1, 24 December 2026, the same Mac. No AI model was run:

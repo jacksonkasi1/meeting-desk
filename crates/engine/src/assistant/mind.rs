@@ -1,7 +1,7 @@
 //! What every step of an answer needs: the model, the store and a way to stop.
 
 use super::{repeats, LiveWords};
-use crate::text::SPARE_TOKENS;
+use crate::text::{from_json, is_nothing, SPARE_TOKENS};
 use md_store::Store;
 use md_types::*;
 use serde::de::DeserializeOwned;
@@ -42,6 +42,9 @@ const LARGE: u64 = 6_000_000_000;
 /// Tokens such a model writes in one answer during a recording.
 const BRIEF: u32 = 600;
 
+/// A model below this is quick and careless: it gets less at once.
+const SMALL: u64 = 3_000_000_000;
+
 /// How soon a cancelled answer is noticed.
 const NOTICE: Duration = Duration::from_millis(50);
 
@@ -49,6 +52,10 @@ impl Mind<'_> {
     /// Whether the live words of a recording would wait for this model.
     pub fn has_to_be_brief(&self) -> bool {
         self.live.is_some_and(|l| l.running) && self.model.descriptor().memory_bytes > LARGE
+    }
+
+    pub fn is_small(&self) -> bool {
+        (1..SMALL).contains(&self.model.descriptor().memory_bytes)
     }
 
     /// So that the answer goes when the meeting is deleted. To be called for
@@ -95,7 +102,7 @@ impl Mind<'_> {
             self.cancel.check()?;
             let answer = self.model.generate(&prompt, self.cancel)?;
             // The reason is dropped: it could quote the meeting.
-            if let Some(good) = serde_json::from_str(answer.trim()).ok().and_then(&check) {
+            if let Some(good) = from_json(&answer).and_then(&check) {
                 return Ok(Some(good));
             }
             // Unchanged, the same question would get the same answer.
@@ -167,6 +174,12 @@ impl Mind<'_> {
             }
             other => other?,
         };
+        if is_nothing(&text) {
+            return Ok(Written {
+                text: String::new(),
+                stopped: false,
+            });
+        }
         Ok(match repeats::before(&text, true) {
             Some(good) => Written {
                 text: good.into(),

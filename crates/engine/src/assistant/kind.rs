@@ -8,12 +8,14 @@ pub use words::*;
 
 use super::request::Request;
 use super::running::is_recent;
-use super::{Mind, Question, Turn};
+use super::{fetch, Mind, Question, Turn};
 use md_types::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Answer,
+    /// The person's own notes, as they are.
+    Fetch,
     /// Changes the last answer in the conversation: "shorter, please".
     Rework,
     Summary,
@@ -89,6 +91,9 @@ fn by_words(q: &Question) -> Option<Kind> {
     let r = &q.request;
     let edits = r.has(REWORD) || r.has(REMOVE);
     let selected = q.selection().is_some();
+    if !selected && fetch::asks(r) {
+        return Some(Kind::Fetch);
+    }
     if !selected && is_vague(r) {
         return Some(Kind::Answer);
     }
@@ -184,6 +189,23 @@ fn by_words(q: &Question) -> Option<Kind> {
         }
     }
     if r.has(&["summar*"]) || r.is_question() && !edits {
+        return Some(Kind::Answer);
+    }
+    // "Last 3 days, what did we say about the rent": the question comes late.
+    let asks_later = r.has(&[
+        "what",
+        "who",
+        "when",
+        "why",
+        "how",
+        "which",
+        "mention*",
+        "என்ன",
+        "யார்",
+        "क्या",
+        "कौन",
+    ]);
+    if asks_later && !may_change(r) {
         return Some(Kind::Answer);
     }
     None

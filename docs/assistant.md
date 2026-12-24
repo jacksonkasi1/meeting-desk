@@ -18,6 +18,10 @@ Everything happens on this Mac, with the model chosen for summaries. Conversatio
 - Deleting a meeting also removes what conversations hold of it: messages that name it as a source or in a change lose their text, sources and changes.
 - Nothing of a conversation is ever logged.
 
+- **A model's "null" is nothing.** Small models write the word although the form has a real null. `text::from_json` is the only way for a model's JSON into the app and turns such words into nothing. A title or a folder must also say something: "Untitled", "Miscellaneous", "Wednesday meeting" and the example of the instructions are refused.
+- **A time is a limit.** "Last 3 days", "2 weeks ago" or "since Monday" (`scope/period.rs`) reach every meeting of that time and no others. If there are none the answer says so; it never takes all meetings instead.
+- **Own notes are fetched without a model** (`fetch.rs`): "get my notes about the rent from last week" shows notes of meetings and Quick Notes word for word. Other questions read the notes of meetings, but not Quick Notes. What was fetched stays in the conversation when a Quick Note that belongs to no meeting is deleted.
+
 ## Flow of one question
 
 1. `ask_assistant` saves the question and an answer in the state `waiting`, wakes the writer thread and returns the conversation.

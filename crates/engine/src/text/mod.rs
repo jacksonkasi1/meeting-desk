@@ -13,6 +13,7 @@ pub(crate) use summary::{enough_words, write, FEWEST_LETTERS};
 
 use md_types::*;
 use serde::de::DeserializeOwned;
+use serde_json::Value;
 
 /// For the marks a runtime puts around a prompt, and for words that count
 /// differently once they are joined.
@@ -23,6 +24,35 @@ pub(crate) const SPARE_TOKENS: u32 = 256;
 pub(crate) fn plain(text: &str) -> String {
     let words: Vec<_> = text.split_whitespace().collect();
     words.join(" ").replace('<', "(").replace('>', ")")
+}
+
+/// "null" where nothing should stand. Models write the word although the form
+/// has a real null for it.
+pub(crate) fn is_nothing(text: &str) -> bool {
+    let bare = text.trim_matches(|c: char| !c.is_alphanumeric());
+    ["null", "undefined", "nil"]
+        .iter()
+        .any(|word| bare.eq_ignore_ascii_case(word))
+}
+
+/// Reads an answer, with such words as the nothing they mean. The one way for
+/// JSON of a model into this application.
+pub(crate) fn from_json<T: DeserializeOwned>(answer: &str) -> Option<T> {
+    fn real(value: Value) -> Value {
+        match value {
+            Value::String(text) if is_nothing(&text) => Value::Null,
+            Value::Array(items) => {
+                let items = items.into_iter().map(real);
+                Value::Array(items.filter(|v| !v.is_null()).collect())
+            }
+            Value::Object(fields) => {
+                Value::Object(fields.into_iter().map(|(k, v)| (k, real(v))).collect())
+            }
+            other => other,
+        }
+    }
+    let value = serde_json::from_str(answer.trim()).ok()?;
+    serde_json::from_value(real(value)).ok()
 }
 
 /// How much of the context an answer may take.
@@ -51,7 +81,7 @@ fn ask<T: DeserializeOwned>(
         cancel.check()?;
         let answer = model.generate(&prompt, cancel)?;
         // The reason is dropped: it could quote the meeting.
-        if let Some(good) = serde_json::from_str(answer.trim()).ok().and_then(&check) {
+        if let Some(good) = from_json(&answer).and_then(&check) {
             return Ok(good);
         }
         // Unchanged, the same question could get the same answer.

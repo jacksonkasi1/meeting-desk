@@ -2,6 +2,23 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/vtshreeram/meeting-desk/releases).
 
+## 0.4.3 (24 December 2026)
+
+### New
+
+- **Ask about a time.** "Last 3 days, what did we say about the rent?", "2 weeks ago" or "since Monday" search exactly the meetings of that time.
+- **Get your notes.** "Get my notes about the rent" or "Fetch all my notes" shows them word for word, with Quick Notes. No AI is needed for it.
+
+### Better
+
+- Meetings without a name are looked at one by one when a small model finds no name in the list. The answer says how many had too little in them.
+- With a larger summary model the Assistant reads up to twice as much for one answer. During a recording the limits stay, so that the live words come first.
+
+### Fixed
+
+- **"null" as a new name.** Such answers of a model are no longer used, for names, folders, summaries, speakers or anything else.
+- When there were no meetings from the time you named, the Assistant took all of them. Now it says that there are none.
+
 ## 0.4.2 (24 December 2026)
 
 ### New

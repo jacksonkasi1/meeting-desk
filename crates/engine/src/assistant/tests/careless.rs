@@ -1,0 +1,133 @@
+//! What small models really answer, and requests that need no model at all.
+
+use super::*;
+
+const UNDERSTAND: &str = "You read what a person wants done";
+const TITLES: &str = "You give recorded meetings titles";
+const TITLE: &str = "You give a recorded meeting a title";
+const LABELS: &str = "say for each one";
+const WISH: &str = r#"{"do": "titles", "folder": null, "name": null}"#;
+
+/// As the application names a recording by itself.
+fn unnamed() -> Bed {
+    let b = bed();
+    for (id, title) in [
+        (&b.launch, "Wednesday meeting, 23 Dec, 9:51 AM"),
+        (&b.rent, "Tuesday meeting, 22 Dec, 11:58 PM"),
+    ] {
+        b.store.rename_meeting(id, title).unwrap();
+    }
+    b
+}
+
+#[test]
+fn the_word_null_is_never_a_title() {
+    let mut b = unnamed();
+    b.expect(UNDERSTAND, WISH);
+    b.expect(TITLES, r#"{"1": "null", "2": "Null."}"#);
+    // Each then gets a question of its own.
+    b.expect(TITLE, r#"{"title": "Opening the Coimbatore branch"}"#);
+    b.expect(TITLE, r#"{"title": "null"}"#);
+    b.expect(TITLE, r#"{"title": "Tuesday meeting"}"#);
+    let reply = b.ask("Give all my meetings better titles");
+    let plan = Bed::plan(&reply);
+    assert_eq!(plan.len(), 1);
+    assert_eq!(plan[0].1, Some("Opening the Coimbatore branch"));
+    assert!(reply.text.contains("Not renamed"), "{}", reply.text);
+}
+
+#[test]
+fn without_any_name_it_says_so_and_changes_nothing() {
+    let mut b = unnamed();
+    b.expect(UNDERSTAND, WISH);
+    b.expect(TITLES, r#"{"1": "Untitled", "2": "none"}"#);
+    for _ in 0..4 {
+        b.expect(TITLE, r#"{"title": "null"}"#);
+    }
+    let reply = b.ask("Give all my meetings better titles");
+    assert!(reply.changes.is_empty());
+    assert!(reply.text.contains("no better name for 2 meetings"));
+}
+
+#[test]
+fn folders_get_no_empty_or_copied_names() {
+    let mut b = bed();
+    b.expect(LABELS, r#"{"1": "null", "2": "Orion"}"#);
+    let reply = b.ask("Make a folder for each project");
+    assert!(reply.changes.is_empty(), "{}", reply.text);
+    b.earlier.clear();
+    b.expect(LABELS, r#"{"1": "Miscellaneous", "2": "Salem"}"#);
+    let reply = b.ask("Make a folder for each project");
+    assert_eq!(
+        Bed::plan(&reply),
+        [("Salem rent", None, Some("Salem"))],
+        "only the one that says something"
+    );
+}
+
+#[test]
+fn a_time_without_meetings_is_not_all_meetings() {
+    let mut b = bed();
+    for text in [
+        "What was said about the rent 40 days ago?",
+        "Sort the meetings from 40 days ago into folders",
+    ] {
+        b.earlier.clear();
+        let reply = b.ask(text);
+        assert!(reply.text.contains("no meetings from that time"), "{text}");
+        assert!(reply.changes.is_empty());
+    }
+}
+
+#[test]
+fn a_question_about_today_still_reads_an_older_meeting() {
+    let mut b = bed();
+    // Nothing in the bed is from 40 days ago, so the time cannot be meant.
+    let ids = vec![b.rent.clone()];
+    let scope = AssistantScope::Meetings { ids };
+    b.expect(ANSWER, "Nothing is due [1].");
+    let reply = b
+        .request("What was agreed 40 days ago about the rent?", scope, None)
+        .unwrap();
+    assert!(!reply.text.contains("no meetings from that time"));
+    b.earlier.clear();
+    b.expect(ANSWER, "Nothing is due [1].");
+    let reply = b.ask("What was due 40 days ago?");
+    assert!(!reply.text.contains("no meetings from that time"));
+}
+
+#[test]
+fn a_time_reaches_every_meeting_in_it() {
+    let mut b = bed();
+    b.expect(ANSWER, "The rent was discussed [1].");
+    b.ask("last 3 days before what mention about rent");
+    let (_, material) = b.model.asked.last().unwrap();
+    assert!(material.contains("## Salem rent"));
+    assert!(material.contains("## Coimbatore branch launch"));
+}
+
+#[test]
+fn own_notes_are_fetched_word_for_word_without_a_model() {
+    let mut b = bed();
+    library::notes(&b.store, &b.rent, &["Ask Priya about the deposit", "Lunch"]);
+    let quick = b.store.new_quick_note().unwrap();
+    let line = "Deposit receipt is in the blue file";
+    let doc = serde_json::json!({"type": "doc", "content": [
+        {"type": "paragraph", "content": [{"type": "text", "text": line}]}
+    ]});
+    b.store.save_quick_note(&quick, &doc, 0, false).unwrap();
+
+    let reply = b.ask("Get my notes about the deposit from the last 3 days");
+    assert!(reply.text.contains("Ask Priya about the deposit"));
+    assert!(reply.text.contains(line) && !reply.text.contains("Lunch"));
+    assert_eq!(reply.sources.len(), 1);
+    assert_eq!(reply.sources[0].meeting_id, b.rent);
+    assert!(b.read.contains(&b.rent), "the answer goes with the meeting");
+
+    let reply = b.ask("fetch all my notes");
+    assert!(reply.text.contains("Lunch") && reply.text.contains(line));
+    let reply = b.ask("show my notes about elephants");
+    assert!(reply.text.contains("“elephants”"), "{}", reply.text);
+    let reply = b.ask("get my notes from 40 days ago");
+    assert!(reply.text.contains("no notes"));
+}

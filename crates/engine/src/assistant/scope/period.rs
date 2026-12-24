@@ -1,0 +1,188 @@
+//! "Yesterday", "last week", "the last 3 days", "3 days ago". Weeks begin on
+//! Monday.
+
+use super::{Request, DAY_MS};
+
+#[derive(Clone, Copy, PartialEq)]
+enum Unit {
+    Hour,
+    Day,
+    Week,
+    Month,
+}
+
+/// From and until, in milliseconds.
+pub fn period(request: &Request, now: i64) -> Option<(i64, i64)> {
+    let today = crate::text::start_of_day(now);
+    // 1970 began on a Thursday. Half a day keeps clear of changes of the clock.
+    let weekday = ((today + DAY_MS / 2).div_euclid(DAY_MS) + 3).rem_euclid(7);
+    let monday = today - weekday * DAY_MS;
+    let later = now + DAY_MS;
+    if let Some(found) = counted(request, now, today, monday) {
+        return Some(found);
+    }
+    if request.has(&["yesterday*", "நேற்று", "நேற்றைய", "बीते कल", "कल की", "कल के"])
+    {
+        Some((today - DAY_MS, today))
+    } else if request.has(&["today*", "இன்று", "இன்றைய", "आज"]) {
+        Some((today, later))
+    } else if request.has(&[
+        "last week*",
+        "கடந்த வார",
+        "போன வார",
+        "पिछले हफ़्ते",
+        "पिछले हफ्ते",
+        "पिछले सप्ताह",
+    ]) {
+        Some((monday - 7 * DAY_MS, monday))
+    } else if request.has(&["past week"]) {
+        Some((today - 7 * DAY_MS, later))
+    } else if request.has(&["this week*", "இந்த வார", "इस हफ़्ते", "इस हफ्ते", "इस सप्ताह"])
+    {
+        Some((monday, later))
+    } else if request.has(&[
+        "last month*",
+        "past month",
+        "கடந்த மாத",
+        "போன மாத",
+        "पिछले महीने",
+    ]) {
+        // Good enough: what a person means is seldom a calendar month.
+        Some((today - 45 * DAY_MS, later))
+    } else if request.has(&["this month*", "இந்த மாத", "इस महीने"]) {
+        let date = crate::text::day(now);
+        let days = date.rsplit('-').next()?.parse::<i64>().ok()? - 1;
+        Some((today - days * DAY_MS, later))
+    } else {
+        since_weekday(request, today, weekday, later)
+    }
+}
+
+/// "last Monday" is that day, "since Monday" everything from then on.
+fn since_weekday(r: &Request, today: i64, weekday: i64, later: i64) -> Option<(i64, i64)> {
+    const DAYS: [&str; 7] = [
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday",
+        "sunday",
+    ];
+    (0..7).zip(DAYS).find_map(|(at, name)| {
+        let back = match (weekday - at).rem_euclid(7) {
+            0 => 7,
+            n => n,
+        };
+        let start = today - back * DAY_MS;
+        if r.has(&[&format!("since {name}")]) {
+            Some((start, later))
+        } else if r.has(&[&format!("last {name}")]) {
+            Some((start, start + DAY_MS))
+        } else {
+            None
+        }
+    })
+}
+
+/// A number of days, weeks or months.
+fn counted(r: &Request, now: i64, today: i64, monday: i64) -> Option<(i64, i64)> {
+    const BEFORE: &[&str] = &["last", "past", "previous", "recent", "within"];
+    let words: Vec<&str> = r.words().collect();
+    for i in 0..words.len().saturating_sub(1) {
+        let (Some(n), Some(unit)) = (number(words[i]), unit(words[i + 1])) else {
+            continue;
+        };
+        let near = &words[i.saturating_sub(2)..i];
+        let recent = near.iter().any(|w| {
+            BEFORE.contains(w) || ["கடந்த", "பிந்தைய", "पिछल"].iter().any(|b| w.starts_with(b))
+        });
+        let after = words.get(i + 2).copied().unwrap_or_default();
+        let ago = matches!(after, "ago" | "back" | "before" | "earlier")
+            || after.starts_with("முன்")
+            || after.starts_with("पहले");
+        if recent {
+            let from = match unit {
+                Unit::Hour => now - n * DAY_MS / 24,
+                Unit::Day => today - n * DAY_MS,
+                Unit::Week => today - n * 7 * DAY_MS,
+                Unit::Month => today - n * 31 * DAY_MS,
+            };
+            return Some((from, now + DAY_MS));
+        }
+        if ago {
+            return Some(match unit {
+                Unit::Hour => (now - (n + 1) * DAY_MS / 24, now - (n - 1) * DAY_MS / 24),
+                Unit::Day => (today - n * DAY_MS, today - (n - 1) * DAY_MS),
+                Unit::Week => (monday - n * 7 * DAY_MS, monday - (n - 1) * 7 * DAY_MS),
+                Unit::Month => (
+                    today - (n * 30 + 15) * DAY_MS,
+                    today - (n * 30 - 15) * DAY_MS,
+                ),
+            });
+        }
+    }
+    None
+}
+
+fn number(word: &str) -> Option<i64> {
+    const WORDS: [&str; 10] = [
+        "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    ];
+    let said = (1..).zip(WORDS).find(|(_, w)| *w == word).map(|(n, _)| n);
+    let n = said.or(match word {
+        "couple" => Some(2),
+        "few" | "சில" | "कुछ" => Some(3),
+        _ => word.parse().ok(),
+    })?;
+    (1..=400).contains(&n).then_some(n)
+}
+
+fn unit(word: &str) -> Option<Unit> {
+    const UNITS: &[(&str, Unit)] = &[
+        ("hour", Unit::Hour),
+        ("day", Unit::Day),
+        ("week", Unit::Week),
+        ("month", Unit::Month),
+        ("மணி", Unit::Hour),
+        ("நாள்", Unit::Day),
+        ("நாட்", Unit::Day),
+        ("வார", Unit::Week),
+        ("மாத", Unit::Month),
+        ("घंट", Unit::Hour),
+        ("दिन", Unit::Day),
+        ("हफ़्त", Unit::Week),
+        ("हफ्त", Unit::Week),
+        ("सप्ताह", Unit::Week),
+        ("महीन", Unit::Month),
+    ];
+    let found = UNITS.iter().find(|(start, _)| word.starts_with(start));
+    found.map(|(_, unit)| *unit)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How many days ago it begins and ends.
+    fn days(text: &str) -> Option<(i64, i64)> {
+        let now = crate::retention::now_ms();
+        let today = crate::text::start_of_day(now);
+        let ago = |ms: i64| (today - ms).div_euclid(DAY_MS);
+        period(&Request::new(text), now).map(|(from, to)| (ago(from), ago(to)))
+    }
+
+    #[test]
+    fn days_can_be_counted() {
+        let from = |text: &str| days(text).map(|(from, _)| from);
+        assert_eq!(from("last 3 days before what mention about rent"), Some(3));
+        assert_eq!(from("What did we say in the past two weeks?"), Some(14));
+        assert_eq!(from("notes from the last few days"), Some(3));
+        assert_eq!(days("What was said 3 days ago?"), Some((3, 2)));
+        assert_eq!(from("கடந்த 3 நாட்களில் என்ன பேசினோம்?"), Some(3));
+        assert_eq!(from("पिछले 5 दिनों में क्या तय हुआ?"), Some(5));
+        assert_eq!(days("The work takes 3 days, who does it?"), None);
+        assert_eq!(days("What is due by Monday?"), None);
+        assert!(days("What happened since Monday?").is_some());
+    }
+}

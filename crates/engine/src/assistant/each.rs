@@ -10,6 +10,8 @@ use serde_json::{Map, Value};
 
 /// Meetings in one question. More would be answered carelessly.
 const BATCH: usize = 20;
+/// The same for a small model.
+const BATCH_SMALL: usize = 8;
 /// Characters of a title, and of what a meeting was about.
 const SHOWN_TITLE: usize = 100;
 const SHOWN_ABOUT: usize = 200;
@@ -33,7 +35,8 @@ pub fn each<T: Clone>(
 ) -> Result<Vec<Option<T>>> {
     mind.reads(entries.iter().map(|e| e.meeting_id.as_str()));
     let fitting = mind.answer_tokens(3000) / task.tokens_each;
-    let batch = (fitting as usize).clamp(1, BATCH);
+    let most = if mind.is_small() { BATCH_SMALL } else { BATCH };
+    let batch = (fitting as usize).clamp(1, most);
     let mut out: Vec<Option<T>> = vec![];
     while out.len() < entries.len() {
         let start = out.len();

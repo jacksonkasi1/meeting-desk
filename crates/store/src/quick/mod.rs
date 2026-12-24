@@ -149,6 +149,15 @@ impl Store {
         self.0.read(|db| note(db, id))
     }
 
+    /// Markdown of each of its text blocks.
+    pub fn quick_note_blocks(&self, id: &str) -> Result<Vec<String>> {
+        let doc = self.quick_note(id)?.doc;
+        Ok(doc
+            .as_ref()
+            .map(notes::markdown::blocks)
+            .unwrap_or_default())
+    }
+
     /// Returns the id of an empty note.
     pub fn new_quick_note(&self) -> Result<String> {
         let id = Uuid::new_v4().to_string();

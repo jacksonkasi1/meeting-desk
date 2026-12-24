@@ -53,6 +53,9 @@ pub fn answer(mind: &mut Mind, q: &Question) -> Result<Reply> {
     if q.reach.all.is_empty() && q.reach.this.is_none() {
         return Ok(Reply::text(say::no_meetings(q.language)));
     }
+    if q.reach.timed && q.selection().is_none() && q.reach.to_read(&q.request).is_empty() {
+        return Ok(Reply::text(say::nothing_then(q.language)));
+    }
     if let Some(reply) = running::translated(mind, q)? {
         return Ok(reply);
     }
@@ -316,6 +319,21 @@ const EMPTY: &[&str] = &[
     "find",
     "last",
     "next",
+    "past",
+    "ago",
+    "before",
+    "day",
+    "days",
+    "week",
+    "weeks",
+    "month",
+    "months",
+    "today",
+    "yesterday",
+    "since",
+    "few",
+    "mention",
+    "mentioned",
 ];
 
 /// From the question, and from the one before when it cannot stand alone.
@@ -326,7 +344,8 @@ pub fn search_words(q: &Question) -> Vec<String> {
         found
     };
     let mut found = of(&q.request.text);
-    if found.len() < 2 {
+    // "last 3 days, the rent" says enough by itself.
+    if found.is_empty() || found.len() < 2 && !q.reach.timed {
         if let Some(turn) = q.last() {
             found.extend(of(&turn.request));
         }
