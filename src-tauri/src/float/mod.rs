@@ -5,35 +5,42 @@
 //! one.
 
 mod access;
+pub mod apps;
 mod clipboard;
 mod control;
 mod hotkey;
 mod keys;
 mod layout;
+mod learn;
 mod modifier;
 mod mouse;
+mod offer;
 mod panel;
 mod place;
 mod session;
 mod sound;
 mod target;
 mod typing;
+mod voice;
 pub mod windows;
 
 use crate::{platform, state::App};
 use control::{Control, Effect, Input, Outcome, Timer};
 use md_audio::{mic_permission, request_mic_permission};
-use md_engine::DictationEvent;
+use md_engine::{Dictated, DictationEvent};
 use md_types::*;
+use offer::Offer;
 #[cfg(feature = "dev-harness")]
 pub use panel::pretend;
 use sound::Sound;
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::{AppHandle, Emitter, Manager};
+use typing::Start;
 use zeroize::Zeroizing;
 
 /// Most of our own sound at the start.
@@ -47,6 +54,10 @@ const LOOK: Duration = Duration::from_millis(200);
 const SHRUNK: Duration = Duration::from_millis(250);
 /// How long the last text can be copied again.
 const REMEMBER: Duration = Duration::from_secs(10 * 60);
+/// Before the circle is shown. A text that is there sooner needs none.
+const QUICK: Duration = Duration::from_millis(120);
+/// The menu is closing.
+const MENU: Duration = Duration::from_millis(80);
 /// What the page gets of a long dictation.
 const TAIL: usize = 400;
 
@@ -64,6 +75,11 @@ pub enum Msg {
     Drag,
     Copy,
     Paste,
+    /// Type the last dictation again.
+    PasteLast,
+    /// A person corrected this word right after it was typed.
+    Corrected(DictionaryWord),
+    Learn(LearnAnswer),
     /// Another app, Space or display.
     Moved,
     Settings,
@@ -88,6 +104,8 @@ struct Shared {
     typed: Mutex<Option<target::Typed>>,
     /// What was dictated last, in memory only and only for a while.
     last: Mutex<Option<Zeroizing<String>>>,
+    /// Another number ends every look at a text field.
+    watching: AtomicU32,
     /// While it is there, the Mac plays nothing.
     hush: Mutex<Option<md_audio::Hush>>,
 }
@@ -107,6 +125,8 @@ impl Default for Float {
                     form: FloatForm::Rest,
                     place: FloatPlace::Bottom,
                     dictation: DictationStatus::Idle,
+                    rewrites: false,
+                    learn: None,
                     recording: None,
                     call: None,
                     shortcuts: vec![],
@@ -114,6 +134,7 @@ impl Default for Float {
                 fields: Mutex::default(),
                 typed: Mutex::default(),
                 last: Mutex::default(),
+                watching: AtomicU32::default(),
                 hush: Mutex::default(),
             }),
         }
@@ -168,6 +189,15 @@ impl Float {
     pub fn press_here(&self, window: &str) {
         let own = Some(window.to_owned());
         self.send(Msg::Control(Input::Press { own }));
+    }
+
+    /// Nobody looks at a text field any more.
+    fn end_watching(&self) -> u32 {
+        self.shared.watching.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    fn is_watching(&self, number: u32) -> bool {
+        self.shared.watching.load(Ordering::SeqCst) == number
     }
 
     pub fn control(&self, action: Action) {
@@ -234,6 +264,7 @@ pub fn menu(app: &AppHandle, action: Option<FloatAction>) -> tauri::Result<()> {
     }
     let has_last = lock(&app.state::<App>().float.shared.last).is_some();
     if has_last {
+        menu.append(&item(PASTE_LAST, "Paste Last Dictation")?)?;
         menu.append(&item(COPY_LAST, "Copy Last Dictation")?)?;
         menu.append(&PredefinedMenuItem::separator(app)?)?;
     }
@@ -259,6 +290,7 @@ const SETTINGS: &str = "float-settings";
 const HIDE: &str = "float-hide";
 const UNDO: &str = "float-undo";
 const COPY_LAST: &str = "float-copy-last";
+const PASTE_LAST: &str = "float-paste-last";
 
 pub fn on_menu(app: &AppHandle, id: &str) {
     match id {
@@ -273,6 +305,13 @@ pub fn on_menu(app: &AppHandle, id: &str) {
             if let Some(text) = &*lock(&app.state::<App>().float.shared.last) {
                 clipboard::write(text);
             }
+        }
+        PASTE_LAST => {
+            let float = app.state::<App>().float.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(MENU);
+                float.send(Msg::PasteLast);
+            });
         }
         SETTINGS => windows::open_main(app, Some("settings/dictation")),
         HIDE => {
@@ -317,8 +356,17 @@ pub fn change(app: &AppHandle, f: impl Fn(&mut FloatingSettings)) -> Result<()> 
 
 /// Work on the engine in the order it was asked for.
 enum Task {
-    Start { id: u32, live_words: bool },
-    Finish { id: u32 },
+    Start {
+        id: u32,
+        live_words: bool,
+    },
+    Finish {
+        id: u32,
+        /// The bundle id of the app it is for.
+        app: Option<String>,
+        /// To be changed by what was said.
+        selected: Option<Zeroizing<String>>,
+    },
     Cancel,
 }
 
@@ -331,11 +379,19 @@ fn tasks(app: AppHandle, float: Float) -> Sender<Task> {
                 let engine = &app.state::<App>().engine;
                 match task {
                     Task::Start { id, live_words } => begin(&app, &float, id, live_words),
-                    Task::Finish { id } => {
-                        let result = match test_words() {
-                            Some(words) => Ok(Zeroizing::new(words)),
-                            None => engine.finish_dictation(),
+                    Task::Finish {
+                        id,
+                        app: front,
+                        selected,
+                    } => {
+                        let began = Instant::now();
+                        let result = match (test_words(), selected) {
+                            (Some(words), _) => Ok(only(Zeroizing::new(words))),
+                            (_, Some(selected)) => engine.finish_change(&selected).map(only),
+                            _ => engine.finish_dictation(front.as_deref()),
                         };
+                        let took = began.elapsed().as_millis();
+                        log::info!("a dictation was ready after {took} ms");
                         float.send(Msg::Control(Input::Text { id, result }));
                     }
                     Task::Cancel => engine.cancel_dictation(),
@@ -346,6 +402,14 @@ fn tasks(app: AppHandle, float: Float) -> Sender<Task> {
         log::warn!("dictation could not start");
     }
     to
+}
+
+fn only(text: Zeroizing<String>) -> Dictated {
+    Dictated {
+        spoken: text.clone(),
+        text,
+        send: false,
+    }
 }
 
 /// What a test says instead of a person, without a microphone or a model.
@@ -407,8 +471,22 @@ struct Desk {
     /// The offer to record a call is shown.
     offers: bool,
     target: Option<target::Target>,
-    /// The last dictation ended right where this one begins.
-    goes_on: bool,
+    /// The app of the target.
+    app_in_front: apps::Known,
+    /// Our last text, if this dictation begins right behind it.
+    before: Option<target::Before>,
+    /// How the present dictation was begun.
+    start: Start,
+    /// What the present dictation changes.
+    selected: Option<Zeroizing<String>>,
+    /// When the bar becomes a circle.
+    circle_at: Option<Instant>,
+    learns: bool,
+    /// The last text is typed once more.
+    repeats: bool,
+    offer: Option<Offer>,
+    /// Pairs that were offered since the app began, in small letters.
+    offered: HashSet<(String, String)>,
     dragging: bool,
     /// Taken back when Esc ends the drag.
     height: f64,
@@ -442,7 +520,15 @@ impl Desk {
             call: None,
             offers: false,
             target: None,
-            goes_on: false,
+            app_in_front: apps::Known::default(),
+            before: None,
+            start: Start::default(),
+            selected: None,
+            circle_at: None,
+            learns: false,
+            repeats: false,
+            offer: None,
+            offered: HashSet::new(),
             dragging: false,
             height: 0.0,
             drawn: None,
@@ -487,6 +573,8 @@ impl Desk {
             .chain(self.look)
             .chain(self.hush_at)
             .chain(self.forget_at)
+            .chain(self.circle_at)
+            .chain(self.offer.as_ref().map(Offer::until))
             .min()?;
         Some(next.saturating_duration_since(Instant::now()))
     }
@@ -504,6 +592,12 @@ impl Desk {
         for (id, timer) in ready {
             self.input(Input::Due { id, timer });
         }
+        if self.circle_at.is_some_and(|at| at <= now) {
+            // `form` shows it from now on.
+            self.circle_at = None;
+        }
+        let inside = self.control.is_inside();
+        self.offer.take_if(|offer| offer.is_over(inside, now));
         if self.forget_at.is_some_and(|at| at <= now) {
             self.forget();
         }
@@ -539,16 +633,24 @@ impl Desk {
 
     fn take(&mut self, msg: Msg) {
         match msg {
-            Msg::Control(Input::Press { own: None }) => self.press(),
+            Msg::Control(Input::Press { own: None }) => {
+                self.start = Start::Silent;
+                self.press();
+            }
             Msg::Control(input) => {
                 if matches!(input, Input::Locked) {
                     self.forget();
+                    self.float.end_watching();
+                    self.offer = None;
                 }
+                self.start = Start::Silent;
                 self.input(input);
             }
             Msg::Key(id, down) => match keys::which(id) {
                 Some(keys::Pressed::Escape) if down => self.escape(),
                 Some(keys::Pressed::Action(FloatAction::Dictate)) => {
+                    let mouse = matches!(self.settings.dictate, Some(Shortcut::Mouse { .. }));
+                    self.start = if mouse { Start::Silent } else { Start::Key };
                     // It needs the same preparation as a press.
                     if down && !self.control.is_busy() {
                         self.input_with_own(|own| match own {
@@ -559,6 +661,8 @@ impl Desk {
                         self.input(if down { Input::KeyDown } else { Input::KeyUp });
                     }
                 }
+                Some(keys::Pressed::Action(FloatAction::PasteLast)) if down => self.paste_last(),
+                Some(keys::Pressed::Action(FloatAction::Rewrite)) if down => self.rewrite(),
                 Some(keys::Pressed::Action(action)) if down => self.open(action),
                 _ => {}
             },
@@ -575,7 +679,10 @@ impl Desk {
                 }
             }
             Msg::Call(call) => self.call = call,
-            Msg::Press(FloatAction::Dictate) => self.press(),
+            Msg::Press(FloatAction::Dictate) => {
+                self.start = Start::Click;
+                self.press();
+            }
             Msg::Press(action) => self.open(action),
             Msg::Settled(form) => {
                 if self.shrink.is_some() && form == self.form() {
@@ -602,6 +709,9 @@ impl Desk {
                 }
             }
             Msg::Paste => self.paste(),
+            Msg::PasteLast => self.paste_last(),
+            Msg::Corrected(word) => self.offer_word(word),
+            Msg::Learn(answer) => self.learn(answer),
             Msg::Moved => self.moved(),
             Msg::Settings => self.reload(),
             Msg::Pause(paused) => {
@@ -618,6 +728,10 @@ impl Desk {
     fn input(&mut self, input: Input) {
         for effect in self.control.handle(input, Instant::now()) {
             self.act(effect);
+        }
+        // After a failure nobody needs the selected text any more.
+        if !self.control.is_busy() {
+            self.selected = None;
         }
     }
 
@@ -642,11 +756,23 @@ impl Desk {
 
     fn act(&mut self, effect: Effect) {
         match effect {
-            Effect::Start { id, own } => {
+            Effect::Start { id, own, rewrites } => {
                 self.check_access();
+                self.float.end_watching();
+                self.offer = None;
+                self.repeats = false;
                 let before = lock(&self.float.shared.typed).take();
                 self.target = target::now(&self.app);
-                self.goes_on = before.is_some_and(|typed| typed.goes_on(self.target));
+                self.before = before
+                    .filter(|_| !rewrites)
+                    .and_then(|typed| typed.before(self.target, self.start));
+                self.app_in_front = match (&own, self.target) {
+                    (None, Some(target)) => target.app(&self.app),
+                    _ => apps::Known::default(),
+                };
+                if !rewrites {
+                    self.selected = None;
+                }
                 if own.is_none() && self.target.is_some_and(target::Target::is_password) {
                     let error = AppError::new(ErrorCode::InvalidInput, "This is a password field.");
                     let help = None;
@@ -662,9 +788,15 @@ impl Desk {
                 self.hush_at = None;
                 end_hush(&self.app);
                 self.play(Sound::Stop);
-                let _ = self.tasks.send(Task::Finish { id });
+                self.circle_at = Some(Instant::now() + QUICK);
+                let _ = self.tasks.send(Task::Finish {
+                    id,
+                    app: self.app_in_front.id.clone(),
+                    selected: self.selected.clone(),
+                });
             }
             Effect::Cancel => {
+                self.selected = None;
                 // Now, for one that is being finished, and in turn, for one
                 // that has not begun yet.
                 self.app.state::<App>().engine.cancel_dictation();
@@ -674,8 +806,10 @@ impl Desk {
                 id,
                 own,
                 text,
+                spoken,
+                send,
                 instead,
-            } => self.insert(id, own, text, instead),
+            } => self.insert(id, own, Dictated { text, spoken, send }, instead),
             Effect::After { id, timer, wait } => {
                 self.timers.push((Instant::now() + wait, id, timer));
             }
@@ -686,11 +820,26 @@ impl Desk {
         &mut self,
         id: u32,
         own: Option<String>,
-        text: Zeroizing<String>,
+        dictated: Dictated,
         instead: Option<NotTyped>,
     ) {
-        *lock(&self.float.shared.last) = Some(text.clone());
-        self.forget_at = Some(Instant::now() + REMEMBER);
+        let replaces = self.selected.take();
+        let (text, send) = (dictated.text.clone(), dictated.send);
+        // A changed text is no dictation, and the last one is known already.
+        let is_new = replaces.is_none() && !self.repeats && !text.trim().is_empty();
+        if is_new {
+            *lock(&self.float.shared.last) = Some(text.clone());
+            self.forget_at = Some(Instant::now() + REMEMBER);
+        }
+        let (app, name) = (self.app.clone(), self.app_in_front.name.clone());
+        let keep = move |outcome| {
+            // It may be a password.
+            let secret = outcome == Outcome::Kept(NotTyped::PasswordField);
+            if is_new && !secret {
+                let engine = &app.state::<App>().engine;
+                engine.keep_dictation(&dictated, name.as_deref());
+            }
+        };
         let inserted = move |outcome| Msg::Control(Input::Inserted { id, outcome });
         if let Some(own) = own {
             let sent = self.app.get_webview_window(&own).is_some()
@@ -701,7 +850,10 @@ impl Desk {
                 clipboard::write(&text);
                 Outcome::Copied(NotTyped::MovedAway)
             };
-            return self.float.send(inserted(outcome));
+            self.float.send(inserted(outcome));
+            // On a disk, which nobody should wait for.
+            std::thread::spawn(move || keep(outcome));
+            return;
         }
         if let Some(why) = instead {
             let outcome = if clipboard::write(&text) {
@@ -709,15 +861,38 @@ impl Desk {
             } else {
                 Outcome::Kept(why)
             };
-            return self.float.send(inserted(outcome));
+            self.float.send(inserted(outcome));
+            std::thread::spawn(move || keep(outcome));
+            return;
         }
-        let (app, float, target) = (self.app.clone(), self.float.clone(), self.target);
-        let was_allowed = self.settings.accessibility_was_allowed;
-        let goes_on = self.goes_on;
+        let way = target::Way {
+            target: self.target,
+            was_allowed: self.settings.accessibility_was_allowed,
+            before: self.before,
+            replaces,
+        };
+        let learns = self.learns && is_new;
+        let kind = apps::kind(self.app_in_front.id.as_deref());
+        let number = self.float.end_watching();
+        let (app, float) = (self.app.clone(), self.float.clone());
         std::thread::spawn(move || {
-            let (outcome, typed) = target::insert(&app, target, &text, was_allowed, goes_on);
-            *lock(&float.shared.typed) = typed;
+            if text.is_empty() {
+                target::send(&app, way.target, None);
+                return float.send(inserted(Outcome::Typed));
+            }
+            let (outcome, typed) = target::insert(&app, &way, &text);
+            let sent = send
+                && outcome == Outcome::Typed
+                && target::send(&app, way.target, typed.as_ref().map(|t| &t.0));
+            // What was sent cannot be taken back, or be gone on with.
+            *lock(&float.shared.typed) = typed.as_ref().map(|t| t.0).filter(|_| !sent);
             float.send(inserted(outcome));
+            keep(outcome);
+            if let (Some((_, typed)), true, Some(target)) = (typed, learns && !sent, way.target) {
+                if kind == apps::Kind::Ordinary {
+                    voice::watch(&app, &float, target, &typed, number);
+                }
+            }
         });
     }
 
@@ -761,7 +936,7 @@ impl Desk {
 
     fn open(&self, action: FloatAction) {
         let label = match action {
-            FloatAction::Dictate => return,
+            FloatAction::Dictate | FloatAction::PasteLast | FloatAction::Rewrite => return,
             FloatAction::Notetaker => windows::NOTETAKER,
             FloatAction::QuickNotes => windows::QUICK_NOTES,
         };
@@ -844,6 +1019,11 @@ impl Desk {
 
     fn reload(&mut self) {
         if let Ok(settings) = self.app.state::<App>().engine.store.settings() {
+            self.learns = settings.learn_words;
+            if !self.learns {
+                self.float.end_watching();
+                self.offer = None;
+            }
             let before = std::mem::replace(&mut self.settings, settings.floating);
             if before.place != self.settings.place || before.show != self.settings.show {
                 self.draw();
@@ -904,10 +1084,20 @@ impl Desk {
     /// buttons. Dictation goes first.
     fn form(&self) -> FloatForm {
         match self.control.form() {
+            FloatForm::Live if self.is_circle() => FloatForm::Busy,
+            // It was not listening, so there is nothing to show yet.
+            FloatForm::Live if self.repeats => FloatForm::Rest,
+            FloatForm::Rest | FloatForm::Open if self.offer.is_some() => FloatForm::Learn,
             FloatForm::Rest | FloatForm::Open if self.offers => FloatForm::Call,
             FloatForm::Rest | FloatForm::Open if self.asks_to_stop() => FloatForm::Card,
             form => form,
         }
+    }
+
+    /// It listens no more, and the text takes longer than a moment.
+    fn is_circle(&self) -> bool {
+        let finishing = matches!(self.control.shown(), DictationStatus::Finishing { .. });
+        finishing && self.circle_at.is_none()
     }
 
     fn asks_to_stop(&self) -> bool {
@@ -919,6 +1109,7 @@ impl Desk {
         self.settings.show
             || self.dragging
             || self.offers
+            || self.offer.is_some()
             || self.asks_to_stop()
             || self.control.shown() != DictationStatus::Idle
     }
@@ -960,6 +1151,8 @@ impl Desk {
             form: self.form(),
             place: self.settings.place,
             dictation: self.control.shown(),
+            rewrites: self.control.rewrites(),
+            learn: self.offer.as_ref().map(Offer::shown),
             recording: self.recording,
             call: self.call.clone(),
             shortcuts: self.shortcuts.clone(),
@@ -1007,9 +1200,9 @@ impl Desk {
 
 fn room(form: FloatForm) -> u8 {
     match form {
-        FloatForm::Dragged | FloatForm::Rest => 0,
+        FloatForm::Dragged | FloatForm::Rest | FloatForm::Busy => 0,
         FloatForm::Open => 1,
-        FloatForm::Call => 2,
+        FloatForm::Call | FloatForm::Learn => 2,
         FloatForm::Live | FloatForm::Card => 3,
     }
 }

@@ -49,7 +49,7 @@ useNav.subscribe(closeUnused);
 useQuickNotes.subscribe(closeUnused);
 
 /** The last line is always there to write on, also below a picture. */
-const asDoc = (blocks: NoteNode[]): NoteNode => ({
+export const asDoc = (blocks: NoteNode[]): NoteNode => ({
   type: "doc",
   content: blocks.at(-1)?.type === "paragraph" ? blocks : [...blocks, { type: "paragraph" }],
 });

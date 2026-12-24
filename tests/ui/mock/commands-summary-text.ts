@@ -103,6 +103,8 @@ export const summaryTextCommands: Commands = {
     bus.emit("summaries-changed");
     return { revision: text.revision, replaced };
   },
+  summary_version: (state, { meetingId, id }) =>
+    structuredClone(found(textOf(state, meetingId)?.versions.find((v) => v.id === id)).doc),
   restore_summary_version: (state, { meetingId, id }) => {
     const text = found(textOf(state, meetingId));
     const version = found(text.versions.find((v) => v.id === id));

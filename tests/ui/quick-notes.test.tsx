@@ -104,10 +104,33 @@ it("belongs to a meeting, and to none again", async () => {
 it("brings an earlier version back", async () => {
   const user = await show();
   await user.click(button("Earlier versions"));
-  const [first] = await screen.findAllByRole("button", { name: "Bring back" });
-  if (first) await user.click(first);
+  const panel = await screen.findByRole("complementary", { name: "Earlier versions" });
+  expect(await within(panel).findAllByRole("listitem")).toHaveLength(2);
+  await user.click(within(panel).getAllByRole("listitem")[0]?.querySelector("button") as HTMLElement);
+  expect(await screen.findByRole("region", { name: /^Note from / })).toHaveTextContent("Ask who keeps the logs.");
+  expect(backend.called("restore_quick_note_version")).toHaveLength(0);
+  await user.click(screen.getByRole("button", { name: "Bring back" }));
   await waitFor(async () => expect(await note()).toHaveTextContent("Ask who keeps the logs."));
   expect(await note()).not.toHaveTextContent("audit");
+  // What was there until now can be brought back too.
+  await waitFor(() => expect(within(panel).getAllByRole("listitem")).toHaveLength(3));
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("complementary", { name: "Earlier versions" })).toBeNull();
+  expect(button("Earlier versions")).toHaveFocus();
+});
+
+it("reads an earlier version inside the list where that covers the note", async () => {
+  const user = await show();
+  await user.click(button("Earlier versions"));
+  const panel = await screen.findByRole("complementary", { name: "Earlier versions" });
+  // As the styles do in a small window.
+  panel.style.position = "absolute";
+  act(() => void window.dispatchEvent(new Event("resize")));
+  await user.click((await within(panel).findAllByRole("listitem"))[0]?.querySelector("button") as HTMLElement);
+  expect(await within(panel).findByRole("region", { name: /^Note from / })).toBeVisible();
+  expect(within(panel).queryByRole("listitem")).toBeNull();
+  await user.click(within(panel).getByRole("button", { name: "Back to the present text" }));
+  expect(within(panel).getAllByRole("listitem")).toHaveLength(2);
 });
 
 it("saves and becomes read-only when another window writes, until it is clicked", async () => {

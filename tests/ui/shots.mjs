@@ -82,6 +82,39 @@ const dictate = (name, wait = 900) => async (page) => {
   await page.waitForTimeout(wait);
 };
 const more = (page) => button(page, "More actions");
+/** The bar that changes the words of the open text. */
+const askAi = (page) => button(page, "Transforms");
+const polished = async (page) => {
+  await askAi(page);
+  await button(page, "Polish");
+  await page.getByRole("region", { name: "Suggested change" }).getByRole("button", { name: "Apply" }).waitFor();
+  await page.waitForTimeout(400);
+};
+/** Changes the summary a few times, so that there are earlier ones. */
+const earlier = async (page) => {
+  await page.getByRole("textbox", { name: "Summary", exact: true }).click();
+  await page.keyboard.type("Changed. ");
+  await page.getByText(/^Edited by you/).waitFor();
+  await button(page, "Earlier summaries");
+};
+
+/** Reads the last of them in place of the text. */
+const readEarlier = async (page) => {
+  await earlier(page);
+  await page.getByRole("complementary", { name: "Earlier summaries" }).getByRole("listitem").last().getByRole("button").click();
+  await page.getByRole("region", { name: /^Summary from/ }).waitFor();
+  await page.waitForTimeout(400);
+};
+/** Written anew, so that hardly anything is the same. */
+const rewritten = async (page) => {
+  await page.getByRole("textbox", { name: "Summary", exact: true }).click();
+  await page.keyboard.press("Meta+a");
+  await page.keyboard.type("Only this is left.");
+  await page.getByText(/^Edited by you/).waitFor();
+  await button(page, "Earlier summaries");
+  await page.getByRole("complementary", { name: "Earlier summaries" }).getByRole("listitem").first().getByRole("button").click();
+  await page.waitForTimeout(400);
+};
 
 /** With nothing in progress only the menu bar leads there. */
 const openQueue = (page) => page.evaluate(async () => {
@@ -317,6 +350,23 @@ export const SHOTS = {
   "59m-notes-dictated": { act: then(review, notes, dictate("Dictate into my notes", 1600), dictate("Finish dictation", 1500)) },
   "59n-notes-dictating-narrow": { scenario: "notes", act: then(review, notes, beside, dictate("Dictate into my notes")) },
   "59o-summary-dictating": { scenario: "summary", act: then(review, dictate("Dictate into the summary")) },
+  "57-ai-summary": { scenario: "summary", act: then(review, askAi) },
+  "57b-ai-summary-more": { scenario: "summary", act: then(review, askAi, (p) => button(p, "Other suggestions"), (p) => p.getByRole("textbox", { name: "Follow up or ask a question" }).fill("Make the decisions shorter")) },
+  "57c-ai-summary-change": { scenario: "summary", act: then(review, polished) },
+  "57d-ai-summary-applied": { scenario: "summary", act: then(review, polished, (p) => button(p, "Apply"), (p) => p.waitForTimeout(500)) },
+  "57e-ai-summary-end": { scenario: "summary", act: then(review, askAi, (p) => p.getByRole("tabpanel").evaluate((e) => e.scrollTo(0, 99999))) },
+  "57f-ai-notes": { scenario: "notes", act: then(review, notes, askAi) },
+  "57g-ai-notes-change": { scenario: "notes", act: then(review, notes, polished) },
+  "57h-ai-closed": { scenario: "summary", act: then(review, askAi, (p) => p.keyboard.press("Escape"), (p) => p.waitForTimeout(300)) },
+  "57i-ai-dictating": { scenario: "summary", act: then(review, askAi, dictate("Dictate your question")) },
+  "57j-ai-no-model": { scenario: "no-summary-model", act: then(review, notes, (p) => p.getByRole("textbox", { name: "My notes", exact: true }).click(), (p) => p.keyboard.type("Call Karthik"), askAi) },
+  "57k-ai-beside-assistant": { scenario: "summary", act: then(review, beside, askAi) },
+  "57l-notes-formatting": { scenario: "notes", act: then(review, notes, (p) => button(p, "Formatting")) },
+  "57m-history": { scenario: "summary", act: then(review, earlier) },
+  "57o-history-read": { scenario: "summary", act: then(review, readEarlier) },
+  "57p-history-read-plain": { scenario: "summary", act: then(review, rewritten) },
+  "57q-history-read-end": { scenario: "summary", act: then(review, readEarlier, (p) => p.getByRole("tabpanel").evaluate((e) => e.scrollTo(0, 99999))) },
+  "57n-history-ai": { scenario: "summary", act: then(review, earlier, askAi) },
   "60-queue": { act: (p) => nav(p, /^Transcribing/) },
   "61-queue-empty": { scenario: "empty", act: openQueue },
   "65-trash": { act: then(...trashed) },
@@ -346,6 +396,9 @@ export const SHOTS = {
   "81-settings-recording": { act: then(settings("Recording"), (p) => button(p, "Test Microphones")) },
   "81b-settings-call-denied": { scenario: "call-denied", act: settings("Recording") },
   "81d-settings-calls": { act: then(settings("Recording"), (p) => p.getByRole("switch", { name: "Stop without an answer" }).scrollIntoViewIfNeeded()) },
+  "80e-settings-dictation-writing": { act: then(settings("Dictation"), (p) => p.getByText("Emoji and tags").first().scrollIntoViewIfNeeded()) },
+  "80f-settings-voice-shortcut": { act: then(settings("Dictation"), (p) => button(p, "Add Shortcut")) },
+  "80g-settings-dictation-end": { act: then(settings("Dictation"), (p) => p.getByText("Keep what I dictate").first().scrollIntoViewIfNeeded()) },
   "80d-settings-dictionary": { act: then(settings("Dictation"), (p) => button(p, "Add Word")) },
   "67-call-notice": { act: (p) => emit(p, "call-notice", { id: 1, question: "record", app: "Discord", icon: null, quiet: false, stopsSoon: false }) },
   "81c-settings-after-meeting": { scenario: "no-summary-model", act: then(settings("Recording"), (p) => p.getByRole("switch", { name: "Name meetings automatically" }).scrollIntoViewIfNeeded()) },

@@ -36,6 +36,11 @@ pub(crate) fn spawn(store: Store, events: Events, eraser: Eraser) -> Sender<()> 
             Ok(false) => {}
             Err(e) => events(Event::Notice(e)),
         }
+        match sweep_dictations(&store, now_ms()) {
+            Ok(true) => log::info!("old dictations were deleted"),
+            Ok(false) => {}
+            Err(e) => events(Event::Notice(e)),
+        }
         if stopped.recv_timeout(Duration::from_secs(3600)) != Err(RecvTimeoutError::Timeout) {
             return;
         }
@@ -48,6 +53,12 @@ pub(crate) fn spawn(store: Store, events: Events, eraser: Eraser) -> Sender<()> 
         log::error!("retention checks could not start");
     }
     guard
+}
+
+/// Also where the history was turned off and the person kept what is there.
+fn sweep_dictations(store: &Store, now: i64) -> Result<bool> {
+    let days = store.settings()?.transcript_retention_days;
+    store.expire_dictations(now, days)
 }
 
 /// Deletes for good what was in the Trash for 30 days. One that cannot go now

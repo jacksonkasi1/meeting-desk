@@ -11,6 +11,8 @@ import type {
   ChangeState,
   Conversation,
   ConversationInfo,
+  Dictation,
+  DictionaryWord,
   Dragged,
   Dropped,
   Folder,
@@ -31,6 +33,7 @@ import type {
   NotesDocument,
   NotesUndo,
   RecordingStatus,
+  RunningApp,
   Settings,
   SummaryBacklog,
   SummaryContent,
@@ -159,6 +162,8 @@ export const api = {
   /** `revision` is that of the text the person saw. */
   saveSummaryDocument: (meetingId: string, doc: unknown, revision: number) =>
     call<SummarySaved>("save_summary_document", { meetingId, doc, revision }),
+  /** All that an earlier one says. Changes nothing. */
+  getSummaryVersion: (meetingId: string, id: number) => call<unknown>("summary_version", { meetingId, id }),
   restoreSummaryVersion: (meetingId: string, id: number) =>
     call<SummaryDocument>("restore_summary_version", { meetingId, id }),
   /** The document a proposed change would leave. Changes nothing. */
@@ -243,6 +248,14 @@ export const api = {
   aiAppsInfo: () => call<AiAppsInfo>("ai_apps_info"),
   /** Not part of `updateSettings`, which leaves it as it is. */
   setAiAppsAccess: (access: AiAppsAccess) => call<Settings>("set_ai_apps_access", { access }),
+  /** The newest first, or those with `query` in them. */
+  listDictations: (query?: string) => call<Dictation[]>("list_dictations", { query: query ?? null }),
+  deleteDictation: (id: number) => call<null>("delete_dictation", { id }),
+  clearDictations: () => call<null>("clear_dictations"),
+  runningApps: () => call<RunningApp[]>("running_apps"),
+  /** The one word that was corrected, if it is worth keeping. */
+  correctedWord: (before: string, after: string) =>
+    call<DictionaryWord | null>("corrected_word", { before, after }),
   chooseStorageFolder: () => call<Settings | null>("choose_storage_folder"),
 };
 

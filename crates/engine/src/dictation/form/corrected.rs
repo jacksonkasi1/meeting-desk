@@ -32,6 +32,17 @@ const MONTHS: &[&str] = &[
 const NUMBERS: &[&str] = &[
     "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
 ];
+/// After a day or a month they only say more about it.
+const GOES_ON: &[&str] = &[
+    "at",
+    "in",
+    "by",
+    "morning",
+    "afternoon",
+    "evening",
+    "night",
+    "next",
+];
 const HALVES: &[&str] = &["am", "pm", "a.m", "p.m", "o'clock", "o’clock"];
 /// How people take a word back. The longest first.
 const TAKEN_BACK: &[&[&str]] = &[
@@ -130,7 +141,9 @@ fn correction(out: &mut Vec<String>, rest: &[String]) -> Option<usize> {
     let end = new_half.unwrap_or(new);
     let length = taken.len() + 1 + usize::from(new_half.is_some());
     // "Sorry, five people came" goes on with something else.
-    if length < rest.len() && !ends_clause(end) {
+    let more = rest.get(length).filter(|_| !ends_clause(end));
+    let is_date = kind(new)? != Kind::Number;
+    if more.is_some_and(|w| !is_date || !GOES_ON.contains(&&*core(w))) {
         return None;
     }
     let halves = new_half.map(String::from).or_else(|| {

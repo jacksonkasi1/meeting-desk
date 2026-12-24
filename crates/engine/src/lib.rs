@@ -15,6 +15,7 @@ pub mod duplicates;
 mod echo;
 mod engine;
 pub mod languages;
+mod learn;
 mod legible;
 pub mod live;
 mod pauses;
@@ -30,8 +31,9 @@ pub mod voices;
 pub mod windows;
 mod writer;
 
-pub use dictation::DictationEvent;
+pub use dictation::{Dictated, DictationEvent};
 pub use engine::{Engine, Event, Events};
+pub use learn::corrected_word;
 pub use live::supported as live_supported;
 
 use md_types::*;

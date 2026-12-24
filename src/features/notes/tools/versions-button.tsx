@@ -1,73 +1,51 @@
 import { History } from "lucide-react";
-import { type ReactNode, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { useEffect, useId, useRef } from "react";
+import { createPortal } from "react-dom";
 import { IconButton } from "@/components/ui/icon-button";
-import { Popover } from "@/components/ui/popover";
-import { useAction } from "@/hooks/use-action";
-import { notifyDone } from "@/stores/brief";
+import { useStaying } from "@/hooks/use-staying";
+import { hidePanel, showPanel, useSidePanel } from "@/stores/side-panel";
 import { ROUND } from "./round";
+import { VersionsPanel, type VersionsPanelProps } from "./versions-panel";
 
-export interface EarlierText {
-  id: number;
-  opening: string;
-  /** Such as when it was saved. */
-  about: ReactNode;
-}
-
-interface VersionsButtonProps {
-  /** "Earlier summaries" */
-  label: string;
-  /** Null until they are known. */
-  versions: EarlierText[] | null;
-  /** Instead of the list, when there is nothing in it. */
-  none?: string;
+interface VersionsButtonProps extends Omit<VersionsPanelProps, "open" | "onClose"> {
   onOpen?: () => void;
-  onRestore: (id: number) => Promise<unknown>;
 }
 
-/** Earlier states of a text, each of which can be brought back. */
-export function VersionsButton({ label, versions, none, onOpen, onRestore }: VersionsButtonProps) {
-  const [open, setOpen] = useState(false);
-  const { busy, run } = useAction();
-  const change = (next: boolean) => {
-    if (next) onOpen?.();
-    setOpen(next);
+/** Opens the earlier states of a text beside it. They go when the text leaves the screen. */
+export function VersionsButton({ onOpen, ...panel }: VersionsButtonProps) {
+  const id = useId();
+  const button = useRef<HTMLButtonElement>(null);
+  const slot = useSidePanel((s) => s.slot);
+  const open = useSidePanel((s) => s.owner === id);
+  const stays = useStaying(open);
+  const returning = useRef(false);
+  useEffect(() => () => hidePanel(id), [id]);
+  const show = () => {
+    onOpen?.();
+    showPanel(id);
   };
-  const restore = async (id: number) => {
-    await run(async () => {
-      await onRestore(id);
-      notifyDone("Brought back");
-    });
-    setOpen(false);
+  const close = () => {
+    returning.current = true;
+    hidePanel(id);
   };
+  // Only now: the button is out of reach as long as an earlier text is read.
+  useEffect(() => {
+    if (open || !returning.current) return;
+    returning.current = false;
+    button.current?.focus({ preventScroll: true });
+  }, [open]);
   return (
-    <Popover
-      label={label}
-      open={open}
-      onOpenChange={change}
-      align="end"
-      className="w-80 p-2"
-      trigger={
-        <IconButton label={label} className={ROUND}>
-          <History />
-        </IconButton>
-      }
-    >
-      <h3 className="px-2 pt-1 pb-2 text-label font-medium">{label}</h3>
-      {versions?.length === 0 && none && <p className="px-2 pb-2 text-label text-muted">{none}</p>}
-      <ul className="max-h-list space-y-1 overflow-y-auto">
-        {versions?.map(({ id, opening, about }) => (
-          <li key={id} className="flex items-center gap-2 rounded-control px-2 py-1.5 hover:bg-hover">
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-label">{opening || "Empty"}</p>
-              <p className="text-caption text-muted">{about}</p>
-            </div>
-            <Button size="sm" disabled={busy} onClick={() => void restore(id)}>
-              Bring back
-            </Button>
-          </li>
-        ))}
-      </ul>
-    </Popover>
+    <>
+      <IconButton
+        ref={button}
+        label={panel.label}
+        aria-expanded={open}
+        onClick={open ? close : show}
+        className={ROUND}
+      >
+        <History />
+      </IconButton>
+      {slot && stays && createPortal(<VersionsPanel {...panel} open={open} onClose={close} />, slot)}
+    </>
   );
 }

@@ -76,6 +76,8 @@ python3 tests/e2e/run.py <installed models> <meeting.wav> <script.ref> [screensh
 python3 tests/e2e/first_day.py <one speech model and silero-vad> <meeting.wav>
 python3 tests/e2e/while_recording.py
 python3 tests/e2e/thoughts.py [pictures]
+python3 tests/e2e/floating.py [pictures]
+python3 tests/e2e/dictation_words.py [pictures]
 python3 tests/e2e/assistant.py <installed models> <summary model file> <its id> <folder of audio> [pictures]
 python3 tests/e2e/local_models.py <meeting.wav with its .ref> [pictures] [Handy or FluidVoice]
 python3 tests/e2e/mixed_languages.py <meeting.wav> <language>...
@@ -166,6 +168,18 @@ Version 0.4.4 no longer destroys a closed small window. `tests/e2e/closed_window
 Version 0.4.3 changes how the Assistant reads the answers of a model. The new cases are tested with written answers such as "null" (`crates/engine/src/assistant/tests/careless.rs`). No real model was run, so how good its names and folders are was not measured.
 
 Version 0.4.2 renews the Accessibility permission after an update and silences other sounds during dictation. The interface and Rust tests passed again, and `cargo test -p md-audio --lib hush -- --ignored` silenced this Mac's real output and set it back. That macOS then asks and typing works needs a person at System Settings and is not covered by a test.
+
+Version 0.7.0, 24 December 2026, the same Mac. No AI model was run:
+
+| Check | Result |
+|---|---|
+| Interface tests | 634 passed. Types and lint clean |
+| Rust workspace | 931 passed, 26 ignored; most of those need real models. Formatting and Clippy clean |
+| `tests/e2e/floating.py`, the floating control in the real app | 15 of 15 passed |
+| `tests/e2e/dictation_words.py`, voice shortcuts, corrected words and the history in the real app, also after opening it again | 8 of 8 passed |
+| The circle, the offer to learn a word and the label for changing selected text, in pictures | Looked at in light and dark, in all three places where they can be |
+| Reading a corrected word from fields of real apps such as Chrome, Slack, Mail and Word; pressing Return in them | **Not tested** |
+| Changing selected text with a real model, any of it with a real voice, how long the circle shows | **Not tested** |
 
 Version 0.6.0, 24 December 2026, the same Mac. No AI model was run:
 

@@ -1,6 +1,5 @@
 use crate::assistant::LiveWords;
-use crate::dictation::{DictationEvent, Dictations};
-use crate::dictionary::Dictionary;
+use crate::dictation::{prepared, Dictated, DictationEvent, Dictations};
 use crate::live::{self, Live};
 use crate::pipeline::ImportSource;
 use crate::queue::Queue;
@@ -399,24 +398,53 @@ impl Engine {
     }
 
     /// Reads what is left and returns all of it, corrected or in a style if
-    /// the person wants that and it does not take too long. Blocks; at most
-    /// 30 s for the words and 20 s for that. Also returns the words of a
-    /// dictation that ended by itself, once.
-    pub fn finish_dictation(&self) -> Result<zeroize::Zeroizing<String>> {
+    /// the person wants that and it does not take too long. `app` is the
+    /// bundle id of the app it is for, which may have a style of its own.
+    /// Blocks; at most 30 s for the words and 20 s for that. Also returns the
+    /// words of a dictation that ended by itself, once.
+    pub fn finish_dictation(&self, app: Option<&str>) -> Result<Dictated> {
         let mark = self.writer.tidying_mark();
-        let text = self.dictations.finish()?;
+        let heard = self.dictations.finish()?;
         let settings = self.store.settings().unwrap_or_default();
-        let dictionary = Dictionary::new(&settings.dictionary);
-        // First, so that the words to replace are those a person sees.
-        let text = match settings.writing.format {
-            true => zeroize::Zeroizing::new(crate::dictation::form::formed(&text)),
-            false => text,
-        };
-        let text = zeroize::Zeroizing::new(dictionary.apply(&text));
-        let tidied = self.writer.tidy(&text, mark);
-        Ok(tidied
-            .filter(|new| dictionary.is_kept(&text, new))
-            .unwrap_or(text))
+        let prepared = prepared(&heard, &settings);
+        let improved = prepared
+            .to_improve()
+            .and_then(|text| self.writer.tidy(text, &settings.writing.for_app(app), mark));
+        Ok(prepared.finished(improved))
+    }
+
+    /// Into the history, if the person wants one. A failure is no reason to
+    /// disturb them: the text itself has arrived.
+    pub fn keep_dictation(&self, dictated: &Dictated, app: Option<&str>) {
+        let wanted = self.store.settings().is_ok_and(|s| s.dictation_history);
+        if !wanted || dictated.text.trim().is_empty() {
+            return;
+        }
+        let now = retention::now_ms();
+        let kept = self
+            .store
+            .add_dictation(&dictated.text, &dictated.spoken, app, now);
+        if let Err(e) = kept {
+            log::warn!("a dictation could not be kept: {:?}", e.code);
+        }
+    }
+
+    /// Whether a selected text could be changed by voice now, so that nobody
+    /// speaks in vain.
+    pub fn can_change_text(&self) -> Result<()> {
+        self.writer.can_change_text()
+    }
+
+    /// What was said is what to do with `selected`. Returns the new text.
+    /// Blocks like [`Self::finish_dictation`].
+    pub fn finish_change(&self, selected: &str) -> Result<zeroize::Zeroizing<String>> {
+        let mark = self.writer.tidying_mark();
+        let request = self.dictations.finish()?;
+        if !request.chars().any(char::is_alphanumeric) {
+            return Err(AppError::new(ErrorCode::InvalidInput, "Nothing was said.")
+                .with_action("Select the text again, then say how it should change."));
+        }
+        self.writer.change(selected, &request, mark)
     }
 
     /// Forgets everything. No event of this dictation follows.

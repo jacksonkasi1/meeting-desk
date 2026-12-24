@@ -96,7 +96,7 @@ export function TranscriptScreen({ meetingId, find }: TranscriptScreenProps) {
       {/* Beside both, so that writing goes on when the transcript arrives. */}
       <TabPanel value="notes" className={PANEL}>
         <div className={`${workspaceColumn(sideBySide)} flex min-h-full flex-col pt-6`}>
-          <NotesPage meetingId={meetingId} className="flex-1 pb-6" />
+          <NotesPage meetingId={meetingId} className="flex-1" />
         </div>
       </TabPanel>
       {written && <AskBar column={READING} facts={meetingFacts(data.meeting)} />}

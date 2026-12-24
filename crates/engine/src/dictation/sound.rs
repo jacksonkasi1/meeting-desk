@@ -25,7 +25,7 @@ const LOUD_DB: f32 = -8.0;
 /// writer.
 pub type Microphone = Box<dyn Send>;
 
-/// Opens the first of these microphones that is connected, or the usual one.
+/// Opens the first of these microphones that is connected, or another one.
 pub type Open =
     Arc<dyn Fn(&[TrackSource], Box<dyn BlockWriter>) -> Result<Microphone> + Send + Sync>;
 
@@ -109,59 +109,133 @@ fn level(samples: &[i16]) -> f32 {
 
 pub fn open(wanted: &[TrackSource], ear: Box<dyn BlockWriter>) -> Result<Microphone> {
     let devices = md_audio::input_devices()?;
-    let id = choose(wanted, &devices).ok_or_else(|| {
-        AppError::new(ErrorCode::DeviceUnavailable, "No microphone is connected.")
-            .with_action("Connect a microphone, then try again.")
+    let capture = first_that_opens(&in_turn(wanted, &devices), |id| {
+        let source = TrackSource {
+            device_id: id.to_owned(),
+            separate_channels: false,
+            participant: None,
+        };
+        let config = CaptureConfig {
+            // Nothing is stored, so nothing needs to be collected for long.
+            block: Duration::from_secs(1),
+            stop_timeout: Duration::from_secs(2),
+            ..CaptureConfig::default()
+        };
+        Capture::open_with(&[source], config)
     })?;
-    let source = TrackSource {
-        device_id: id.to_owned(),
-        separate_channels: false,
-        participant: None,
-    };
-    let config = CaptureConfig {
-        // Nothing is stored, so nothing needs to be collected for long.
-        block: Duration::from_secs(1),
-        stop_timeout: Duration::from_secs(2),
-        ..CaptureConfig::default()
-    };
-    let capture = Capture::open_with(&[source], config)?;
     capture.start(vec![ear])?;
     Ok(Box::new(capture))
 }
 
-fn choose<'a>(wanted: &[TrackSource], devices: &'a [InputDevice]) -> Option<&'a str> {
-    let connected = |s: &TrackSource| devices.iter().find(|d| d.id == s.device_id);
-    let mut wanted = wanted.iter().filter(|s| !s.is_computer());
-    let found = wanted
-        .find_map(connected)
-        .or_else(|| devices.iter().find(|d| d.is_default))
-        .or(devices.first());
-    found.map(|d| d.id.as_str())
+/// Which microphones to try: the chosen one twice, as one that just woke up
+/// can fail once, then the usual one, then all others.
+fn in_turn<'a>(wanted: &[TrackSource], devices: &'a [InputDevice]) -> Vec<&'a str> {
+    let real = || devices.iter().filter(|d| d.id != COMPUTER_SOUND);
+    let chosen = wanted
+        .iter()
+        .find_map(|s| real().find(|d| d.id == s.device_id));
+    let usual = real().find(|d| d.is_default);
+    let Some(first) = chosen.or(usual).or_else(|| real().next()) else {
+        return vec![];
+    };
+    let mut out = vec![&*first.id, &*first.id];
+    for device in usual.into_iter().chain(real()) {
+        if !out.contains(&&*device.id) {
+            out.push(&device.id);
+        }
+    }
+    out
+}
+
+/// If none does, the first reason counts: it is about the chosen one.
+fn first_that_opens<T>(ids: &[&str], mut open: impl FnMut(&str) -> Result<T>) -> Result<T> {
+    let mut why = None;
+    for id in ids {
+        match open(id) {
+            Ok(opened) => return Ok(opened),
+            // No other one is allowed either.
+            Err(e) if e.code == ErrorCode::PermissionDenied => return Err(e),
+            Err(e) => {
+                log::warn!("a microphone could not be opened: {:?}", e.code);
+                why.get_or_insert(e);
+            }
+        }
+    }
+    Err(why.unwrap_or_else(|| {
+        AppError::new(ErrorCode::DeviceUnavailable, "No microphone is connected.")
+            .with_action("Connect a microphone, then try again.")
+    }))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_first_connected_microphone_of_the_settings_is_used() {
+    fn devices() -> Vec<InputDevice> {
         let device = |id: &str, is_default| InputDevice {
             id: id.into(),
             name: id.into(),
             channels: 1,
             is_default,
         };
-        let source = |id: &str| TrackSource {
+        vec![
+            device(COMPUTER_SOUND, false),
+            device("a", false),
+            device("b", true),
+            device("c", false),
+        ]
+    }
+
+    fn source(id: &str) -> TrackSource {
+        TrackSource {
             device_id: id.into(),
             separate_channels: false,
             participant: None,
+        }
+    }
+
+    #[test]
+    fn the_first_connected_microphone_of_the_settings_is_used() {
+        let devices = devices();
+        let wanted = [
+            source(COMPUTER_SOUND),
+            source("gone"),
+            source("c"),
+            source("a"),
+        ];
+        assert_eq!(in_turn(&wanted, &devices), ["c", "c", "b", "a"]);
+        assert_eq!(in_turn(&wanted[..2], &devices), ["b", "b", "a", "c"]);
+        assert_eq!(in_turn(&[], &devices[..2]), ["a", "a"]);
+        assert!(in_turn(&wanted, &devices[..1]).is_empty());
+    }
+
+    #[test]
+    fn another_microphone_is_taken_if_the_chosen_one_fails() {
+        let devices = devices();
+        let ids = in_turn(&[source("c")], &devices);
+        let try_all = |works: &dyn Fn(&str, usize) -> bool, code: ErrorCode| {
+            let mut tried = vec![];
+            let result = first_that_opens(&ids, |id| {
+                tried.push(id.to_owned());
+                match works(id, tried.len()) {
+                    true => Ok(id.to_owned()),
+                    false => Err(AppError::new(code, format!("no {id}"))),
+                }
+            });
+            (result, tried)
         };
-        let devices = [device("a", false), device("b", true), device("c", false)];
-        let wanted = [source("gone"), source("c"), source("a")];
-        assert_eq!(choose(&wanted, &devices), Some("c"));
-        assert_eq!(choose(&wanted[..1], &devices), Some("b"));
-        assert_eq!(choose(&[], &devices[..1]), Some("a"));
-        assert_eq!(choose(&wanted, &[]), None);
+        let gone = ErrorCode::DeviceUnavailable;
+        assert_eq!(try_all(&|_, _| true, gone).1, ["c"]);
+        assert_eq!(try_all(&|_, n| n == 2, gone).0.unwrap(), "c");
+        assert_eq!(try_all(&|id, _| id != "c", gone).0.unwrap(), "b");
+        assert_eq!(try_all(&|id, _| id == "a", gone).0.unwrap(), "a");
+        let (result, tried) = try_all(&|_, _| false, gone);
+        assert_eq!(tried, ["c", "c", "b", "a"]);
+        assert_eq!(result.unwrap_err().message, "no c");
+        let (result, tried) = try_all(&|_, _| false, ErrorCode::PermissionDenied);
+        assert!(result.is_err() && tried.len() == 1);
+        let none = first_that_opens(&[], |_| Ok(()));
+        assert_eq!(none.unwrap_err().code, gone);
     }
 
     #[test]

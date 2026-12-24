@@ -10,6 +10,10 @@ export function actionName(action: FloatAction, recording: FloatRecording | null
       return recording ? "Open Notetaker" : "Start Notetaker";
     case "quick_notes":
       return "Quick Notes";
+    case "paste_last":
+      return "Paste Last Dictation";
+    case "rewrite":
+      return "Change Selected Text";
   }
 }
 

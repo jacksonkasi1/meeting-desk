@@ -59,6 +59,11 @@ pub struct FloatingSettings {
     pub dictate: Option<Shortcut>,
     pub notetaker: Option<Shortcut>,
     pub quick_notes: Option<Shortcut>,
+    /// Types the last dictation again.
+    pub paste_last: Option<Shortcut>,
+    /// Changes the selected text by what is said. Only a chosen shortcut makes
+    /// it read one.
+    pub rewrite: Option<Shortcut>,
     /// Set by the app: Accessibility was allowed once, so an update took it
     /// away.
     pub accessibility_was_allowed: bool,
@@ -83,6 +88,8 @@ impl Default for FloatingSettings {
             }),
             notetaker: option(46),   // M
             quick_notes: option(12), // Q
+            paste_last: None,
+            rewrite: None,
             accessibility_was_allowed: false,
         }
     }
@@ -95,6 +102,8 @@ pub enum FloatAction {
     Dictate,
     Notetaker,
     QuickNotes,
+    PasteLast,
+    Rewrite,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -128,6 +137,10 @@ pub enum FloatForm {
     Call,
     /// Dictating.
     Live,
+    /// The text is on its way, which takes a moment.
+    Busy,
+    /// A question about a corrected word.
+    Learn,
     Card,
     /// A small round mark under the pointer.
     Dragged,
@@ -140,11 +153,39 @@ pub struct FloatStatus {
     pub form: FloatForm,
     pub place: FloatPlace,
     pub dictation: DictationStatus,
+    /// What is said now changes the selected text.
+    pub rewrites: bool,
+    pub learn: Option<LearnOffer>,
     /// Seconds change only while the control is open.
     pub recording: Option<FloatRecording>,
     /// Shown while nothing is dictated. A quiet offer waits on the buttons.
     pub call: Option<CallNotice>,
     pub shortcuts: Vec<ShortcutInfo>,
+}
+
+/// "Always write “Karthik”?"
+#[derive(Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LearnOffer {
+    pub word: String,
+    /// It is in the dictionary now, and can be taken out again.
+    pub added: bool,
+}
+
+impl fmt::Debug for LearnOffer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "LearnOffer({} bytes, {})", self.word.len(), self.added)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum LearnAnswer {
+    Add,
+    Undo,
+    Close,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -214,6 +255,8 @@ pub enum DictationStatus {
         id: u32,
         error: AppError,
         help: Option<DictationHelp>,
+        /// Dictating again may go better.
+        again: bool,
     },
 }
 
@@ -285,7 +328,11 @@ mod tests {
             settled: "marker".into(),
             partial: "marker".into(),
         };
-        assert!(!format!("{card:?} {words:?}").contains("marker"));
+        let offer = LearnOffer {
+            word: "marker".into(),
+            added: false,
+        };
+        assert!(!format!("{card:?} {words:?} {offer:?}").contains("marker"));
     }
 
     #[test]

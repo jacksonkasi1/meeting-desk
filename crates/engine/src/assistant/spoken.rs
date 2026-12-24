@@ -4,7 +4,7 @@
 
 use super::rewrite::digits;
 use super::{language, restyle, translate, Mind};
-use crate::dictation::form::takes_back;
+use crate::dictation::form::{are_points, takes_back};
 use crate::text::plain;
 use md_types::*;
 use std::collections::HashSet;
@@ -31,9 +31,11 @@ The text between <text> and </text> was dictated. Write it down in the style des
 /// A counted list the rules of `dictation::form` have missed: they know the
 /// usual words, but not everything speech recognition makes of them.
 const LAYOUT: &str = "\
-If the speaker counts points or names several separate things to do, write each one on a line of its own that begins with \"1. \", \"2. \" and so on, and leave out the counting words. They can be misheard: \"pile number one\" means \"point number one\". Otherwise write no list.
+If the speaker counts points or names several separate things to do, write each one on a line of its own that begins with \"1. \", \"2. \" and so on, and leave out the counting words. They can be misheard: \"pile number one\" means \"point number one\". Normal talk, opinions and stories are never a list, not even with \"first\" and \"second\"; write them as sentences.
 
-Example:
+Examples:
+\"first I think it works well second you see it still makes mistakes\" becomes
+First, I think it works well. Second, you see, it still makes mistakes.
 \"the pile number one I have to call the bank today and pile number two I have to send the report\" becomes
 1. I have to call the bank today.
 2. I have to send the report.
@@ -145,7 +147,7 @@ fn styled(mind: &mut Mind, text: &str, wish: &WritingSettings) -> Result<Option<
     };
     let new = mind.once(&prompt)?;
     let new = translate::without_opening(new.trim(), text).trim();
-    let new = new.trim_matches('"').trim();
+    let new = &*without_false_list(text, new.trim_matches('"').trim(), wish);
     Ok(is_restyled(text, new, wish, &own).then(|| new.to_owned()))
 }
 
@@ -222,6 +224,26 @@ fn is_restyled(before: &str, after: &str, wish: &WritingSettings, own: &str) -> 
     let new_list = had == 0 && has > 1 && wish.format;
     let listed = style == WritingStyle::Own || had == has || new_list;
     same && whole && listed
+}
+
+/// Prose in place of a list that nobody meant: the words can be right where
+/// only the form is wrong.
+fn without_false_list(before: &str, after: &str, wish: &WritingSettings) -> String {
+    let is_in_list = |line: &&str| without_mark(line) != *line;
+    let marked = || after.lines().map(str::trim).filter(is_in_list);
+    let own = wish.style == WritingStyle::Own;
+    if own || before.lines().any(|l| is_in_list(&l)) || are_points(marked().map(without_mark)) {
+        return after.to_owned();
+    }
+    let mut out = String::new();
+    for line in after.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        if !out.is_empty() {
+            let ends = out.ends_with(['.', '!', '?', '।', ',', ':', ';']);
+            out.push_str(if ends { " " } else { ". " });
+        }
+        out.push_str(without_mark(line));
+    }
+    out
 }
 
 /// A line of a list without its "1. " or "- ".
@@ -345,6 +367,32 @@ mod tests {
             ..clear
         };
         assert!(!is_restyled(said, list, &unformatted, ""));
+    }
+
+    #[test]
+    fn talk_a_model_made_a_list_of_becomes_prose_again() {
+        let clear = wish(WritingStyle::Polished);
+        let said = "first I think it works well second you see it makes mistakes";
+        let list = "1. I think it works well\n2. You see, it makes mistakes.";
+        let prose = "I think it works well. You see, it makes mistakes.";
+        assert_eq!(without_false_list(said, list, &clear), prose);
+        assert!(is_restyled(said, prose, &clear, ""));
+        for (said, list) in [
+            (
+                "call Asha and pay the rent",
+                "1. Call Asha.\n2. Pay the rent.",
+            ),
+            // One the rules have made, whatever is in it.
+            (
+                "1. I like it.\n2. It is new.",
+                "1. I like it.\n2. It is new.",
+            ),
+            ("I like it, it is new", "I like it.\n\nIt is new."),
+        ] {
+            assert_eq!(without_false_list(said, list, &clear), list);
+        }
+        let own = wish(WritingStyle::Own);
+        assert_eq!(without_false_list(said, list, &own), list);
     }
 
     #[test]

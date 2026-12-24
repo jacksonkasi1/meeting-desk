@@ -74,7 +74,7 @@ const REMINDERS: &[&[&str]] = &[&["remember", "to"], &["don't", "forget", "to"]]
 
 /// What tasks are usually about.
 #[rustfmt::skip]
-const ACTIONS: &[&str] = &[
+pub(super) const ACTIONS: &[&str] = &[
     "add", "announce", "apply", "approve", "arrange", "ask", "assign", "attend", "book", "bring",
     "build", "buy", "call", "cancel", "change", "charge", "check", "claim", "clean", "close",
     "collect", "complete", "confirm", "contact", "cook", "copy", "create", "delete", "deliver",
@@ -103,7 +103,7 @@ const SPEAKING: &[&str] = &[
     "wonder",
 ];
 /// The task is about what was said before, so the sentences belong together.
-const REFERS: &[&str] = &["it", "them", "him", "her"];
+pub(super) const REFERS: &[&str] = &["it", "them", "him", "her"];
 /// "We have to share more" is a wish for how things should be.
 const VAGUE: &[&str] = &[
     "more",
@@ -234,7 +234,7 @@ fn parts(sentence: &[String], joined: bool) -> Vec<&[String]> {
 }
 
 /// The sentence without "and then", if it says what has to be done.
-fn task(words: &[String]) -> Option<&[String]> {
+pub(super) fn task(words: &[String]) -> Option<&[String]> {
     if words.is_empty() || words.len() > LONGEST {
         return None;
     }
@@ -279,7 +279,7 @@ fn order(words: &[String]) -> usize {
 }
 
 /// How many words only say when.
-fn lead(words: &[String]) -> usize {
+pub(super) fn lead(words: &[String]) -> usize {
     let is = |at: usize, all: &[&str]| words.get(at).is_some_and(|w| all.contains(&&*plain(w)));
     let mut at = order(words);
     loop {

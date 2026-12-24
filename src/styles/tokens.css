@@ -51,11 +51,14 @@
 
   --picture-height: 320px; /* tallest picture among the notes */
   --picture-height-large: 70vh; /* and on its own */
+  --dock: 116px; /* kept free below a text for the bar that slides up there */
+  --notice: 108px; /* messages stay above the bars at the bottom, and above that bar too */
   --note-indent: 24px; /* lists and quotes among the notes */
 
   --scrim: rgb(22 22 22 / 0.22);
   --shadow-card: 0 0 0 1px rgb(0 0 0 / 0.07), 0 1px 2px rgb(23 23 23 / 0.03);
   --shadow-pop: 0 0 0 1px rgb(0 0 0 / 0.08), 0 16px 44px rgb(23 23 23 / 0.1), 0 2px 6px rgb(23 23 23 / 0.05);
+  --shadow-dock: 0 -8px 28px rgb(23 23 23 / 0.08);
   --shadow-modal: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 24px 64px rgb(0 0 0 / 0.22);
 
   --speaker-0: #6400e6;
@@ -162,6 +165,7 @@
   --scrim: rgb(0 0 0 / 0.4);
   --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.06);
   --shadow-pop: 0 0 0 0.5px rgb(255 255 255 / 0.14), 0 8px 28px rgb(0 0 0 / 0.5);
+  --shadow-dock: 0 -8px 28px rgb(0 0 0 / 0.36);
   --shadow-modal: 0 0 0 0.5px rgb(255 255 255 / 0.14), 0 24px 64px rgb(0 0 0 / 0.6);
 
   --speaker-0: #c398ff;
@@ -272,6 +276,7 @@
   --shadow-button: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 1px 2px rgb(0 0 0 / 0.12);
   --shadow-card: var(--shadow-card);
   --shadow-pop: var(--shadow-pop);
+  --shadow-dock: var(--shadow-dock);
   --shadow-modal: var(--shadow-modal);
 
   --text-micro: 11px;
@@ -319,7 +324,8 @@
   --container-search: 600px;
   --container-settings: 680px;
   --spacing-results: 420px; /* tallest list of what a search found */
-  --spacing-notice: 108px; /* messages stay above the bars and the question field at the bottom */
+  --spacing-dock: var(--dock);
+  --spacing-notice: var(--notice);
   --spacing-list: 340px; /* tallest open list */
   --spacing-dialog-top: clamp(24px, 10vh, 96px); /* gap above a dialog */
   --spacing-dialog-fit: calc(100vw - 48px);
@@ -349,6 +355,11 @@
   --animate-dialog-in: dialog-in 160ms ease-out;
   --animate-rise-in: rise-in 160ms ease-out; /* what appears at the bottom */
   --animate-sheet-in: sheet-in 180ms ease-out;
+  /* Panels beside a page and the bar below a text. `use-staying.ts` waits as long. */
+  --animate-panel-in: panel-in 200ms ease-out;
+  --animate-panel-out: panel-out 200ms ease-out forwards;
+  --animate-dock-in: dock-in 200ms ease-out;
+  --animate-dock-out: dock-out 200ms ease-out forwards;
   --animate-float-in: float-in 160ms ease-out;
   --animate-indeterminate: indeterminate 1.4s ease-in-out infinite;
   --animate-soft-pulse: soft-pulse 1.5s ease-in-out infinite;

@@ -18,8 +18,10 @@ pub async fn update_settings(app: AppHandle, settings: Settings) -> Result<Setti
         let state = app.state::<App>();
         let store = &state.engine.store;
         let current = store.settings()?;
+        let dictionary = checked_dictionary(settings.dictionary)?;
         let settings = Settings {
-            dictionary: checked_dictionary(settings.dictionary)?,
+            voice_shortcuts: checked_shortcuts(settings.voice_shortcuts, &dictionary)?,
+            dictionary,
             max_concurrent_jobs: settings.max_concurrent_jobs.clamp(1, 2),
             ..settings
         };

@@ -9,6 +9,7 @@ import type {
   FloatForm,
   FloatPoint,
   FloatStatus,
+  LearnAnswer,
   Shortcut,
   ShortcutInfo,
 } from "@/types";
@@ -24,6 +25,8 @@ export const float = {
   menu: (action: FloatAction | null) => call<null>("float_menu", { action }),
   /** The pointer moved 4 px while pressed. Rust follows it from here. */
   drag: () => call<null>("float_drag"),
+  /** Whether a corrected word goes into the dictionary. */
+  learn: (answer: LearnAnswer) => call<null>("float_learn", { answer }),
   answerCall: (id: number, yes: boolean) => call<null>("answer_call_notice", { id, yes }),
 };
 

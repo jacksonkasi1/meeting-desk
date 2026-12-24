@@ -30,9 +30,11 @@ export function FileBlock({ node, selected, extension, deleteNode, editor }: Rea
       <IconButton data-main label="Save a Copy" onClick={save} className="size-7 [&_svg]:size-4">
         <Download />
       </IconButton>
-      <IconButton label={`Remove ${name}`} hint="Remove" onClick={remove} className="size-7 [&_svg]:size-4">
-        <X />
-      </IconButton>
+      {editor.isEditable && (
+        <IconButton label={`Remove ${name}`} hint="Remove" onClick={remove} className="size-7 [&_svg]:size-4">
+          <X />
+        </IconButton>
+      )}
     </NodeViewWrapper>
   );
 }

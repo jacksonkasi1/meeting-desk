@@ -7,4 +7,8 @@ export type DictationStatus = { "phase": "idle" } | { "phase": "starting", id: n
 /**
  * Until the key is let go.
  */
-held: boolean, waitingForModel: boolean, } | { "phase": "finishing", id: number, } | { "phase": "done", id: number, } | { "phase": "card", id: number, text: string, copied: boolean, why: NotTyped | null, } | { "phase": "failed", id: number, error: AppError, help: DictationHelp | null, };
+held: boolean, waitingForModel: boolean, } | { "phase": "finishing", id: number, } | { "phase": "done", id: number, } | { "phase": "card", id: number, text: string, copied: boolean, why: NotTyped | null, } | { "phase": "failed", id: number, error: AppError, help: DictationHelp | null, 
+/**
+ * Dictating again may go better.
+ */
+again: boolean, };

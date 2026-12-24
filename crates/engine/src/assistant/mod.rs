@@ -8,6 +8,7 @@
 mod chat;
 mod each;
 mod fetch;
+pub(crate) mod instruct;
 mod kind;
 mod language;
 mod library;

@@ -118,7 +118,7 @@ it.each<[NotTyped, RegExp, string | null]>([
 it("shows a failure with one button", async () => {
   await open({
     form: "card",
-    dictation: { phase: "failed", id: 1, error: { code: "internal", message: "Meeting Desk may not use the microphone.", action: null }, help: "allow_microphone" },
+    dictation: { phase: "failed", id: 1, error: { code: "internal", message: "Meeting Desk may not use the microphone.", action: null }, help: "allow_microphone", again: true },
   });
   fireEvent.click(button("Open Settings"));
   expect(backend.called("dictation_help")).toEqual([{ help: "allow_microphone" }]);
@@ -152,4 +152,34 @@ it("reports a taller window before it grows, and a lower one after", async () =>
 
 it.each([["⌥", "⌥ Opt"], ["⌥M", "Opt+M"], ["⇧⌘D", "Shift+Cmd+D"], ["⌃⌥⇧M", "⌃⌥⇧M"], ["F6", "F6"], ["Right ⌥", "Right ⌥"]])("says %s as %s", (label, words) => {
   expect(keysInWords(label)).toBe(words);
+});
+
+it("shows a small circle while the words are on their way", async () => {
+  await open({ form: "busy", dictation: { phase: "finishing", id: 1 } });
+  expect(screen.getByRole("status", { name: "Writing your words" })).toBeInTheDocument();
+  expect(screen.queryByRole("button")).toBeNull();
+});
+
+it("offers a corrected word, and a way back after adding it", async () => {
+  await open({ form: "learn", learn: { word: "Karthik", added: false } });
+  expect(screen.getByRole("status")).toHaveTextContent("Always write “Karthik”?");
+  fireEvent.click(button("Add"));
+  await show({ form: "learn", learn: { word: "Karthik", added: true } });
+  expect(screen.getByRole("status")).toHaveTextContent("Added “Karthik”");
+  fireEvent.click(button("Undo"));
+  fireEvent.click(button("Not now"));
+  expect(backend.called("float_learn")).toEqual([{ answer: "add" }, { answer: "undo" }, { answer: "close" }]);
+  const { violations } = await axe.run(document.body, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } });
+  expect(violations.map((v) => v.id)).toEqual([]);
+});
+
+it("says that the words change the selected text, and why that did not begin", async () => {
+  await open({ ...live(LISTENING), rewrites: true });
+  expect(screen.getByText("Say how to change the selected text")).toBeInTheDocument();
+  await show({
+    form: "card",
+    dictation: { phase: "failed", id: 2, error: { code: "invalid_input", message: "No text is selected.", action: "Select text first." }, help: null, again: false },
+  });
+  expect(screen.getByText("Select text first.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Try Again" })).toBeNull();
 });

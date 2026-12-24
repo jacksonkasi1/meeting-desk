@@ -114,3 +114,16 @@ it("takes a side button of the mouse", async () => {
   await user.click(screen.getByRole("switch", { name: "Silence other sounds" }));
   await waitFor(() => expect(floating().hush).toBe(false));
 });
+
+it("pastes the last dictation and changes selected text only with a shortcut of one's own", async () => {
+  const user = await open();
+  expect(field("Paste Last Dictation")).toHaveTextContent("None");
+  await user.click(field("Change Selected Text"));
+  press("keyDown", { code: "KeyM", altKey: true });
+  expect(screen.getByText("You use this for Notetaker.")).toBeVisible();
+  press("keyDown", { code: "KeyR", altKey: true });
+  await waitFor(() => expect(floating().rewrite).toEqual({ kind: "keys", modifiers: ["option"], code: 15 }));
+  await user.click(field("Paste Last Dictation"));
+  press("keyDown", { code: "KeyV", altKey: true });
+  await waitFor(() => expect(floating().pasteLast).toEqual({ kind: "keys", modifiers: ["option"], code: 9 }));
+});

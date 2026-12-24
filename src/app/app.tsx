@@ -5,6 +5,7 @@ import { Sidebar } from "@/app/sidebar";
 import { TopBar } from "@/app/top-bar";
 import { useShortcuts } from "@/app/use-shortcuts";
 import { ScreenGuard } from "@/components/screen-guard";
+import { SidePanelSlot } from "@/components/side-panel-slot";
 import { Brief } from "@/components/ui/brief";
 import { Button } from "@/components/ui/button";
 import { ErrorNote } from "@/components/ui/note";
@@ -67,6 +68,7 @@ export function App() {
               </ScreenGuard>
             </main>
           )}
+          <SidePanelSlot />
           <ScreenGuard>
             <Assistant />
           </ScreenGuard>

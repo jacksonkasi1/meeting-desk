@@ -8,6 +8,7 @@ pub mod ai_apps;
 pub mod assistant;
 pub mod audio;
 pub mod calls;
+pub mod dictation;
 pub mod dictionary;
 pub mod error;
 pub mod floating;
@@ -19,12 +20,14 @@ pub mod provider;
 pub mod quick_note;
 pub mod settings;
 pub mod summary;
+pub mod voice_shortcut;
 pub mod writing;
 
 pub use ai_apps::*;
 pub use assistant::*;
 pub use audio::*;
 pub use calls::*;
+pub use dictation::*;
 pub use dictionary::*;
 pub use error::*;
 pub use floating::*;
@@ -36,6 +39,7 @@ pub use provider::*;
 pub use quick_note::*;
 pub use settings::*;
 pub use summary::*;
+pub use voice_shortcut::*;
 pub use writing::*;
 
 /// All pipeline audio is 16 kHz mono signed 16-bit PCM, the input rate of the

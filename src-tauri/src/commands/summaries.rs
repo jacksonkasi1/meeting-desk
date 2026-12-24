@@ -64,6 +64,16 @@ pub async fn save_summary_document(
     .await
 }
 
+/// All that an earlier summary says. Changes nothing.
+#[tauri::command]
+pub async fn summary_version(app: AppHandle, meeting_id: String, id: i64) -> Result<Value> {
+    blocking(move || {
+        let store = &app.state::<App>().engine.store;
+        store.summary_version(&meeting_id, id)
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn restore_summary_version(
     app: AppHandle,

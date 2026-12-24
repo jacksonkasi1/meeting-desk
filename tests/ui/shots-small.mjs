@@ -19,6 +19,12 @@ const window = (path, frame, scenario) => (act = () => undefined, more = {}) => 
   ...more,
 });
 
+const readFirst = async (page) => {
+  await page.getByRole("complementary", { name: "Earlier versions" }).getByRole("listitem").first().getByRole("button").click();
+  await page.getByRole("region", { name: /^Note from/ }).waitFor();
+  await page.waitForTimeout(300);
+};
+
 const quick = window("quick-notes.html", [500, 420], "quick-notes");
 const large = { frame: [900, 700] };
 const least = { frame: [400, 320] };
@@ -36,6 +42,10 @@ const QUICK = {
   "quick-08-menu": quick(right("Vendor call")),
   "quick-09-attach": quick(attach),
   "quick-10-history": quick(press("Earlier versions")),
+  "quick-10b-history-large": quick(then(press("Make larger"), press("Earlier versions")), large),
+  "quick-10c-history-small-window": quick(press("Earlier versions"), least),
+  "quick-10d-history-read": quick(then(press("Earlier versions"), readFirst)),
+  "quick-10e-history-read-large": quick(then(press("Make larger"), press("Earlier versions"), readFirst), large),
   "quick-11-deleted": quick(press("Delete note")),
   "quick-12-many": quick(async (p) => {
     for (const words of ["Parking", "Ideas for the offsite", "Numbers from Priya"]) {
@@ -72,6 +82,7 @@ const NOTETAKER = {
   "taker-13-small-window": taker(undefined, smallest),
   "taker-14-small-transcript": taker(tab("Transcript"), smallest),
   "taker-15-dictating": taker(then(press("Dictate into my notes"), wait(900))),
+  "taker-17-ai": taker(press("Transforms")),
   "taker-16-live-waiting": taker(tab("Transcript"), { scenario: "live-starting" }),
 };
 

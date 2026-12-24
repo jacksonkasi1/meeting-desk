@@ -2,6 +2,36 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/jacksonkasi1/meeting-desk/releases).
 
+## 0.7.0 (24 December 2026)
+
+### Added
+
+- **Emoji and tags.** Say "heart emoji", "tag Priya" or "slash chart" and the sign is written, also in lists. You can turn it off.
+- **Voice shortcuts.** Save a longer text, such as your address or signature, and say a few words to write it. Several work in one dictation, while you keep talking. For a shortcut of one word, say "insert" before it.
+- **Learn words I correct.** Correct a name right after dictating it, or in a transcript, and Meeting Desk offers to always write it that way. The offer goes after three seconds, and nothing is saved unless you choose **Add**. Next time a name that sounds the same is corrected too. For this, Meeting Desk looks for up to 30 seconds at the text field it typed into, never at password fields, terminals, code editors or password managers. You can turn it off in **Settings › Dictation**.
+- **Send by voice.** End with "send it" and Return is pressed for you, never in terminals or code editors. Off until you turn it on.
+- **A style for each app.** With **Writing style** on, give Mail another style than your chat app.
+- **Change Selected Text.** Select text in any app, press your shortcut and say what to do, such as "make this shorter". Needs a model for summaries. Choose the shortcut in **Settings › Dictation**.
+- **Paste Last Dictation**, in the menu of the floating button and as a shortcut.
+- **History.** Keep what you dictate, search it, copy it or delete it. Off until you turn it on, encrypted, at most 500 dictations and 30 days.
+
+- **Read an earlier version first.** Choose one in the history of a summary or a Quick Note and it opens in full, with the changes marked. Nothing changes until you choose **Bring back**.
+
+### Changed
+
+- **The AI field** of a meeting now slides up at the bottom of the page, above the line, with its suggestions on top. Suggested changes are accepted or rejected in the same place. Close it or press Esc and the small buttons come back.
+- **History** opens as a sidebar on the right instead of a small pop-up, and the page makes room for it.
+- **A small circle** shows that your words are on their way, in place of the wide bar. If they are ready at once, you won't see it.
+- If the microphone you chose can't be opened, dictation uses another one.
+
+### Fixed
+
+- **Ordinary talk is no longer made into a list** only because it has words such as "first" and "second". A list needs things to do or names of things, or that you say "point one, point two". What you say after the last point becomes a paragraph of its own.
+- A last point with "then" but without a number, such as "Then dinner", is now part of the list.
+- Two dictations one after the other no longer stick together. After a list, the next one begins on a new line.
+- "First call the bank, second send the report" is a list without a pause after "first", and "Monday, sorry, Tuesday at five" is corrected also in the middle of a sentence.
+- "Emoji" is understood when it is misheard, such as "Moj".
+
 ## 0.6.0 (24 December 2026)
 
 ### Added

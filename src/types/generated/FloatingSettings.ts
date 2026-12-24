@@ -16,6 +16,15 @@ sounds: boolean,
  */
 hush: boolean, place: FloatPlace, dictate: Shortcut | null, notetaker: Shortcut | null, quickNotes: Shortcut | null, 
 /**
+ * Types the last dictation again.
+ */
+pasteLast: Shortcut | null, 
+/**
+ * Changes the selected text by what is said. Only a chosen shortcut makes
+ * it read one.
+ */
+rewrite: Shortcut | null, 
+/**
  * Set by the app: Accessibility was allowed once, so an update took it
  * away.
  */

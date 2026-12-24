@@ -1,9 +1,11 @@
 import { type Editor, EditorContent } from "@tiptap/react";
-import { type ClipboardEvent, type KeyboardEvent, type MouseEvent, type ReactNode, useEffect } from "react";
+import { type ClipboardEvent, type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useRef } from "react";
 import { ErrorNote } from "@/components/ui/note";
 import { cn } from "@/lib/cn";
 import type { TextKey } from "@/stores/texts";
 import type { AppError } from "@/types";
+import { useVersionPage } from "../versions/use-version-page";
+import { VersionPage } from "../versions/version-page";
 import { WritingTools } from "../tools/writing-tools";
 import { InsertButton } from "./insert-button";
 import { InsertMenu } from "./insert-menu";
@@ -61,6 +63,9 @@ function Page({ editor, textKey, className, children, tools, asked }: NotesEdito
   const menu = useInsertMenu(editor, textKey);
   const editing = useLinkEditing(editor);
   const { writable, takeBack } = useWritable(editor, textKey);
+  const page = useRef<HTMLDivElement>(null);
+  const { version, returned } = useVersionPage(textKey, page);
+  const writing = writable && !version;
   useReportFocus(editor, textKey);
   useSurface(editor, textKey);
   useDictation(editor, textKey);
@@ -93,22 +98,26 @@ function Page({ editor, textKey, className, children, tools, asked }: NotesEdito
   };
 
   return (
-    <div className={cn("flex min-h-full flex-col", className)}>
-      <EditorContent
-        editor={editor}
-        onKeyDownCapture={onKeyDownCapture}
-        onKeyDown={onKeyDown}
-        onClickCapture={onClickCapture}
-        onPasteCapture={onPasteCapture}
-      />
-      {children}
-      {/* The rest of the page. The keyboard reaches the text itself. */}
+    <div ref={page} className={cn("flex min-h-full flex-col", className)}>
+      {version && <VersionPage key={version.id} version={version} />}
+      {/* The editor itself stays, with its cursor and what can be undone. */}
+      <div hidden={!!version} className={cn(returned && "animate-fade-in")}>
+        <EditorContent
+          editor={editor}
+          onKeyDownCapture={onKeyDownCapture}
+          onKeyDown={onKeyDown}
+          onClickCapture={onClickCapture}
+          onPasteCapture={onPasteCapture}
+        />
+        {children}
+      </div>
+      {/* The rest of the page, with room for the tools. The keyboard reaches the text itself. */}
       <div
         aria-hidden
-        onClick={() => (writable ? editor.commands.focus("end") : takeBack())}
-        className="min-h-10 flex-1 cursor-text"
+        onClick={() => (writing ? editor.commands.focus("end") : !version && takeBack())}
+        className={cn("min-h-dock flex-1", !version && "cursor-text")}
       />
-      {writable ? (
+      {writing && (
         <>
           <InsertButton editor={editor} />
           <InsertMenu editor={editor} menu={menu} />
@@ -117,8 +126,10 @@ function Page({ editor, textKey, className, children, tools, asked }: NotesEdito
           {editing.link && (
             <LinkEditor editor={editor} link={editing.link} onSave={editing.save} onClose={editing.close} />
           )}
-          <WritingTools editor={editor} textKey={textKey} onLink={editing.start} more={tools} />
         </>
+      )}
+      {writable ? (
+        <WritingTools editor={editor} textKey={textKey} onLink={editing.start} hidden={!!version} more={tools} />
       ) : (
         <Elsewhere onTakeBack={takeBack} />
       )}

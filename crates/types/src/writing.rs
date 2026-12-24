@@ -30,6 +30,34 @@ pub struct WritingSettings {
     pub style: WritingStyle,
     /// How the text should look, in the person's own words.
     pub own_style: String,
+    /// Emoji, tags and commands by their name: "pizza emoji".
+    pub symbols: bool,
+    /// "Send it" at the end presses Return.
+    pub send_by_voice: bool,
+    /// Another style where one of these apps is in front.
+    pub app_styles: Vec<AppStyle>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct AppStyle {
+    /// Bundle id.
+    pub app: String,
+    pub name: String,
+    pub style: WritingStyle,
+}
+
+/// An app that runs now, to choose from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct RunningApp {
+    /// Bundle id.
+    pub app: String,
+    pub name: String,
+    /// As a data URL.
+    pub icon: Option<String>,
 }
 
 impl Default for WritingSettings {
@@ -40,6 +68,9 @@ impl Default for WritingSettings {
             restyle: true,
             style: WritingStyle::default(),
             own_style: String::new(),
+            symbols: true,
+            send_by_voice: false,
+            app_styles: vec![],
         }
     }
 }
@@ -53,6 +84,9 @@ struct Saved {
     restyle: bool,
     style: WritingStyle,
     own_style: String,
+    symbols: bool,
+    send_by_voice: bool,
+    app_styles: Vec<AppStyle>,
 }
 
 impl Default for Saved {
@@ -63,6 +97,9 @@ impl Default for Saved {
             restyle: true,
             style: WritingStyle::default(),
             own_style: String::new(),
+            symbols: true,
+            send_by_voice: false,
+            app_styles: vec![],
         }
     }
 }
@@ -83,6 +120,9 @@ impl From<Saved> for WritingSettings {
             restyle: old || saved.restyle,
             style: saved.style,
             own_style: saved.own_style,
+            symbols: saved.symbols,
+            send_by_voice: saved.send_by_voice,
+            app_styles: saved.app_styles,
         }
     }
 }
@@ -91,6 +131,16 @@ impl WritingSettings {
     /// A style of one's own that was never described changes nothing.
     pub fn has_style(&self) -> bool {
         self.restyle && (self.style != WritingStyle::Own || !self.own_style.trim().is_empty())
+    }
+
+    /// As they are for this app. Its own style only has a place where words
+    /// are put into a style at all.
+    pub fn for_app(mut self, app: Option<&str>) -> Self {
+        let own = self.app_styles.iter().find(|s| Some(&*s.app) == app);
+        if let Some(own) = own {
+            self.style = own.style;
+        }
+        self
     }
 
     pub fn is_on(&self) -> bool {
@@ -117,5 +167,31 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(read(&serde_json::to_string(&off).unwrap()), off);
+    }
+
+    #[test]
+    fn an_app_has_its_own_style() {
+        let settings = WritingSettings {
+            app_styles: vec![AppStyle {
+                app: "com.example.chat".into(),
+                name: "Chat".into(),
+                style: WritingStyle::Casual,
+            }],
+            ..Default::default()
+        };
+        let style = |app| settings.clone().for_app(app).style;
+        assert_eq!(style(Some("com.example.chat")), WritingStyle::Casual);
+        assert_eq!(style(Some("com.example.mail")), WritingStyle::Polished);
+        assert_eq!(style(None), WritingStyle::Polished);
+        let off = WritingSettings {
+            restyle: false,
+            ..settings.clone()
+        };
+        assert!(!off.for_app(Some("com.example.chat")).has_style());
+        let json = serde_json::to_string(&settings).unwrap();
+        assert_eq!(
+            serde_json::from_str::<WritingSettings>(&json).unwrap(),
+            settings
+        );
     }
 }

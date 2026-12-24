@@ -15,6 +15,23 @@ export const settingsCommands: Commands = {
     bus.emit("settings-changed");
     return state.settings;
   },
+  list_dictations: (state, { query }) => {
+    const text = String(query ?? "").toLowerCase();
+    return state.dictations.filter((d) => [d.text, d.spoken, d.app].some((part) => part?.toLowerCase().includes(text)));
+  },
+  delete_dictation: (state, { id }) => {
+    state.dictations = state.dictations.filter((d) => d.id !== id);
+    return null;
+  },
+  clear_dictations: (state) => {
+    state.dictations = [];
+    return null;
+  },
+  running_apps: () => [
+    { app: "com.apple.mail", name: "Mail", icon: null },
+    { app: "com.apple.Notes", name: "Notes", icon: null },
+  ],
+  corrected_word: (state) => state.corrected,
   system_info: (state) => state.info,
   choose_storage_folder: (state) => {
     state.settings.storagePath = state.info.storagePath = "/Volumes/Secure/Meetings";

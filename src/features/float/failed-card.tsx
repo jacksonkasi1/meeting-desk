@@ -13,9 +13,9 @@ interface FailedCardProps {
   onHeight: (height: number) => void;
 }
 
-/** One sentence and the one button that leads on. */
+/** What went wrong, and the one button that leads on. */
 export function FailedCard({ place, status, pointed, onHeight }: FailedCardProps) {
-  const { error, help } = status;
+  const { error, help, again } = status;
   return (
     <Card
       place={place}
@@ -23,7 +23,7 @@ export function FailedCard({ place, status, pointed, onHeight }: FailedCardProps
       title={error.message}
       pointed={pointed}
       onHeight={onHeight}
-      actions={
+      actions={(help || again) && (
         <FloatButton
           point="help"
           pointed={pointed}
@@ -32,7 +32,9 @@ export function FailedCard({ place, status, pointed, onHeight }: FailedCardProps
         >
           {help ? HELP_LABEL[help] : "Try Again"}
         </FloatButton>
-      }
-    />
+      )}
+    >
+      {!help && error.action && <p className="mt-1 text-caption text-float-muted">{error.action}</p>}
+    </Card>
   );
 }

@@ -10,6 +10,7 @@ const CONTROL: &[&str] = &[
     "float_press",
     "float_menu",
     "float_drag",
+    "float_learn",
     "dictation_cancel",
     "dictation_keep",
     "dictation_dismiss",

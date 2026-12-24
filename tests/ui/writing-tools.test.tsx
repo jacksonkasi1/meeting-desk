@@ -116,8 +116,8 @@ it("saves a summary that a person changes, and brings the written one back", asy
   expect(await screen.findByText(/^Edited by you/)).toBeVisible();
 
   await user.click(await tools().findByRole("button", { name: "Earlier summaries" }));
-  expect(await screen.findByText(/^As written/)).toBeVisible();
-  await user.click(button("Bring back"));
+  await user.click(await screen.findByText(/^As written/));
+  await user.click(await screen.findByRole("button", { name: "Bring back" }));
   const it = await summaryEditor();
   await waitFor(() => expect(it.getText()).not.toContain("Changed by me."));
   expect(saved()).toHaveLength(1);

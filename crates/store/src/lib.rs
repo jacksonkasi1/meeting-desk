@@ -8,6 +8,7 @@ mod audio;
 mod block;
 mod crypto;
 mod db;
+mod dictations;
 mod edits;
 mod error;
 mod folders;

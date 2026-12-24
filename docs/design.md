@@ -31,7 +31,10 @@ Every colour, size, radius and shadow comes from `src/styles/tokens.css` or Tail
 
 - Movement takes 100 to 180 ms and uses the `animate-…` tokens. With reduced motion there is none.
 - Every screen is a `@container` and works from 420 px, because the Assistant can stand beside it. The Assistant never lies over the page: in a small window the sidebar shrinks to icons to make room (`panelSpace`). Use container queries (`@xl:`), never those of the window.
-- A panel at the side uses `useResizable` with `ResizeHandle`: pointer, arrows, double-click to reset, remembered. The preview of the meetings can be hidden, and gives way to the Assistant.
+- A panel beside a page is a `SidePanel` (`components/side-panel.tsx`) with a `PanelHeader`: the Assistant, and the earlier versions of a text. It slides in, the page makes room, and what is inside keeps its width meanwhile. Only in a small window of its own (`@container/desk`) it lies over the page.
+- There is one side panel at a time (`stores/side-panel.ts`): opening one closes the other. A feature draws its panel into the `SidePanelSlot` of the window. The panel takes the keyboard when it opens; Escape or its button closes it and gives the keyboard back to the button that opened it.
+- Its width comes from `useResizable` with `ResizeHandle`: pointer, arrows, double-click to reset, remembered. The preview of the meetings can be hidden, and gives way to the Assistant.
+- What slides away stays drawn for as long as that takes (`useStaying`, `Kept`), but can no longer be reached.
 
 - The window itself never scrolls; only the lists inside the page and the Assistant do. The header of a meeting stays. `overflow-y-auto` also holds the `sr-only` parts inside it (`index.css`). `screenshots.mjs` fails when something makes the frame taller.
 - Scroll bars are one rule for all, `scroll-bars.css`: nothing at rest, a thin thumb while the pointer is over the list or it moves. Use `overflow-y-auto`, and `gutter` where a header has to line up with a list.
@@ -71,7 +74,9 @@ Every colour, size, radius and shadow comes from `src/styles/tokens.css` or Tail
 
 ## Notes
 
-- My notes is a blank page: one line of placeholder, no Save button, and no toolbar until a person opens one with the round buttons at its lower edge. The summary is written in the same way. It never takes the keyboard by itself.
+- My notes is a blank page: one line of placeholder, no Save button, and no toolbar: a few round buttons float at its lower edge. The summary is written in the same way. It never takes the keyboard by itself.
+- What changes the words with AI is a bar docked at the lower edge (`Dock`), as wide as the text and directly above the line at the foot of the page. The round buttons glide away while it is open and come back with Escape. A suggested change is decided in the same place. `--dock` is the room that is always free below the last line, so the text never moves and its end can be read.
+- An earlier version is read before it is brought back (`VersionPage`): it stands in place of the text, with one line above it that says from when it is, **Bring back** and a way back. Changed lines have the colours of a suggested change; when hardly anything is the same, or a picture or file differs, it is shown plain. The round buttons are away meanwhile, nothing can be typed, and nothing is saved. Where the list covers the page, it is read inside the list.
 - The words on the screen are always the newest. A save, a slow answer or a change event never replaces them. A failed save is one quiet line, and is tried again.
 - `stores/notes.ts` is the only place that saves. Notes that are not saved yet stay there after the page closes.
 - Web addresses open through `openLink`; they are never real links in the page.
@@ -84,7 +89,7 @@ Every colour, size, radius and shadow comes from `src/styles/tokens.css` or Tail
 | Folder | Holds |
 |---|---|
 | `components/ui` | Controls without knowledge of meetings: `Button`, `IconButton`, `ActionMenu`, `ContextMenu`, `ResizeHandle`, `Card`, `RowGroup` and `Row`, `Tabs`, `Popover`, `DraftInput`, `SearchInput`, `Select`, `Switch`, `Dialog`, `Sheet`, `Menu`, `Note`, `Disclosure` |
-| `components` | Parts used by several features: `Page`, `StatusLabel`, `EmptyState`, `StageProgress` (what is being done, how far) |
+| `components` | Parts used by several features: `Page`, `StatusLabel`, `EmptyState`, `SidePanel`, `StageProgress` (what is being done, how far) |
 | `features/<name>` | One screen or flow. Imports from another feature only if there is no sensible shared home |
 | `hooks`, `stores`, `lib`, `services` | Logic without markup |
 

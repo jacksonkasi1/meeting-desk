@@ -366,7 +366,7 @@ fn everything(f: &Fixture) -> Vec<(String, String, Vec<String>)> {
         .prepare(
             "SELECT name, sql FROM sqlite_master WHERE type = 'table'
              AND name NOT LIKE 'quick_%' AND name NOT LIKE 'sqlite_%'
-             AND name <> 'trash_clock' ORDER BY name",
+             AND name NOT IN ('trash_clock', 'dictations') ORDER BY name",
         )
         .unwrap();
     let tables: Vec<(String, String)> = tables
@@ -436,7 +436,7 @@ fn a_database_from_0_3_0_opens_unchanged() {
                DROP TABLE quick_note_texts; DROP TABLE quick_note_versions;
                DROP TABLE quick_note_pictures; DROP TABLE quick_note_files;
                DROP TABLE quick_notes; DROP TABLE quick_desk;
-               DROP TABLE trash_clock; DROP INDEX meetings_trashed;
+               DROP TABLE trash_clock; DROP TABLE dictations; DROP INDEX meetings_trashed;
                ALTER TABLE meetings DROP COLUMN trashed_at_ms;
                ALTER TABLE meetings DROP COLUMN trashed_count_ms;
                ALTER TABLE folders DROP COLUMN icon;

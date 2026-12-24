@@ -83,8 +83,8 @@ function ActiveRecording({ status }: { status: RecordingStatus }) {
         </TabPanel>
       </WorkspaceBody>
       <TabPanel value="notes" className={PANEL}>
-        <div className={`${workspaceColumn(sideBySide)} flex min-h-full flex-col pt-6 pb-6`}>
-          <NotesPage meetingId={status.meetingId} className="flex-1 pb-6" />
+        <div className={`${workspaceColumn(sideBySide)} flex min-h-full flex-col pt-6`}>
+          <NotesPage meetingId={status.meetingId} className="flex-1" />
         </div>
       </TabPanel>
       <RecordingBar status={status} />

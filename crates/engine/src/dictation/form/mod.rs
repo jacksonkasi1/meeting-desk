@@ -8,14 +8,18 @@ mod corrected;
 mod lists;
 mod named;
 mod numbers;
+mod points;
+pub(crate) mod symbols;
 mod tasks;
 
 pub(crate) use corrected::takes_back;
+pub(crate) use points::are_points;
 
 /// Words that tell English from what else is written in Latin letters: "um" is
 /// a word in German and Portuguese.
 const ENGLISH: &[&str] = &[
     "the", "is", "and", "have", "you", "we", "to", "of", "my", "this", "that", "it", "are", "with",
+    "let's",
 ];
 /// Said twice by mistake. Only words that nobody doubles on purpose: "had had",
 /// "very very", "long long" and "bye bye" can be meant, and so can a name.

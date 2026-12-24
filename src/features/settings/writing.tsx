@@ -5,16 +5,10 @@ import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { ChooseSummaryModel } from "@/features/summary/summary-buttons";
 import { useSummaryModelMissing } from "@/stores/models";
-import type { WritingSettings as Writing, WritingStyle } from "@/types";
+import type { WritingSettings as Writing } from "@/types";
+import { AppStyles } from "./app-styles";
 import type { PanelProps } from "./panel";
-
-const STYLES: { value: WritingStyle; label: string }[] = [
-  { value: "polished", label: "Clear" },
-  { value: "professional", label: "Professional" },
-  { value: "casual", label: "Casual" },
-  { value: "short", label: "Short" },
-  { value: "own", label: "My own" },
-];
+import { STYLES } from "./writing-styles";
 
 /** As much as the model is given. */
 const MOST = 1000;
@@ -23,7 +17,7 @@ const MOST = 1000;
 export function WritingSettings({ settings: { writing }, update }: PanelProps) {
   const missing = useSummaryModelMissing();
   const change = (patch: Partial<Writing>) => update({ writing: { ...writing, ...patch } });
-  const { format, fixGrammar, restyle, style, ownStyle } = writing;
+  const { format, fixGrammar, restyle, style, ownStyle, symbols, sendByVoice, appStyles } = writing;
   return (
     <RowGroup
       title="Dictated text"
@@ -34,6 +28,18 @@ export function WritingSettings({ settings: { writing }, update }: PanelProps) {
         description="Makes a list of points and tasks, writes numbers as digits, and leaves out “uh” and what you take back."
       >
         <Switch label="Format automatically" checked={format} onChange={(next) => change({ format: next })} />
+      </Row>
+      <Row
+        title="Emoji and tags"
+        description="“Heart emoji” becomes ❤️, “tag Priya” becomes @Priya, and “slash” with a word a command such as /chart."
+      >
+        <Switch label="Emoji and tags" checked={symbols} onChange={(next) => change({ symbols: next })} />
+      </Row>
+      <Row
+        title="Send when I say “send it”"
+        description="At the end of what you dictate, it presses Return for you. Never in terminals, code editors or password fields."
+      >
+        <Switch label="Send when I say “send it”" checked={sendByVoice} onChange={(next) => change({ sendByVoice: next })} />
       </Row>
       <Row
         title="Fix grammar"
@@ -77,6 +83,7 @@ export function WritingSettings({ settings: { writing }, update }: PanelProps) {
           />
         </Row>
       )}
+      {restyle && <AppStyles styles={appStyles} usual={style} onChange={(next) => change({ appStyles: next })} />}
     </RowGroup>
   );
 }

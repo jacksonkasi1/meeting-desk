@@ -45,7 +45,7 @@ export function MeetingTabs(props: MeetingTabsProps) {
         <WorkspaceTabBar wordsArriving={wordsArriving} summarising={summarising} sideBySide={ONE} />
       </div>
       <TabPanel value="notes" className={PANEL}>
-        <div className={`${COLUMN} flex min-h-full flex-col pt-4 pb-3`}>
+        <div className={`${COLUMN} flex min-h-full flex-col pt-4`}>
           <TextPage textKey={meetingId} asked={0} className="flex-1" />
         </div>
       </TabPanel>

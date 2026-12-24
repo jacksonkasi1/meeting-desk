@@ -8,8 +8,11 @@ mod run;
 mod sound;
 #[cfg(test)]
 mod tests;
+mod text;
 mod words;
 
+pub(crate) use text::prepared;
+pub use text::Dictated;
 pub use words::DictationEvent;
 
 use crate::dictionary::Dictionary;

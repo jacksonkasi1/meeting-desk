@@ -22,7 +22,7 @@ export function SummaryPage({ meetingId, summary, canRepeat }: SummaryPageProps)
   }, [meetingId]);
   return (
     <article aria-label="Summary" className="flex flex-1 flex-col">
-      <TextPage textKey={summaryKey(meetingId)} className="flex-1 pb-16">
+      <TextPage textKey={summaryKey(meetingId)} className="flex-1">
         <MadeBy meetingId={meetingId} summary={summary} canRepeat={canRepeat} />
       </TextPage>
     </article>

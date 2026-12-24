@@ -5,9 +5,11 @@ import { Button } from "@/components/ui/button";
 export function Elsewhere({ onTakeBack }: { onTakeBack: () => void }) {
   return (
     <div data-bottom-bar className="writing-tools">
-      <Button onClick={() => onTakeBack()} className="mx-auto rounded-full bg-raised shadow-card animate-rise-in">
-        <PenLine /> Open in another window. Click to write here.
-      </Button>
+      <div className="writing-tools-row">
+        <Button onClick={() => onTakeBack()} className="mx-auto rounded-full bg-raised shadow-card animate-rise-in">
+          <PenLine /> Open in another window. Click to write here.
+        </Button>
+      </div>
     </div>
   );
 }

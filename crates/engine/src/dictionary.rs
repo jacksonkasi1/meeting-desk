@@ -1,12 +1,15 @@
 //! Writes the user's own words as they want them. Whole words only, once over
 //! the text: what was put in is never replaced again.
 
+use crate::learn::{is_known, sound};
 use md_types::DictionaryWord;
 use std::collections::HashMap;
 
 /// Bytes of names a speech model is told in advance. More would leave some
 /// models too little room for what is said.
 const HINT_BYTES: usize = 240;
+/// Letters of a name that is also found by its sound.
+const SHORTEST_BY_SOUND: usize = 4;
 
 pub struct Dictionary {
     entries: Vec<Entry>,
@@ -101,6 +104,48 @@ impl Dictionary {
         })
     }
 
+    /// The same for words just dictated, where a name also counts in another
+    /// spelling that sounds like it: "Karthick" for "Karthik".
+    pub fn apply_to_speech(&self, text: &str) -> String {
+        self.with_names(&self.apply(text), &is_known)
+    }
+
+    /// In doubt a word stays: if two names sound like that, or if it is a word
+    /// of its own.
+    fn with_names(&self, text: &str, is_known: &dyn Fn(&str) -> bool) -> String {
+        let names: Vec<(String, &str)> = self
+            .names
+            .iter()
+            .filter(|n| is_name(n))
+            .map(|n| (sound(n), &**n))
+            .collect();
+        if names.is_empty() {
+            return text.to_owned();
+        }
+        let is_letter = |c: char| c.is_alphabetic() || is_sign(c);
+        let mut out = String::with_capacity(text.len());
+        for piece in text.split_inclusive(|c| !is_letter(c)) {
+            let word = piece.trim_end_matches(|c| !is_letter(c));
+            let by_sound = || {
+                let heard = sound(word);
+                let mut fitting = names.iter().filter(|(s, _)| *s == heard);
+                let name = fitting.next()?.1;
+                let is_one = fitting.all(|(_, other)| *other == name);
+                let is_mine = self.names.iter().any(|n| n.eq_ignore_ascii_case(word));
+                (is_one && !is_mine && !is_known(word)).then_some(name)
+            };
+            let fits = word.len() >= SHORTEST_BY_SOUND && word.is_ascii();
+            match fits.then(by_sound).flatten() {
+                Some(name) => {
+                    out.push_str(name);
+                    out.push_str(&piece[word.len()..]);
+                }
+                None => out.push_str(piece),
+            }
+        }
+        out
+    }
+
     /// Whether a rewritten text still has every word of this dictionary that
     /// was there before.
     pub fn is_kept(&self, before: &str, after: &str) -> bool {
@@ -163,6 +208,12 @@ impl Entry {
     }
 }
 
+fn is_name(word: &str) -> bool {
+    word.len() >= SHORTEST_BY_SOUND
+        && word.starts_with(|c: char| c.is_ascii_uppercase())
+        && word.chars().all(|c| c.is_ascii_alphabetic())
+}
+
 fn is_gap(c: char) -> bool {
     c == '-' || c.is_whitespace() && c != '\n'
 }
@@ -202,7 +253,7 @@ fn is_in_word(c: char) -> bool {
 
 /// Signs that belong to the letter before them but are no letters to Rust,
 /// and the joiners between them.
-fn is_sign(c: char) -> bool {
+pub(crate) fn is_sign(c: char) -> bool {
     matches!(
         c as u32,
         0x0300..=0x036F
@@ -369,5 +420,41 @@ mod tests {
         let began = std::time::Instant::now();
         assert!(d.apply(&text).contains("Name 499 and"));
         assert!(began.elapsed() < std::time::Duration::from_secs(1));
+    }
+
+    #[test]
+    fn a_name_is_found_by_its_sound() {
+        let d = dictionary(&[("Kartik", "Karthik"), ("", "Reid"), ("", "Exa Project")]);
+        let known = |w: &str| matches!(w, "reid" | "read" | "reed" | "report");
+        for (said, written) in [
+            ("Ask Karthick, please.", "Ask Karthik, please."),
+            ("Carthik's plan and carthic", "Karthik's plan and Karthik"),
+            ("1. Karthick\n2. Milk", "1. Karthik\n2. Milk"),
+        ] {
+            assert_eq!(d.with_names(&d.apply(said), &known), written);
+        }
+        for said in [
+            "Kavitha and Martin and Karan are here.",
+            "Did you read the report about the cart and the attic?",
+            "It is a big car trick, quick, with a kart.",
+            "karthikeyan@example.com",
+            "",
+        ] {
+            assert_eq!(d.with_names(said, &known), said);
+        }
+        // Two people whose names sound alike.
+        let two = dictionary(&[("", "Karthik"), ("", "Kartik")]);
+        for said in ["Karthick", "Kartik and Karthik"] {
+            assert_eq!(two.with_names(said, &known), said);
+        }
+        // Found as a word people say.
+        let d = dictionary(&[("", "Reede")]);
+        assert_eq!(d.with_names("A reede", &|_| true), "A reede");
+        // Only names.
+        let d = dictionary(&[("", "kubectl"), ("", "Jon")]);
+        assert_eq!(
+            d.with_names("cubectl, John, Jonn", &known),
+            "cubectl, John, Jonn"
+        );
     }
 }

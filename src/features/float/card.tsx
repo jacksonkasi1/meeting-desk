@@ -17,7 +17,7 @@ interface CardProps {
   onClose?: () => void;
   children?: ReactNode;
   /** What can be done, at the end. */
-  actions: ReactNode;
+  actions?: ReactNode;
 }
 
 const CLOSE = "Close";
@@ -47,7 +47,7 @@ export function Card({ place, icon, title, pointed, onHeight, onClose = dismiss,
         </BarButton>
       </header>
       {children}
-      <footer className="mt-2.5 flex items-center justify-end gap-1.5">{actions}</footer>
+      {actions && <footer className="mt-2.5 flex items-center justify-end gap-1.5">{actions}</footer>}
     </section>
   );
 }

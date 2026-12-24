@@ -122,7 +122,7 @@ it("says what is wrong, and leads out of it", async () => {
   const user = await openNotes();
   quiet();
   await user.click(button(NAME));
-  await status({ phase: "failed", id: 2, error: { code: "model_missing", message: "Add a speech model to dictate.", action: null }, help: "choose_model" });
+  await status({ phase: "failed", id: 2, error: { code: "model_missing", message: "Add a speech model to dictate.", action: null }, help: "choose_model", again: true });
   expect(bar()).toBeNull();
   expect(await screen.findByText("Add a speech model to dictate.")).toBeVisible();
   await user.click(button("Choose a Model"));

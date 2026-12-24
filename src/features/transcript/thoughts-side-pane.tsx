@@ -24,7 +24,7 @@ export function ThoughtsSidePane({ meetingId, room }: { meetingId: string; room:
       <ResizeHandle label="Width of My notes" {...handle} />
       <h2 className="shrink-0 px-6 pt-4 pb-1 text-label font-medium text-muted">My notes</h2>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6">
-        <NotesPage meetingId={meetingId} className="flex-1 pb-6" />
+        <NotesPage meetingId={meetingId} className="flex-1" />
       </div>
     </section>
   );

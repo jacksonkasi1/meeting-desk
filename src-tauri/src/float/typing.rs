@@ -81,6 +81,14 @@ fn released() {
     }
 }
 
+const RETURN: u16 = 36;
+
+/// Sends a message, or ends a line where there is none to send.
+pub fn press_return() {
+    released();
+    post(RETURN, None, 0);
+}
+
 const BACKSPACE: u16 = 51;
 
 /// Presses ⌫ as often as `count`, for as long as `same` holds.
@@ -146,6 +154,19 @@ fn pieces(text: &str) -> Vec<Vec<u16>> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Presses([u32; 4]);
 
+/// How a dictation was begun.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Start {
+    /// With a combination of keys.
+    Key,
+    /// With the floating button.
+    Click,
+    /// With a lone ⌥ or a button at the side of the mouse, which are not among
+    /// the counted ones.
+    #[default]
+    Silent,
+}
+
 impl Presses {
     pub fn now() -> Self {
         // SAFETY: plain questions about counts.
@@ -172,6 +193,24 @@ impl Presses {
             }
             last = now;
         }
+    }
+
+    /// As it would be if nobody had scrolled since `before`.
+    pub fn without_scrolls(mut self, before: &Self) -> Self {
+        self.0[3] = before.0[3];
+        self
+    }
+
+    /// Nothing but the press that begins the next dictation, which is counted
+    /// before we hear of it. Scrolling moves no cursor.
+    pub fn only_start_since(&self, before: &Self, start: Start) -> bool {
+        let more = |i: usize| self.0[i].wrapping_sub(before.0[i]);
+        let (keys, clicks) = match start {
+            Start::Key => (1, 0),
+            Start::Click => (0, 1),
+            Start::Silent => (0, 0),
+        };
+        more(0) <= keys && more(1) <= clicks && more(2) == 0
     }
 
     /// Nothing but the two clicks that choose Undo in the menu. Another click
@@ -208,6 +247,27 @@ mod tests {
         assert!(Presses([5, 6, 6, 9]).only_menu_since(&before));
         assert!(!Presses([6, 5, 5, 5]).only_menu_since(&before), "a key");
         assert!(!Presses([5, 7, 6, 5]).only_menu_since(&before), "a click");
+    }
+
+    #[test]
+    fn the_press_that_starts_a_dictation_is_not_somebody_typing() {
+        let before = Presses([5, 5, 5, 5]);
+        let since = |now, start| Presses(now).only_start_since(&before, start);
+        assert!(since([6, 5, 5, 5], Start::Key));
+        assert!(since([5, 6, 5, 9], Start::Click));
+        for start in [Start::Key, Start::Click, Start::Silent] {
+            assert!(since([5, 5, 5, 5], start));
+            assert!(!since([7, 5, 5, 5], start), "another key");
+            assert!(!since([5, 7, 5, 5], start), "another click");
+            assert!(!since([5, 5, 6, 5], start), "a menu");
+            assert!(!since([6, 6, 5, 5], start), "both");
+        }
+        assert!(!since([6, 5, 5, 5], Start::Click));
+        assert!(!since([5, 6, 5, 5], Start::Key));
+        assert!(!since([6, 5, 5, 5], Start::Silent));
+        // Counts begin again after the largest.
+        let before = Presses([u32::MAX, 0, 0, 0]);
+        assert!(Presses([0, 0, 0, 0]).only_start_since(&before, Start::Key));
     }
 
     #[test]

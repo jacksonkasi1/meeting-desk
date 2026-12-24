@@ -3,6 +3,7 @@ import { type SmallWindowLife } from "@/app/small-bootstrap";
 import { SmallWindow } from "@/app/small-window";
 import { WindowButtons } from "@/app/window-buttons";
 import { COLUMN } from "@/components/page";
+import { SidePanelSlot } from "@/components/side-panel-slot";
 import { Button } from "@/components/ui/button";
 import { ErrorNote } from "@/components/ui/note";
 import { TextPage } from "@/features/notes/text-page";
@@ -41,7 +42,7 @@ function Desk() {
   const large = useQuickNotes((s) => s.large);
   useQuickShortcuts(list);
   return (
-    <div className="@container flex h-full overflow-clip bg-sidebar">
+    <div className="@container/desk flex h-full overflow-clip bg-sidebar">
       <Rail list={list} search={search} menuFor={menuFor} />
       <div className="flex min-w-0 flex-1 flex-col pr-2 pb-2">
         <header data-tauri-drag-region className="flex h-topbar shrink-0 items-center gap-2">
@@ -52,8 +53,9 @@ function Desk() {
             onExpand={() => void resizeWindow(!large)}
           />
         </header>
-        <main className="min-h-0 flex-1 overflow-clip rounded-panel border border-line bg-canvas">
+        <main className="relative flex min-h-0 flex-1 overflow-clip rounded-panel border border-line bg-canvas">
           <Note />
+          <SidePanelSlot />
         </main>
       </div>
       {attaching && <AttachDialog noteId={attaching} onClose={() => setAttaching(null)} />}
@@ -69,16 +71,16 @@ function Note() {
   const tools = useMemo(() => id && <NoteTools id={id} />, [id]);
   if (error) {
     return (
-      <div className="p-4">
+      <div className="flex-1 p-4">
         <ErrorNote error={error} action={<Button size="sm" onClick={() => void showNotes()}>Try again</Button>} />
       </div>
     );
   }
   if (!id) return null;
   return (
-    <div data-size={size} className="quick-page @container flex h-full flex-col">
+    <div data-size={size} className="quick-page @container flex h-full min-w-0 flex-1 flex-col">
       <div className={PANEL}>
-        <div className={`${COLUMN} flex min-h-full flex-col pt-4 pb-3`}>
+        <div className={`${COLUMN} flex min-h-full flex-col pt-4`}>
           <AttachedTo noteId={id} />
           <TextPage key={id} textKey={quickKey(id)} asked={asked} tools={tools} className="flex-1" />
         </div>

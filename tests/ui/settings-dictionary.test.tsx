@@ -69,3 +69,12 @@ it("shows the first of many, and takes no more when it is full", async () => {
   await user.click(button(`Show all ${MOST_WORDS}`));
   expect(screen.getByText("Name 9")).toBeInTheDocument();
 });
+
+it("says what learning looks at, and can be told not to", async () => {
+  const user = await open();
+  expect(screen.getByText(/up to 30 seconds at the text field it typed into/)).toBeInTheDocument();
+  const learn = screen.getByRole("switch", { name: "Learn words I correct" });
+  expect(learn).toBeChecked();
+  await user.click(learn);
+  await waitFor(() => expect(backend.state.settings.learnWords).toBe(false));
+});

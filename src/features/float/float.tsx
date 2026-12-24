@@ -2,11 +2,13 @@ import { type MouseEvent, type RefObject, useRef } from "react";
 import { cn } from "@/lib/cn";
 import { float } from "@/services/float";
 import type { FloatStatus } from "@/types";
+import { Busy } from "./busy";
 import { Buttons } from "./buttons";
 import { CallBar } from "./call-bar";
 import { CallCard } from "./call-card";
 import { DictationView } from "./dictation-view";
 import { DraggedMark } from "./dragged-mark";
+import { LearnBar } from "./learn-bar";
 import { Pill } from "./pill";
 import { ORIGIN, standing } from "./places";
 import { tell } from "./tell";
@@ -20,7 +22,7 @@ export function Float() {
   const stage = useRef<HTMLDivElement>(null);
   const pointed = usePointer(shown?.status.form);
   const form = shown?.status.form;
-  const drag = useDrag(form === "rest" || form === "open" || form === "call" || form === "live");
+  const drag = useDrag(form === "rest" || form === "open" || form === "call" || form === "learn" || form === "live");
   if (!shown) return null;
   const { status, leaving } = shown;
   const { place } = status;
@@ -56,7 +58,7 @@ interface FormProps {
 }
 
 function Form({ status, pointed, stage }: FormProps) {
-  const { form, place, dictation, recording, call } = status;
+  const { form, place, dictation, recording, call, learn } = status;
   switch (form) {
     case "rest":
       return <Pill place={place} recording={recording} call={call} />;
@@ -70,6 +72,10 @@ function Form({ status, pointed, stage }: FormProps) {
       );
     case "call":
       return call && <CallBar key={call.id} place={place} notice={call} pointed={pointed} />;
+    case "learn":
+      return learn && <LearnBar place={place} offer={learn} pointed={pointed} />;
+    case "busy":
+      return <Busy place={place} />;
     case "live":
     case "card":
       if (call && dictation.phase === "idle") {

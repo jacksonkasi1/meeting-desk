@@ -71,6 +71,8 @@ export const quickNoteCommands: Commands = {
   },
   quick_note_versions: (state, { id }) =>
     noteOf(state, id).versions.map(({ version, savedAtMs, doc }) => ({ version, savedAtMs, excerpt: linesOf(doc)[0] ?? "" })),
+  quick_note_version: (state, { id, version }) =>
+    structuredClone(found(noteOf(state, id).versions.find((other) => other.version === version)).doc),
   restore_quick_note_version: (state, { id, version }) => {
     const note = noteOf(state, id);
     write(note, found(note.versions.find((other) => other.version === version)).doc);

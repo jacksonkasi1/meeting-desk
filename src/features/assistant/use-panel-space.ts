@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { closeAssistant, useAssistant } from "@/stores/assistant";
 import { useLayout } from "@/stores/layout";
 import { useNav } from "@/stores/nav";
+import { hidePanel, useSidePanel } from "@/stores/side-panel";
 
 /** As `--spacing-sidebar`, `--spacing-rail` and the gaps between the page and the panel. */
 const SIDEBAR = 224;
@@ -39,18 +40,21 @@ export function usePanelMax(): number {
 export function useRail(): boolean {
   const width = useSyncExternalStore(onResize, () => window.innerWidth);
   const collapsed = useLayout((s) => s.collapsed);
-  const open = useAssistant((s) => s.open);
+  const assistant = useAssistant((s) => s.open);
+  const other = useSidePanel((s) => s.owner !== null);
   const full = useNav((s) => s.route.name === "assistant");
-  return open && !full ? panelSpace(width, collapsed).rail : collapsed;
+  return (assistant || other) && !full ? panelSpace(width, collapsed).rail : collapsed;
 }
 
 /** Hides or shows the names in the sidebar. Without room for both, the panel gives way. */
 export function toggleSidebar(): void {
   const { collapsed, setCollapsed } = useLayout.getState();
-  const beside = useAssistant.getState().open && useNav.getState().route.name !== "assistant";
+  const open = useAssistant.getState().open || useSidePanel.getState().owner !== null;
+  const beside = open && useNav.getState().route.name !== "assistant";
   const squeezed = beside && panelSpace(window.innerWidth, false).rail;
   if (squeezed) {
-    closeAssistant();
+    hidePanel();
+    if (useAssistant.getState().open) closeAssistant();
     setCollapsed(false);
   } else setCollapsed(!collapsed);
 }

@@ -58,9 +58,11 @@ export function PictureBlock({ node, selected, extension, deleteNode, editor }: 
             <Maximize2 />
           </IconButton>
         )}
-        <IconButton label="Remove picture" onClick={remove} className={TOOL}>
-          <X />
-        </IconButton>
+        {editor.isEditable && (
+          <IconButton label="Remove picture" onClick={remove} className={TOOL}>
+            <X />
+          </IconButton>
+        )}
       </div>
       {large && url && (
         <Dialog open onOpenChange={setLarge} title="Picture" className="w-max max-w-dialog-fit">

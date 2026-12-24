@@ -27,7 +27,7 @@ Files that can be attached: PDF, Word (`docx`), PowerPoint (`pptx`), Excel (`xls
 A summary is written by a model as `Summary` and shown as a document of the same kind, without `picture` and `file`: the overview, then `heading` 2 "Key points", "Decisions" and "To-dos" (a `taskList`, with the owner in brackets). Once a person edits it, the document is what counts, and `Summary` is worked out from it for titles, search, exports and the Assistant.
 
 - `summaries.revision` goes up with every change. A save names the revision that was on the screen. If there is a newer one, the save becomes an earlier version and answers `replaced`; nothing is overwritten.
-- `summary_versions` keeps the last 50: the summary as written before the first edit, and each one that was replaced. Bringing one back puts the present one there.
+- `summary_versions` keeps the last 50: the summary as written before the first edit, and each one that was replaced. Bringing one back puts the present one there. `summary_version` returns one of them in full, to read it first; it changes nothing.
 - A change by the Assistant touches only the lines that differ. Undo restores the exact document.
 
 ## Writing tools

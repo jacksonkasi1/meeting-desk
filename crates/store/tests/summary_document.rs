@@ -209,6 +209,36 @@ fn a_new_summary_never_loses_an_edited_one() {
 }
 
 #[test]
+fn an_earlier_summary_can_be_read_without_changing_anything() {
+    let f = Fixture::new();
+    let id = transcribed(&f);
+    write(&f, &id, "Old.", false);
+    let written = read(&f, &id).doc.unwrap();
+    let doc = mine(&f, &id);
+    edit(&f, &id, &doc);
+    write(&f, &id, "New.", true);
+    let before = read(&f, &id);
+    let [edited, first] = [0, 1].map(|i| before.versions[i].id);
+
+    // One that a person changed, and one that a model wrote.
+    assert_eq!(f.store.summary_version(&id, edited).unwrap(), doc);
+    assert_eq!(f.store.summary_version(&id, first).unwrap(), written);
+    let after = read(&f, &id);
+    assert_eq!((after.revision, after.doc), (before.revision, before.doc));
+    assert_eq!(after.versions.len(), before.versions.len());
+
+    let other = transcribed(&f);
+    write(&f, &other, "Other.", false);
+    for (meeting, version) in [(&id, 999), (&other, first), (&"none".to_owned(), first)] {
+        let refused = f.store.summary_version(meeting, version);
+        assert_eq!(code(refused), ErrorCode::NotFound);
+    }
+    f.store.trash_meeting(&id).unwrap();
+    let trashed = f.store.summary_version(&id, first);
+    assert_eq!(code(trashed), ErrorCode::NotFound);
+}
+
+#[test]
 fn an_edited_summary_and_earlier_ones_become_outdated() {
     let f = Fixture::new();
     let id = transcribed(&f);

@@ -5,6 +5,7 @@ mod access;
 mod ai_apps;
 mod assistant;
 mod calls;
+mod dictation;
 mod floating;
 mod folders;
 mod meetings;
@@ -99,6 +100,7 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         summaries::cancel_summarize_all,
         summaries::get_summary_document,
         summaries::save_summary_document,
+        summaries::summary_version,
         summaries::restore_summary_version,
         summaries::preview_summary,
         notes::get_notes_document,
@@ -150,6 +152,12 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         floating::float_press,
         floating::float_menu,
         floating::float_drag,
+        floating::float_learn,
+        dictation::list_dictations,
+        dictation::delete_dictation,
+        dictation::clear_dictations,
+        dictation::running_apps,
+        dictation::corrected_word,
         floating::dictate_here,
         floating::dictation_field,
         floating::dictation_cancel,

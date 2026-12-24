@@ -451,6 +451,23 @@ fn the_first_words_wait_in_memory_while_a_model_loads() {
     assert_eq!(finishing.join().unwrap(), "w5 w6 w7");
 }
 
+/// What a person waits for without a text model: the last word is let end, and
+/// nothing else.
+#[test]
+fn nothing_is_waited_for_after_the_last_word() {
+    let desk = Desk::new();
+    desk.start();
+    desk.hear(1000, 5000);
+    desk.hear(1000, 0);
+    wait("a line", || desk.shows("w5 "));
+    let began = Instant::now();
+    let heard = desk.finish();
+    let text = prepared(&heard, &Settings::default()).finished(None);
+    assert_eq!(&**text.text, "w5");
+    let took = began.elapsed();
+    assert!(took >= TAIL && took < TAIL + LISTEN_EVERY * 4, "{took:?}");
+}
+
 #[test]
 fn listening_is_told_at_the_first_real_sound() {
     let desk = Desk::new();
@@ -949,4 +966,18 @@ fn each_model_choice_says_whether_it_uses_the_gpu() {
     let settings = desk.engine.store.settings().unwrap();
     let choice: Choice = models::choose(&*desk.providers, &desk.engine.queue, &settings).unwrap();
     assert_eq!(choice, ("a".into(), false));
+}
+
+#[test]
+fn the_history_is_kept_only_when_it_is_wanted() {
+    let desk = Desk::new();
+    let done = || prepared("See you", &Settings::default()).finished(None);
+    let kept = || desk.engine.store.dictations(None).unwrap().len();
+    desk.engine.keep_dictation(&done(), Some("Mail"));
+    assert_eq!(kept(), 0);
+    desk.settings(|s| s.dictation_history = true);
+    desk.engine.keep_dictation(&done(), Some("Mail"));
+    let nothing = prepared(" ", &Settings::default()).finished(None);
+    desk.engine.keep_dictation(&nothing, None);
+    assert_eq!(kept(), 1);
 }

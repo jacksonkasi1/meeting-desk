@@ -1,24 +1,20 @@
 import { create } from "zustand";
 
 const KEY = "writing-tools";
-
-/** The bar below a text that is open. */
-export type WritingBar = "format" | "transform";
+const FORMAT = "format";
 
 interface WritingToolsState {
-  bar: WritingBar | null;
-  /** Remembered on this Mac, for every text. */
-  toggle: (bar: WritingBar) => void;
+  /** The buttons for bold, lists and such show below every text. Remembered on this Mac. */
+  format: boolean;
+  toggleFormat: () => void;
 }
 
-const kept = localStorage.getItem(KEY);
-
 export const useWritingTools = create<WritingToolsState>((set, get) => ({
-  bar: kept === "format" || kept === "transform" ? kept : null,
-  toggle: (bar) => {
-    const next = get().bar === bar ? null : bar;
-    if (next) localStorage.setItem(KEY, next);
+  format: localStorage.getItem(KEY) === FORMAT,
+  toggleFormat: () => {
+    const format = !get().format;
+    if (format) localStorage.setItem(KEY, FORMAT);
     else localStorage.removeItem(KEY);
-    set({ bar: next });
+    set({ format });
   },
 }));

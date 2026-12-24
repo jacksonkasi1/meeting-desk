@@ -313,25 +313,62 @@
     -webkit-user-select: none;
   }
 
+  /* An earlier version is there to be read, and to copy a line from. */
+  &[aria-readonly="true"] .note-proposed {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
   > .note-old + .note-proposed {
     margin-top: 12px;
   }
 }
 
-/* Floats over the lower edge of the page, and stands below the last line. */
+/* The lower edge of a text: small tools, or a bar in their place. It lies over the space that
+   is always free below the last line (`--dock`), so the text never moves when they change. */
 .writing-tools {
   position: sticky;
-  bottom: var(--tools-bottom, 12px);
+  bottom: 0;
   z-index: 10;
+  display: grid;
+  align-items: end;
+  min-height: var(--dock);
+  margin-top: calc(-1 * var(--dock));
+  pointer-events: none;
+
+  > * {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+}
+
+.writing-tools-row {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 16px;
-  pointer-events: none;
+  /* As far as it glides, so that it never makes the page longer. */
+  margin-bottom: 12px;
+  transition:
+    opacity 200ms ease-out,
+    transform 200ms ease-out;
 
   > * {
     pointer-events: auto;
   }
+
+  &[inert] {
+    /* Not `visibility`: a button that comes back has to take the keyboard at once. */
+    opacity: 0;
+    transform: translateY(12px);
+
+    > * {
+      pointer-events: none;
+    }
+  }
+}
+
+body:has([data-dock]) {
+  --notice: 180px;
 }

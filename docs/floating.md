@@ -19,6 +19,9 @@ These come first where they differ from the sections below.
 9. **Other sounds are silent** while it listens (`crates/audio/src/hush.rs`): the output is muted, or its volume set to 0 where it has no mute, and set back as it was. Not paused: the play key only toggles, so it could start music that was not playing. Never during a meeting. If the app crashes meanwhile, the sound stays off until a person turns it up. Can be turned off.
 10. **Microphone in our own text.** My notes, the summary, Quick Notes and the Assistant's field have a microphone. It uses the same dictation, inserts at the cursor of that window, shows its own small bar there and leaves the floating control at rest. It is separate from the meeting's microphone: it never pauses, mutes or stops a recording, and its text goes only to where the cursor is.
 
+11. **More with the voice** (0.7.0), each described in 9b: emoji and tags, "send it", a style for each app, voice shortcuts, pasting the last dictation, changing selected text, a history, and learning from corrections.
+12. **A small circle while the text is on its way** (`FloatForm::Busy`): as large as a button, in all three places. The bar stays for 120 ms first, so a text that is ready sooner shows none. It is never kept up on purpose. With reduced motion the ring stands still.
+
 ## 1. Main decisions
 
 | Question | Decision | Why |
@@ -50,7 +53,7 @@ The chevron opens a native menu: Microphone and Computer Sound (tick), Microphon
 |---|---|---|
 | `starting` | The pill widens, microphone dim | First sound arrives. Only then does it say it listens |
 | `listening` | Moving level, the words below | Shortcut or button again, ⌥ let go, Esc |
-| `finishing` | Quiet progress line, words stay | The last line is read once more in full |
+| `finishing` | The bar for 120 ms, then the small circle | The last line is read once more in full |
 | `done` | A tick for 0.9 s, then the pill | By itself |
 | `card` | The text, Copy, Paste, × and one line saying why | 8 s, never while pointed at; × or Esc |
 | `failed` | One sentence and one button | 8 s, or × |
@@ -271,6 +274,7 @@ pub struct QuickDesk {
 | `dictation_cancel()`, `dictation_keep()`, `dictation_dismiss()` | |
 | `dictation_copy()`, `dictation_paste()` | Take no text from the page: Rust has it |
 | `dictation_help(help)` | Opens the right place |
+| `float_learn(answer)` | Add, Undo or Close for a corrected word. Rust has the word |
 
 **Settings** (main): `shortcuts()`: ShortcutInfo[], `set_shortcut(action, shortcut?)`: ShortcutInfo, `pause_shortcuts(paused)` while a new one is chosen, `accessibility()`: AccessibilityState, `request_accessibility()`, `open_accessibility_settings()`.
 
@@ -308,15 +312,21 @@ Text events must use `emit_to`, never `emit`. Without Accessibility the app does
 | `target.rs` | App in front, focused element, password field |
 | `typing.rs` | Typing text; ⌘V for Paste |
 | `clipboard.rs` | Writing only |
+| `apps.rs` | Bundle ids: the app in front, running apps, terminals and password managers |
+| `learn.rs` | Notices a corrected word in the field just typed into. Pure; `access.rs` reads |
+| `voice.rs` | Pasting the last text, changing a selected one, offering a corrected word |
+| `offer.rs` | The question about that word and its three seconds. Pure |
 | `access.rs` | Accessibility: state, request |
 | `session.rs` | Lock, sleep, user switch |
 | `windows.rs` | Opening, hiding and destroying the note windows |
 
 **Lone modifier.** An `NSEvent` monitor for `flagsChanged` and nothing else, not an event tap: macOS never waits for it. `CGEventSourceCounterForEventType` for key, click and scroll events is read when ⌥ goes down and again when it comes up; a difference means that it was not alone. During a hold it is read every 50 ms, never otherwise. It exists only with Accessibility and a chosen lone modifier.
 
-**Target.** At the start: process in front (`NSWorkspace`, no permission) and, with Accessibility, focused window and element, with a time limit of 100 ms per question. Only role and subrole are read. **The contents of a field are never read.** An unknown role counts as text, because many apps report a group or a web area.
+**Target.** At the start: process in front (`NSWorkspace`, no permission) and, with Accessibility, focused window and element, with a time limit of 100 ms per question. Only role and subrole are read. **What is in a field is read only for changing selected text and for learning a corrected word**; see 9b and [security](security.md). An unknown role counts as text, because many apps report a group or a web area.
 
 **Typing.** Waits up to 500 ms until all modifiers are up. Sends `CGEvent`s with `keyboardSetUnicodeString`, at most 20 UTF-16 units each, never splitting a surrogate pair, with no flags set. Before each it checks that the same app is in front. Control characters are removed; tabs and line breaks become spaces.
+
+**Going on.** The next dictation begins with a space, or on a new line if the last text or this one has several lines. That needs the same app in front and no key and no click since, except the one that started this dictation: one key for a combination, one click for the floating button, none for a lone ⌥ or a mouse button. The field is not read for this. Undo allows no such exception.
 
 **Copy and Paste.** The text is written with `org.nspasteboard.ConcealedType`, so that clipboard managers that follow the convention skip it, and with `CurrentHostOnly`, so that it does not go to other devices. Paste copies, then sends ⌘V using the key that is V on this keyboard. The text stays on the clipboard, because putting the old contents back would need reading them. Copy in Quick Notes is an ordinary copy.
 
@@ -327,7 +337,9 @@ impl Engine {
     /// Opens the microphone, then gets the model ready. Returns at once.
     pub fn start_dictation(&self, live_words: bool) -> Result<()>;
     /// Reads what is left and returns all of it. Blocks; at most 30 s.
-    pub fn finish_dictation(&self) -> Result<Zeroizing<String>>;
+    pub fn finish_dictation(&self, app: Option<&str>) -> Result<Dictated>;
+    /// The words say how to change `selected`.
+    pub fn finish_change(&self, selected: &str) -> Result<Zeroizing<String>>;
     pub fn cancel_dictation(&self);
     pub fn is_dictating(&self) -> bool;
 }
@@ -395,9 +407,25 @@ The rest uses the chosen summary model; without one it does not happen.
 - **Line breaks** come from a list, "new line" or a style. In another app such a text is pasted, because a typed line break would send a message in a chat; it stays on the clipboard then. In our notes the lines become paragraphs and lists.
 - Nothing is stored or logged but the settings.
 
+## 9b. More with the voice
+
+The order: "send it" is taken from the end; voice shortcuts are set aside behind marks; the plain rules, the dictionary and signs do their work; the model tidies the rest; the shortcuts' texts come back exactly as they were saved. If a mark or a sign is missing from the model's text, that text is not used.
+
+- **Emoji and tags** (`form/symbols/`, `writing.symbols`, on): "pizza emoji", "tag Priya", "slash SDK chart". A sign needs its word, a name or a command that can be meant; "the emoji", "a tag on the shirt" stay.
+- **Send it** (`text/send.rs`, `writing.send_by_voice`, off): only as the last words and as an order of its own. Return is pressed 150 ms after the text was really typed, if the same app is in front, its field is certainly a text field, nothing was pressed or clicked, and it is no terminal, code editor, password manager or window of ours. Code editors have a terminal in them that cannot be told apart. Said alone, it sends what is there already.
+- **A style for each app** (`writing.app_styles`): the app in front at the start decides. Only while **Writing style** is on.
+- **Voice shortcuts** (`text/shortcuts.rs`, `voice_shortcuts`): two words or more work anywhere, as often as they are said, the longest first. One word works only after "insert" or "paste", or as the whole dictation. At most 200 with 4000 letters each. Undo takes back the whole dictation.
+- **Paste Last Dictation:** a shortcut (none at first) and an item in the menu. The text is the one kept for 10 minutes.
+- **Change Selected Text** (no shortcut at first): needs Accessibility and a summary model, which is checked before anybody speaks. The selected text and the spoken request are given to the model as data (`assistant/instruct.rs`), with the time limit of tidying. If anything fails, or something else is selected by then, the selection stays and the card says why.
+- **History** (`dictation_history`, off): `crates/store/src/dictations/`, at most 500 entries and 30 days.
+- **Learning** (`learn_words`, on): one word that a person changes into a similar one is offered for the dictionary, for three seconds that stand still under the pointer, each pair once per session. Names only: ordinary words, other forms of a word and mere capitals are left alone. In our own transcripts the offer is a message. The next dictation also corrects a name that sounds the same but is heard with another spelling.
+- **Microphones** (`dictation/sound.rs`): the chosen one twice, then the default, then the others, never the computer's sound.
+
+Tidying in advance, while a person still speaks, is not done: it would share the graphics processor with speech recognition and could delay the words.
+
 ## 10. Storage
 
-Dictation: nothing on the disk. The last text stays in memory for 10 minutes, or until the screen is locked, for **Copy Last Dictation** in the menu of the right button.
+Dictation: nothing on the disk, unless a person keeps a history (9b). The last text stays in memory for 10 minutes, or until the screen is locked, for **Copy Last Dictation** in the menu of the right button.
 
 Quick notes (`crates/store/src/quick/`, next free migration number; do not reserve one):
 

@@ -1,8 +1,19 @@
 //! macOS's Accessibility permission, and the few of its functions used here.
-//! Only the role of a field is ever read, never what is in it.
+//!
+//! Of a field in another app, its role is read before anything is typed. What
+//! is in it is read in two cases only, never from a password field, a terminal
+//! or a password manager, and nothing of it is stored, logged or sent:
+//!
+//! - The selected text, at most 6000 characters, when a person presses the
+//!   shortcut for changing it by voice, and once more right before it is
+//!   replaced. See [`selected`].
+//! - The words we have just typed ourselves, for at most 30 seconds, to notice
+//!   that a person corrects one of them. See [`Watched`] and `learn.rs`. Not if
+//!   "Learn words I correct" is off.
 
 use objc2_foundation::{NSDictionary, NSNumber, NSString};
 use std::ffi::c_void;
+use zeroize::Zeroizing;
 
 type Ref = *const c_void;
 
@@ -13,6 +24,15 @@ unsafe extern "C" {
     fn AXUIElementCreateApplication(pid: i32) -> Ref;
     fn AXUIElementSetMessagingTimeout(element: Ref, seconds: f32) -> i32;
     fn AXUIElementCopyAttributeValue(element: Ref, name: Ref, out: *mut Ref) -> i32;
+    fn AXUIElementCopyParameterizedAttributeValue(
+        element: Ref,
+        name: Ref,
+        of: Ref,
+        out: *mut Ref,
+    ) -> i32;
+    fn AXValueCreate(kind: u32, value: *const c_void) -> Ref;
+    fn AXValueGetValue(value: Ref, kind: u32, out: *mut c_void) -> bool;
+    fn AXValueGetTypeID() -> usize;
     fn AXUIElementIsAttributeSettable(element: Ref, name: Ref, out: *mut u8) -> i32;
 }
 
@@ -21,7 +41,20 @@ unsafe extern "C" {
     fn CFRelease(value: Ref);
     fn CFGetTypeID(value: Ref) -> usize;
     fn CFStringGetTypeID() -> usize;
+    fn CFNumberGetTypeID() -> usize;
+    fn CFEqual(a: Ref, b: Ref) -> bool;
 }
+
+/// CFRange, counted in UTF-16 units.
+#[repr(C)]
+#[derive(Default, Clone, Copy)]
+struct Range {
+    from: isize,
+    length: isize,
+}
+const RANGE: u32 = 4;
+/// An app that hangs must not hold us up.
+const PATIENCE: f32 = 0.1;
 
 pub fn allowed() -> bool {
     // A test must never type into the apps of the person at this Mac.
@@ -79,11 +112,53 @@ impl Element {
     }
 
     fn text(&self, name: &str) -> Option<String> {
+        self.get(name)?.as_text()
+    }
+
+    fn number(&self, name: &str) -> Option<usize> {
         let value = self.get(name)?;
+        // SAFETY: the type is checked before the value is taken for a number.
+        let number = unsafe {
+            (CFGetTypeID(value.0) == CFNumberGetTypeID())
+                .then(|| (*value.0.cast::<NSNumber>()).as_i64())
+        };
+        usize::try_from(number?).ok()
+    }
+
+    fn range(&self, name: &str) -> Option<Range> {
+        let value = self.get(name)?;
+        let mut range = Range::default();
+        // SAFETY: the type is checked first, and the place fits a range, which
+        // is the only kind that is accepted.
+        let found = unsafe {
+            CFGetTypeID(value.0) == AXValueGetTypeID()
+                && AXValueGetValue(value.0, RANGE, (&raw mut range).cast())
+        };
+        found.then_some(range)
+    }
+
+    fn text_in(&self, range: Range) -> Option<String> {
+        let name = NSString::from_str("AXStringForRange");
+        let mut out: Ref = std::ptr::null();
+        // SAFETY: as in `get`; the range is copied by the call that wraps it.
+        let status = unsafe {
+            let of = AXValueCreate(RANGE, (&raw const range).cast());
+            if of.is_null() {
+                return None;
+            }
+            let of = Element(of);
+            let name = (&raw const *name).cast();
+            AXUIElementCopyParameterizedAttributeValue(self.0, name, of.0, &mut out)
+        };
+        let value = (status == 0 && !out.is_null()).then(|| Element(out))?;
+        value.as_text()
+    }
+
+    fn as_text(&self) -> Option<String> {
         // SAFETY: the type is checked before the value is taken for a string.
         unsafe {
-            (CFGetTypeID(value.0) == CFStringGetTypeID())
-                .then(|| (*value.0.cast::<NSString>()).to_string())
+            (CFGetTypeID(self.0) == CFStringGetTypeID())
+                .then(|| (*self.0.cast::<NSString>()).to_string())
         }
     }
 
@@ -110,22 +185,110 @@ pub enum Field {
 /// What has the cursor in this app. Asking also makes Chrome and apps built on
 /// it start to answer, so the first answer can be `Unknown`.
 pub fn field(pid: i32) -> Field {
+    focused(pid).map_or(Field::Unknown, |f| role(&f))
+}
+
+fn focused(pid: i32) -> Option<Element> {
     // SAFETY: any process id is accepted; the result is ours to release.
     let app = unsafe { AXUIElementCreateApplication(pid) };
     if app.is_null() {
-        return Field::Unknown;
+        return None;
     }
     let app = Element(app);
-    // SAFETY: a live element. An app that hangs must not hold us up.
-    unsafe { AXUIElementSetMessagingTimeout(app.0, 0.1) };
-    let Some(focused) = app.get("AXFocusedUIElement") else {
-        return Field::Unknown;
-    };
+    // SAFETY: a live element.
+    unsafe { AXUIElementSetMessagingTimeout(app.0, PATIENCE) };
+    let focused = app.get("AXFocusedUIElement")?;
+    // SAFETY: as above.
+    unsafe { AXUIElementSetMessagingTimeout(focused.0, PATIENCE) };
+    Some(focused)
+}
+
+fn role(element: &Element) -> Field {
     kind(
-        focused.text("AXRole").as_deref(),
-        focused.text("AXSubrole").as_deref(),
-        || focused.can_set("AXSelectedTextRange"),
+        element.text("AXRole").as_deref(),
+        element.text("AXSubrole").as_deref(),
+        || element.can_set("AXSelectedTextRange"),
     )
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotSelected {
+    Password,
+    /// No text field, or the app does not say what is selected.
+    Nothing,
+    TooLong,
+}
+
+/// The selected text of the text field with the cursor, without a change.
+pub fn selected(pid: i32, most: usize) -> Result<Zeroizing<String>, NotSelected> {
+    let field = focused(pid).ok_or(NotSelected::Nothing)?;
+    match role(&field) {
+        Field::Text => {}
+        Field::Password => return Err(NotSelected::Password),
+        Field::Other | Field::Unknown => return Err(NotSelected::Nothing),
+    }
+    // Asked for first, so that nothing longer is read at all.
+    let length = field.range("AXSelectedTextRange").map(|r| r.length);
+    if length.is_some_and(|l| usize::try_from(l).is_ok_and(|l| l > most * 2)) {
+        return Err(NotSelected::TooLong);
+    }
+    let text = field.text("AXSelectedText").map(Zeroizing::new);
+    let text = text.filter(|t| !t.trim().is_empty());
+    let text = text.ok_or(NotSelected::Nothing)?;
+    match text.chars().count() > most {
+        true => Err(NotSelected::TooLong),
+        false => Ok(text),
+    }
+}
+
+/// The field we have typed into, for as long as it has the cursor.
+pub struct Watched {
+    pid: i32,
+    field: Element,
+}
+
+/// More is not read at once where an app only gives everything.
+const MOST_WHOLE: usize = 20_000;
+
+impl Watched {
+    pub fn now(pid: i32) -> Option<Self> {
+        let field = focused(pid).filter(|f| role(f) == Field::Text)?;
+        Some(Self { pid, field })
+    }
+}
+
+impl super::learn::Reader for Watched {
+    fn is_there(&self) -> bool {
+        // SAFETY: two live elements.
+        let same = |f: &Element| unsafe { CFEqual(f.0, self.field.0) };
+        focused(self.pid).is_some_and(|f| same(&f) && role(&f) == Field::Text)
+    }
+
+    fn cursor(&self) -> Option<usize> {
+        let range = self.field.range("AXSelectedTextRange")?;
+        usize::try_from(range.from + range.length).ok()
+    }
+
+    fn length(&self) -> Option<usize> {
+        self.field.number("AXNumberOfCharacters")
+    }
+
+    fn text(&self, from: usize, length: usize) -> Option<Zeroizing<String>> {
+        let range = Range {
+            from: isize::try_from(from).ok()?,
+            length: isize::try_from(length).ok()?,
+        };
+        if let Some(text) = self.field.text_in(range) {
+            return Some(Zeroizing::new(text));
+        }
+        if self.length()? > MOST_WHOLE {
+            return None;
+        }
+        let whole = Zeroizing::new(self.field.text("AXValue")?);
+        let units: Zeroizing<Vec<u16>> = Zeroizing::new(whole.encode_utf16().collect());
+        let part = units.get(from..from.checked_add(length)?)?;
+        String::from_utf16(part).ok().map(Zeroizing::new)
+    }
 }
 
 fn kind(role: Option<&str>, subrole: Option<&str>, takes_text: impl FnOnce() -> bool) -> Field {

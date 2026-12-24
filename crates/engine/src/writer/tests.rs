@@ -769,7 +769,9 @@ impl Bench {
 
     fn tidy(&self) -> Option<String> {
         let mark = self.writer.tidying_mark();
-        self.writer.tidy(SPOKEN, mark).map(|t| t.to_string())
+        self.writer
+            .tidy(SPOKEN, &self.store().settings().unwrap().writing, mark)
+            .map(|t| t.to_string())
     }
 
     fn dictate(&self) -> crate::queue::LiveRoom {
@@ -855,7 +857,10 @@ fn giving_up_a_dictation_ends_its_correction_at_once() {
     // Also when it was given up just before.
     let mark = b.writer.tidying_mark();
     b.writer.cancel_tidying();
-    assert!(b.writer.tidy(SPOKEN, mark).is_none());
+    assert!(b
+        .writer
+        .tidy(SPOKEN, &WritingSettings::default(), mark)
+        .is_none());
 }
 
 #[test]
@@ -871,4 +876,26 @@ fn words_are_kept_when_the_model_cannot_be_loaded_or_takes_too_long() {
     assert!(began.elapsed() < Duration::from_secs(8));
     b.model.endless.store(false, Ordering::SeqCst);
     assert_eq!(b.tidy().as_deref(), Some(WRITTEN), "it works again");
+}
+
+#[test]
+fn a_selected_text_is_changed_by_what_was_said_or_stays() {
+    let b = bench();
+    b.fixes_grammar();
+    let change = || {
+        let mark = b.writer.tidying_mark();
+        b.writer.change(SPOKEN, "make it polite", mark)
+    };
+    *lock(&b.model.says) = "The train is leaving on 3 March.".into();
+    assert_eq!(&**change().unwrap(), "The train is leaving on 3 March.");
+    // An invented number.
+    *lock(&b.model.says) = "The train leaves on 4 March.".into();
+    assert_eq!(change().unwrap_err().code, ErrorCode::InvalidInput);
+    // Given up before the model was asked.
+    let mark = b.writer.tidying_mark();
+    b.writer.cancel_tidying();
+    let asked = b.asked();
+    let given_up = b.writer.change(SPOKEN, "make it polite", mark);
+    assert_eq!(given_up.unwrap_err().code, ErrorCode::Cancelled);
+    assert_eq!(b.asked(), asked);
 }

@@ -352,7 +352,325 @@ fn an_answer_or_an_apology_is_no_correction() {
         "We are free on Monday, sorry, five people are not.",
         "We need two, sorry, five people came.",
         "I like the plan, no, Tuesday is better.",
+        "I worked on Monday, sorry, Tuesday was free.",
         "Choose between Monday, no, Tuesday.",
         "The dates are Monday, Tuesday, and Friday.",
+    ]);
+}
+
+fn with_symbols(said: &str) -> String {
+    super::symbols::written(&formed(said))
+}
+
+#[test]
+fn emoji_tags_and_commands_are_written_as_signs() {
+    for (said, written) in [
+        ("See you there pizza emoji.", "See you there 🍕"),
+        ("Great work, thumbs up emoji!", "Great work, 👍!"),
+        (
+            "Good morning folded hands emoji and heart emoji",
+            "Good morning 🙏 and ❤️",
+        ),
+        (
+            "Tag Karthik, can you look at this?",
+            "@Karthik can you look at this?",
+        ),
+        ("Hi mention Priya please check.", "Hi @Priya please check."),
+        (
+            "At the rate Karthik Raja please check.",
+            "@Karthik Raja please check.",
+        ),
+        (
+            "Look at this, tag main dot ts and fix it.",
+            "Look at this, @main.ts and fix it.",
+        ),
+        ("Tag file main.ts.", "@main.ts."),
+        ("Please run slash deploy now.", "Please run /deploy now."),
+        ("Slash clear.", "/clear"),
+    ] {
+        assert_eq!(with_symbols(said), written, "said: {said}");
+    }
+}
+
+#[test]
+fn ordinary_words_are_no_signs() {
+    for said in [
+        "I like the pizza emoji.",
+        "I like pizza.",
+        "I forgot to mention Priya.",
+        "Mention Priya in the report.",
+        "The price tag is wrong.",
+        "The loan is at the rate of 5 percent.",
+        "We slash prices today.",
+        "Either and slash or.",
+        "My emoji is nice.",
+        // About emoji.
+        "We need new emoji in the app.",
+        "I like emoji and I love emoji.",
+        "What is the best party emoji?",
+        "Heart emoji is my favourite.",
+        "I like heart emojis.",
+        "Can you add back emoji support?",
+        // Something to do, not somebody spoken to.
+        "Can you tag Karthik?",
+        "Send the report and tag Karthik.",
+        "Tag Karthik and Priya in the photo.",
+        "Mention Priya and Karthik in the email.",
+        "Please mention Friday.",
+        "The price tag main.ts is wrong.",
+        "At the rate Karthik is going, we will be late.",
+        "At the rate Rs 500 it is cheap.",
+        "Guten Tag Herr Müller.",
+        "Put an at sign Karthik.",
+    ] {
+        assert_eq!(with_symbols(said), said);
+    }
+}
+
+#[test]
+fn a_model_may_not_lose_signs() {
+    use super::symbols::are_kept;
+    assert!(are_kept("ok 🍕 @Karthik.", "Okay 🍕, @Karthik."));
+    assert!(!are_kept("ok 🍕", "Okay, pizza."));
+    assert!(!are_kept("ask @Karthik now", "Ask Karthik now."));
+    assert!(are_kept("1 / 2 and me@example.com", "Half."));
+}
+
+#[test]
+fn signs_in_a_list_do_not_break_it() {
+    for (said, written) in [
+        (
+            "Point one skull emoji. Point two apple emoji.",
+            "1. 💀\n2. 🍎",
+        ),
+        ("1. Skull emoji. 2. Apple emoji.", "1. 💀\n2. 🍎"),
+        (
+            "Bullet point tag Karthik about it. Bullet point rocket emoji.",
+            "- @Karthik about it.\n- 🚀",
+        ),
+        (
+            "Point one run slash deploy. Point two tag main dot ts.",
+            "1. Run /deploy.\n2. @main.ts.",
+        ),
+    ] {
+        assert_eq!(with_symbols(said), written, "said: {said}");
+    }
+}
+
+#[test]
+#[rustfmt::skip]
+fn everyday_names_of_emoji_are_known() {
+    for (name, emoji) in [
+        ("skull", "💀"), ("apple", "🍎"), ("car", "🚗"), ("dog", "🐶"), ("cat", "🐱"),
+        ("rose", "🌹"), ("book", "📖"), ("phone", "📱"), ("moon", "🌙"), ("rain", "🌧️"),
+        ("clock", "🕒"), ("house", "🏠"), ("money", "💰"), ("gift", "🎁"), ("ball", "⚽"),
+        ("bike", "🚲"), ("bus", "🚌"), ("train", "🚆"), ("plane", "✈️"), ("pizza", "🍕"),
+        ("burger", "🍔"), ("mango", "🥭"), ("fire", "🔥"), ("rocket", "🚀"),
+        ("India flag", "🇮🇳"), ("face with tears of joy", "😂"),
+    ] {
+        assert_eq!(with_symbols(&format!("Look, {name} emoji.")), format!("Look, {emoji}"));
+    }
+}
+
+#[test]
+fn a_misheard_emoji_counts_only_after_a_known_name() {
+    for heard in [
+        "Moj", "moji", "emoj", "imoji", "emogi", "e-moji", "e moji", "a moji",
+    ] {
+        assert_eq!(with_symbols(&format!("Good skull {heard}.")), "Good 💀");
+        let unknown = format!("Killer {heard}.");
+        assert_eq!(with_symbols(&unknown), unknown);
+    }
+    for said in ["The skull moji.", "Moj.", "He asked for a moji."] {
+        assert_eq!(with_symbols(said), said);
+    }
+}
+
+#[test]
+fn commands_are_written_with_a_slash() {
+    for (said, written) in [
+        ("Slas Sdk chart", "/sdk chart"),
+        ("Slash clear.", "/clear"),
+        ("Slach clear.", "/clear"),
+        ("Slashed review this file.", "/review this file"),
+        ("/ Clear.", "/clear"),
+        ("/Clear.", "/clear"),
+        ("Forward slash clear.", "/clear"),
+        ("Slash sdk dash chart", "/sdk-chart"),
+        ("Slash code dash review.", "/code-review"),
+        ("Slash code hyphen review high.", "/code-review high"),
+        ("Please run slas deploy now.", "Please run /deploy now."),
+        (
+            "Run slash x and then run slash y.",
+            "Run /x and then run /y.",
+        ),
+        (
+            "Use slash code dash review, then stop.",
+            "Use /code-review, then stop.",
+        ),
+    ] {
+        assert_eq!(with_symbols(said), written, "said: {said}");
+    }
+    for said in [
+        "Slashed prices today.",
+        "Slash prices by ten percent.",
+        "Slash the budget.",
+        "Slash prices today.",
+        "Slash marketing costs.",
+        "Slash interest rates.",
+        "He slashed tires.",
+        "I slas deploy.",
+        "Slash deploy and go home now.",
+        "Use slash or dash.",
+        "We use slash commands.",
+        "Type slash etc slash hosts.",
+        "Slash.",
+    ] {
+        assert_eq!(with_symbols(said), formed(said), "said: {said}");
+    }
+}
+
+#[test]
+fn what_is_only_signs_is_finished() {
+    use super::symbols::is_finished;
+    for text in ["/sdk chart", "/clear", "🍕 ❤️!", "@Karthik"] {
+        assert!(is_finished(text), "{text}");
+    }
+    for text in ["Hello", "See you 🍕", "/a b c d e", "1. 💀\n2. Milk"] {
+        assert!(!is_finished(text), "{text}");
+    }
+}
+
+/// What a person really got as a list, with each way to count.
+#[test]
+fn talk_with_counting_words_is_no_list() {
+    let one = "I think it is working well.";
+    let two = "even you see, like now I am talking, but it is doesn't taking it like points. No no no, again it is making some mistakes. I am not adding any points, but now it is adding points just because of that word. What is this? I don't understand.";
+    for (first, second) in [
+        ("First,", "Second,"),
+        ("First", "Second"),
+        ("Firstly,", "Secondly,"),
+        ("1.", "2."),
+        ("First of all,", "Second thing,"),
+        ("The first thing is", "The second thing is"),
+    ] {
+        stay(&[&format!("{first} {one} {second} {two}")]);
+    }
+    stay(&[
+        "First I think it is good. Second I don't know, maybe we can see.",
+        "The first thing I like is the design. The second thing is the speed.",
+        "First I was in Chennai, second I moved to Bangalore.",
+        "First, prices increased. Second, sales dropped in May.",
+        "First, nobody came. Second, the food was cold.",
+        "First, we ate. Second, we slept.",
+        "First, call Asha. Second, I think she is right.",
+        "First, why are we here? Second, who pays?",
+        "1. I like it. 2. It is cheap.",
+        "There is one point I want to make, and two points to discuss.",
+        "At this point two people left.",
+        "At this point, one of them called me.",
+        "The second one is better. The first one is cheap.",
+        "The first one is cheap. The second one is better.",
+        "It was the first time. The second time I was late.",
+        "We did it one by one, and then we went home.",
+        "On second thought, I would stay. On first sight, it was fine.",
+        "Point one is clear. Point two is not.",
+        "First come, first served. Second place is open.",
+        "I will be there in a second. First I have to eat.",
+        "Then we talked. Next, we ate. Finally, we slept.",
+        "Next time we can do it. Then it gets better.",
+        "Finally, I understand it. That is the point.",
+        "The point is that one of the two is wrong.",
+        "One or two points are missing. Then it is done.",
+        "He came first and she came second. Then they left.",
+        "First, thanks for the help. Second, sorry for the noise.",
+        "I first met her in May. The second meeting was in June.",
+        "In the first week it rained. In the second week it was hot.",
+        "My first point is simple, and my second point is not.",
+        "First of all, thank you. Then we can begin.",
+        "She has two children. First, there is Asha. Second, there is Ravi.",
+        "What is the next point? I missed one.",
+    ]);
+}
+
+#[test]
+fn tasks_and_things_that_were_counted_are_a_list() {
+    all(&[
+        (
+            "First, buy milk, second, call Asha.",
+            "1. Buy milk\n2. Call Asha.",
+        ),
+        (
+            "First, buy milk. Second, please call Asha about the hall.",
+            "1. Buy milk.\n2. Please call Asha about the hall.",
+        ),
+        (
+            "1. Buy milk. 2. The updated plan. 3. I need to call Asha.",
+            "1. Buy milk.\n2. The updated plan.\n3. I need to call Asha.",
+        ),
+        // Asked for in so many words, whatever is in it.
+        (
+            "Point one I think it is good. Point two I like it.",
+            "1. I think it is good.\n2. I like it.",
+        ),
+    ]);
+}
+
+#[test]
+fn a_list_ends_where_talk_begins() {
+    all(&[
+        ("Point one, buy milk. Point two, call Asha. She has the key. I think that is all. We can go.",
+         "1. Buy milk.\n2. Call Asha. She has the key.\n\nI think that is all. We can go."),
+        ("First, buy milk. Second, call Asha. What do you think?",
+         "1. Buy milk.\n2. Call Asha.\n\nWhat do you think?"),
+        ("Bullet point the rent. Bullet point the salary. It is a lot.",
+         "- The rent.\n- The salary.\n\nIt is a lot."),
+    ]);
+}
+
+#[test]
+fn a_last_then_names_a_point() {
+    let list = "1. Today I have some work.\n2. I have a gym.\n3. Dinner.";
+    all(&[
+        (
+            "Point one today I have some work. Point two I have a gym. Then dinner.",
+            list,
+        ),
+        (
+            "1. Today I have some work. 2. I have a gym. Then dinner.",
+            list,
+        ),
+        (
+            "Point one work. Point two gym. Then dinner. Then go to sleep.",
+            "1. Work.\n2. Gym.\n3. Dinner.\n4. Go to sleep.",
+        ),
+        (
+            "Point one write the plan. Point two print it. Then send it to her.",
+            "1. Write the plan.\n2. Print it. Then send it to her.",
+        ),
+        (
+            "Point one work. Point two gym. Then we went home early.",
+            "1. Work.\n2. Gym. Then we went home early.",
+        ),
+        (
+            "Point one work. Point two gym. Then what?",
+            "1. Work.\n2. Gym.\n\nThen what?",
+        ),
+    ]);
+    stay(&["I have a gym. Then dinner."]);
+}
+
+#[test]
+fn orders_are_counted_without_a_pause() {
+    all(&[(
+        "First call the bank, second send the report, third book the room.",
+        "1. Call the bank\n2. Send the report\n3. Book the room.",
+    )]);
+    stay(&[
+        "First call was good, second call was bad.",
+        "First test passed, second test failed.",
+        "First order arrived today, second order is late.",
+        "The first call the bank made was wrong, second send was fine.",
+        "First book I read, second book I liked.",
     ]);
 }

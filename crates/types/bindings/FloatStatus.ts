@@ -4,9 +4,14 @@ import type { DictationStatus } from "./DictationStatus";
 import type { FloatForm } from "./FloatForm";
 import type { FloatPlace } from "./FloatPlace";
 import type { FloatRecording } from "./FloatRecording";
+import type { LearnOffer } from "./LearnOffer";
 import type { ShortcutInfo } from "./ShortcutInfo";
 
 export type FloatStatus = { form: FloatForm, place: FloatPlace, dictation: DictationStatus, 
+/**
+ * What is said now changes the selected text.
+ */
+rewrites: boolean, learn: LearnOffer | null, 
 /**
  * Seconds change only while the control is open.
  */

@@ -130,6 +130,32 @@ html {
   }
 }
 
+@keyframes panel-in {
+  from {
+    width: 0;
+  }
+}
+
+@keyframes panel-out {
+  to {
+    width: 0;
+  }
+}
+
+@keyframes dock-in {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
+@keyframes dock-out {
+  to {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
 @keyframes indeterminate {
   from {
     transform: translateX(-100%);

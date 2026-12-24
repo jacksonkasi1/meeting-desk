@@ -1,5 +1,5 @@
-//! Corrects dictated words, or puts them into a style, while a person waits to
-//! see them. That goes before everything else and has a time limit: afterwards
+//! Corrects dictated words, puts them into a style, or changes a selected text
+//! by them, while a person waits to see it. That goes before everything else and has a time limit: afterwards
 //! the words are written as they were spoken.
 
 use super::*;
@@ -23,10 +23,17 @@ pub(super) struct Tidying {
 
 struct Wanted {
     text: Zeroizing<String>,
-    wish: WritingSettings,
+    work: Work,
     cancel: Option<CancelToken>,
     /// Dropped without an answer when it is given up.
     to: Sender<Option<Zeroizing<String>>>,
+}
+
+#[derive(Clone)]
+enum Work {
+    Tidy(WritingSettings),
+    /// The text was selected. This is what was said about it.
+    Change(Zeroizing<String>),
 }
 
 fn patience(text: &str) -> Duration {
@@ -52,25 +59,49 @@ impl Writer {
     }
 
     /// Blocks. None when the words should stay as they are, for any reason.
-    pub fn tidy(&self, text: &str, mark: u64) -> Option<Zeroizing<String>> {
-        let inner = &self.0;
-        let settings = inner.store.settings().ok()?;
-        if !settings.writing.is_on() || text.trim().is_empty() {
+    pub fn tidy(&self, text: &str, wish: &WritingSettings, mark: u64) -> Option<Zeroizing<String>> {
+        if !wish.is_on() || text.trim().is_empty() {
             return None;
         }
-        text_model(&*inner.providers, &settings).ok()?;
+        self.can_change_text().ok()?;
+        self.ask_model(text, Work::Tidy(wish.clone()), mark).ok()?
+    }
+
+    /// Blocks. Fails with a reason for the person: they see that nothing has
+    /// changed.
+    pub fn change(&self, text: &str, request: &str, mark: u64) -> Result<Zeroizing<String>> {
+        self.can_change_text()?;
+        let work = Work::Change(Zeroizing::new(request.to_owned()));
+        self.ask_model(text, work, mark)?.ok_or_else(|| {
+            AppError::new(
+                ErrorCode::InvalidInput,
+                "The text could not be changed like that.",
+            )
+            .with_action("Try it in other words. Your text is as it was.")
+        })
+    }
+
+    /// Whether a text model could answer now.
+    pub fn can_change_text(&self) -> Result<()> {
+        let inner = &self.0;
+        text_model(&*inner.providers, &inner.store.settings()?)?;
         if inner.queue.is_recording() {
-            inner.has_room_beside().ok()?;
+            inner.has_room_beside()?;
         }
+        Ok(())
+    }
+
+    fn ask_model(&self, text: &str, work: Work, mark: u64) -> Result<Option<Zeroizing<String>>> {
+        let inner = &self.0;
         let (to, from) = channel();
         {
             let mut tidying = lock(&inner.tidying);
             if tidying.given_up != mark {
-                return None;
+                return Err(AppError::cancelled());
             }
             tidying.now = Some(Wanted {
                 text: Zeroizing::new(text.to_owned()),
-                wish: settings.writing,
+                work,
                 cancel: None,
                 to,
             });
@@ -81,11 +112,11 @@ impl Writer {
         }
         self.read_again();
         inner.queue.wake();
-        let answer = from.recv_timeout(patience(text));
-        if answer.is_err() {
+        from.recv_timeout(patience(text)).map_err(|_| {
             inner.forget_tidying();
-        }
-        answer.ok().flatten()
+            AppError::new(ErrorCode::InvalidState, "Changing the text took too long.")
+                .with_action("Select less text, then try again. Your text is as it was.")
+        })
     }
 
     pub fn cancel_tidying(&self) {
@@ -165,10 +196,10 @@ impl Inner {
 
     fn tidy_with(&self, desk: &mut Desk) -> Result<Option<Zeroizing<String>>, Failure> {
         let cancel = desk.room.begin().ok_or_else(AppError::cancelled)?;
-        let (text, wish) = match &mut lock(&self.tidying).now {
+        let (text, work) = match &mut lock(&self.tidying).now {
             Some(wanted) => {
                 wanted.cancel = Some(cancel.clone());
-                (wanted.text.clone(), wanted.wish.clone())
+                (wanted.text.clone(), wanted.work.clone())
             }
             None => return Err(AppError::cancelled().into()),
         };
@@ -180,7 +211,10 @@ impl Inner {
             cancel: &cancel,
             tell: &mut |_| {},
         };
-        let new = assistant::spoken::tidy(&mut mind, &text, &wish)?;
+        let new = match &work {
+            Work::Tidy(wish) => assistant::spoken::tidy(&mut mind, &text, wish)?,
+            Work::Change(request) => assistant::instruct::changed(&mut mind, &text, request)?,
+        };
         Ok(new.map(Zeroizing::new))
     }
 }

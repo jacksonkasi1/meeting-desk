@@ -22,6 +22,8 @@ export const makeFloatStatus = (): FloatStatus => ({
   dictation: { phase: "idle" },
   recording: null,
   call: null,
+  rewrites: false,
+  learn: null,
   shortcuts: [
     { action: "dictate", label: "⌥", problem: null },
     { action: "notetaker", label: "⌥M", problem: null },
@@ -78,13 +80,13 @@ const info = (action: ShortcutInfo["action"], shortcut: Shortcut | null, allowed
   if (shortcut?.kind === "modifier") {
     return allowed ? { action, label: "⌥", problem: null } : { action, label: "⌥D", problem: "needs_accessibility" };
   }
-  const label = { dictate: "⌥D", notetaker: "⌥M", quick_notes: "⌥Q" }[action];
+  const label = { dictate: "⌥D", notetaker: "⌥M", quick_notes: "⌥Q", paste_last: null, rewrite: null }[action];
   // Only the ones that come with the app; the page names the others itself.
-  const known = shortcut?.kind === "keys" && shortcut.code === { dictate: 2, notetaker: 46, quick_notes: 12 }[action];
+  const known = shortcut?.kind === "keys" && shortcut.code === { dictate: 2, notetaker: 46, quick_notes: 12, paste_last: -1, rewrite: -1 }[action];
   return { action, label: known ? label : null, problem: null };
 };
 
-const FIELD = { dictate: "dictate", notetaker: "notetaker", quick_notes: "quickNotes" } as const;
+const FIELD = { dictate: "dictate", notetaker: "notetaker", quick_notes: "quickNotes", paste_last: "pasteLast", rewrite: "rewrite" } as const;
 
 export const floatingCommands: Commands = {
   float_ready: (state) => state.float,
@@ -92,6 +94,7 @@ export const floatingCommands: Commands = {
   float_height: () => null,
   float_menu: () => null,
   float_drag: () => null,
+  float_learn: () => null,
   float_press: (state, { action }) => (action === "dictate" ? press(state, true) : null),
   dictate_here: (state) => press(state, false),
   dictation_field: () => null,
@@ -109,7 +112,7 @@ export const floatingCommands: Commands = {
   dictation_paste: () => null,
   dictation_help: () => null,
   shortcuts: ({ settings: { floating }, accessibility }) =>
-    (["dictate", "notetaker", "quick_notes"] as const).map((action) => info(action, floating[FIELD[action]], accessibility.allowed)),
+    (["dictate", "notetaker", "quick_notes", "paste_last", "rewrite"] as const).map((action) => info(action, floating[FIELD[action]], accessibility.allowed)),
   set_shortcut: (state, { action, shortcut }: { action?: ShortcutInfo["action"]; shortcut?: Shortcut | null }) => {
     const name = action ?? "dictate";
     state.settings.floating = { ...state.settings.floating, [FIELD[name]]: shortcut ?? null };

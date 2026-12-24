@@ -1,7 +1,10 @@
 //! Finds the points a person counted. A list needs a first and a second point
-//! in order; a "then" counts only where it fills the gap between two numbers.
+//! in order; a "then" counts only where it fills the gap between two numbers,
+//! or names one thing after them. "Point one" asks for a list. "First" and
+//! "1." do not, so there each point has to be one (see `points`).
 
-use super::{capital, core, ends_clause, is_sentence_end, named, tasks};
+use super::tasks::ACTIONS;
+use super::{capital, core, ends_clause, is_sentence_end, named, points, sentences, tasks};
 
 const ORDINALS: &[&[&str]] = &[
     &["first", "firstly", "முதலாவது", "முதலில்", "पहला", "पहले"],
@@ -37,6 +40,13 @@ const LEAD_IN: &[&str] = &[
 ];
 /// Begin what is said about a point, so no sign has to stand between.
 const SPEAKERS: &[&str] = &["i", "we", "you", "they", "please", "my", "our"];
+/// Go on with "the first thing": "the first thing I like", "that matters".
+const RELATIVE: &[&str] = &["i", "we", "you", "they", "he", "she", "that", "which", "to"];
+#[rustfmt::skip]
+const STATES: &[&str] = &[
+    "not", "clear", "good", "bad", "fine", "ok", "okay", "done", "wrong", "right", "true",
+    "important", "ready", "very", "really", "always", "already", "still", "better", "easy", "hard",
+];
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Sign {
@@ -53,6 +63,8 @@ struct Mark {
     /// Its own words.
     from: usize,
     to: usize,
+    /// Nobody says it without a list in mind.
+    clear: bool,
 }
 
 pub fn laid_out(words: &[String]) -> String {
@@ -95,7 +107,7 @@ fn begins_clause(words: &[String], at: usize) -> bool {
 
 fn block(words: &[String]) -> String {
     let marks = marks(words);
-    let list = numbered(&marks).or_else(|| bullets(&marks));
+    let list = numbered(words, &marks).or_else(|| bullets(&marks));
     list.and_then(|list| written(words, &list))
         .or_else(|| named::listed(words))
         .or_else(|| tasks::listed(words))
@@ -113,7 +125,13 @@ fn marks(words: &[String]) -> Vec<Mark> {
         };
         match found {
             Some((sign, to)) => {
-                out.push(Mark { sign, from: at, to });
+                let clear = is_clear(&words[at..to]);
+                out.push(Mark {
+                    sign,
+                    from: at,
+                    to,
+                    clear,
+                });
                 at = to;
             }
             None => at += 1,
@@ -122,12 +140,23 @@ fn marks(words: &[String]) -> Vec<Mark> {
     out
 }
 
+/// "Point one" and "bullet point", but not "the first one" and "2.".
+fn is_clear(mark: &[String]) -> bool {
+    let is_ordinal = |w: &String| ORDINALS.iter().any(|all| all.contains(&&*core(w)));
+    mark.len() > 1 && !mark.iter().any(is_ordinal)
+}
+
 fn mark(words: &[String], from: usize) -> Option<(Sign, usize)> {
     let word = |at: usize| words.get(at).map(|w| core(w)).unwrap_or_default();
     let is = |at: usize, all: &[&str]| all.contains(&&*word(at));
     let begins_sentence = from == 0 || is_sentence_end(&words[from - 1]);
     // "The first thing is that ..." begins with what follows.
     let after = |at: usize| at + usize::from(!ends_clause(&words[at - 1]) && is(at, &["is"]));
+    // "Point one is clear" and "the first thing I like" are sentences.
+    let is_told = |at: usize| {
+        !ends_clause(&words[at - 1]) && is(at, &["is"]) && is(at + 1, STATES)
+            || !ends_clause(&words[at - 1]) && is(at, &["was", "are", "has"])
+    };
 
     if is(from, &["bullet", "next"]) && is(from + 1, &["point"]) {
         return Some((Sign::Bullet, after(from + 2)));
@@ -139,13 +168,18 @@ fn mark(words: &[String], from: usize) -> Option<(Sign, usize)> {
         let sign = ordinal.map_or(Sign::Last, |n| Sign::Number(n + 1));
         if !ends_clause(&words[at]) {
             if is(at + 1, THINGS) || is(at + 1, &["one"]) {
+                let open = !ends_clause(&words[at + 1]);
+                if is_told(at + 2) || open && is(at + 2, RELATIVE) {
+                    return None;
+                }
                 return Some((sign, after(at + 2)));
             }
             if is(at + 1, &["of"]) && is(at + 2, &["all"]) {
                 return Some((sign, at + 3));
             }
         }
-        let clear = ends_clause(&words[at]) || word(at).ends_with("ly") || is(at + 1, SPEAKERS);
+        let goes_on = is(at + 1, SPEAKERS) || is(at + 1, ACTIONS) && !is(at + 2, SPEAKERS);
+        let clear = ends_clause(&words[at]) || word(at).ends_with("ly") || goes_on;
         return (clear && at == from).then_some((sign, at + 1));
     }
     let first = &words[from];
@@ -164,7 +198,7 @@ fn mark(words: &[String], from: usize) -> Option<(Sign, usize)> {
         let n = word(at);
         let spelled = CARDINALS.iter().position(|c| *c == n).map(|n| n + 1);
         let n = spelled.or_else(|| n.parse().ok().filter(|n| (1..=20).contains(n)))?;
-        return Some((Sign::Number(n), after(at + 1)));
+        return (!is_told(at + 1)).then_some((Sign::Number(n), after(at + 1)));
     }
     if begins_sentence && is(from, &["then", "next", "after"]) {
         let to = if is(from, &["after"]) && is(from + 1, &["that"]) {
@@ -219,7 +253,7 @@ struct List<'a> {
 }
 
 /// None unless every number from one on is there or was a "then".
-fn numbered(marks: &[Mark]) -> Option<List<'_>> {
+fn numbered<'a>(words: &[String], marks: &'a [Mark]) -> Option<List<'a>> {
     let mut points: Vec<&Mark> = vec![];
     let mut between: Vec<&Mark> = vec![];
     for mark in marks {
@@ -250,10 +284,31 @@ fn numbered(marks: &[Mark]) -> Option<List<'_>> {
             Sign::Last | Sign::Bullet => {}
         }
     }
+    let last = points.last().filter(|_| points.len() > 1)?;
+    if last.sign != Sign::Last {
+        let mut from = last.to;
+        let is_list = last.clear || points[0].clear;
+        let told = |to: usize| points::end(&words[from..to], is_list) < to - from;
+        if between.first().is_some_and(|then| !told(then.from)) {
+            from = between[0].from;
+            for then in between {
+                let end = sentence_end(words, then.to);
+                if then.from != from || !points::is_last(&words[then.to..end]) {
+                    break;
+                }
+                points.push(then);
+                from = end;
+            }
+        }
+    }
     (points.len() > 1).then_some(List {
         points,
         numbered: true,
     })
+}
+
+fn sentence_end(words: &[String], from: usize) -> usize {
+    from + sentences(&words[from..]).first().map_or(0, |s| s.len())
 }
 
 fn bullets(marks: &[Mark]) -> Option<List<'_>> {
@@ -264,19 +319,30 @@ fn bullets(marks: &[Mark]) -> Option<List<'_>> {
     })
 }
 
-/// None when a point has nothing in it.
+/// None when a point has nothing in it, or is none.
 fn written(words: &[String], list: &List) -> Option<String> {
     let mut points = vec![];
     let without_and = |from: usize, to: usize| {
         let joins = to > from && core(&words[to - 1]) == "and";
         &words[from..to - usize::from(joins)]
     };
+    let clear = list.points[0].clear;
+    let last = list.points.last()?.to;
+    let end = last + points::end(&words[last..], clear);
     let intro = without_and(0, list.points[0].from).join(" ");
     for (n, point) in list.points.iter().enumerate() {
-        let to = list.points.get(n + 1).map_or(words.len(), |next| next.from);
-        points.push(without_and(point.to, to).join(" "));
+        let to = list.points.get(n + 1).map_or(end, |next| next.from);
+        let point = without_and(point.to, to);
+        if !clear && !points::is_point(point) {
+            return None;
+        }
+        points.push(point.join(" "));
     }
-    in_lines(&intro, &points, list.numbered)
+    let list = in_lines(&intro, &points, list.numbered)?;
+    Some(match &words[end..] {
+        [] => list,
+        after => format!("{list}\n\n{}", after.join(" ")),
+    })
 }
 
 /// What introduces a list, and its points. None when a point has nothing in it.

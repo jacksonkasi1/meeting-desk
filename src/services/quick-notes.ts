@@ -16,6 +16,8 @@ export const quickNotes = {
   /** Null takes it away from its meeting. */
   attach: (id: string, meetingId: string | null) => call<null>("attach_quick_note", { id, meetingId }),
   versions: (id: string) => call<QuickNoteVersionInfo[]>("quick_note_versions", { id }),
+  /** All that an earlier one says. Changes nothing. */
+  version: (id: string, version: number) => call<unknown>("quick_note_version", { id, version }),
   restoreVersion: (id: string, version: number) =>
     call<QuickNote>("restore_quick_note_version", { id, version }),
   desk: () => call<QuickDesk>("quick_desk"),

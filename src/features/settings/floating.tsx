@@ -22,6 +22,8 @@ export function FloatingSettings({ settings: { floating }, update }: PanelProps)
     ["dictate", "Dictate", floating.dictate],
     ["notetaker", "Notetaker", floating.notetaker],
     ["quick_notes", "Quick Notes", floating.quickNotes],
+    ["paste_last", "Paste Last Dictation", floating.pasteLast],
+    ["rewrite", "Change Selected Text", floating.rewrite],
   ];
   const refuse = (action: FloatAction) => (shortcut: Shortcut) => {
     const other = used.find(([name, , its]) => name !== action && sameShortcut(shortcut, its));
@@ -81,6 +83,22 @@ export function FloatingSettings({ settings: { floating }, update }: PanelProps)
         info={infoOf("quick_notes")}
         refuse={refuse("quick_notes")}
         onChange={(shortcut) => void choose("quick_notes", shortcut)}
+      />
+      <ShortcutField
+        title="Paste Last Dictation"
+        description="Types it again where the cursor is, for 10 minutes."
+        value={floating.pasteLast}
+        info={infoOf("paste_last")}
+        refuse={refuse("paste_last")}
+        onChange={(shortcut) => void choose("paste_last", shortcut)}
+      />
+      <ShortcutField
+        title="Change Selected Text"
+        description="Select text in any app, press this and say what to do, such as “make this shorter”. Needs a model for summaries."
+        value={floating.rewrite}
+        info={infoOf("rewrite")}
+        refuse={refuse("rewrite")}
+        onChange={(shortcut) => void choose("rewrite", shortcut)}
       />
       <TypingRow access={access} onAllow={() => void allowTyping()} />
     </RowGroup>

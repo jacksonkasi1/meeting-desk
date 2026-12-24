@@ -42,6 +42,11 @@ pub fn float_drag(app: State<App>) {
     app.float.send(Msg::Drag);
 }
 
+#[tauri::command]
+pub fn float_learn(app: State<App>, answer: LearnAnswer) {
+    app.float.send(Msg::Learn(answer));
+}
+
 // Dictation, also in our own windows
 
 #[tauri::command]
@@ -108,6 +113,8 @@ pub async fn set_shortcut(
                 FloatAction::Dictate => &mut f.dictate,
                 FloatAction::Notetaker => &mut f.notetaker,
                 FloatAction::QuickNotes => &mut f.quick_notes,
+                FloatAction::PasteLast => &mut f.paste_last,
+                FloatAction::Rewrite => &mut f.rewrite,
             };
             *place = shortcut.clone();
         })?;

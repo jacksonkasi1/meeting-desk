@@ -7,6 +7,7 @@ import type { FloatingSettings } from "./FloatingSettings";
 import type { RecoveryPolicy } from "./RecoveryPolicy";
 import type { RetentionPolicy } from "./RetentionPolicy";
 import type { TrackSource } from "./TrackSource";
+import type { VoiceShortcut } from "./VoiceShortcut";
 import type { WritingSettings } from "./WritingSettings";
 
 export type Settings = { appearance: Appearance, startAtLogin: boolean, 
@@ -65,4 +66,17 @@ writing: WritingSettings,
 /**
  * The user's own words, for dictation and new transcripts.
  */
-dictionary: Array<DictionaryWord>, callReminders: CallReminders, aiApps: AiAppsAccess, };
+dictionary: Array<DictionaryWord>, 
+/**
+ * Texts written in place of a few spoken words.
+ */
+voiceShortcuts: Array<VoiceShortcut>, 
+/**
+ * Offer a corrected word for the dictionary: in our own transcripts, and
+ * in the text field a dictation was just typed into.
+ */
+learnWords: boolean, 
+/**
+ * Keep what was dictated, encrypted, for a limited time.
+ */
+dictationHistory: boolean, callReminders: CallReminders, aiApps: AiAppsAccess, };

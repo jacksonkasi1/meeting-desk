@@ -206,6 +206,17 @@ fn versions(db: &Connection, meeting_id: &str) -> R<Vec<SummaryVersion>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+fn earlier(db: &Connection, meeting_id: &str, id: i64) -> R<Kept> {
+    let found = db
+        .prepare_cached(
+            "SELECT content, doc, edited_at_ms, outdated FROM summary_versions
+             WHERE id = ?1 AND meeting_id = ?2",
+        )?
+        .query_row((id, meeting_id), |r| kept(r, 0))
+        .optional()?;
+    Ok(found.ok_or_else(not_found)?)
+}
+
 fn revision(db: &Connection, meeting_id: &str) -> R<i64> {
     Ok(db
         .prepare_cached("SELECT revision FROM summaries WHERE meeting_id = ?1")?
@@ -297,19 +308,19 @@ impl Store {
         })
     }
 
+    /// All that an earlier summary says, to read it.
+    pub fn summary_version(&self, meeting_id: &str, id: i64) -> Result<Value> {
+        self.0.read(|db| {
+            meetings::load(db, meeting_id)?;
+            Ok(earlier(db, meeting_id, id)?.document())
+        })
+    }
+
     /// Brings an earlier summary back. The present one takes its place among
     /// the earlier ones.
     pub fn restore_summary_version(&self, meeting_id: &str, id: i64) -> Result<SummaryDocument> {
         self.0.write(|tx| {
-            let old = tx
-                .query_row(
-                    "SELECT content, doc, edited_at_ms, outdated FROM summary_versions
-                     WHERE id = ?1 AND meeting_id = ?2",
-                    (id, meeting_id),
-                    |r| kept(r, 0),
-                )
-                .optional()?
-                .ok_or_else(not_found)?;
+            let old = earlier(tx, meeting_id, id)?;
             if let Some(now) = load(tx, meeting_id)? {
                 keep(tx, meeting_id, &now)?;
             }

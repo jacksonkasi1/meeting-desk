@@ -1,6 +1,7 @@
 //! What the control does next. No macOS calls and no clock of its own, so
 //! every case can be tested.
 
+use md_engine::Dictated;
 use md_types::*;
 use std::time::{Duration, Instant};
 use zeroize::Zeroizing;
@@ -22,6 +23,18 @@ pub enum Input {
     Press {
         own: Option<String>,
     },
+    /// As a press, but what is said changes the selected text.
+    Rewrite,
+    /// The last dictation once more, or None if it is forgotten.
+    Again {
+        own: Option<String>,
+        text: Option<Zeroizing<String>>,
+    },
+    /// Something could not even begin.
+    Trouble {
+        error: AppError,
+        help: Option<DictationHelp>,
+    },
     KeyDown,
     KeyUp,
     HoldStart,
@@ -39,7 +52,7 @@ pub enum Input {
     Ended(Option<AppError>),
     Text {
         id: u32,
-        result: Result<Zeroizing<String>>,
+        result: Result<Dictated>,
     },
     Inserted {
         id: u32,
@@ -83,6 +96,8 @@ pub enum Effect {
     Start {
         id: u32,
         own: Option<String>,
+        /// It is for the selected text.
+        rewrites: bool,
     },
     Finish {
         id: u32,
@@ -91,7 +106,12 @@ pub enum Effect {
     Insert {
         id: u32,
         own: Option<String>,
+        /// Empty if only "send it" was said.
         text: Zeroizing<String>,
+        /// Before it was improved.
+        spoken: Zeroizing<String>,
+        /// Press Return after it.
+        send: bool,
         /// Why it must not be typed, whatever is in front.
         instead: Option<NotTyped>,
     },
@@ -106,6 +126,9 @@ pub struct Control {
     id: u32,
     status: DictationStatus,
     own: Option<String>,
+    rewrites: bool,
+    /// Not a rewrite, and not something that could not begin.
+    is_dictation: bool,
     /// The last text, for Copy, Paste and Keep.
     text: Zeroizing<String>,
     /// Why listening ended early.
@@ -131,6 +154,8 @@ impl Default for Control {
             id: 0,
             status: DictationStatus::Idle,
             own: None,
+            rewrites: false,
+            is_dictation: false,
             text: Zeroizing::default(),
             trouble: None,
             locked: false,
@@ -177,6 +202,11 @@ impl Control {
         self.id
     }
 
+    /// What is said now is for the selected text.
+    pub fn rewrites(&self) -> bool {
+        self.rewrites
+    }
+
     /// Whether it still believes that the pointer is on it.
     pub fn is_inside(&self) -> bool {
         self.inside
@@ -201,6 +231,21 @@ impl Control {
     pub fn handle(&mut self, input: Input, now: Instant) -> Vec<Effect> {
         match input {
             Input::Press { own } => self.toggle(own),
+            Input::Rewrite if self.is_busy() => self.finish(),
+            Input::Rewrite => {
+                self.rest();
+                self.begin(None, true)
+            }
+            Input::Again { own, text } if !self.is_busy() => {
+                self.until = Some(now + LONGEST);
+                self.again(own, text)
+            }
+            Input::Trouble { error, help } if !self.is_busy() => {
+                self.rest();
+                self.id += 1;
+                self.until = Some(now + LONGEST);
+                self.fail(error, help)
+            }
             Input::KeyDown => {
                 if self.key_down.is_some() {
                     return vec![]; // It repeats while it is held.
@@ -292,14 +337,21 @@ impl Control {
 
     fn start(&mut self, own: Option<String>) -> Vec<Effect> {
         self.rest();
+        self.begin(own, false)
+    }
+
+    fn begin(&mut self, own: Option<String>, rewrites: bool) -> Vec<Effect> {
         self.id += 1;
         self.own = own;
+        self.rewrites = rewrites;
+        self.is_dictation = !rewrites;
         self.open = false;
         self.status = DictationStatus::Starting { id: self.id };
         vec![
             Effect::Start {
                 id: self.id,
                 own: self.own.clone(),
+                rewrites,
             },
             self.after(Timer::SlowModel, SLOW_MODEL),
         ]
@@ -329,6 +381,8 @@ impl Control {
     fn rest(&mut self) {
         self.status = DictationStatus::Idle;
         self.own = None;
+        self.rewrites = false;
+        self.is_dictation = false;
         self.text = Zeroizing::default();
         self.trouble = None;
         self.locked = false;
@@ -352,12 +406,42 @@ impl Control {
         self.status == DictationStatus::Finishing { id }
     }
 
-    fn heard(&mut self, result: Result<Zeroizing<String>>) -> Vec<Effect> {
-        let text = match result {
-            Ok(text) => text,
+    fn again(&mut self, own: Option<String>, text: Option<Zeroizing<String>>) -> Vec<Effect> {
+        let until = self.until;
+        self.rest();
+        self.until = until;
+        self.id += 1;
+        let Some(text) = text else {
+            let error = AppError::new(ErrorCode::NotFound, "There is no dictation to paste.")
+                .with_action("The last one is kept for 10 minutes.");
+            return self.fail(error, None);
+        };
+        self.own = own;
+        self.status = DictationStatus::Finishing { id: self.id };
+        self.text = text.clone();
+        vec![Effect::Insert {
+            id: self.id,
+            own: self.own.clone(),
+            spoken: text.clone(),
+            text,
+            send: false,
+            instead: None,
+        }]
+    }
+
+    fn heard(&mut self, result: Result<Dictated>) -> Vec<Effect> {
+        let Dictated { text, spoken, send } = match result {
+            Ok(heard) => heard,
             Err(error) => return self.fail(error, None),
         };
-        if text.trim().is_empty() {
+        let instead = if self.locked {
+            Some(NotTyped::Locked)
+        } else {
+            self.trouble.as_ref().map(|_| NotTyped::Interrupted)
+        };
+        // Our own windows send nothing, and neither does half a dictation.
+        let send = send && self.own.is_none() && instead.is_none();
+        if text.trim().is_empty() && !send {
             return match self.trouble.take() {
                 Some(error) => self.fail(error, None),
                 None => {
@@ -367,15 +451,12 @@ impl Control {
             };
         }
         self.text = text.clone();
-        let instead = if self.locked {
-            Some(NotTyped::Locked)
-        } else {
-            self.trouble.as_ref().map(|_| NotTyped::Interrupted)
-        };
         vec![Effect::Insert {
             id: self.id,
             own: self.own.clone(),
             text,
+            spoken,
+            send,
             instead,
         }]
     }
@@ -383,7 +464,9 @@ impl Control {
     fn inserted(&mut self, outcome: Outcome) -> Vec<Effect> {
         let id = self.id;
         match outcome {
-            Outcome::Typed if self.keep && self.own.is_none() => self.card(false, None),
+            Outcome::Typed if self.keep && self.own.is_none() && !self.text.is_empty() => {
+                self.card(false, None)
+            }
             Outcome::Typed if self.own.is_some() => {
                 self.status = DictationStatus::Done { id };
                 vec![self.after(Timer::Hide, DONE)]
@@ -424,6 +507,7 @@ impl Control {
             id: self.id,
             error,
             help,
+            again: self.is_dictation,
         };
         vec![self.after(Timer::Hide, CARD)]
     }
@@ -513,8 +597,13 @@ mod tests {
 
         fn heard(&mut self, text: &str) -> Vec<Effect> {
             let id = self.control.id;
-            let result = Ok(Zeroizing::new(text.to_owned()));
-            self.after(100, Input::Text { id, result })
+            self.after(
+                100,
+                Input::Text {
+                    id,
+                    result: said(text, false),
+                },
+            )
         }
 
         fn inserted(&mut self, outcome: Outcome) -> Vec<Effect> {
@@ -526,6 +615,14 @@ mod tests {
             let (id, timer) = (self.control.id, Timer::Hide);
             self.after(8000, Input::Due { id, timer })
         }
+    }
+
+    fn said(text: &str, send: bool) -> Result<Dictated> {
+        Ok(Dictated {
+            text: Zeroizing::new(text.to_owned()),
+            spoken: Zeroizing::new(text.to_owned()),
+            send,
+        })
     }
 
     fn press() -> Input {
@@ -590,7 +687,7 @@ mod tests {
         assert!(desk.after(10, Input::Cancel) == vec![Effect::Cancel]);
         desk.after(10, press());
         desk.after(10, press());
-        let result = Ok(Zeroizing::new("old".to_owned()));
+        let result = said("old", false);
         assert!(desk.after(10, Input::Text { id: 1, result }).is_empty());
         let timer = Timer::Hide;
         desk.after(10, Input::Due { id: 1, timer });
@@ -739,5 +836,77 @@ mod tests {
         assert_eq!(desk.control.form(), FloatForm::Dragged);
         desk.after(10, Input::DragEnd);
         assert_eq!(desk.control.form(), FloatForm::Live);
+    }
+
+    #[test]
+    fn send_is_passed_on_only_where_it_can_be_meant() {
+        let heard = |own: Option<&str>, text: &str, trouble: Option<Input>| {
+            let mut desk = Desk::listening(own);
+            desk.after(10, trouble.unwrap_or_else(press));
+            let result = said(text, true);
+            let effects = desk.after(10, Input::Text { id: 1, result });
+            let send = match &effects[..] {
+                [Effect::Insert { send, .. }] => Some(*send),
+                _ => None,
+            };
+            (send, desk)
+        };
+        assert_eq!(heard(None, "See you", None).0, Some(true));
+        let (send, mut desk) = heard(None, "", None);
+        assert_eq!(send, Some(true), "for what is there already");
+        desk.after(10, Input::Keep);
+        desk.inserted(Outcome::Typed);
+        assert_eq!(desk.control.shown(), DictationStatus::Idle);
+        assert_eq!(heard(Some("main"), "See you", None).0, Some(false));
+        assert_eq!(heard(Some("main"), "", None).0, None);
+        assert_eq!(heard(None, "See you", Some(Input::Locked)).0, Some(false));
+        assert_eq!(heard(None, "", Some(Input::Locked)).0, None);
+    }
+
+    #[test]
+    fn a_rewrite_begins_and_ends_like_a_dictation() {
+        let mut desk = Desk::new();
+        let start = desk.after(0, Input::Rewrite);
+        assert!(matches!(
+            start[0],
+            Effect::Start {
+                rewrites: true,
+                own: None,
+                ..
+            }
+        ));
+        desk.after(10, Input::Hearing);
+        assert!(desk.control.rewrites());
+        assert!(desk.after(900, Input::Rewrite) == vec![Effect::Finish { id: 1 }]);
+        let error = AppError::new(ErrorCode::InvalidInput, "Not like that.");
+        let result = Err(error);
+        assert_eq!(desk.after(10, Input::Text { id: 1, result }).len(), 1);
+        assert_eq!(desk.control.form(), FloatForm::Card);
+        desk.after(10, press());
+        assert!(!desk.control.rewrites(), "the next one is a dictation");
+    }
+
+    #[test]
+    fn the_last_text_is_typed_again_or_its_loss_is_told() {
+        let mut desk = Desk::new();
+        let again = |text: Option<&str>| Input::Again {
+            own: None,
+            text: text.map(|t| Zeroizing::new(t.to_owned())),
+        };
+        let insert = desk.after(0, again(Some("Hello")));
+        assert!(
+            matches!(&insert[..], [Effect::Insert { text, send: false, .. }] if **text == "Hello")
+        );
+        desk.inserted(Outcome::Kept(NotTyped::PasswordField));
+        assert_eq!(desk.control.form(), FloatForm::Card);
+        desk.after(10, again(None));
+        let shown = desk.control.shown();
+        assert!(matches!(
+            shown,
+            DictationStatus::Failed { again: false, .. }
+        ));
+        let mut busy = Desk::listening(None);
+        assert!(busy.after(10, again(Some("Hello"))).is_empty());
+        assert!(busy.control.is_listening());
     }
 }

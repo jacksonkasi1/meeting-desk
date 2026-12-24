@@ -1,5 +1,6 @@
 use crate::{
-    AiAppsAccess, CallReminders, DictionaryWord, FloatingSettings, TrackSource, WritingSettings,
+    AiAppsAccess, CallReminders, DictionaryWord, FloatingSettings, TrackSource, VoiceShortcut,
+    WritingSettings,
 };
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -80,6 +81,13 @@ pub struct Settings {
     pub writing: WritingSettings,
     /// The user's own words, for dictation and new transcripts.
     pub dictionary: Vec<DictionaryWord>,
+    /// Texts written in place of a few spoken words.
+    pub voice_shortcuts: Vec<VoiceShortcut>,
+    /// Offer a corrected word for the dictionary: in our own transcripts, and
+    /// in the text field a dictation was just typed into.
+    pub learn_words: bool,
+    /// Keep what was dictated, encrypted, for a limited time.
+    pub dictation_history: bool,
     pub call_reminders: CallReminders,
     pub ai_apps: AiAppsAccess,
 }
@@ -112,6 +120,9 @@ impl Default for Settings {
             floating: FloatingSettings::default(),
             writing: WritingSettings::default(),
             dictionary: vec![],
+            voice_shortcuts: vec![],
+            learn_words: true,
+            dictation_history: false,
             call_reminders: CallReminders::default(),
             ai_apps: AiAppsAccess::default(),
         }
@@ -140,4 +151,21 @@ pub struct SystemInfo {
     pub model_bytes: u64,
     #[ts(type = "number")]
     pub database_bytes: u64,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_of_an_older_version_load_with_the_defaults() {
+        let old = r#"{"autoTitle":false,"floating":{"show":false},"writing":{"format":false}}"#;
+        let old: Settings = serde_json::from_str(old).unwrap();
+        assert!(old.learn_words && !old.dictation_history && old.voice_shortcuts.is_empty());
+        assert!(old.floating.paste_last.is_none() && old.floating.rewrite.is_none());
+        assert!(!old.floating.show && old.floating.dictate.is_some());
+        let writing = old.writing;
+        assert!(!writing.format && writing.symbols && !writing.send_by_voice);
+        assert!(writing.app_styles.is_empty());
+    }
 }
