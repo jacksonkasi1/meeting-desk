@@ -2,6 +2,15 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/vtshreeram/meeting-desk/releases).
 
+## 0.4.6 (24 December 2026)
+
+### New
+
+- **Fix grammar.** What you dictate can be corrected before it is written: grammar, spelling, "um" and repeated words. Turn it on in **Settings › General › Dictated text**.
+- **Writing style.** Your words can be written clearer, more professional, more casual or shorter. With **My own** you describe how the text should look, such as "a short, polite email with the main points as a list".
+- Both work in every app and in your notes, and only on this Mac. They use the model you chose for summaries, and are off until you turn them on.
+- Names and numbers are checked. If a correction changes one, or takes too long, your words are written as you said them.
+
 ## 0.4.5 (24 December 2026)
 
 ### Fixed

@@ -107,10 +107,16 @@ impl Engine {
             queue.clone(),
             Arc::new(move || seen.lock().unwrap_or_else(PoisonError::into_inner).words()),
         );
+        let (tidier, tell) = (writer.clone(), events.clone());
         let dictations = Dictations::new(
             store.clone(),
             providers.clone(),
-            events.clone(),
+            Arc::new(move |event| {
+                if matches!(event, Event::Dictation(DictationEvent::ModelReady)) {
+                    tidier.prepare_tidying();
+                }
+                tell(event);
+            }),
             queue.clone(),
         );
         let engine = Self {
@@ -359,15 +365,20 @@ impl Engine {
         self.dictations.start(live_words && live::supported())
     }
 
-    /// Reads what is left and returns all of it. Blocks; at most 30 s. Also
-    /// returns the words of a dictation that ended by itself, once.
+    /// Reads what is left and returns all of it, corrected or in a style if
+    /// the person wants that and it does not take too long. Blocks; at most
+    /// 30 s for the words and 20 s for that. Also returns the words of a
+    /// dictation that ended by itself, once.
     pub fn finish_dictation(&self) -> Result<zeroize::Zeroizing<String>> {
-        self.dictations.finish()
+        let mark = self.writer.tidying_mark();
+        let text = self.dictations.finish()?;
+        Ok(self.writer.tidy(&text, mark).unwrap_or(text))
     }
 
     /// Forgets everything. No event of this dictation follows.
     pub fn cancel_dictation(&self) {
         self.dictations.cancel();
+        self.writer.cancel_tidying();
     }
 
     /// Whether one is listening or reading. False once it ended by itself.

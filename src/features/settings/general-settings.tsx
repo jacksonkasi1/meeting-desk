@@ -5,6 +5,7 @@ import { useSettings } from "@/stores/settings";
 import type { Appearance } from "@/types";
 import { FloatingSettings } from "./floating";
 import type { PanelProps } from "./panel";
+import { WritingSettings } from "./writing";
 
 const APPEARANCES: { value: Appearance; label: string }[] = [
   { value: "system", label: "Match macOS" },
@@ -45,6 +46,7 @@ export function GeneralSettings({ settings, update }: PanelProps) {
         </Row>
       </RowGroup>
       <FloatingSettings settings={settings} update={update} />
+      <WritingSettings settings={settings} update={update} />
       {version && <p className="px-1 text-caption text-muted">Version {version}</p>}
     </>
   );

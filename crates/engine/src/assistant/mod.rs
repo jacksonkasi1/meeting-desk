@@ -29,6 +29,7 @@ mod say;
 mod scope;
 mod small_talk;
 mod sources;
+pub(crate) mod spoken;
 mod summary;
 mod swap;
 mod tidy;

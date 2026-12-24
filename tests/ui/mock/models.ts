@@ -138,6 +138,7 @@ export const makeSettings = (): Settings => ({
     sounds: true,
     hush: true,
   },
+  writing: { fixGrammar: false, restyle: false, style: "polished", ownStyle: "" },
 });
 
 export const makeSystemInfo = (): SystemInfo => ({

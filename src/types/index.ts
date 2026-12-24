@@ -98,3 +98,5 @@ export type { QuickNote } from "./generated/QuickNote";
 export type { QuickNoteSaved } from "./generated/QuickNoteSaved";
 export type { QuickNoteVersionInfo } from "./generated/QuickNoteVersionInfo";
 export type { QuickDesk } from "./generated/QuickDesk";
+export type { WritingSettings } from "./generated/WritingSettings";
+export type { WritingStyle } from "./generated/WritingStyle";

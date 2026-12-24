@@ -21,6 +21,8 @@ struct State {
     held: bool,
     /// Someone more urgent needs the memory.
     recalled: bool,
+    /// It fits beside the speech model of a dictation and stays through one.
+    shared: bool,
     cancel: Option<CancelToken>,
 }
 
@@ -51,8 +53,35 @@ impl TextTurn {
     }
 
     pub fn take(&self) {
+        self.hold(false);
+    }
+
+    pub fn take_shared(&self) {
+        self.hold(true);
+    }
+
+    /// Whether a dictation has to wait until it has left.
+    pub fn is_in_the_way_of_dictation(&self) -> bool {
+        let state = self.state();
+        state.held && !state.shared
+    }
+
+    /// For a dictation: only the work ends if the model may stay.
+    pub fn make_way_for_dictation(&self) {
+        let state = self.state();
+        if !state.shared {
+            drop(state);
+            return self.recall();
+        }
+        if let Some(cancel) = &state.cancel {
+            cancel.cancel();
+        }
+    }
+
+    fn hold(&self, shared: bool) {
         *self.state() = State {
             held: true,
+            shared,
             ..State::default()
         };
         self.want(false);

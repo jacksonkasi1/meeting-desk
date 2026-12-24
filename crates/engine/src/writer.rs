@@ -6,10 +6,12 @@
 mod beside;
 mod questions;
 mod rest;
+mod tidy;
 
 pub(crate) use self::beside::{fit_together, LiveView};
 use self::questions::Questions;
 use self::rest::{Choice, Rest, Trouble, FIRST_DELAY};
+use self::tidy::Tidying;
 use crate::queue::Queue;
 use crate::text;
 use crate::turns::{TextRoom, Trying};
@@ -31,6 +33,7 @@ struct Inner {
     live: LiveView,
     writing: Mutex<Option<Writing>>,
     questions: Mutex<Questions>,
+    tidying: Mutex<Tidying>,
     /// Since something failed that is not about one meeting.
     rest: Mutex<Option<Rest>>,
     first_delay: Duration,
@@ -49,6 +52,8 @@ struct Desk {
     room: TextRoom,
     /// Taken during a recording, for as long as that lasts.
     beside: bool,
+    /// Its model stays while a person dictates.
+    shared: bool,
 }
 
 enum Task {
@@ -150,6 +155,7 @@ impl Writer {
             live,
             writing: Mutex::default(),
             questions: Mutex::default(),
+            tidying: Mutex::default(),
             rest: Mutex::default(),
             first_delay: FIRST_DELAY,
         }))
@@ -312,11 +318,20 @@ impl Inner {
                     self.refuse_questions(&e);
                 }
             }
+            if self.tidy_next(&mut desk, recording) {
+                idle_since = Instant::now();
+                continue;
+            }
             if let Some(task) = self.next(recording) {
                 let awaited = match &task {
                     Task::Answer(_) => true,
                     Task::Summary(waiting) => waiting.asked && !waiting.backlog,
                 };
+                let quiet = self.queue.is_dictating() || !awaited && self.queue.rests();
+                if quiet && desk.as_ref().is_some_and(|d| d.shared) {
+                    self.queue.pause();
+                    continue;
+                }
                 if desk.is_none() {
                     desk = if recording {
                         self.desk_beside()
@@ -325,6 +340,7 @@ impl Inner {
                             model: None,
                             room,
                             beside: false,
+                            shared: false,
                         })
                     };
                 }
@@ -342,6 +358,7 @@ impl Inner {
                 let idle = idle_since.elapsed();
                 let leaves = match &desk {
                     Some(d) if d.beside => self.leaves_early(idle),
+                    Some(d) if d.shared && self.queue.is_dictating() => false,
                     _ => idle >= Duration::from_secs(keep.into()),
                 };
                 if leaves && desk.take().is_some() {
@@ -351,6 +368,7 @@ impl Inner {
             self.queue.pause();
         }
         self.keep_unfinished();
+        self.forget_tidying();
     }
 
     fn next(&self, recording: bool) -> Option<Task> {

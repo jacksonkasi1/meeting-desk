@@ -4,6 +4,7 @@ import type { FloatingSettings } from "./FloatingSettings";
 import type { RecoveryPolicy } from "./RecoveryPolicy";
 import type { RetentionPolicy } from "./RetentionPolicy";
 import type { TrackSource } from "./TrackSource";
+import type { WritingSettings } from "./WritingSettings";
 
 export type Settings = { appearance: Appearance, startAtLogin: boolean, 
 /**
@@ -53,4 +54,8 @@ blockNetwork: boolean,
 /**
  * Null uses the application's data folder.
  */
-storagePath: string | null, floating: FloatingSettings, };
+storagePath: string | null, floating: FloatingSettings, 
+/**
+ * For dictated words, wherever they go.
+ */
+writing: WritingSettings, };

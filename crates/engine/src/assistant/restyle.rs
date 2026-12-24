@@ -112,7 +112,7 @@ fn fits(style: Style, before: &str, after: &str) -> bool {
 }
 
 /// Words with a capital letter that do not begin a sentence.
-fn names(text: &str) -> impl Iterator<Item = &str> {
+pub fn names(text: &str) -> impl Iterator<Item = &str> {
     let words: Vec<&str> = text.split_whitespace().collect();
     let inside = words
         .windows(2)

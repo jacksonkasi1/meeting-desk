@@ -1,4 +1,4 @@
-use crate::{FloatingSettings, TrackSource};
+use crate::{FloatingSettings, TrackSource, WritingSettings};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -74,6 +74,8 @@ pub struct Settings {
     /// Null uses the application's data folder.
     pub storage_path: Option<String>,
     pub floating: FloatingSettings,
+    /// For dictated words, wherever they go.
+    pub writing: WritingSettings,
 }
 
 impl Default for Settings {
@@ -102,6 +104,7 @@ impl Default for Settings {
             block_network: false,
             storage_path: None,
             floating: FloatingSettings::default(),
+            writing: WritingSettings::default(),
         }
     }
 }

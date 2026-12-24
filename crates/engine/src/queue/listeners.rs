@@ -3,6 +3,7 @@
 
 use super::Queue;
 use crate::live::{Choice, Room};
+use crate::turns::TextRoom;
 use md_types::CancelToken;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -93,7 +94,52 @@ impl Listeners {
     }
 }
 
+impl super::Inner {
+    fn recall_text(&self, kind: Kind) {
+        match kind {
+            Kind::Meeting => self.text.recall(),
+            Kind::Dictation => self.text.make_way_for_dictation(),
+        }
+    }
+}
+
 impl Queue {
+    pub fn is_dictating(&self) -> bool {
+        self.0.listeners.has(Kind::Dictation)
+    }
+
+    /// Whether another dictation may follow the last one soon.
+    pub fn rests(&self) -> bool {
+        self.0.listeners.rests()
+    }
+
+    /// Room for the text model to tidy a dictation. `beside` when the speech
+    /// model may stay in memory: then it can be loaded while a person still
+    /// speaks. Otherwise the speech model leaves once they have finished.
+    pub fn tidy_room(&self, beside: bool) -> Option<TextRoom> {
+        let running = self.0.running();
+        let busy = !running.is_empty()
+            || self.is_recording()
+            || self.is_stopping()
+            || self.0.text.is_trying()
+            || self.0.text.is_held()
+            || !beside && self.is_dictating();
+        if busy {
+            return None;
+        }
+        if beside {
+            self.0.text.take_shared();
+        } else if self.0.is_holding() {
+            self.0.text.want(true);
+            self.wake();
+            return None;
+        } else {
+            self.0.text.take();
+        }
+        drop(running);
+        Some(TextRoom(self.clone()))
+    }
+
     /// No work starts from now until the returned value is dropped.
     pub fn reserve_for_live(&self) -> LiveRoom {
         self.reserve(Kind::Meeting, None)
@@ -108,7 +154,7 @@ impl Queue {
         // The same lock as in `set_recording`, for the same reason.
         let running = self.0.running();
         let id = self.0.listeners.add(kind, model);
-        self.0.text.recall();
+        self.0.recall_text(kind);
         drop(running);
         self.wake();
         LiveRoom {
@@ -152,7 +198,15 @@ impl LiveRoom {
         let inner = &self.queue.0;
         let others = inner.holding().iter().flatten().any(|m| m != model);
         // Not `&&`: each of them is asked to leave.
-        inner.listeners.only_keeps(model) & !others & !inner.text.is_held()
+        inner.listeners.only_keeps(model) & !others & !self.text_is_in_the_way()
+    }
+
+    fn text_is_in_the_way(&self) -> bool {
+        let text = &self.queue.0.text;
+        match self.kind {
+            Kind::Meeting => text.is_held(),
+            Kind::Dictation => text.is_in_the_way_of_dictation(),
+        }
     }
 
     /// A dictation goes on with its own model while a meeting starts.
@@ -185,7 +239,7 @@ impl Room for LiveRoom {
                     token.cancel();
                 }
             }
-            inner.text.recall();
+            inner.recall_text(self.kind);
             if self.waits_for_dictation(model) {
                 deadline = Instant::now() + LEAVING;
             } else if running.is_empty() && self.is_clear(model) || Instant::now() >= deadline {

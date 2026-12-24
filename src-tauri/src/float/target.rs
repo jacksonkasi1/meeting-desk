@@ -103,6 +103,18 @@ pub fn insert(
     let Some(Target { pid }) = target else {
         return (copied(NotTyped::MovedAway), None);
     };
+    // Typed, a line break would send a message in a chat. Pasted, it does not.
+    if text.trim().contains('\n') && clipboard::write(text) {
+        if !paste(app) {
+            return (Outcome::Copied(NotTyped::Interrupted), None);
+        }
+        let typed = Typed {
+            pid,
+            after: Presses::settled(),
+            letters: None,
+        };
+        return (Outcome::Typed, Some(typed));
+    }
     if !typing::type_text(text, || front(app) == Some(pid)) {
         return (copied(NotTyped::MovedAway), None);
     }

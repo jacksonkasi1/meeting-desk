@@ -364,8 +364,19 @@ pub enum DictationEvent {
 - `queue/listeners.rs`: a **list** of who listens instead of `live: AtomicBool`, with the model of each, because a meeting and a dictation can both hold a `LiveRoom`.
 - `holding` knows model ids, and the list knows the model kept after a dictation. `LiveRoom::clear` leaves a loaded model alone if it is the one wanted, and does not wait for a running dictation that uses the same. A transcription begins only once the kept model has left, since it loads other models too.
 - `text_room` counts a kept dictation model as holding and has it released, as it does with the workers' models.
-- The model for summaries is never in memory together with it. A summary being written starts again afterwards. The writer and the queue wait 10 s after a dictation, so that several in a row do not restart it each time. What a person waits for, a question or a summary asked for, does not wait.
+- The model for summaries is in memory together with it only to tidy dictated text (section 9a), and only if both take no more than two thirds of the memory. A summary being written starts again afterwards. The writer and the queue wait 10 s after a dictation, so that several in a row do not restart it each time. What a person waits for, a question or a summary asked for, does not wait.
 - Sound waiting for a model is bounded by the channel of `live.rs` (4,096 pieces, about 3 minutes). When it is full, dictation ends with an error rather than leave words out silently. Sound that waits for a slow model is bounded by the 10 minutes, 19 MB.
+
+## 9a. Tidying dictated text
+
+`Settings.writing`: `fix_grammar`, `restyle`, `style` and `own_style`. Off by default. It uses the chosen summary model; without one nothing happens.
+
+- `finish_dictation` returns the tidied words. `writer/tidy.rs` does the waiting and the memory, `assistant/spoken.rs` asks the model and checks the result.
+- **Memory.** If both models fit, the text model loads once the speech model is ready, while the person still speaks, and stays through the next dictation (`TextTurn.shared`). Nothing else is written with it meanwhile. If they do not fit, the speech model leaves after the dictation first. A recording or a transcription takes the memory back as always; during a recording the rules for questions apply (`writer/beside.rs`).
+- **Time.** At most 6 s and 1 s more for each 60 letters, never above 20 s. Then the words are written as they were spoken. Cancelling ends it at once.
+- **Checks.** A correction must keep every number and name, the language and most of the words, so that a question is not answered instead of written. A style may not bring in numbers that were neither said nor described; all but Short and My own must keep every number and name. What fails stays as it was spoken. A changed word that is no name or number is not noticed.
+- **Line breaks** come only from a style. In another app such a text is pasted, because a typed line break would send a message in a chat; it stays on the clipboard then. In our notes the lines become paragraphs and lists.
+- Nothing is stored or logged but the settings.
 
 ## 10. Storage
 

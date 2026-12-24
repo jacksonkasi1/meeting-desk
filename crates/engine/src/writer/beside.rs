@@ -34,8 +34,15 @@ impl Inner {
         if !self.queue.is_live() {
             return Ok(());
         }
-        let settings = self.store.settings()?;
-        let text = text_model(&*self.providers, &settings)?;
+        if self.fits_beside_speech(&self.store.settings()?)? {
+            Ok(())
+        } else {
+            Err(no_room())
+        }
+    }
+
+    pub(super) fn fits_beside_speech(&self, settings: &Settings) -> Result<bool> {
+        let text = text_model(&*self.providers, settings)?;
         // Which one listens depends on the language, so the largest counts.
         let speech = self.providers.installed_speech().into_iter();
         let speech = speech
@@ -43,11 +50,8 @@ impl Inner {
             .map(|m| m.memory_bytes)
             .max();
         let needed = text.descriptor().memory_bytes;
-        if fit_together(crate::total_memory(), speech.unwrap_or(0), needed) {
-            Ok(())
-        } else {
-            Err(no_room())
-        }
+        let speech = speech.unwrap_or(0);
+        Ok(fit_together(crate::total_memory(), speech, needed))
     }
 
     /// The live words have their model, so the memory left is really free.
@@ -63,6 +67,7 @@ impl Inner {
             model: None,
             room,
             beside: true,
+            shared: false,
         })
     }
 

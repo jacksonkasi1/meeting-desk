@@ -89,7 +89,7 @@ pub fn translate(mind: &mut Mind, text: &str, language: &str) -> Result<Option<S
     Ok(any.then(|| out.join(" ")))
 }
 
-fn sentences(text: &str) -> Vec<&str> {
+pub fn sentences(text: &str) -> Vec<&str> {
     let mut out = vec![];
     let mut from = 0;
     for (at, sign) in text.match_indices(['.', '!', '?', '।']) {
@@ -190,7 +190,7 @@ pub fn one(
 }
 
 /// "Here is the shorter text: ..." is said to the person, not a part of it.
-fn without_opening<'a>(new: &'a str, old: &str) -> &'a str {
+pub fn without_opening<'a>(new: &'a str, old: &str) -> &'a str {
     let opens = |t: &str| {
         let t = t.to_lowercase();
         ["here is", "here's", "sure", "certainly"]

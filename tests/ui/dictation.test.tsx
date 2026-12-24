@@ -69,6 +69,22 @@ it("inserts at the cursor with spaces, as one step that ⌘Z takes back", async 
   expect(page()).toHaveTextContent("Ask todaySecond");
 });
 
+it("keeps the lines and points of a style", async () => {
+  await openNotes("default", () => backend.state.notes.set("m-review", lines("Before")));
+  quiet();
+  await act(async () => {
+    page().focus();
+    editor().commands.focus("end");
+  });
+  await userEvent.click(button(NAME));
+  await listening(1);
+  await emit("dictation-insert", "Hello Ravi,\nTwo things:\n- the rent\n- the budget");
+  expect(page()).toHaveTextContent(/Before\s?Hello Ravi,Two things:the rentthe budget/);
+  expect(page().querySelectorAll("li")).toHaveLength(2);
+  await act(async () => void editor().commands.undo());
+  expect(page()).toHaveTextContent(/^Before$/);
+});
+
 it("inserts nothing after Esc", async () => {
   await openNotes();
   quiet();

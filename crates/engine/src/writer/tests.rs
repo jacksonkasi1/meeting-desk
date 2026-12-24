@@ -11,6 +11,8 @@ struct Model {
     endless: AtomicBool,
     /// What it says before it goes on endlessly.
     begins: Mutex<String>,
+    /// What it says instead of a summary.
+    says: Mutex<String>,
     /// Loading fails with this.
     broken: Mutex<Option<ErrorCode>>,
     /// What its description says it needs.
@@ -77,6 +79,10 @@ impl TextProvider for Fake {
         while self.0.endless.load(Ordering::SeqCst) {
             cancel.check()?;
             std::thread::sleep(Duration::from_millis(2));
+        }
+        let says = lock(&self.0.says).clone();
+        if !says.is_empty() {
+            return Ok(says);
         }
         Ok(r#"{"overview": "Fine.", "key_points": [], "decisions": [], "actions": [], "title": "One two three"}"#.into())
     }
@@ -747,4 +753,115 @@ fn older_meetings_wait_for_a_model_that_cannot_be_loaded() {
     *lock(&b.model.broken) = None;
     b.finishes();
     b.wait("the other", || b.has_summary(&second));
+}
+
+const SPOKEN: &str = "um the train leave on 3 March";
+const WRITTEN: &str = "The train leaves on 3 March.";
+
+impl Bench {
+    fn fixes_grammar(&self) {
+        self.change(|s| s.writing.fix_grammar = true);
+        *lock(&self.model.says) = WRITTEN.into();
+    }
+
+    fn tidy(&self) -> Option<String> {
+        let mark = self.writer.tidying_mark();
+        self.writer.tidy(SPOKEN, mark).map(|t| t.to_string())
+    }
+
+    fn dictate(&self) -> crate::queue::LiveRoom {
+        self.queue.reserve_for_dictation(("s".into(), true))
+    }
+}
+
+#[test]
+fn dictated_words_are_corrected_only_when_a_person_wants_it() {
+    let b = bench();
+    assert_eq!(b.tidy(), None);
+    assert!(b.tried().is_empty(), "nothing is loaded for it");
+    b.fixes_grammar();
+    assert_eq!(b.tidy().as_deref(), Some(WRITTEN));
+    *lock(&b.model.says) = "The bus leaves on 4 March.".into();
+    assert_eq!(b.tidy(), None, "another number is refused");
+}
+
+#[test]
+fn the_model_comes_while_a_person_speaks_and_stays_for_the_next_time() {
+    let b = bench();
+    b.fixes_grammar();
+    for _ in 0..2 {
+        let room = b.dictate();
+        room.clear(&("s".into(), true), &CancelToken::default());
+        b.writer.prepare_tidying();
+        b.wait("the model", || b.is_loaded());
+        drop(room);
+        assert_eq!(b.tidy().as_deref(), Some(WRITTEN));
+    }
+    assert_eq!(b.tried().len(), 1, "loaded once");
+    // A meeting still gets all of the memory.
+    let room = b.queue.reserve_for_live();
+    room.clear(&("s".into(), true), &CancelToken::default());
+    assert!(!b.is_loaded());
+}
+
+#[test]
+fn no_summary_is_written_while_a_person_dictates() {
+    let b = bench();
+    b.fixes_grammar();
+    let room = b.dictate();
+    b.writer.prepare_tidying();
+    b.wait("the model", || b.is_loaded());
+    lock(&b.model.says).clear();
+    b.writer.ask(&b.meeting).unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(b.asked(), 0);
+    drop(room);
+    b.finishes();
+}
+
+#[test]
+fn a_text_model_that_is_too_large_comes_after_the_dictation() {
+    let b = bench();
+    b.fixes_grammar();
+    b.model.memory.store(u64::MAX / 4, Ordering::SeqCst);
+    let room = b.dictate();
+    b.writer.prepare_tidying();
+    std::thread::sleep(Duration::from_millis(100));
+    assert!(!b.is_loaded());
+    drop(room);
+    assert_eq!(b.tidy().as_deref(), Some(WRITTEN));
+}
+
+#[test]
+fn giving_up_a_dictation_ends_its_correction_at_once() {
+    let b = bench();
+    b.fixes_grammar();
+    b.model.endless.store(true, Ordering::SeqCst);
+    std::thread::scope(|scope| {
+        let began = Instant::now();
+        let tidied = scope.spawn(|| b.tidy());
+        b.wait("the model", || b.asked() > 0);
+        b.writer.cancel_tidying();
+        assert_eq!(tidied.join().unwrap(), None);
+        assert!(began.elapsed() < Duration::from_secs(3));
+    });
+    // Also when it was given up just before.
+    let mark = b.writer.tidying_mark();
+    b.writer.cancel_tidying();
+    assert!(b.writer.tidy(SPOKEN, mark).is_none());
+}
+
+#[test]
+fn words_are_kept_when_the_model_cannot_be_loaded_or_takes_too_long() {
+    let b = bench();
+    b.fixes_grammar();
+    *lock(&b.model.broken) = Some(ErrorCode::InsufficientMemory);
+    assert_eq!(b.tidy(), None);
+    *lock(&b.model.broken) = None;
+    b.model.endless.store(true, Ordering::SeqCst);
+    let began = Instant::now();
+    assert_eq!(b.tidy(), None);
+    assert!(began.elapsed() < Duration::from_secs(8));
+    b.model.endless.store(false, Ordering::SeqCst);
+    assert_eq!(b.tidy().as_deref(), Some(WRITTEN), "it works again");
 }

@@ -16,6 +16,7 @@ pub mod provider;
 pub mod quick_note;
 pub mod settings;
 pub mod summary;
+pub mod writing;
 
 pub use assistant::*;
 pub use audio::*;
@@ -29,6 +30,7 @@ pub use provider::*;
 pub use quick_note::*;
 pub use settings::*;
 pub use summary::*;
+pub use writing::*;
 
 /// All pipeline audio is 16 kHz mono signed 16-bit PCM, the input rate of the
 /// speech and speaker models.
