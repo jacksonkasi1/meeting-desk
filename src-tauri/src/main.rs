@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod ai_apps;
+mod app_icon;
 mod calls;
 mod commands;
 #[cfg(feature = "dev-harness")]

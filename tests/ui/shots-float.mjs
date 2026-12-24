@@ -44,6 +44,9 @@ const card = (dictation, more, place = "bottom") => float(WIDE, { form: "card", 
 const listening = { phase: "listening", held: false, waitingForModel: false };
 const level = [0.2, 0.9, 0.7, 1, 0.5, 0.95, 0.4, 0.9, 0.8, 0.6];
 
+const OFFER = { id: 1, question: "record", app: "Discord", icon: process.env.CALL_ICON ?? null, quiet: false, stopsSoon: false };
+const CALL = [340, 52];
+
 const places = (name, make) => Object.fromEntries(["bottom", "left", "right"].map((place) => [`${name}-${place}`, make(place)]));
 
 export const FLOAT_SHOTS = {
@@ -53,6 +56,11 @@ export const FLOAT_SHOTS = {
   ...places("float-04-open-dictate", (place) => float(OPEN[place], { form: "open", place }, { point: "Dictate" })),
   ...places("float-05-open-notetaker", (place) => float(OPEN[place], { form: "open", place }, { point: "Start Notetaker" })),
   ...places("float-06-open-notes", (place) => float(OPEN[place], { form: "open", place }, { point: "Quick Notes" })),
+  ...places("float-08-call", (place) => float(CALL, { form: "call", place, call: OFFER })),
+  "float-08b-call-pointed": float(CALL, { form: "call", call: OFFER }, { point: "Start Notetaker" }),
+  "float-08c-call-long": float(CALL, { form: "call", call: { ...OFFER, app: "RingCentral" } }),
+  "float-08d-call-rest": float(REST.bottom, { call: { ...OFFER, quiet: true } }),
+  "float-08e-call-open": float(OPEN.bottom, { form: "open", call: { ...OFFER, quiet: true } }, { point: "Record Discord call" }),
   "float-07-open-recording": float(OPEN.bottom, { form: "open", recording: RECORDING }, { point: "Open Notetaker, 12:34" }),
   "float-07b-open-paused": float(OPEN.bottom, { form: "open", recording: { ...RECORDING, phase: "paused" } }, { point: "Open Notetaker, Paused" }),
   "float-10-starting": live({ phase: "starting" }),

@@ -11,15 +11,16 @@ use md_types::{CallNotice, CallQuestion, CallReminders};
 use std::time::{Duration, Instant};
 
 /// Shorter is a sound check or a voice message.
-const CALL: Duration = Duration::from_secs(8);
-/// People also search and dictate in a browser.
-const BROWSER_CALL: Duration = Duration::from_secs(15);
+const CALL: Duration = Duration::from_secs(4);
+/// People also search in a browser and send voice messages.
+const UNSURE_CALL: Duration = Duration::from_secs(10);
 /// Longer without the microphone and it was not one call.
 const BREAK: Duration = Duration::from_secs(5);
 /// A call that is known may lose the microphone while someone changes it or
 /// reconnects.
 const GONE: Duration = Duration::from_secs(15);
-const OFFER: Duration = Duration::from_secs(60);
+/// How long an offer is shown before it becomes quiet.
+const OFFER: Duration = Duration::from_secs(7);
 /// A call that begins later is not what is being recorded.
 const JOINED: Duration = Duration::from_secs(5 * 60);
 /// Time to say that the recording should go on.
@@ -49,8 +50,8 @@ impl Call {
     }
 
     fn lasts(&self) -> Duration {
-        if self.app.is_browser {
-            BROWSER_CALL
+        if self.app.also_listens {
+            UNSURE_CALL
         } else {
             CALL
         }
@@ -69,6 +70,7 @@ struct Recording {
 
 struct Open {
     notice: CallNotice,
+    app: &'static CallApp,
     since: Instant,
 }
 
@@ -94,6 +96,11 @@ impl CallWatch {
         self.open.as_ref().map(|open| &open.notice)
     }
 
+    /// The bundle identifiers of the app the notice is about.
+    pub fn notice_bundles(&self) -> &'static [&'static str] {
+        self.open.as_ref().map_or(&[], |open| open.app.bundles)
+    }
+
     /// `inputs` are the bundles of the processes that use a microphone now,
     /// without this app, or None if macOS did not say. Returns the meeting to
     /// stop without an answer, if a person has allowed that.
@@ -116,7 +123,7 @@ impl CallWatch {
             self.open = None;
             return self.forget_ended();
         }
-        let wanted = self.wanted(wishes, now);
+        let wanted = self.wanted(wishes);
         self.show(wanted, wishes, now);
         None
     }
@@ -197,21 +204,11 @@ impl CallWatch {
             })
     }
 
-    fn wanted(
-        &mut self,
-        wishes: &CallReminders,
-        now: Instant,
-    ) -> Option<(CallQuestion, &'static CallApp)> {
+    fn wanted(&self, wishes: &CallReminders) -> Option<(CallQuestion, &'static CallApp)> {
         if let Some(recording) = &self.recording {
             // Someone may be joining again, or going on in another app.
             let app = recording.ended.filter(|_| self.calls.is_empty())?;
             return Some((CallQuestion::Stop, app));
-        }
-        let is_old = self.open.as_ref().is_some_and(|open| {
-            open.notice.question == CallQuestion::Record && now - open.since >= OFFER
-        });
-        if is_old {
-            self.settle_offers();
         }
         let call = self.calls.iter().find(|c| c.certain && !c.settled)?;
         wishes.offer.then_some((CallQuestion::Record, call.app))
@@ -228,11 +225,12 @@ impl CallWatch {
             return;
         };
         let stops_soon = question == CallQuestion::Stop && wishes.stop_unasked;
-        let same = self.open.as_ref().is_some_and(|open| {
+        let same = self.open.as_mut().filter(|open| {
             let n = &open.notice;
             n.question == question && n.app == app.name && n.stops_soon == stops_soon
         });
-        if same {
+        if let Some(open) = same {
+            open.notice.quiet = question == CallQuestion::Record && now - open.since >= OFFER;
             return;
         }
         self.ids += 1;
@@ -241,8 +239,11 @@ impl CallWatch {
                 id: self.ids,
                 question,
                 app: app.name.to_owned(),
+                icon: None,
+                quiet: false,
                 stops_soon,
             },
+            app,
             since: now,
         });
     }

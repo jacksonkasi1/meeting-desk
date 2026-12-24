@@ -1,13 +1,15 @@
 import { cn } from "@/lib/cn";
-import type { FloatPlace, FloatRecording } from "@/types";
+import type { CallNotice, FloatPlace, FloatRecording } from "@/types";
 
 interface PillProps {
   place: FloatPlace;
   recording: FloatRecording | null;
+  /** A call that could be recorded. */
+  call: CallNotice | null;
 }
 
-/** At rest: a thin pill along the edge. The red dot means that a meeting is recorded. */
-export function Pill({ place, recording }: PillProps) {
+/** At rest: a thin pill along the edge. A red dot means that a meeting is recorded, a violet one that a call could be. */
+export function Pill({ place, recording, call }: PillProps) {
   return (
     <div
       role="img"
@@ -19,6 +21,7 @@ export function Pill({ place, recording }: PillProps) {
       )}
     >
       {recording && <RecordingDot paused={recording.phase === "paused"} />}
+      {!recording && call && <span className="size-1 rounded-full bg-float-accent" />}
     </div>
   );
 }

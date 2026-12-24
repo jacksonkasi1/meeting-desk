@@ -4,10 +4,13 @@
 //! time and does the same every time. Where they are in doubt, the words stay
 //! as they were spoken.
 
+mod corrected;
 mod lists;
 mod named;
 mod numbers;
 mod tasks;
+
+pub(crate) use corrected::takes_back;
 
 /// Words that tell English from what else is written in Latin letters: "um" is
 /// a word in German and Portuguese.
@@ -32,7 +35,7 @@ pub fn formed(text: &str) -> String {
     let english = words.iter().any(|w| ENGLISH.contains(&&*core(w)));
     let mut words = without_hesitation(&words, english);
     if english {
-        words = numbers::in_digits(&words);
+        words = corrected::corrected(numbers::in_digits(&words));
     }
     lists::laid_out(&words)
 }

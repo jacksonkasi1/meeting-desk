@@ -12,6 +12,6 @@ export type FloatStatus = { form: FloatForm, place: FloatPlace, dictation: Dicta
  */
 recording: FloatRecording | null, 
 /**
- * Shown as a card while nothing is dictated.
+ * Shown while nothing is dictated. A quiet offer waits on the buttons.
  */
 call: CallNotice | null, shortcuts: Array<ShortcutInfo>, };

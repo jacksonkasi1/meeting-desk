@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api, on } from "@/services/api";
 import type { CallNotice } from "@/types";
 
-/** The open question about a call in another app, if there is one. */
+/** The open question about a call in another app, if there is one. An offer goes after a few seconds. */
 export function useCallNotice(): CallNotice | null {
   const [notice, setNotice] = useState<CallNotice | null>(null);
   useEffect(() => {
@@ -18,5 +18,5 @@ export function useCallNotice(): CallNotice | null {
       stop();
     };
   }, []);
-  return notice;
+  return notice?.quiet ? null : notice;
 }

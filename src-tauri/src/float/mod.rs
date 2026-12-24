@@ -45,6 +45,8 @@ const FRAME: Duration = Duration::from_millis(16);
 const LOOK: Duration = Duration::from_millis(200);
 /// The page's own animation is over by then, even if it says nothing.
 const SHRUNK: Duration = Duration::from_millis(250);
+/// How long the last text can be copied again.
+const REMEMBER: Duration = Duration::from_secs(10 * 60);
 /// What the page gets of a long dictation.
 const TAIL: usize = 400;
 
@@ -84,6 +86,8 @@ struct Shared {
     fields: Mutex<HashSet<String>>,
     /// The last text typed into another app, for Undo in the menu.
     typed: Mutex<Option<target::Typed>>,
+    /// What was dictated last, in memory only and only for a while.
+    last: Mutex<Option<Zeroizing<String>>>,
     /// While it is there, the Mac plays nothing.
     hush: Mutex<Option<md_audio::Hush>>,
 }
@@ -109,6 +113,7 @@ impl Default for Float {
                 }),
                 fields: Mutex::default(),
                 typed: Mutex::default(),
+                last: Mutex::default(),
                 hush: Mutex::default(),
             }),
         }
@@ -226,6 +231,10 @@ pub fn menu(app: &AppHandle, action: Option<FloatAction>) -> tauri::Result<()> {
     let typed = *lock(&app.state::<App>().float.shared.typed);
     if typed.is_some_and(|typed| typed.can_undo()) {
         menu.append(&item(UNDO, "Undo Dictation")?)?;
+    }
+    let has_last = lock(&app.state::<App>().float.shared.last).is_some();
+    if has_last {
+        menu.append(&item(COPY_LAST, "Copy Last Dictation")?)?;
         menu.append(&PredefinedMenuItem::separator(app)?)?;
     }
     let phase = app
@@ -249,6 +258,7 @@ pub fn menu(app: &AppHandle, action: Option<FloatAction>) -> tauri::Result<()> {
 const SETTINGS: &str = "float-settings";
 const HIDE: &str = "float-hide";
 const UNDO: &str = "float-undo";
+const COPY_LAST: &str = "float-copy-last";
 
 pub fn on_menu(app: &AppHandle, id: &str) {
     match id {
@@ -258,6 +268,11 @@ pub fn on_menu(app: &AppHandle, id: &str) {
             };
             let app = app.clone();
             std::thread::spawn(move || target::undo(&app, typed));
+        }
+        COPY_LAST => {
+            if let Some(text) = &*lock(&app.state::<App>().float.shared.last) {
+                clipboard::write(text);
+            }
         }
         SETTINGS => windows::open_main(app, Some("settings/dictation")),
         HIDE => {
@@ -279,7 +294,7 @@ pub fn end_hush(app: &AppHandle) {
 
 /// Runs it there and waits. Never call this on the main thread while holding
 /// something that this module's own thread needs.
-fn on_main<T: Send + 'static>(
+pub fn on_main<T: Send + 'static>(
     app: &AppHandle,
     f: impl FnOnce(&AppHandle) -> T + Send + 'static,
 ) -> Option<T> {
@@ -389,6 +404,8 @@ struct Desk {
     allowed: bool,
     recording: Option<FloatRecording>,
     call: Option<CallNotice>,
+    /// The offer to record a call is shown.
+    offers: bool,
     target: Option<target::Target>,
     /// The last dictation ended right where this one begins.
     goes_on: bool,
@@ -404,6 +421,8 @@ struct Desk {
     escape: bool,
     /// When to silence other sounds: after our own.
     hush_at: Option<Instant>,
+    /// When the last text is forgotten.
+    forget_at: Option<Instant>,
 }
 
 impl Desk {
@@ -421,6 +440,7 @@ impl Desk {
             allowed: false,
             recording: None,
             call: None,
+            offers: false,
             target: None,
             goes_on: false,
             dragging: false,
@@ -431,6 +451,7 @@ impl Desk {
             told: None,
             escape: false,
             hush_at: None,
+            forget_at: None,
         }
     }
 
@@ -450,6 +471,7 @@ impl Desk {
             self.due();
             self.look();
             self.hush();
+            self.offer();
             self.publish();
         }
     }
@@ -464,6 +486,7 @@ impl Desk {
             .chain(self.shrink)
             .chain(self.look)
             .chain(self.hush_at)
+            .chain(self.forget_at)
             .min()?;
         Some(next.saturating_duration_since(Instant::now()))
     }
@@ -481,12 +504,20 @@ impl Desk {
         for (id, timer) in ready {
             self.input(Input::Due { id, timer });
         }
+        if self.forget_at.is_some_and(|at| at <= now) {
+            self.forget();
+        }
         if self.shrink.is_some_and(|at| at <= now) {
             self.draw();
         }
         if self.dragging {
             self.follow();
         }
+    }
+
+    fn forget(&mut self) {
+        self.forget_at = None;
+        *lock(&self.float.shared.last) = None;
     }
 
     /// Only while the pointer is thought to be on it.
@@ -509,7 +540,12 @@ impl Desk {
     fn take(&mut self, msg: Msg) {
         match msg {
             Msg::Control(Input::Press { own: None }) => self.press(),
-            Msg::Control(input) => self.input(input),
+            Msg::Control(input) => {
+                if matches!(input, Input::Locked) {
+                    self.forget();
+                }
+                self.input(input);
+            }
             Msg::Key(id, down) => match keys::which(id) {
                 Some(keys::Pressed::Escape) if down => self.escape(),
                 Some(keys::Pressed::Action(FloatAction::Dictate)) => {
@@ -653,6 +689,8 @@ impl Desk {
         text: Zeroizing<String>,
         instead: Option<NotTyped>,
     ) {
+        *lock(&self.float.shared.last) = Some(text.clone());
+        self.forget_at = Some(Instant::now() + REMEMBER);
         let inserted = move |outcome| Msg::Control(Input::Inserted { id, outcome });
         if let Some(own) = own {
             let sent = self.app.get_webview_window(&own).is_some()
@@ -852,19 +890,36 @@ impl Desk {
         }
     }
 
-    /// A question takes the place of the resting control and its buttons.
-    /// Dictation goes first.
+    /// An offer that has become quiet stays for as long as the pointer is on
+    /// it.
+    fn offer(&mut self) {
+        let held = self.offers && self.control.form() == FloatForm::Open;
+        self.offers = self
+            .call
+            .as_ref()
+            .is_some_and(|call| call.question == CallQuestion::Record && (!call.quiet || held));
+    }
+
+    /// A question about a call takes the place of the resting control and its
+    /// buttons. Dictation goes first.
     fn form(&self) -> FloatForm {
         match self.control.form() {
-            FloatForm::Rest | FloatForm::Open if self.call.is_some() => FloatForm::Card,
+            FloatForm::Rest | FloatForm::Open if self.offers => FloatForm::Call,
+            FloatForm::Rest | FloatForm::Open if self.asks_to_stop() => FloatForm::Card,
             form => form,
         }
+    }
+
+    fn asks_to_stop(&self) -> bool {
+        let call = self.call.as_ref();
+        call.is_some_and(|call| call.question == CallQuestion::Stop)
     }
 
     fn is_visible(&self) -> bool {
         self.settings.show
             || self.dragging
-            || self.call.is_some()
+            || self.offers
+            || self.asks_to_stop()
             || self.control.shown() != DictationStatus::Idle
     }
 
@@ -954,7 +1009,8 @@ fn room(form: FloatForm) -> u8 {
     match form {
         FloatForm::Dragged | FloatForm::Rest => 0,
         FloatForm::Open => 1,
-        FloatForm::Live | FloatForm::Card => 2,
+        FloatForm::Call => 2,
+        FloatForm::Live | FloatForm::Card => 3,
     }
 }
 

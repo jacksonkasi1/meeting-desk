@@ -347,7 +347,7 @@ export const SHOTS = {
   "81b-settings-call-denied": { scenario: "call-denied", act: settings("Recording") },
   "81d-settings-calls": { act: then(settings("Recording"), (p) => p.getByRole("switch", { name: "Stop without an answer" }).scrollIntoViewIfNeeded()) },
   "80d-settings-dictionary": { act: then(settings("Dictation"), (p) => button(p, "Add Word")) },
-  "67-call-notice": { act: (p) => emit(p, "call-notice", { id: 1, question: "record", app: "Discord", stopsSoon: false }) },
+  "67-call-notice": { act: (p) => emit(p, "call-notice", { id: 1, question: "record", app: "Discord", icon: null, quiet: false, stopsSoon: false }) },
   "81c-settings-after-meeting": { scenario: "no-summary-model", act: then(settings("Recording"), (p) => p.getByRole("switch", { name: "Name meetings automatically" }).scrollIntoViewIfNeeded()) },
   "82-settings-recording-advanced": { act: then(settings("Recording"), (p) => button(p, "Advanced")) },
   "82b-settings-live-unsupported": { scenario: "live-off", act: settings("Recording") },

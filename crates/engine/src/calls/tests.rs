@@ -65,7 +65,7 @@ const STOP: CallQuestion = CallQuestion::Stop;
 #[test]
 fn a_call_that_lasts_is_offered_once() {
     let mut desk = Desk::new();
-    desk.pass(8, &[ZOOM]);
+    desk.pass(4, &[ZOOM]);
     assert_eq!(desk.asks(), None);
     desk.pass(2, &[ZOOM]);
     assert_eq!(desk.asks(), Some((RECORD, "Zoom")));
@@ -92,12 +92,16 @@ fn the_next_call_is_offered_again() {
 fn listening_briefly_is_not_a_call() {
     let mut desk = Desk::new();
     for _ in 0..10 {
-        desk.pass(6, &[ZOOM]);
+        desk.pass(4, &[ZOOM]);
+        assert_eq!(desk.asks(), None);
+        desk.pass(6, &[]);
+        // A voice message.
+        desk.pass(8, &["net.whatsapp.WhatsApp"]);
         assert_eq!(desk.asks(), None);
         desk.pass(6, &[]);
     }
     // A browser has to listen longer.
-    desk.pass(14, &[CHROME]);
+    desk.pass(10, &[CHROME]);
     assert_eq!(desk.asks(), None);
     desk.pass(4, &[CHROME]);
     assert_eq!(desk.asks(), Some((RECORD, "Chrome")));
@@ -112,14 +116,21 @@ fn other_apps_are_left_alone() {
 }
 
 #[test]
-fn an_offer_goes_after_a_minute_or_with_the_call() {
+fn an_offer_becomes_quiet_after_seconds_and_goes_with_the_call() {
     let mut desk = Desk::new();
-    desk.pass(12, &[ZOOM]);
-    assert!(desk.asks().is_some());
-    desk.pass(62, &[ZOOM]);
-    assert_eq!(desk.asks(), None);
-    desk.pass(300, &[ZOOM]);
-    assert_eq!(desk.asks(), None);
+    desk.pass(6, &[ZOOM]);
+    assert!(!desk.watch.notice().unwrap().quiet);
+    assert_eq!(desk.watch.notice_bundles(), [ZOOM]);
+    let id = desk.watch.notice().unwrap().id;
+    desk.pass(6, &[ZOOM]);
+    assert!(!desk.watch.notice().unwrap().quiet);
+    desk.pass(2, &[ZOOM]);
+    assert!(desk.watch.notice().unwrap().quiet);
+    // It can still be accepted much later, and is never shown anew.
+    desk.pass(1800, &[ZOOM]);
+    let notice = desk.watch.notice().unwrap();
+    assert!(notice.quiet && notice.id == id);
+    assert_eq!(desk.answer(true), Some(CallAnswer::Record));
 
     let mut desk = Desk::new();
     desk.pass(12, &[ZOOM]);

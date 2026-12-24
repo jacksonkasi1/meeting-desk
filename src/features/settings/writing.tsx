@@ -31,7 +31,7 @@ export function WritingSettings({ settings: { writing }, update }: PanelProps) {
     >
       <Row
         title="Format automatically"
-        description="Makes a list when you count points, writes numbers as digits, and leaves out “uh”."
+        description="Makes a list of points and tasks, writes numbers as digits, and leaves out “uh” and what you take back."
       >
         <Switch label="Format automatically" checked={format} onChange={(next) => change({ format: next })} />
       </Row>

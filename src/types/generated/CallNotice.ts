@@ -10,6 +10,15 @@ export type CallNotice = { id: number, question: CallQuestion,
  */
 app: string, 
 /**
+ * Its own icon as a data address, if it could be read.
+ */
+icon: string | null, 
+/**
+ * An offer that was shown long enough. It waits where the person looks
+ * for it, until the call ends.
+ */
+quiet: boolean, 
+/**
  * Without an answer the recording stops soon.
  */
 stopsSoon: boolean, };

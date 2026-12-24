@@ -124,6 +124,8 @@ pub enum FloatForm {
     Rest,
     /// The three buttons.
     Open,
+    /// A slim offer to record a call.
+    Call,
     /// Dictating.
     Live,
     Card,
@@ -140,7 +142,7 @@ pub struct FloatStatus {
     pub dictation: DictationStatus,
     /// Seconds change only while the control is open.
     pub recording: Option<FloatRecording>,
-    /// Shown as a card while nothing is dictated.
+    /// Shown while nothing is dictated. A quiet offer waits on the buttons.
     pub call: Option<CallNotice>,
     pub shortcuts: Vec<ShortcutInfo>,
 }

@@ -5,7 +5,7 @@ import { tell } from "./tell";
 
 /** As long as `animate-float-in`. Rust waits 250 ms for `settled`. */
 const LEAVE_MS = 160;
-const SIZE: Record<FloatForm, number> = { rest: 0, dragged: 1, open: 2, live: 3, card: 4 };
+const SIZE: Record<FloatForm, number> = { rest: 0, dragged: 1, open: 2, call: 3, live: 4, card: 5 };
 
 export interface Shown {
   status: FloatStatus;

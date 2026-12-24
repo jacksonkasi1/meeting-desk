@@ -13,8 +13,8 @@ import { bus } from "./mock/bus";
 import { makeFloatStatus } from "./mock/commands-floating";
 import { button } from "./render-app";
 
-const OFFER: Notice = { id: 1, question: "record", app: "Zoom", stopsSoon: false };
-const ENDED: Notice = { id: 2, question: "stop", app: "Zoom", stopsSoon: false };
+const OFFER: Notice = { id: 1, question: "record", app: "Zoom", icon: null, quiet: false, stopsSoon: false };
+const ENDED: Notice = { ...OFFER, id: 2, question: "stop" };
 const tell = (notice: Notice | null) => act(async () => bus.emit("call-notice", notice));
 const answers = () => backend.called("answer_call_notice");
 
@@ -41,6 +41,14 @@ it("offers to record a call, and records only when a person says so", async () =
   await waitFor(() => expect(backend.called("start_recording")).toHaveLength(1));
   // Answered, but without a second start by the Notetaker.
   expect(answers()[1]).toEqual({ id: 3, yes: false });
+});
+
+it("takes the offer away after a few seconds", async () => {
+  const { container } = render(<CallNotice />);
+  await tell(OFFER);
+  expect(button("Record")).toBeInTheDocument();
+  await tell({ ...OFFER, quiet: true });
+  expect(container).toBeEmptyDOMElement();
 });
 
 it("asks whether to stop, and says when it will stop by itself", async () => {
@@ -71,13 +79,30 @@ it("asks on the floating control, but never over a dictation", async () => {
   render(<Float />);
   await screen.findByRole("img", { name: "Meeting Desk" });
   const show = (status: object) => act(async () => bus.emit("float-status", { ...makeFloatStatus(), ...status }));
-  await show({ form: "card", call: OFFER });
-  fireEvent.click(button("Record"));
-  fireEvent.click(button("Close"));
+  const icon = "data:image/png;base64,AA==";
+  await show({ form: "call", call: { ...OFFER, icon } });
+  const bar = screen.getByRole("region", { name: "Call in Zoom" });
+  expect(bar.querySelector("img")).toHaveAttribute("src", icon);
+  fireEvent.click(button("Start Notetaker"));
+  fireEvent.click(button("Not now"));
   expect(answers()).toEqual([{ id: 1, yes: true }, { id: 1, yes: false }]);
+  await show({ form: "card", call: ENDED });
+  fireEvent.click(button("Stop"));
+  expect(answers()[2]).toEqual({ id: 2, yes: true });
   await show({ form: "live", call: OFFER, dictation: { phase: "listening", id: 1, held: false, waitingForModel: false } });
   // The card leaves first.
-  await waitFor(() => expect(screen.queryByText("Record this call?")).toBeNull());
+  await waitFor(() => expect(screen.queryByText("Stop recording?")).toBeNull());
+});
+
+it("keeps a quiet offer on the Notetaker button until the call ends", async () => {
+  render(<Float />);
+  await screen.findByRole("img", { name: "Meeting Desk" });
+  const show = (status: object) => act(async () => bus.emit("float-status", { ...makeFloatStatus(), ...status }));
+  await show({ form: "open", call: { ...OFFER, quiet: true } });
+  fireEvent.click(button("Record Zoom call"));
+  expect(backend.called("float_press")).toEqual([{ action: "notetaker" }]);
+  await show({ form: "open", call: null });
+  expect(button("Start Notetaker")).toBeInTheDocument();
 });
 
 it("has a switch for each question, and stops unasked only if that is turned on", async () => {

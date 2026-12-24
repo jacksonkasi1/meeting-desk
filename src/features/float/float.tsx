@@ -3,6 +3,7 @@ import { cn } from "@/lib/cn";
 import { float } from "@/services/float";
 import type { FloatStatus } from "@/types";
 import { Buttons } from "./buttons";
+import { CallBar } from "./call-bar";
 import { CallCard } from "./call-card";
 import { DictationView } from "./dictation-view";
 import { DraggedMark } from "./dragged-mark";
@@ -19,7 +20,7 @@ export function Float() {
   const stage = useRef<HTMLDivElement>(null);
   const pointed = usePointer(shown?.status.form);
   const form = shown?.status.form;
-  const drag = useDrag(form === "rest" || form === "open" || form === "live");
+  const drag = useDrag(form === "rest" || form === "open" || form === "call" || form === "live");
   if (!shown) return null;
   const { status, leaving } = shown;
   const { place } = status;
@@ -58,7 +59,7 @@ function Form({ status, pointed, stage }: FormProps) {
   const { form, place, dictation, recording, call } = status;
   switch (form) {
     case "rest":
-      return <Pill place={place} recording={recording} />;
+      return <Pill place={place} recording={recording} call={call} />;
     case "dragged":
       return <DraggedMark />;
     case "open":
@@ -67,6 +68,8 @@ function Form({ status, pointed, stage }: FormProps) {
           <Buttons status={status} pointed={pointed} />
         </div>
       );
+    case "call":
+      return call && <CallBar key={call.id} place={place} notice={call} pointed={pointed} />;
     case "live":
     case "card":
       if (call && dictation.phase === "idle") {

@@ -1,7 +1,8 @@
 //! Watches for calls in other apps and carries out what a person answers. What
 //! to ask, and when, is decided in md_engine::calls. See docs/calls.md.
 
-use crate::float::Msg as FloatMsg;
+use crate::app_icon;
+use crate::float::{on_main, Msg as FloatMsg};
 use crate::state::App;
 use md_engine::calls::{CallAnswer, CallWatch};
 use md_types::*;
@@ -39,6 +40,7 @@ impl Calls {
                 watch: CallWatch::default(),
                 wishes: CallReminders::default(),
                 notice: notice.clone(),
+                icon: None,
                 floats: None,
             };
             let started = std::thread::Builder::new()
@@ -69,6 +71,8 @@ struct Desk {
     watch: CallWatch,
     wishes: CallReminders,
     notice: Arc<Mutex<Option<CallNotice>>>,
+    /// The icon for the notice with this number.
+    icon: Option<(u32, Option<String>)>,
     /// What the floating control was told last.
     floats: Option<CallNotice>,
 }
@@ -150,7 +154,10 @@ impl Desk {
     }
 
     fn publish(&mut self) {
-        let notice = self.watch.notice().cloned();
+        let notice = self.watch.notice().cloned().map(|notice| CallNotice {
+            icon: self.icon_for(notice.id),
+            ..notice
+        });
         let changed = {
             let mut last = lock(&self.notice);
             let changed = *last != notice;
@@ -166,6 +173,16 @@ impl Desk {
             self.floats.clone_from(&floats);
             self.app.state::<App>().float.send(FloatMsg::Call(floats));
         }
+    }
+
+    /// Read once for each notice.
+    fn icon_for(&mut self, id: u32) -> Option<String> {
+        if self.icon.as_ref().is_none_or(|(known, _)| *known != id) {
+            let bundles = self.watch.notice_bundles();
+            let icon = on_main(&self.app, move |_| app_icon::of(bundles)).flatten();
+            self.icon = Some((id, icon));
+        }
+        self.icon.as_ref().and_then(|(_, icon)| icon.clone())
     }
 
     fn is_main_in_front(&self) -> bool {

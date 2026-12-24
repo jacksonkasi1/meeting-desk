@@ -42,6 +42,11 @@ pub struct CallNotice {
     pub question: CallQuestion,
     /// From our own list of call apps, such as "Zoom".
     pub app: String,
+    /// Its own icon as a data address, if it could be read.
+    pub icon: Option<String>,
+    /// An offer that was shown long enough. It waits where the person looks
+    /// for it, until the call ends.
+    pub quiet: bool,
     /// Without an answer the recording stops soon.
     pub stops_soon: bool,
 }

@@ -2,6 +2,22 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/jacksonkasi1/meeting-desk/releases).
 
+## 0.6.0 (24 December 2026)
+
+### Added
+
+- **Spoken corrections.** "Monday, sorry, Tuesday" is written as "Tuesday". Days, months, times and numbers need no model; names need a model for summaries.
+- **Copy Last Dictation** in the menu of the floating button (right-click). The text stays in memory for 10 minutes, or until the screen is locked, and is never saved.
+
+### Changed
+
+- **Calls in other apps.** The offer to record is now a slim bar with the app's own icon and **Start Notetaker**. It comes sooner, goes after 7 seconds, and waits on the floating Notetaker button until the call ends.
+
+### Fixed
+
+- **Lists in dictated text.** "Point number one" makes a list also when it is heard as "pile number one", and without a comma or full stop before "point number two".
+- With a model for summaries, the writing style can now turn things you name one after another into a list by itself. Before, such a list was thrown away.
+
 ## 0.5.0 (24 December 2026)
 
 ### New

@@ -167,6 +167,15 @@ Version 0.4.3 changes how the Assistant reads the answers of a model. The new ca
 
 Version 0.4.2 renews the Accessibility permission after an update and silences other sounds during dictation. The interface and Rust tests passed again, and `cargo test -p md-audio --lib hush -- --ignored` silenced this Mac's real output and set it back. That macOS then asks and typing works needs a person at System Settings and is not covered by a test.
 
+Version 0.6.0, 24 December 2026, the same Mac. No AI model was run:
+
+| Check | Result |
+|---|---|
+| Interface tests | 602 passed. Types and lint clean |
+| Rust workspace | 869 passed, 26 ignored; most of those need real models |
+| The call offer in pictures, with the icon of an installed app | Looked at in all three places |
+| The call offer on a real call, lists written by a real model, corrections with a real voice | **Not tested** |
+
 Version 0.5.0, 24 December 2026, the same Mac. No AI model was run:
 
 | Check | Result |

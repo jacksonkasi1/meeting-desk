@@ -1,4 +1,4 @@
-import { Phone, PhoneOff } from "lucide-react";
+import { PhoneOff } from "lucide-react";
 import type { RefObject } from "react";
 import { callWords } from "@/features/calls/call-words";
 import { float } from "@/services/float";
@@ -15,14 +15,14 @@ interface CallCardProps {
   stage: RefObject<HTMLElement | null>;
 }
 
-/** A question about a call, while Meeting Desk is not in front. */
+/** The recorded call has ended: whether to stop, while Meeting Desk is not in front. */
 export function CallCard({ place, notice, pointed, stage }: CallCardProps) {
   const { title, text, yes, no } = callWords(notice);
   const answer = (agrees: boolean) => tell(float.answerCall(notice.id, agrees));
   return (
     <Card
       place={place}
-      icon={notice.question === "record" ? <Phone className="text-float-accent" /> : <PhoneOff className="text-float-muted" />}
+      icon={<PhoneOff className="text-float-muted" />}
       title={title}
       pointed={pointed}
       onHeight={useHeight(stage)}

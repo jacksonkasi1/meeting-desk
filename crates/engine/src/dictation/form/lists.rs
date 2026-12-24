@@ -20,6 +20,21 @@ const CARDINALS: &[&str] = &[
 ];
 /// "Point number one" and "the first thing".
 const THINGS: &[&str] = &["point", "number", "step", "item", "task", "thing"];
+/// What speech recognition writes for "point" before "number one". Each is a
+/// word of its own too: "pile number one is coal" stays as it is.
+const LIKE_POINT: &[&str] = &[
+    "pile", "piles", "points", "pointer", "pointed", "pint", "pine", "pain", "paint", "print",
+    "pond", "bind", "coin", "joint", "poin", "boint", "ploint",
+];
+/// And for the numbers after "number".
+const LIKE_NUMBER: &[(&str, usize)] = &[("won", 1), ("to", 2), ("too", 2), ("tree", 3), ("for", 4)];
+/// Before "point number two" they make it a part of the sentence.
+#[rustfmt::skip]
+const LEAD_IN: &[&str] = &[
+    "the", "a", "an", "this", "that", "my", "your", "our", "their", "his", "her", "its", "to",
+    "at", "on", "in", "of", "from", "for", "about", "with", "by", "under", "see", "is", "was",
+    "are", "or", "like", "than", "between", "discuss", "read", "skip", "after", "before", "until",
+];
 /// Begin what is said about a point, so no sign has to stand between.
 const SPEAKERS: &[&str] = &["i", "we", "you", "they", "please", "my", "our"];
 
@@ -91,7 +106,11 @@ fn marks(words: &[String]) -> Vec<Mark> {
     let mut out = vec![];
     let mut at = 0;
     while at < words.len() {
-        let found = begins_clause(words, at).then(|| mark(words, at)).flatten();
+        let found = if begins_clause(words, at) {
+            mark(words, at)
+        } else {
+            unmarked_point(words, at)
+        };
         match found {
             Some((sign, to)) => {
                 out.push(Mark { sign, from: at, to });
@@ -134,6 +153,9 @@ fn mark(words: &[String], from: usize) -> Option<(Sign, usize)> {
     if let Some(n) = digits.filter(|n| (1..=20).contains(n)) {
         return Some((Sign::Number(n), from + 1));
     }
+    if let Some(point) = heard_point(words, from + usize::from(is(from, &["the"]))) {
+        return Some(point);
+    }
     let mut at = from;
     while is(at, THINGS) && !ends_clause(&words[at]) {
         at += 1;
@@ -155,6 +177,40 @@ fn mark(words: &[String], from: usize) -> Option<(Sign, usize)> {
         return Some((Sign::Then, to));
     }
     None
+}
+
+/// "Point number two", also when another word was heard for "point" or for the
+/// number. Clear only if a pause or a new sentence follows.
+fn heard_point(words: &[String], at: usize) -> Option<(Sign, usize)> {
+    let [point, number, n] = words.get(at..at + 3)? else {
+        return None;
+    };
+    let names_point = |w: &str| w == "point" || LIKE_POINT.contains(&w);
+    if !names_point(&core(point)) || core(number) != "number" {
+        return None;
+    }
+    if ends_clause(point) || ends_clause(number) {
+        return None;
+    }
+    let to = at + 3;
+    let follows = |w: &String| SPEAKERS.contains(&&*core(w));
+    if !ends_clause(n) && !words.get(to).is_some_and(follows) {
+        return None;
+    }
+    let n = core(n);
+    let spelled = CARDINALS.iter().position(|c| *c == n).map(|n| n + 1);
+    let alike = || LIKE_NUMBER.iter().find(|(w, _)| *w == n).map(|(_, n)| *n);
+    let digits = || n.parse().ok().filter(|n| (1..=20).contains(n));
+    let n = spelled.or_else(digits).or_else(alike)?;
+    Some((Sign::Number(n), to))
+}
+
+/// The same with no sign before it, as speech recognition often leaves it out.
+fn unmarked_point(words: &[String], at: usize) -> Option<(Sign, usize)> {
+    let before = core(&words[at.checked_sub(1)?]);
+    (!LEAD_IN.contains(&&*before))
+        .then(|| heard_point(words, at))
+        .flatten()
 }
 
 struct List<'a> {

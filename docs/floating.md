@@ -373,6 +373,10 @@ pub enum DictationEvent {
 
 `format` comes first and needs no model: `dictation/form/` has plain rules for lists, line breaks, numbers and hesitation. A list needs a first and a second point in order. "Then" counts only where it fills the gap between two numbers. In doubt the words stay. Numbers and hesitation are for English only; points are also known in Tamil and Hindi.
 
+"Point number one" is often misheard. `lists.rs` therefore also takes words that sound like "point", such as "pile", before "number one", but only with a pause or a new sentence after them: "pile number one is coal" stays. A style with a model may make a list the rules have missed; see `assistant/spoken.rs`. Names, numbers and the language are still checked.
+
+**Taking something back** (`corrected.rs`): "Monday, sorry, Tuesday" becomes "Tuesday". Without a model only where a day, month, time or number takes the place of another of its kind, after a pause and at the end of a clause, and never after a "not". For anything else, such as a name, the model is asked; then one name or number may be missing from its text, but none may be new.
+
 Two kinds of list need no counting aloud:
 
 - **Tasks** (`tasks.rs`): three or more neighbouring sentences, each with a task or plan of its own ("I have to", "must", "remember to", "will" and a verb…). A short introduction before and ordinary text after may stay around them. Questions, greetings, habits, stories, what "you" should do, and sentences that refer back to the one before keep it prose. Two sentences always do.
@@ -393,7 +397,7 @@ The rest uses the chosen summary model; without one it does not happen.
 
 ## 10. Storage
 
-Dictation: nothing.
+Dictation: nothing on the disk. The last text stays in memory for 10 minutes, or until the screen is locked, for **Copy Last Dictation** in the menu of the right button.
 
 Quick notes (`crates/store/src/quick/`, next free migration number; do not reserve one):
 

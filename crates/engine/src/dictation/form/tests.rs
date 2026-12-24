@@ -228,6 +228,33 @@ fn spoken_points_become_a_numbered_list() {
     );
 }
 
+/// Speech recognition often hears "point" as another word, and leaves out signs.
+#[test]
+fn points_that_were_misheard_become_a_list() {
+    let wanted = "1. I have to set that meeting today and tomorrow I have to do some other works\n2. I have to do extra work.";
+    for said in [
+        "The pile number one, I have to set that meeting today and tomorrow I have to do some other works, and pile number two, I have to do extra work.",
+        "Point number one I have to set that meeting today and tomorrow I have to do some other works point number two I have to do extra work.",
+        "Pint number won, I have to set that meeting today and tomorrow I have to do some other works and point number to, I have to do extra work.",
+        "The point number 1, I have to set that meeting today and tomorrow I have to do some other works, and the points number 2, I have to do extra work.",
+    ] {
+        assert_eq!(formed(said), wanted, "{said}");
+    }
+    assert_eq!(
+        formed("This is for today. Pile number one, call Asha. Pile number two, pay the rent. Pile number three, book the hall."),
+        "This is for today.\n1. Call Asha.\n2. Pay the rent.\n3. Book the hall."
+    );
+    for said in [
+        "Pile number one is coal and pile number two is sand.",
+        "The pile number one, I have to move it.",
+        "Look at point number one, I like it, but discuss point number two, please.",
+        "Room number one, I have booked, and room number two, I have not.",
+        "Put the paint number one, and the red one.",
+    ] {
+        assert_eq!(formed(said), said);
+    }
+}
+
 #[test]
 fn points_without_numbers_and_new_lines_are_heard() {
     assert_eq!(
@@ -292,4 +319,40 @@ fn numbers_are_written_in_digits() {
         "You are one hundred and I am ten",
         "You are 100 and I am 10",
     );
+}
+
+#[test]
+fn what_is_taken_back_is_left_out() {
+    all(&[
+        ("We meet on Monday, sorry, Tuesday.", "We meet on Tuesday."),
+        ("The call is at four, no, five.", "The call is at five."),
+        ("The call is at 4 pm, sorry, 5.", "The call is at 5 pm."),
+        (
+            "The call is at 4 pm, I mean 5 pm, in the office.",
+            "The call is at 5 pm, in the office.",
+        ),
+        (
+            "Pay the rent by June. Sorry, July.",
+            "Pay the rent by July.",
+        ),
+        (
+            "The bill is twenty five, no wait, thirty five, and it is due.",
+            "The bill is 35, and it is due.",
+        ),
+    ]);
+}
+
+#[test]
+fn an_answer_or_an_apology_is_no_correction() {
+    stay(&[
+        "I have to say sorry, Monday is the day.",
+        "We can't meet on Monday, sorry, Tuesday.",
+        "Is it at 4? No, 5.",
+        "The answer is four. No, five.",
+        "We are free on Monday, sorry, five people are not.",
+        "We need two, sorry, five people came.",
+        "I like the plan, no, Tuesday is better.",
+        "Choose between Monday, no, Tuesday.",
+        "The dates are Monday, Tuesday, and Friday.",
+    ]);
 }

@@ -1,0 +1,167 @@
+//! "Monday, sorry, Tuesday" as "Tuesday". Only where one day, month, time or
+//! number clearly takes the place of another; the rest is left to a model.
+
+use super::{core, ends_clause};
+
+const DAYS: &[&str] = &[
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday",
+    "today",
+    "tonight",
+    "tomorrow",
+    "yesterday",
+];
+// "May" and "march" are also verbs.
+const MONTHS: &[&str] = &[
+    "january",
+    "february",
+    "april",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
+];
+const NUMBERS: &[&str] = &[
+    "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+];
+const HALVES: &[&str] = &["am", "pm", "a.m", "p.m", "o'clock", "o’clock"];
+/// How people take a word back. The longest first.
+const TAKEN_BACK: &[&[&str]] = &[
+    &["no", "wait"],
+    &["no", "sorry"],
+    &["oh", "sorry"],
+    &["sorry", "no"],
+    &["i", "mean"],
+    &["i", "meant"],
+    &["sorry"],
+    &["no"],
+];
+/// "Not Monday, sorry, Tuesday" does not mean "not Tuesday".
+const NOT: &[&str] = &[
+    "not",
+    "no",
+    "never",
+    "without",
+    "except",
+    "can't",
+    "can’t",
+    "cannot",
+    "don't",
+    "don’t",
+    "won't",
+    "won’t",
+    "isn't",
+    "isn’t",
+    "doesn't",
+    "doesn’t",
+    "from",
+    "between",
+];
+
+#[derive(PartialEq)]
+enum Kind {
+    Day,
+    Month,
+    Number,
+}
+
+fn kind(word: &str) -> Option<Kind> {
+    let word = core(word);
+    let is = |all: &[&str]| all.contains(&&*word);
+    let digits = word.starts_with(|c: char| c.is_ascii_digit())
+        && word
+            .chars()
+            .all(|c| c.is_ascii_digit() || matches!(c, ':' | '.' | ','));
+    if is(DAYS) {
+        Some(Kind::Day)
+    } else if is(MONTHS) {
+        Some(Kind::Month)
+    } else {
+        (digits || is(NUMBERS)).then_some(Kind::Number)
+    }
+}
+
+pub fn corrected(words: Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    let mut at = 0;
+    while at < words.len() {
+        if let Some(length) = correction(&mut out, &words[at..]) {
+            at += length;
+        } else {
+            out.push(words[at].clone());
+            at += 1;
+        }
+    }
+    out
+}
+
+/// Puts it into `out` and returns how many words it took.
+fn correction(out: &mut Vec<String>, rest: &[String]) -> Option<usize> {
+    // Without a pause it is no correction.
+    let last = out.last().filter(|w| w.ends_with([',', '.']))?;
+    let is_sentence = last.ends_with('.');
+    let taken = TAKEN_BACK.iter().find(|taken| {
+        taken.len() < rest.len() && taken.iter().zip(rest).all(|(a, b)| *a == core(b))
+    })?;
+    // "I said four. No, five of them" may be an answer.
+    if is_sentence && **taken == ["no"] {
+        return None;
+    }
+    let new = &rest[taken.len()];
+    let half = usize::from(HALVES.contains(&&*core(last)));
+    let old = out.len().checked_sub(1 + half)?;
+    if kind(&out[old])? != kind(new)? {
+        return None;
+    }
+    let before = &out[old.saturating_sub(4)..old];
+    if before.iter().any(|w| NOT.contains(&&*core(w))) {
+        return None;
+    }
+    let new_half = rest.get(taken.len() + 1);
+    let new_half = new_half.filter(|w| !ends_clause(new) && HALVES.contains(&&*core(w)));
+    let end = new_half.unwrap_or(new);
+    let length = taken.len() + 1 + usize::from(new_half.is_some());
+    // "Sorry, five people came" goes on with something else.
+    if length < rest.len() && !ends_clause(end) {
+        return None;
+    }
+    let halves = new_half.map(String::from).or_else(|| {
+        let sign = new.trim_start_matches(|c: char| c.is_alphanumeric() || c == ':');
+        (half == 1).then(|| format!("{}{sign}", last.trim_end_matches([',', '.'])))
+    });
+    let new = match (&halves, new_half) {
+        // The sign went to "pm".
+        (Some(_), None) => new
+            .trim_end_matches([',', '.', '!', '?', ';', ':'])
+            .to_owned(),
+        _ => new.clone(),
+    };
+    out.truncate(old);
+    out.push(new);
+    out.extend(halves);
+    Some(length)
+}
+
+/// Whether something may have been taken back, so that a name or a number may
+/// rightly be missing afterwards.
+pub fn takes_back(text: &str) -> bool {
+    let words: Vec<String> = text.split_whitespace().map(core).collect();
+    let said = |taken: &[&str]| words.windows(taken.len()).any(|w| w == taken);
+    ["sorry", "scratch"].iter().any(|word| said(&[word]))
+        || [
+            ["no", "wait"],
+            ["i", "mean"],
+            ["i", "meant"],
+            ["make", "that"],
+        ]
+        .iter()
+        .any(|taken| said(taken))
+}

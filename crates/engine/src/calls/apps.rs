@@ -3,25 +3,26 @@
 
 pub struct CallApp {
     /// Of the app itself. Its helpers add an ending, such as ".helper".
-    bundles: &'static [&'static str],
+    pub bundles: &'static [&'static str],
     pub name: &'static str,
-    /// A browser also listens for a search or a voice message.
-    pub is_browser: bool,
+    /// Also uses the microphone briefly, for a search or a voice message.
+    pub also_listens: bool,
 }
 
 const fn app(name: &'static str, bundles: &'static [&'static str]) -> CallApp {
     CallApp {
         bundles,
         name,
-        is_browser: false,
+        also_listens: false,
     }
 }
 
-const fn browser(name: &'static str, bundles: &'static [&'static str]) -> CallApp {
+/// A browser, or an app with voice messages.
+const fn unsure(name: &'static str, bundles: &'static [&'static str]) -> CallApp {
     CallApp {
         bundles,
         name,
-        is_browser: true,
+        also_listens: true,
     }
 }
 
@@ -42,11 +43,11 @@ static APPS: &[CallApp] = &[
         "FaceTime",
         &["com.apple.facetime", "com.apple.avconferenced"],
     ),
-    app("WhatsApp", &["net.whatsapp.whatsapp"]),
+    unsure("WhatsApp", &["net.whatsapp.whatsapp"]),
     app("Discord", &["com.hnc.discord"]),
     app("Skype", &["com.skype.skype"]),
-    app("Signal", &["org.whispersystems.signal-desktop"]),
-    app(
+    unsure("Signal", &["org.whispersystems.signal-desktop"]),
+    unsure(
         "Telegram",
         &[
             "ru.keepcoder.telegram",
@@ -59,19 +60,19 @@ static APPS: &[CallApp] = &[
     app("Jitsi Meet", &["org.jitsi.jitsi-meet"]),
     app("Lark", &["com.larksuite.larkapp", "com.electron.lark"]),
     app("Tuple", &["app.tuple.app"]),
-    browser("Chrome", &["com.google.chrome"]),
+    unsure("Chrome", &["com.google.chrome"]),
     // Pages of Safari run in a process of WebKit.
-    browser("Safari", &["com.apple.safari", "com.apple.webkit.gpu"]),
-    browser("Firefox", &["org.mozilla.firefox"]),
-    browser("Edge", &["com.microsoft.edgemac"]),
-    browser("Brave", &["com.brave.browser"]),
-    browser("Arc", &["company.thebrowser.browser"]),
-    browser("Dia", &["company.thebrowser.dia"]),
-    browser("Vivaldi", &["com.vivaldi.vivaldi"]),
-    browser("Opera", &["com.operasoftware.opera"]),
-    browser("Zen", &["app.zen-browser.zen"]),
-    browser("Comet", &["ai.perplexity.comet"]),
-    browser("Chromium", &["org.chromium.chromium"]),
+    unsure("Safari", &["com.apple.safari", "com.apple.webkit.gpu"]),
+    unsure("Firefox", &["org.mozilla.firefox"]),
+    unsure("Edge", &["com.microsoft.edgemac"]),
+    unsure("Brave", &["com.brave.browser"]),
+    unsure("Arc", &["company.thebrowser.browser"]),
+    unsure("Dia", &["company.thebrowser.dia"]),
+    unsure("Vivaldi", &["com.vivaldi.vivaldi"]),
+    unsure("Opera", &["com.operasoftware.opera"]),
+    unsure("Zen", &["app.zen-browser.zen"]),
+    unsure("Comet", &["ai.perplexity.comet"]),
+    unsure("Chromium", &["org.chromium.chromium"]),
 ];
 
 /// The app that this process belongs to.

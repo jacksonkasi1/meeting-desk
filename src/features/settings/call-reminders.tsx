@@ -12,7 +12,7 @@ export function CallReminderSettings({ settings, update }: PanelProps) {
       title="Calls"
       hint="Meeting Desk notices which call app or browser uses the microphone, never what is said or shown there."
     >
-      <Row title="Offer to record calls" description="Shows a small notice when a call begins. You decide.">
+      <Row title="Offer to record calls" description="Shows a small notice for a few seconds when a call begins. You decide.">
         <Switch label="Offer to record calls" checked={reminders.offer} onChange={(offer) => change({ offer })} />
       </Row>
       <Row title="Ask to stop when a call ends" description="Only for a call you are recording.">
