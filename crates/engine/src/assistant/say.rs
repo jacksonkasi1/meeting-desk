@@ -187,13 +187,17 @@ say!(library_nothing(looked: usize)
     "{looked} கூட்டங்களின் தலைப்பு, சுருக்கம், முதல் சொற்களைப் பார்த்தேன்; மாற்ற எதுவும் கிடைக்கவில்லை. வேண்டிய கோப்புறைகளையோ கூட்டங்களையோ பெயரிட்டுச் சொல்லுங்கள்."
     "मैंने {looked} मीटिंग के शीर्षक, सारांश और पहले शब्द देखे, बदलने लायक कुछ नहीं मिला। जो फ़ोल्डर या मीटिंग चाहिए, उनके नाम लिखें।");
 say!(titles_left(left: usize)
-    "Not renamed, because too little was said in them: {left}."
-    "மிகக் குறைவாகவே பேசியதால் பெயர் மாற்றாதவை: {left}."
-    "बहुत कम बातचीत होने से नाम नहीं बदला: {left}।");
+    "Not renamed, because there are no words in them: {left}."
+    "சொற்கள் எதுவும் இல்லாததால் பெயர் மாற்றாதவை: {left}."
+    "कोई शब्द न होने से नाम नहीं बदला: {left}।");
 say!(titles_nothing(left: usize)
-    "I found no better name for {left} meeting(s), because too little was said in them. Open one and tell me the name you want."
-    "{left} கூட்டங்களில் மிகக் குறைவாகவே பேசியதால் நல்ல பெயர் கிடைக்கவில்லை. ஒன்றைத் திறந்து வேண்டிய பெயரைச் சொல்லுங்கள்."
-    "{left} मीटिंग में बहुत कम बात हुई, इसलिए बेहतर नाम नहीं मिला। एक खोलें और मनचाहा नाम बताएं।");
+    "The other meetings already have names. There are no words in {left} meeting(s), so I have nothing to name them after. Open one and tell me the name you want."
+    "மற்ற கூட்டங்களுக்கு ஏற்கனவே பெயர் உள்ளது. {left} கூட்டங்களில் சொற்கள் எதுவும் இல்லை, அதனால் பெயர் வைக்க முடியவில்லை. ஒன்றைத் திறந்து வேண்டிய பெயரைச் சொல்லுங்கள்."
+    "बाकी मीटिंग के नाम पहले से हैं। {left} मीटिंग में कोई शब्द नहीं हैं, इसलिए नाम नहीं दे सका। एक खोलें और मनचाहा नाम बताएं।");
+say!(press_apply()
+    "Nothing changes until you agree: use the button under my last answer."
+    "நீங்கள் ஒப்புக்கொள்ளும் வரை எதுவும் மாறாது: என் கடைசிப் பதிலின் கீழுள்ள பொத்தானை அழுத்துங்கள்."
+    "आपकी सहमति तक कुछ नहीं बदलता: मेरे पिछले जवाब के नीचे का बटन दबाएं।");
 say!(small_model()
     "A larger summary model in AI Models sorts better."
     "AI Models-இல் பெரிய சுருக்க மாடல் இன்னும் நன்றாக வகைப்படுத்தும்."

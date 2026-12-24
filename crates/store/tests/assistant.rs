@@ -123,7 +123,12 @@ fn a_question_is_answered_and_kept() {
         .set_answer_state(&id, &MessageState::Reading)
         .unwrap());
     assert!(!f.store.finish_answer(&id, answer("No", vec![])).unwrap());
+    // A person may want another answer, but not while one is being written.
+    let again = f.store.reset_answer(&id).unwrap();
+    assert_eq!(again.messages[1].state, MessageState::Waiting);
+    assert!(again.messages[1].text.is_empty());
     refused(f.store.reset_answer(&id));
+    assert!(f.store.finish_answer(&id, answer("Yes", vec![])).unwrap());
 
     let (_, second) = f.store.ask_question(&next).unwrap();
     assert_eq!(f.store.question_of(&second).unwrap(), next);

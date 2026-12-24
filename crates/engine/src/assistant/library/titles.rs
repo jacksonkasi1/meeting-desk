@@ -98,6 +98,7 @@ pub fn titles(mind: &mut Mind, q: &Question, given: Option<&str>) -> Result<Repl
     // A meeting without a name gets a question of its own, with more to read.
     // That is where a small model gives up in a list.
     let mut asked = 0;
+    // Those without any words.
     let mut left = 0;
     for (entry, title) in entries.iter().zip(&mut found) {
         if title.is_some() || !says_nothing(&entry.title) {
@@ -107,17 +108,19 @@ pub fn titles(mind: &mut Mind, q: &Question, given: Option<&str>) -> Result<Repl
             asked += 1;
             *title = find(mind, q, entry, READ_ALONE)?;
         }
+        if title.is_none() {
+            *title = opening(&entry.about);
+        }
         left += usize::from(title.is_none());
     }
     let pairs = entries.iter().zip(found);
     let changes: Vec<_> = pairs
         .filter_map(|(e, title)| Some(change(e, Some(title?), None)))
         .collect();
-    if changes.is_empty() && left > 0 {
-        return Ok(Reply::text(say::titles_nothing(q.language, left)));
-    }
     let mut reply = propose(mind, q, changes, 0)?;
-    if left > 0 {
+    if reply.changes.is_empty() && left > 0 {
+        reply.text = say::titles_nothing(q.language, left);
+    } else if left > 0 {
         reply.text.push(' ');
         reply.text.push_str(&say::titles_left(q.language, left));
     }
@@ -126,8 +129,10 @@ pub fn titles(mind: &mut Mind, q: &Question, given: Option<&str>) -> Result<Repl
 
 /// So many meetings with one title are no coincidence.
 const SAME: usize = 3;
-/// Fewer words say nothing about a meeting.
+/// With fewer there is nothing for a model to sum up.
 const ENOUGH_WORDS: usize = 5;
+/// Words of a title taken from what was said.
+const OPENING: usize = 6;
 /// Meetings that are asked about one by one, and tokens to read of each.
 const MOST_ALONE: usize = 40;
 const READ_ALONE: u32 = 1500;
@@ -136,6 +141,25 @@ const READ_ONE: u32 = 4000;
 /// A title that says more than the one the application gives.
 fn telling(title: &str) -> Option<String> {
     usable(title, TITLE).filter(|t| !says_nothing(t))
+}
+
+/// The first words themselves, when no model finds a title: they still tell
+/// one meeting from another better than its day does.
+fn opening(about: &str) -> Option<String> {
+    let mut title = String::new();
+    for word in about.split_whitespace().take(OPENING) {
+        if title.chars().count() + word.chars().count() >= TITLE {
+            break;
+        }
+        if !title.is_empty() {
+            title.push(' ');
+        }
+        title.push_str(word);
+    }
+    let title = title.trim_matches(|c: char| c.is_whitespace() || ".,;:!?-–…\"“”".contains(c));
+    let mut letters = title.chars();
+    let first = letters.next()?;
+    telling(&first.to_uppercase().chain(letters).collect::<String>())
 }
 
 const BARE: &[&str] = &[

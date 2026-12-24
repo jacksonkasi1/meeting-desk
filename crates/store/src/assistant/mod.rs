@@ -294,8 +294,8 @@ impl Store {
         self.0.read(|db| question_of(db, answer_id))
     }
 
-    /// Empties an answer that failed or was stopped, so that it is written
-    /// again.
+    /// Empties an answer, so that it is written again. Not while it is being
+    /// written, and not when its changes were made.
     pub fn reset_answer(&self, answer_id: &str) -> Result<Conversation> {
         self.0.write(|tx| {
             let (conversation, now): (String, String) = tx.query_row(
@@ -304,8 +304,8 @@ impl Store {
                 [answer_id],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )?;
-            if !matches!(now.as_str(), "stopped" | "failed") {
-                return Err(state("This question has been answered already.").into());
+            if !matches!(now.as_str(), "stopped" | "failed" | "done") {
+                return Err(state("This question is being answered.").into());
             }
             check_idle(tx, &conversation)?;
             if changes::any(tx, answer_id, ChangeState::Applied)? {

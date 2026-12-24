@@ -157,6 +157,8 @@ These need a person and real equipment:
 
 23 December 2026, Mac mini M6, 24 GB, macOS 27.2. The long meetings, disk tests, audits and the quality table are from the day before.
 
+Version 0.4.4 no longer destroys a closed small window. `tests/e2e/closed_windows.py` closes Quick Notes twice in the real app and passes; with the old code the same test app ended, as it did for a person after five minutes. No real model was run.
+
 Version 0.4.3 changes how the Assistant reads the answers of a model. The new cases are tested with written answers such as "null" (`crates/engine/src/assistant/tests/careless.rs`). No real model was run, so how good its names and folders are was not measured.
 
 Version 0.4.2 renews the Accessibility permission after an update and silences other sounds during dictation. The interface and Rust tests passed again, and `cargo test -p md-audio --lib hush -- --ignored` silenced this Mac's real output and set it back. That macOS then asks and typing works needs a person at System Settings and is not covered by a test.

@@ -31,22 +31,49 @@ fn the_word_null_is_never_a_title() {
     b.expect(TITLE, r#"{"title": "Tuesday meeting"}"#);
     let reply = b.ask("Give all my meetings better titles");
     let plan = Bed::plan(&reply);
-    assert_eq!(plan.len(), 1);
+    assert_eq!(plan.len(), 2);
     assert_eq!(plan[0].1, Some("Opening the Coimbatore branch"));
-    assert!(reply.text.contains("Not renamed"), "{}", reply.text);
+    // The words of the meeting itself, when the model finds nothing twice.
+    let own = plan[1].1.unwrap();
+    assert!(!own.to_lowercase().contains("null") && own.split(' ').count() > 2);
 }
 
 #[test]
-fn without_any_name_it_says_so_and_changes_nothing() {
-    let mut b = unnamed();
+fn a_meeting_without_words_keeps_its_name() {
+    let mut b = bed();
+    let empty = library::Talk {
+        title: "Wednesday meeting, 23 Dec, 9:51 AM",
+        said: "",
+        summary: None,
+        ..library::rent()
+    };
+    library::add(&b.store, &empty);
     b.expect(UNDERSTAND, WISH);
-    b.expect(TITLES, r#"{"1": "Untitled", "2": "none"}"#);
-    for _ in 0..4 {
-        b.expect(TITLE, r#"{"title": "null"}"#);
-    }
+    b.expect(TITLES, r#"{"1": "Untitled", "2": "none", "3": "null"}"#);
     let reply = b.ask("Give all my meetings better titles");
     assert!(reply.changes.is_empty());
-    assert!(reply.text.contains("no better name for 2 meetings"));
+    assert!(
+        reply.text.contains("no words in 1 meeting,"),
+        "{}",
+        reply.text
+    );
+}
+
+#[test]
+fn once_again_does_the_last_request_again() {
+    let mut b = bed();
+    for text in [
+        "Make a folder for each project",
+        "once again do it",
+        "try again",
+        "மீண்டும் செய்",
+    ] {
+        b.expect(LABELS, r#"{"1": "Coimbatore", "2": "Salem"}"#);
+        let reply = b.ask(text);
+        assert_eq!(Bed::plan(&reply).len(), 2, "{text}");
+    }
+    let reply = b.ask("yes do it");
+    assert!(reply.changes.is_empty() && reply.text.contains("button"));
 }
 
 #[test]

@@ -18,6 +18,7 @@ mod notes;
 mod passages;
 mod people;
 mod places;
+mod repeat;
 mod repeats;
 mod request;
 mod restyle;
@@ -147,8 +148,15 @@ impl Question {
 
 /// Fails only when nothing can be asked: cancelled, or trouble with the model
 /// or the disk. A request it cannot deal with gets an answer that says so.
-pub(crate) fn answer(mind: &mut Mind, asked: Asked) -> Result<Reply> {
-    let request = Request::new(&asked.ask.text);
+pub(crate) fn answer(mind: &mut Mind, mut asked: Asked) -> Result<Reply> {
+    let mut request = Request::new(&asked.ask.text);
+    if repeat::agrees(&request) && repeat::has_offer(&asked.earlier) {
+        return Ok(Reply::text(say::press_apply(request.language())));
+    }
+    // "Once again" is the request before, and not a question about meetings.
+    if let Some(before) = repeat::meant(&request, &mut asked.earlier) {
+        request = before;
+    }
     let live = mind.live.filter(|l| l.running);
     if let Some(kind) = small_talk::of(&request) {
         let text = say::small_talk(request.language(), kind, live.is_some());

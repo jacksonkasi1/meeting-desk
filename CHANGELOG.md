@@ -2,6 +2,16 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/vtshreeram/meeting-desk/releases).
 
+## 0.4.4 (24 December 2026)
+
+### Fixed
+
+- **The app ended by itself** five minutes after Quick Notes or the Notetaker was closed. That could also stop a model download. A download that was stopped goes on where it was when you press **Download** again.
+- **"Once again", "do it again", "try again"** do your last request again. Before, the Assistant took them for a question about your meetings.
+- **Answer again** works on every answer. Before, it said that the question had been answered already. Undo the changes of an answer first if you applied them.
+- **"Give every meeting a clear title"** proposes a name for every meeting that has words in it. When the model finds none, the first words of the meeting are used. You still see each name before anything changes.
+- "Yes" or "do it" after proposed changes tells you where to agree.
+
 ## 0.4.3 (24 December 2026)
 
 ### New

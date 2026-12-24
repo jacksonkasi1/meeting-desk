@@ -7,15 +7,18 @@ use std::collections::HashMap;
 use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::Duration;
 use tauri::{
-    AppHandle, Emitter, LogicalSize, Manager, TitleBarStyle, WebviewUrl, WebviewWindow,
+    AppHandle, Emitter, LogicalSize, Manager, TitleBarStyle, Url, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder,
 };
 
 pub const NOTETAKER: &str = "notetaker";
 pub const QUICK_NOTES: &str = "quick-notes";
-/// A closed window is kept this long, so that it opens again at once and has
-/// time to save.
+/// The page of a closed window is kept this long, so that it opens again at
+/// once and has time to save.
+#[cfg(not(feature = "dev-harness"))]
 const KEPT: Duration = Duration::from_secs(300);
+#[cfg(feature = "dev-harness")]
+const KEPT: Duration = Duration::from_secs(4);
 const RELEASE: Duration = Duration::from_secs(2);
 
 const NORMAL: (f64, f64) = (500.0, 420.0);
@@ -32,6 +35,8 @@ pub struct Windows {
     /// How often each window was opened, so that an old timer leaves one that
     /// was opened again.
     opened: Mutex<HashMap<String, u32>>,
+    /// Windows whose page has ended, with its address.
+    asleep: Mutex<HashMap<String, Url>>,
 }
 
 impl Windows {
@@ -80,6 +85,16 @@ impl Windows {
         *count
     }
 
+    fn sleep(&self, label: &str, page: Url) {
+        let mut asleep = self.asleep.lock().unwrap_or_else(PoisonError::into_inner);
+        asleep.insert(label.to_owned(), page);
+    }
+
+    fn wake(&self, label: &str) -> Option<Url> {
+        let mut asleep = self.asleep.lock().unwrap_or_else(PoisonError::into_inner);
+        asleep.remove(label)
+    }
+
     fn opened(&self, label: &str) -> u32 {
         let opened = self.opened.lock().unwrap_or_else(PoisonError::into_inner);
         opened.get(label).copied().unwrap_or_default()
@@ -90,7 +105,12 @@ impl Windows {
 pub fn open(app: &AppHandle, label: &'static str) {
     app.state::<Windows>().count(label);
     let window = match app.get_webview_window(label) {
-        Some(window) => window,
+        Some(window) => {
+            if let Some(page) = app.state::<Windows>().wake(label) {
+                let _ = window.navigate(page);
+            }
+            window
+        }
         None => match create(app, label) {
             Ok(window) => window,
             Err(e) => return log::warn!("a small window could not open: {e}"),
@@ -126,7 +146,9 @@ fn create(app: &AppHandle, label: &str) -> tauri::Result<WebviewWindow> {
     Ok(window)
 }
 
-/// Hides it now and ends its page later.
+/// Hides it now and ends its page later, which frees its memory. The window
+/// itself stays: macOS raises an error when a window that was made a panel is
+/// destroyed, and that ended the whole app.
 pub fn close(window: &WebviewWindow) {
     let (app, label) = (window.app_handle().clone(), window.label().to_owned());
     let _ = window.hide();
@@ -139,7 +161,12 @@ pub fn close(window: &WebviewWindow) {
             return;
         }
         if let Some(window) = app.get_webview_window(&label) {
-            let _ = window.destroy();
+            let page = window.url();
+            if let (Ok(page), Ok(blank)) = (page, Url::parse("about:blank")) {
+                if page != blank && window.navigate(blank).is_ok() {
+                    windows.sleep(&label, page);
+                }
+            }
         }
         windows.release_if(|_, window| window == label);
     });
