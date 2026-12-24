@@ -32,12 +32,14 @@ const toggle = (user: User, name: string) => user.click(screen.getByRole("switch
 const saved = (expected: Partial<Settings>) =>
   waitFor(() => expect(backend.state.settings).toMatchObject(expected));
 
-it("has three sections", async () => {
+it("lists its sections", async () => {
   await openSettings("General");
   expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
     "General",
     "Recording",
+    "Dictation",
     "Privacy & storage",
+    "AI apps",
   ]);
 });
 
@@ -232,12 +234,12 @@ it("says what automatic summaries wait for, and leads there", async () => {
   expect(await screen.findByRole("region", { name: "Summaries and Assistant" })).toBeVisible();
 });
 
-it("keeps the sections in place above what scrolls", async () => {
+it("keeps the sections in place beside what scrolls", async () => {
   const user = await renderApp();
   await user.click(button("Settings"));
   const tab = await screen.findByRole("tab", { name: "General" });
-  expect(tab.closest("header")).toContainElement(screen.getByRole("heading", { name: "Settings" }));
+  expect(tab.closest(".overflow-y-auto")).toBeNull();
   tab.focus();
-  await user.keyboard("{ArrowRight}");
+  await user.keyboard("{ArrowDown}");
   expect(screen.getByRole("tab", { name: "Recording" })).toHaveFocus();
 });

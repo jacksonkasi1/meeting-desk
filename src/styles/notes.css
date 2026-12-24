@@ -1,4 +1,4 @@
-/* What is written in My thoughts and in a summary. The editor makes these elements itself, so
+/* What is written in My notes and in a summary. The editor makes these elements itself, so
    they are styled here and not by a component. */
 .notes {
   min-height: var(--text-reading--line-height);

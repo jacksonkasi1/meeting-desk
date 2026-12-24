@@ -114,7 +114,7 @@ function newest(scenario: string): Conversation[] {
         talk(`c-${kind}`, `Change: ${kind}`, 0, [asked("Please do this"), message(`a-${kind}`, "assistant", "This is what I would change.", { changes: [change(kind, make())] })]),
       ).concat(
         talk("c-all", "Tidy this meeting", 0, [
-          asked("Fix the summary, name speaker 2 and add the follow-up to my thoughts"),
+          asked("Fix the summary, name speaker 2 and add the follow-up to my notes"),
           message("a-all", "assistant", "This is what I would change.", { changes: ["summary", "speaker", "notes"].map((kind) => change(kind, (EVERY_CHANGE[kind] as () => ProposedChange)())) }),
         ]),
       );

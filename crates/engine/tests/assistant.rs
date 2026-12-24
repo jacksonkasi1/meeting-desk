@@ -226,6 +226,26 @@ fn an_answer_goes_with_a_meeting_it_was_made_from() {
 }
 
 #[test]
+fn a_trashed_meeting_is_not_read_and_its_answers_come_back_with_it() {
+    let d = desk(|p| {
+        Ok(if p.material.contains("85,000") {
+            "85,000 is asked."
+        } else {
+            "Nothing."
+        }
+        .into())
+    });
+    let id = d.begin("Who wants more?");
+    let before = d.wait(&id).text;
+    assert!(before.contains("85,000"));
+    d.engine.trash_meeting(&d.rent).unwrap();
+    assert_eq!(d.wait(&id).text, "");
+    assert!(!d.ask("Who wants more?").text.contains("85,000"));
+    d.engine.restore_meeting(&d.rent).unwrap();
+    assert_eq!(d.wait(&id).text, before);
+}
+
+#[test]
 fn a_meeting_that_goes_by_its_age_leaves_no_answer_behind_either() {
     let d = desk(|p| {
         Ok(if p.material.contains("85,000") {

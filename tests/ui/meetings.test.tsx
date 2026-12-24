@@ -91,10 +91,10 @@ it("deletes only after confirmation and keeps the dialog open on failure", async
   };
   await remove();
   await user.click(button("Cancel"));
-  expect(backend.called("delete_meeting")).toHaveLength(0);
+  expect(backend.called("trash_meeting")).toHaveLength(0);
 
   await remove();
-  backend.failNext("delete_meeting", { code: "storage_unavailable", message: "The disk is missing.", action: "Reconnect it." });
+  backend.failNext("trash_meeting", { code: "storage_unavailable", message: "The disk is missing.", action: "Reconnect it." });
   await user.click(button("Delete Meeting"));
   expect(await screen.findByRole("alert")).toHaveTextContent("The disk is missing. Reconnect it.");
   await user.click(button("Delete Meeting"));

@@ -1,75 +1,75 @@
-import { AudioLines, CircleHelp, Cpu, type LucideIcon, Settings, Sparkles, StickyNote } from "lucide-react";
+import { CircleHelp, Cpu, FileText, type LucideIcon, MessageCircle, Moon, Search, Settings, StickyNote, Sun, Trash2 } from "lucide-react";
 import { ActiveRecordingLink } from "@/app/active-recording-link";
+import { FolderNav } from "@/app/folder-nav";
+import { NavItem } from "@/app/nav-item";
 import { ProcessingStatus } from "@/app/processing-status";
 import { AppIcon } from "@/components/app-icon";
 import { IconButton } from "@/components/ui/icon-button";
 import { useRail } from "@/features/assistant/use-panel-space";
+import { useFilters } from "@/features/meetings/filters";
 import { onArrowKeys } from "@/hooks/use-arrow-keys";
+import { useIsDark } from "@/hooks/use-theme";
 import { cn } from "@/lib/cn";
 import { windows } from "@/services/windows";
 import { expandAssistant } from "@/stores/assistant";
 import { type Route, useNav } from "@/stores/nav";
+import { useSettings } from "@/stores/settings";
 import { attempt } from "@/stores/toasts";
 
-/** Meetings first; everything a person rarely needs sits at the bottom. */
+/** Search and meetings first, then the folders; everything a person rarely needs sits at the bottom. */
 export function Sidebar() {
   const route = useNav((s) => s.route.name);
   const go = useNav((s) => s.go);
-  const open = useNav((s) => s.open);
+  const inFolder = useFilters((s) => s.folderId !== null);
   const collapsed = useRail();
-  const item = (to: Destination) => ({ current: SECTION[route] === to, onClick: () => go({ name: to }) });
+  const place = (to: Destination) => ({ current: SECTION[route] === to, onClick: () => go({ name: to }) });
+  const toMeetings = () => {
+    useFilters.getState().show(null);
+    go({ name: "meetings" });
+  };
   return (
     <aside
       className={cn(
-        "flex shrink-0 flex-col pb-2 transition-all duration-150",
-        collapsed ? "w-rail px-2" : "w-sidebar px-3",
+        "flex shrink-0 flex-col border-r border-line transition-all duration-150",
+        collapsed ? "w-rail" : "w-sidebar",
       )}
     >
-      <div
-        data-tauri-drag-region
-        className={cn("flex items-center gap-2 pt-1.5 pb-5", collapsed ? "justify-center" : "px-2")}
-      >
-        <AppIcon className="pointer-events-none size-6 shrink-0" />
-        {!collapsed && (
-          <span className="pointer-events-none truncate text-heading font-semibold tracking-tight">
-            Meeting Desk
-          </span>
-        )}
-      </div>
       <nav
         aria-label="Main"
         onKeyDown={onArrowKeys}
-        // The margin leaves room for focus outlines, which scrolling cuts off.
-        className="-m-1 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-1"
+        className={cn("flex min-h-0 flex-1 flex-col gap-0.5 pt-4 pb-2", collapsed ? "px-2" : "px-2.5")}
       >
-        <NavItem icon={AudioLines} {...item("meetings")}>
-          Meetings
-        </NavItem>
-        <NavItem icon={Sparkles} current={route === "assistant"} onClick={expandAssistant}>
-          Assistant
-        </NavItem>
-        <NavItem icon={StickyNote} onClick={() => void attempt(() => windows.openQuickNotes(null))}>
-          Quick Notes
-        </NavItem>
-        <div className="flex-1 py-4">
+        <SearchButton />
+        <NavItem
+          icon={<Quiet icon={FileText} />}
+          label="Meetings"
+          current={SECTION[route] === "meetings" && !(route === "meetings" && inFolder)}
+          onClick={toMeetings}
+        />
+        <NavItem icon={<Quiet icon={MessageCircle} />} label="Ask" current={route === "assistant"} onClick={expandAssistant} />
+        <NavItem
+          icon={<Quiet icon={StickyNote} />}
+          label="Quick Notes"
+          onClick={() => void attempt(() => windows.openQuickNotes(null))}
+        />
+        {/* Many folders scroll by themselves; the places above and below stay. */}
+        <div className={cn("min-h-0 flex-1 overflow-y-auto", collapsed ? "no-scrollbar -mx-2 px-2" : "-mx-2.5 px-2.5")}>
+          <FolderNav />
+        </div>
+        <div className="py-1 empty:hidden">
           <ActiveRecordingLink />
         </div>
         <ProcessingStatus />
-        <NavItem icon={Cpu} {...item("models")}>
-          AI Models
-        </NavItem>
-        <NavItem icon={Settings} {...item("settings")}>
-          Settings
-        </NavItem>
-        <NavItem icon={CircleHelp} onClick={() => open("help")}>
-          Help
-        </NavItem>
+        <NavItem icon={<Quiet icon={Trash2} />} label="Trash" {...place("trash")} />
+        <NavItem icon={<Quiet icon={Cpu} />} label="AI Models" {...place("models")} />
+        <NavItem icon={<Quiet icon={Settings} />} label="Settings" {...place("settings")} />
       </nav>
+      <SidebarFooter />
     </aside>
   );
 }
 
-type Destination = "meetings" | "models" | "settings";
+type Destination = "meetings" | "trash" | "models" | "settings";
 
 /** The menu entry each screen belongs to. */
 const SECTION: Record<Route["name"], Destination | null> = {
@@ -78,53 +78,67 @@ const SECTION: Record<Route["name"], Destination | null> = {
   queue: "meetings",
   recording: null,
   assistant: null,
+  trash: "trash",
   models: "models",
   settings: "settings",
 };
 
-interface NavItemProps {
-  icon: LucideIcon;
-  current?: boolean;
-  onClick: () => void;
-  children: string;
+function Quiet({ icon: Icon }: { icon: LucideIcon }) {
+  return <Icon aria-hidden strokeWidth={1.75} className="size-4 text-muted" />;
 }
 
-function NavItem({ icon: Icon, current = false, onClick, children }: NavItemProps) {
+/** Looks like a field, and opens the search of everything. */
+function SearchButton() {
   const collapsed = useRail();
-  if (collapsed) {
-    return (
-      <IconButton
-        label={children}
-        side="right"
-        data-nav-item
-        aria-current={current ? "page" : undefined}
-        onClick={onClick}
-        className={cn(
-          "mx-auto size-9 text-muted hover:text-ink",
-          current && "bg-press text-ink hover:bg-press",
-        )}
-      >
-        <Icon aria-hidden strokeWidth={1.75} />
-      </IconButton>
-    );
-  }
+  const search = () => useNav.getState().open("search");
+  if (collapsed) return <NavItem icon={<Quiet icon={Search} />} label="Search" onClick={search} />;
   return (
     <button
       type="button"
       data-nav-item
-      aria-current={current ? "page" : undefined}
-      onClick={onClick}
-      className={cn(
-        "flex h-9 w-full shrink-0 items-center gap-2.5 rounded-control px-2.5 text-left text-label font-medium transition-colors",
-        current ? "bg-press text-ink" : "text-ink/85 hover:bg-hover hover:text-ink",
-      )}
+      aria-label="Search"
+      aria-keyshortcuts="Meta+K"
+      onClick={search}
+      className="mb-4 flex h-8.5 w-full shrink-0 items-center gap-2.5 rounded-control border border-line bg-field px-2.5 text-label font-medium transition-colors hover:bg-raised"
     >
-      <Icon
-        aria-hidden
-        strokeWidth={1.75}
-        className={cn("size-4 shrink-0", current ? "text-ink" : "text-muted")}
-      />
-      <span className="flex-1 truncate">{children}</span>
+      <Quiet icon={Search} />
+      <span className="flex-1 text-left">Search</span>
+      <kbd aria-hidden className="font-sans text-micro text-muted">⌘K</kbd>
     </button>
+  );
+}
+
+/** Whose app this is, and the two things that belong to no page. */
+function SidebarFooter() {
+  const collapsed = useRail();
+  const open = useNav((s) => s.open);
+  return (
+    <footer className={cn("flex h-footer shrink-0 items-center gap-2 border-t border-line", collapsed ? "justify-center" : "px-4")}>
+      <AppIcon className="size-5.5 shrink-0" />
+      {!collapsed && (
+        <>
+          <span className="min-w-0 flex-1 truncate text-body font-semibold tracking-tight">Meeting Desk</span>
+          <ThemeButton />
+          <IconButton label="Help" onClick={() => open("help")} className="-mr-1.5 size-titlebar [&_svg]:size-4">
+            <CircleHelp />
+          </IconButton>
+        </>
+      )}
+    </footer>
+  );
+}
+
+function ThemeButton() {
+  const appearance = useSettings((s) => s.settings?.appearance ?? "system");
+  const update = useSettings((s) => s.update);
+  const dark = useIsDark(appearance);
+  return (
+    <IconButton
+      label={dark ? "Switch to light" : "Switch to dark"}
+      onClick={() => void update({ appearance: dark ? "light" : "dark" })}
+      className="-mr-1.5 size-titlebar [&_svg]:size-4"
+    >
+      {dark ? <Sun /> : <Moon />}
+    </IconButton>
   );
 }

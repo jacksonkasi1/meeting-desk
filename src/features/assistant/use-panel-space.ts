@@ -3,10 +3,10 @@ import { closeAssistant, useAssistant } from "@/stores/assistant";
 import { useLayout } from "@/stores/layout";
 import { useNav } from "@/stores/nav";
 
-/** As `--spacing-sidebar`, `--spacing-rail` and the gaps around the page and the panel. */
-const SIDEBAR = 208;
+/** As `--spacing-sidebar`, `--spacing-rail` and the gaps between the page and the panel. */
+const SIDEBAR = 224;
 const RAIL = 64;
-const GAPS = 16;
+const GAPS = 0;
 /** What a page keeps beside the panel: comfortable, and the least that works. */
 const PAGE = 520;
 const PAGE_MIN = 420;

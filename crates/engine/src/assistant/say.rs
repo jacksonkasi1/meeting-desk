@@ -282,9 +282,9 @@ say!(no_audio()
     "இந்தக் கூட்டத்தின் ஒலிப்பதிவு இப்போது இல்லை; மீண்டும் எழுத்தாக்க முடியாது."
     "इस मीटिंग का ऑडियो अब नहीं है, इसलिए इसे फिर से नहीं लिखा जा सकता।");
 say!(can_delete(title: &str)
-    "I can delete “{title}” with its audio, transcript and notes. This cannot be undone, and you are asked once more."
-    "“{title}” கூட்டத்தை ஒலி, உரை, குறிப்புகளுடன் நீக்கலாம். இதைத் திரும்பப் பெற முடியாது; மீண்டும் ஒருமுறை கேட்கப்படும்."
-    "“{title}” को ऑडियो, ट्रांसक्रिप्ट और नोट्स के साथ हटाया जा सकता है। यह वापस नहीं होगा, और आपसे एक बार फिर पूछा जाएगा।");
+    "I can delete “{title}”. It stays in the Trash for 30 days, and you are asked once more."
+    "“{title}” கூட்டத்தை நீக்கலாம். அது 30 நாட்கள் குப்பைத் தொட்டியில் இருக்கும்; மீண்டும் ஒருமுறை கேட்கப்படும்."
+    "“{title}” को हटाया जा सकता है। यह 30 दिन ट्रैश में रहेगा, और आपसे एक बार फिर पूछा जाएगा।");
 say!(delete_one_by_one()
     "I only propose deleting meetings one at a time. Open the meeting, or write its title, and ask again."
     "கூட்டங்களை ஒவ்வொன்றாக மட்டுமே நீக்க முன்மொழிவேன். கூட்டத்தைத் திறந்து அல்லது தலைப்பை எழுதி மீண்டும் கேளுங்கள்."

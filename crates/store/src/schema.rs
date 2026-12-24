@@ -31,6 +31,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     },
     sql(include_str!("schema/010_summary_document.sql")),
     sql(include_str!("schema/011_quick_notes.sql")),
+    sql(include_str!("schema/012_trash_and_folder_looks.sql")),
 ];
 
 pub(crate) fn migrate(db: &mut Connection, migrations: &[Migration]) -> R<()> {
@@ -258,6 +259,39 @@ mod tests {
             })
             .unwrap();
         assert_eq!(summary, (r#"{"overview":"Hello"}"#.into(), false, None));
+    }
+
+    #[test]
+    fn meetings_and_folders_from_before_the_trash_stay_as_they_were() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.pragma_update(None, "foreign_keys", true).unwrap();
+        migrate(&mut db, &MIGRATIONS[..11]).unwrap();
+        db.execute_batch(
+            "INSERT INTO folders (id, name, name_key, created_at_ms) VALUES ('f', 'Risk', 'risk', 4);
+             INSERT INTO meetings (id, title, title_search, origin, created_at_ms, status, recovery, folder_id)
+             VALUES ('m', 'Board', 'board', 'recorded', 5, 'ready', 'recoverable', 'f');
+             INSERT INTO quick_notes (id, title, revision, created_at_ms, updated_at_ms, meeting_id)
+             VALUES ('n', 'Note', 1, 5, 5, 'm');",
+        )
+        .unwrap();
+        migrate(&mut db, MIGRATIONS).unwrap();
+        let meeting = db
+            .query_row(
+                "SELECT m.title, m.folder_id, m.trashed_at_ms, m.trashed_count_ms, n.meeting_id
+                 FROM meetings m JOIN quick_notes n",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )
+            .unwrap();
+        let text = str::to_owned;
+        let none = None::<i64>;
+        assert_eq!(meeting, (text("Board"), text("f"), none, none, text("m")));
+        let folder = db
+            .query_row("SELECT name, icon, color FROM folders", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .unwrap();
+        assert_eq!(folder, (text("Risk"), text("folder"), text("gray")));
     }
 
     #[test]

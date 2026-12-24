@@ -14,7 +14,7 @@ function linesOf(what: ProposedChange): number {
 
 /** One line for a change that the page beside it shows in its text, where it is decided too. */
 export function ShownInPage({ what, onShow }: { what: ProposedChange; onShow: () => void }) {
-  const place = what.kind === "summary" ? "the summary" : "my thoughts";
+  const place = what.kind === "summary" ? "the summary" : "my notes";
   return (
     <div className="flex items-center gap-3 rounded-card bg-subtle px-3 py-2 text-label">
       <p className="min-w-0 flex-1">

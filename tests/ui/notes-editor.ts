@@ -16,7 +16,7 @@ Range.prototype.getClientRects = () =>
 
 export const TITLE = "Vendor onboarding review";
 
-export const page = () => screen.getByRole("textbox", { name: "My thoughts" });
+export const page = () => screen.getByRole("textbox", { name: "My notes" });
 /** Tiptap keeps the editor on its element for tests. */
 export const editor = () => (page() as HTMLElement & { editor: Editor }).editor;
 export const doc = (...content: NoteNode[]): NoteNode => ({ type: "doc", content });
@@ -62,8 +62,8 @@ export const paste = (data: Record<string, string>, files: File[] = []) =>
 export async function openNotes(scenario?: Scenario, prepare?: () => void) {
   const user = await renderApp(scenario, prepare);
   await user.click(await screen.findByRole("button", { name: TITLE }));
-  await user.click(await screen.findByRole("tab", { name: "My thoughts" }));
-  await screen.findByRole("textbox", { name: "My thoughts" });
+  await user.click(await screen.findByRole("tab", { name: "My notes" }));
+  await screen.findByRole("textbox", { name: "My notes" });
   return user;
 }
 

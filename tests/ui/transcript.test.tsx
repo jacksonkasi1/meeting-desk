@@ -196,7 +196,7 @@ it("copies the full transcript with speaker names and timestamps", async () => {
 
 it("assigns and creates folders directly inside a meeting", async () => {
   const user = await openTranscript();
-  await user.click(screen.getByRole("button", { name: /folder/i }));
+  await user.click(within(screen.getByRole("main")).getByRole("button", { name: /folder/i }));
   const picker = await screen.findByRole("dialog", { name: /Folders for/i });
   await user.click(within(picker).getByRole("option", { name: "Hiring" }));
   await waitFor(() => expect(backend.called("set_meeting_folder").at(-1)?.folderId).toBe("f-hiring"));

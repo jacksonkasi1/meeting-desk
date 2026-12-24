@@ -7,6 +7,7 @@ import { useDevices } from "@/features/recording/use-devices";
 import { useSettings } from "@/stores/settings";
 import { AfterMeeting } from "./after-meeting";
 import type { PanelProps } from "./panel";
+import { CallReminderSettings } from "./call-reminders";
 import { CallSoundRow } from "./call-sound-row";
 import { MicrophonesRow } from "./microphones-row";
 import { RecordingAdvanced } from "./recording-advanced";
@@ -66,6 +67,7 @@ export function RecordingSettings({ settings, update }: PanelProps) {
           />
         </Row>
       </RowGroup>
+      <CallReminderSettings settings={settings} update={update} />
       <AfterMeeting settings={settings} update={update} />
       <RecordingAdvanced
         settings={settings}

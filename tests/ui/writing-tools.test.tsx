@@ -50,7 +50,7 @@ it("formats with the bar", async () => {
   expect(bar.getByRole("button", { name: "Outdent" })).toBeEnabled();
 });
 
-it("copies My thoughts", async () => {
+it("copies My notes", async () => {
   const user = await openNotes("notes");
   const spy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
   await user.click(tools().getByRole("button", { name: "Copy" }));
@@ -188,7 +188,7 @@ it("shows a change in the page or in the Assistant, not in both", async () => {
 
   act(() => openAssistant());
   const pane = within(await screen.findByRole("complementary", { name: "Assistant" }));
-  expect(await pane.findByText(/^Suggested change to my thoughts/)).toHaveTextContent("Suggested change to my thoughts, 1 line");
+  expect(await pane.findByText(/^Suggested change to my notes/)).toHaveTextContent("Suggested change to my notes, 1 line");
   expect(pane.queryByRole("button", { name: "Apply" })).toBeNull();
   const reveal = vi.spyOn(Element.prototype, "scrollIntoView");
   await user.click(pane.getByRole("button", { name: "Show" }));
@@ -197,7 +197,7 @@ it("shows a change in the page or in the Assistant, not in both", async () => {
 
   await user.click(screen.getByRole("tab", { name: "Transcript" }));
   expect(await pane.findByRole("button", { name: "Apply" })).toBeVisible();
-  await user.click(screen.getByRole("tab", { name: "My thoughts" }));
+  await user.click(screen.getByRole("tab", { name: "My notes" }));
   await user.click(within(await suggestion()).getByRole("button", { name: "Apply" }));
   expect(await screen.findByRole("group", { name: "Text tools" })).toBeVisible();
 });

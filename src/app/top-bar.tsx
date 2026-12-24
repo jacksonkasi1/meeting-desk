@@ -1,47 +1,60 @@
-import { Moon, PanelLeft, Sun } from "lucide-react";
+import { ChevronLeft, ChevronRight, PanelLeft } from "lucide-react";
+import { PageToolsSlot } from "@/components/page-tools";
 import { IconButton } from "@/components/ui/icon-button";
 import { toggleSidebar, useRail } from "@/features/assistant/use-panel-space";
-import { useIsDark } from "@/hooks/use-theme";
-import { useSettings } from "@/stores/settings";
-import type { Appearance } from "@/types";
+import { cn } from "@/lib/cn";
+import { useNav } from "@/stores/nav";
+import { usePageTitle } from "./use-page-title";
 
-/** The strip that drags the window, aligned vertically with the macOS traffic lights. */
-export function TopBar({ appearance }: { appearance: Appearance }) {
+const TOOL = "size-titlebar text-muted hover:text-ink [&_svg]:size-4";
+
+/** The strip that drags the window: where a person is, the ways back, and the actions of the page. */
+export function TopBar() {
+  const rail = useRail();
   return (
-    <div
-      data-tauri-drag-region
-      className="flex h-topbar shrink-0 items-center justify-between pr-3.5 pl-lights"
-    >
-      <SidebarButton />
-      <ThemeButton appearance={appearance} />
-    </div>
+    <header data-tauri-drag-region className="flex h-topbar shrink-0 items-center border-b border-line pr-3">
+      <div
+        data-tauri-drag-region
+        className={cn("flex h-full shrink-0 items-center pl-lights", rail ? "w-history-start" : "w-sidebar")}
+      >
+        <SidebarButton />
+      </div>
+      <History />
+      <PageTitle />
+      <PageToolsSlot />
+    </header>
   );
 }
 
 function SidebarButton() {
   const label = useRail() ? "Show sidebar" : "Hide sidebar";
   return (
-    <IconButton
-      label={label}
-      shortcut="⌘B"
-      onClick={toggleSidebar}
-      className="size-titlebar text-muted hover:text-ink"
-    >
+    <IconButton label={label} shortcut="⌘B" onClick={toggleSidebar} className={TOOL}>
       <PanelLeft strokeWidth={1.75} />
     </IconButton>
   );
 }
 
-function ThemeButton({ appearance }: { appearance: Appearance }) {
-  const update = useSettings((s) => s.update);
-  const dark = useIsDark(appearance);
+function History() {
+  const { back, forward } = useNav();
+  const canBack = useNav((s) => s.past.length > 0);
+  const canForward = useNav((s) => s.future.length > 0);
   return (
-    <IconButton
-      label={dark ? "Switch to light" : "Switch to dark"}
-      onClick={() => void update({ appearance: dark ? "light" : "dark" })}
-      className="size-titlebar text-muted hover:text-ink"
-    >
-      {dark ? <Sun strokeWidth={1.75} /> : <Moon strokeWidth={1.75} />}
-    </IconButton>
+    <div className="ml-3 flex shrink-0 items-center">
+      <IconButton label="Back" shortcut="⌘[" disabled={!canBack} onClick={back} className={TOOL}>
+        <ChevronLeft />
+      </IconButton>
+      <IconButton label="Forward" shortcut="⌘]" disabled={!canForward} onClick={forward} className={TOOL}>
+        <ChevronRight />
+      </IconButton>
+    </div>
+  );
+}
+
+function PageTitle() {
+  return (
+    <p data-tauri-drag-region className="mx-2 min-w-0 flex-1 truncate text-label font-medium">
+      {usePageTitle()}
+    </p>
   );
 }

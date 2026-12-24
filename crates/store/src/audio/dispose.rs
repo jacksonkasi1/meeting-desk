@@ -1,5 +1,5 @@
 use super::{record, Writers};
-use crate::db::name_of;
+use crate::db::{name_of, to_json};
 use crate::error::{state, R};
 use crate::store::lock;
 use crate::Store;
@@ -8,6 +8,10 @@ use rusqlite::Connection;
 
 const CLEAR_CHECKPOINTS: &str = "DELETE FROM processing_checkpoints
     WHERE job_id IN (SELECT id FROM processing_jobs WHERE meeting_id = ?1)";
+/// For an import that starts over: it still has to know its file.
+const CLEAR_BUT_SOURCE: &str = "DELETE FROM processing_checkpoints
+    WHERE job_id IN (SELECT id FROM processing_jobs WHERE meeting_id = ?1)
+      AND NOT (stage = 'import' AND key = 'source')";
 
 fn leftovers(db: &Connection, meeting_id: &str) -> R<i64> {
     Ok(db.query_row(
@@ -40,7 +44,7 @@ impl Store {
         if before.0 == AudioState::Disposed {
             return Ok(());
         }
-        let root = self.destroy_key(&mut writers, meeting_id)?;
+        let root = self.destroy_key(&mut writers, meeting_id, false)?;
         let result = self
             .remove_audio_files(root.as_deref(), meeting_id)
             .and_then(|()| self.0.truncate_wal())
@@ -65,14 +69,13 @@ impl Store {
     }
 
     /// Meetings without a transcript whose only audio key is in memory. They
-    /// are lost when the process ends.
+    /// are lost when the process ends. Not those a person has deleted.
     pub fn lost_on_exit(&self) -> Result<usize> {
         let ids: Vec<String> = lock(&self.0.memory_keys).keys().cloned().collect();
-        let mut lost = 0;
-        for id in ids {
-            lost += usize::from(self.meeting(&id)?.speech_model.is_none());
-        }
-        Ok(lost)
+        let sql = "SELECT count(*) FROM meetings WHERE speech_model IS NULL
+                   AND trashed_at_ms IS NULL AND id IN (SELECT value FROM json_each(?1))";
+        self.0
+            .read(|db| Ok(db.query_row(sql, [to_json(&ids)?], |r| r.get(0))?))
     }
 
     /// Pieces of unfinished work kept for this meeting.
@@ -87,13 +90,19 @@ impl Store {
         &self,
         writers: &mut Writers,
         meeting_id: &str,
+        starts_over: bool,
     ) -> Result<Option<String>> {
         let root = self.0.write(|tx| {
             let root = record(tx, meeting_id)?.root;
             tx.execute("DELETE FROM audio_keys WHERE meeting_id = ?1", [meeting_id])?;
             // Unfinished work holds text and voice fingerprints, and is of no
             // use without the audio.
-            tx.execute(CLEAR_CHECKPOINTS, [meeting_id])?;
+            let clear = if starts_over {
+                CLEAR_BUT_SOURCE
+            } else {
+                CLEAR_CHECKPOINTS
+            };
+            tx.execute(clear, [meeting_id])?;
             tx.execute(
                 "UPDATE meetings SET audio_state = ?2 WHERE id = ?1",
                 (meeting_id, name_of(&AudioState::DisposalFailed)),

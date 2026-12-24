@@ -3,6 +3,7 @@ import { cn } from "@/lib/cn";
 import { float } from "@/services/float";
 import type { FloatStatus } from "@/types";
 import { Buttons } from "./buttons";
+import { CallCard } from "./call-card";
 import { DictationView } from "./dictation-view";
 import { DraggedMark } from "./dragged-mark";
 import { Pill } from "./pill";
@@ -54,7 +55,7 @@ interface FormProps {
 }
 
 function Form({ status, pointed, stage }: FormProps) {
-  const { form, place, dictation, recording } = status;
+  const { form, place, dictation, recording, call } = status;
   switch (form) {
     case "rest":
       return <Pill place={place} recording={recording} />;
@@ -68,6 +69,9 @@ function Form({ status, pointed, stage }: FormProps) {
       );
     case "live":
     case "card":
+      if (call && dictation.phase === "idle") {
+        return <CallCard key={call.id} place={place} notice={call} pointed={pointed} stage={stage} />;
+      }
       return (
         <DictationView key={"id" in dictation ? dictation.id : 0} status={status} pointed={pointed} stage={stage} />
       );

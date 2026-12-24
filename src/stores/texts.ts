@@ -1,7 +1,7 @@
 import type { MeetingPart } from "@/types";
 
 /**
- * Names one text that a person writes: the id of a meeting for My thoughts,
+ * Names one text that a person writes: the id of a meeting for My notes,
  * `summary:` before it for its summary, and `quick:` before the id of a quick
  * note. Everything about writing knows only this, so that other texts can use
  * the same editor.
@@ -36,7 +36,7 @@ export const isShared = (key: TextKey): boolean => textOf(key).part !== "summary
 
 /** As a person knows it. */
 export const TEXT_NAME: Record<WrittenPart, string> = {
-  notes: "My thoughts",
+  notes: "My notes",
   summary: "Summary",
   quick: "Note",
 };

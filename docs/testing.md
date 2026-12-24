@@ -147,6 +147,8 @@ These need a person and real equipment:
 - A real microphone being unplugged and plugged in again, including Bluetooth.
 - Several real microphones recording at once.
 - A real call with Discord, Google Meet or another app, and connecting or removing headphones during it. `call_sound.py` plays the other person with a small program instead.
+- Noticing real calls (docs/calls.md): the rules are tested with invented apps and times. Which name each call app and browser gives its microphone process, and the card on the floating control, need real calls.
+- Whether dictionary hints help the speech models, and that they do no harm.
 - An external SSD being removed during a recording or a job. The disk image test covers only a forced unmount.
 - Real people speaking. All speech fixtures are synthetic voices. Accents, noise, laughter and people talking over each other in a real room are untested.
 - A recording of several hours in real time. The long tests run faster than real time.
@@ -164,6 +166,15 @@ Version 0.4.4 no longer destroys a closed small window. `tests/e2e/closed_window
 Version 0.4.3 changes how the Assistant reads the answers of a model. The new cases are tested with written answers such as "null" (`crates/engine/src/assistant/tests/careless.rs`). No real model was run, so how good its names and folders are was not measured.
 
 Version 0.4.2 renews the Accessibility permission after an update and silences other sounds during dictation. The interface and Rust tests passed again, and `cargo test -p md-audio --lib hush -- --ignored` silenced this Mac's real output and set it back. That macOS then asks and typing works needs a person at System Settings and is not covered by a test.
+
+Version 0.5.0, 24 December 2026, the same Mac. No AI model was run:
+
+| Check | Result |
+|---|---|
+| Interface tests | 600 passed. Types, lint, production build and bundle check clean |
+| Rust workspace | 864 passed, 26 ignored; most of those need real models |
+| `tests/e2e/library.py`, folders, the Trash, the dictionary and an MCP connection through the bundled helper, in the real app | 16 of 16 passed |
+| Call reminders with a real call, lists and the dictionary with a real voice, a real AI app | **Not tested** |
 
 Version 0.4.1, 24 December 2026, the same Mac. No AI model was run:
 

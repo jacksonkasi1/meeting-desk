@@ -95,7 +95,7 @@ export function applyEdit(session: Session, edit: NotesEdit): NotesUndo {
 export function undoEdit({ editor }: Session, { before, after }: NotesUndo): void {
   const now = read(editor, saved(editor.state.doc));
   if (!now.eq(read(editor, after && saved(read(editor, after))))) {
-    throw { ...changed("Your notes have changed since, so this can't be undone here."), action: "Change them in My thoughts." };
+    throw { ...changed("Your notes have changed since, so this can't be undone here."), action: "Change them in My notes." };
   }
   const { tr } = editor.state;
   if (swap(tr, read(editor, before))) editor.view.dispatch(closeHistory(tr));

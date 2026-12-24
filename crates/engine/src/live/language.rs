@@ -11,6 +11,8 @@ use md_types::*;
 pub struct Languages {
     chosen: Option<String>,
     candidates: Vec<String>,
+    /// Names the models may expect.
+    pub hints: Vec<String>,
     pub line: Option<String>,
     before: Option<String>,
     /// What each line sounded like, how sure that was, and its length.
@@ -31,6 +33,7 @@ impl Languages {
             language: self.chosen.clone(),
             candidate_languages: self.candidates.clone(),
             draft: false,
+            hints: self.hints.clone(),
         }
     }
 

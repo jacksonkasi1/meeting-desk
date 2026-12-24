@@ -1,4 +1,5 @@
 use super::blocking;
+use crate::calls::Calls;
 use crate::float::Msg;
 use crate::{platform, state::App};
 use md_types::*;
@@ -17,16 +18,8 @@ pub async fn update_settings(app: AppHandle, settings: Settings) -> Result<Setti
         let state = app.state::<App>();
         let store = &state.engine.store;
         let current = store.settings()?;
-        // Models and storage have their own validated commands.
         let settings = Settings {
-            speech_model: current.speech_model,
-            speaker_model: current.speaker_model,
-            summary_model: current.summary_model,
-            storage_path: current.storage_path,
-            floating: FloatingSettings {
-                accessibility_was_allowed: current.floating.accessibility_was_allowed,
-                ..settings.floating
-            },
+            dictionary: checked_dictionary(settings.dictionary)?,
             max_concurrent_jobs: settings.max_concurrent_jobs.clamp(1, 2),
             ..settings
         };
@@ -40,12 +33,23 @@ pub async fn update_settings(app: AppHandle, settings: Settings) -> Result<Setti
             changed
                 .map_err(|_| AppError::internal("macOS did not allow changing the login item."))?;
         }
-        store.save_settings(&settings)?;
+        // Models, storage and AI apps have their own validated commands, which
+        // may have run since this page read its settings.
+        let settings = store.change_settings(|now| {
+            let mut next = settings.clone();
+            next.speech_model.clone_from(&now.speech_model);
+            next.speaker_model.clone_from(&now.speaker_model);
+            next.summary_model.clone_from(&now.summary_model);
+            next.ai_apps = now.ai_apps;
+            next.floating.accessibility_was_allowed = now.floating.accessibility_was_allowed;
+            *now = next;
+        })?;
         if settings.block_network {
             state.models.cancel_downloads();
         }
         state.engine.settings_changed();
         state.float.send(Msg::Settings);
+        app.state::<Calls>().settings_changed();
         let _ = app.emit("settings-changed", ());
         Ok(settings)
     })

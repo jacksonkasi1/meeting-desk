@@ -15,6 +15,8 @@ mod drift;
 #[cfg(target_os = "macos")]
 mod hush;
 mod level;
+#[cfg(target_os = "macos")]
+mod listeners;
 mod pcm;
 mod permission;
 #[cfg(target_os = "macos")]
@@ -27,6 +29,8 @@ pub use decode::decode_file;
 pub use devices::input_devices;
 #[cfg(target_os = "macos")]
 pub use hush::Hush;
+#[cfg(target_os = "macos")]
+pub use listeners::microphone_users;
 pub use permission::{mic_permission, request_mic_permission};
 #[cfg(target_os = "macos")]
 pub use player::Player;

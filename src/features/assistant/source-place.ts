@@ -4,7 +4,7 @@ import type { AssistantSource, MeetingPart } from "@/types";
 export const PART_NAME: Record<MeetingPart, string> = {
   summary: "Summary",
   transcript: "Transcript",
-  notes: "My thoughts",
+  notes: "My notes",
 };
 
 /** "Priya Raman, 4:12", or the part of the meeting. */

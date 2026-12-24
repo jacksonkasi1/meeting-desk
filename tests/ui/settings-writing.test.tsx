@@ -9,6 +9,7 @@ const toggle = (name: string) => screen.getByRole("switch", { name });
 it("fixes grammar and uses a style only when a person wants that", async () => {
   const user = await renderApp();
   await user.click(button("Settings"));
+  await user.click(await screen.findByRole("tab", { name: "Dictation" }));
   await screen.findByText("Dictated text");
   expect(toggle("Format automatically")).toBeChecked();
   expect(toggle("Fix grammar")).not.toBeChecked();

@@ -31,6 +31,20 @@ pub async fn rename_folder(app: AppHandle, id: String, name: String) -> Result<(
     change(app, move |s| s.engine.store.rename_folder(&id, &name)).await
 }
 
+/// Names that are not in the lists of icons and colours are refused.
+#[tauri::command]
+pub async fn set_folder_look(
+    app: AppHandle,
+    id: String,
+    icon: FolderIcon,
+    color: FolderColor,
+) -> Result<()> {
+    change(app, move |s| {
+        s.engine.store.set_folder_look(&id, icon, color)
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn delete_folder(app: AppHandle, id: String) -> Result<()> {
     change(app, move |s| s.engine.store.delete_folder(&id)).await

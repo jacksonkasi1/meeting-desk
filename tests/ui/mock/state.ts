@@ -1,4 +1,4 @@
-import type { AccessibilityState, DictationStatus, Folder, InputDevice, LiveTranscript, LocalModels, MeetingSummary, MicPermission, RecordingStatus, SummaryBacklog, TrackLevel, TrackSource, Transcript } from "@/types";
+import type { ConnectedAiApp, AccessibilityState, DictationStatus, Folder, InputDevice, Job, LiveTranscript, LocalModels, MeetingSummary, MicPermission, RecordingStatus, SummaryBacklog, TrackLevel, TrackSource, Transcript, TrashedMeeting } from "@/types";
 import type { NoteNode } from "@/lib/note-blocks";
 import { computerSource, isComputer } from "@/lib/sources";
 import { makeAssistant } from "./assistant";
@@ -88,11 +88,15 @@ export function makeState(scenario: Scenario) {
   const state = {
     scenario,
     meetings,
-    folders: (scenario === "empty" ? [] : [{ id: "f-risk", name: "Risk committee" }, { id: "f-hiring", name: "Hiring" }]) as Omit<Folder, "meetingCount">[],
+    folders: (scenario === "empty" ? [] : [{ id: "f-risk", name: "Risk committee", icon: "target", color: "purple" }, { id: "f-hiring", name: "Hiring", icon: "users", color: "teal" }]) as Omit<Folder, "meetingCount">[],
+    /** The last deleted first. */
+    trash: [] as TrashedMeeting[],
+    trashedJobs: [] as Job[],
     jobs: scenario === "empty" ? [] : makeJobs(meetings),
     models: makeModels(),
     local: { models: [], unusableFrom: [] } as LocalModels,
     settings: makeSettings(),
+    aiApps: [] as ConnectedAiApp[],
     info: makeSystemInfo(),
     devices: structuredClone(DEVICES),
     permission: "granted" as MicPermission,

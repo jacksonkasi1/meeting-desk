@@ -105,10 +105,7 @@ fn remember_sources(app: &AppHandle, mut sources: Vec<TrackSource>) {
         if settings.sources == sources {
             return Ok(());
         }
-        store.save_settings(&Settings {
-            sources,
-            ..settings
-        })?;
+        store.change_settings(|settings| settings.sources = sources.clone())?;
         let _ = app.emit("settings-changed", ());
         Ok(())
     });

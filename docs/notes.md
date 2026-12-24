@@ -1,6 +1,6 @@
-# My thoughts and the summary
+# My notes and the summary
 
-**My thoughts** is what people read; the code calls it notes. One rich text per meeting, edited with Tiptap and saved as its JSON document. The store checks every document against this list and refuses anything else, so a document can never hold script, styles or remote content.
+**My notes** is what people read; the code calls it notes. One rich text per meeting, edited with Tiptap and saved as its JSON document. The store checks every document against this list and refuses anything else, so a document can never hold script, styles or remote content.
 
 | Node | Attributes |
 |---|---|

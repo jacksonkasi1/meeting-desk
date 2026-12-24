@@ -3,6 +3,7 @@ import { type KeyboardEvent, useId, useState } from "react";
 import { MENU_ITEM } from "@/components/ui/menu-styles";
 import { cn } from "@/lib/cn";
 import type { Folder } from "@/types";
+import { FolderGlyph } from "./folder-glyph";
 
 interface FolderPickerProps {
   folders: Folder[];
@@ -69,7 +70,8 @@ export function FolderPicker({ folders, currentId, onSelect, onCreate }: FolderP
             onClick={() => onSelect(folder.id)}
             className={cn(ITEM, "justify-between", index === active && "bg-hover")}
           >
-            <span className="truncate">{folder.name}</span>
+            <FolderGlyph folder={folder} />
+            <span className="min-w-0 flex-1 truncate">{folder.name}</span>
             {folder.id === currentId && <Check aria-hidden className="text-accent-text" />}
           </button>
         ))}

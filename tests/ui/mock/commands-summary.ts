@@ -30,7 +30,7 @@ function apply(state: State, { meetingId, newTitle, newFolder }: LibraryChange):
   if (newTitle) meeting.title = newTitle;
   if (!newFolder) return;
   let folder = state.folders.find((f) => f.name.toLowerCase() === newFolder.toLowerCase());
-  if (!folder) state.folders.push((folder = { id: `f-${newFolder}`, name: newFolder }));
+  if (!folder) state.folders.push((folder = { id: `f-${newFolder}`, name: newFolder, icon: "folder", color: "gray" }));
   meeting.folderId = folder.id;
 }
 

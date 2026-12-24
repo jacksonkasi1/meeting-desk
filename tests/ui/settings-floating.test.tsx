@@ -7,6 +7,7 @@ import { button, renderApp } from "./render-app";
 const open = async () => {
   const user = await renderApp();
   await user.click(button("Settings"));
+  await user.click(await screen.findByRole("tab", { name: "Dictation" }));
   await screen.findByText("Floating button");
   return user;
 };

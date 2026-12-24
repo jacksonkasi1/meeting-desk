@@ -7,8 +7,8 @@ import { peekWorkspaceHandoff } from "./workspace-handoff";
 export type MeetingView = MeetingPart;
 
 export const VIEWS: { id: MeetingView; label: string }[] = [
-  { id: "notes", label: "My thoughts" },
   { id: "transcript", label: "Transcript" },
+  { id: "notes", label: "My notes" },
   { id: "summary", label: "Summary" },
 ];
 

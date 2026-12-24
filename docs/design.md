@@ -4,13 +4,14 @@ For people who want to record a meeting and read it, and who know nothing about 
 
 ## Look
 
-- The window has a quiet warm-grey surround. The page is one rounded panel on it.
-- Things are separated by **fill and space**, not by lines or boxes. Never put a border around a row or a card. Never put a card inside a card. The two tags under the title of a meeting, its date and its folder, are the only bordered controls besides fields; a dashed one means nothing is chosen yet.
-- One primary (teal) button per screen. Red only for recording and for deleting.
-- The title of a meeting is set in the serif `font-display text-display`, as on a page of notes. Everything else is the system font.
+- The window is flat: a top bar and a sidebar in neutral grey, each ending in a thin line, and the page beside them. Nothing floats on a coloured surround.
+- Inside a page things are separated by **fill and space**. Lines belong to the frame, the days in the list of meetings and the tabs. Never put a card inside a card. The tags under the title of a meeting (date, people, folder) are bordered; a dashed one means nothing is chosen yet.
+- One primary (purple) button per screen. Purple also marks the open tab and what is in use, nothing else. Red only for recording and for deleting.
+- Everything is the system font. The title of a page is `text-title`, that of a meeting `text-display`.
+- A folder has an icon and a colour of its own (`FolderGlyph`). It looks the same wherever it is named.
 - What is read (a meeting: words, thoughts, summary) uses the 720 px `READING` column, other screens `COLUMN`. Bubbles, headings and bars all start at its left edge.
 - The time of a passage stands beside the name of the speaker, quietly.
-- A page ends in one row of 48 px pills (`AskBar`): the question field, and Pause and Stop while recording. It stands below what scrolls and never covers it.
+- A page ends in one strip (`AskBar`), as high as the foot of the sidebar: where everything is kept and the button Ask, or Pause and Stop while recording. It stands below what scrolls and never covers it.
 - Text sizes by role: `text-title` page title, `text-heading` section or dialog title, `text-body` default, `text-reading` transcripts, `text-label` supporting text, `text-caption` times and counts.
 
 ## No fixed styles
@@ -40,14 +41,16 @@ Every colour, size, radius and shadow comes from `src/styles/tokens.css` or Tail
 - What can be seen to have worked needs no words. What cannot, such as copying, says so with `notifyDone`: one small word at the bottom for 1.5 seconds. The next takes its place.
 - A button that copies is a `CopyButton`; its icon turns into a check for a moment. A menu item or shortcut uses `copyText`.
 - `notify` is for a sentence or a button such as Undo, `notifyHint` for what to do instead, `notifyError` for trouble. A bar at the bottom of a screen carries `data-bottom-bar`, and messages stay above it.
-- Whatever cannot be undone is asked with `Confirm`: a short question, one line on what is lost, Cancel first, and a red button that names the action ("Delete Meeting").
+- Whatever cannot be undone is asked with `Confirm`: a short question, one line on what is lost, Cancel first, and a red button that names the action ("Delete Forever"). Deleting a meeting asks too, says that it goes to the Trash for 30 days, and offers Undo afterwards.
 - "Loading" uses `animate-late-in`, so that it does not flash.
 
 ## Screens
 
-- The top bar holds the sidebar button and the light/dark switch. A hidden sidebar shrinks to icons.
-- Meetings are grouped under day headings. Their rows use `IconTile` and the shared styles in `lib/row-styles.ts`.
-- A meeting has three views: Summary, Transcript and My thoughts. It opens on the summary if there is one. Searching in it always goes to the transcript; a search of all meetings that only matches the notes opens the notes.
+- The top bar holds the sidebar button, Back and Forward (`stores/nav.ts` remembers the way), the name of the page, and at its end the actions of that page, put there with `PageTools`.
+- The sidebar holds Search (⌘K, `features/search`), the few places there are, the folders, and at the bottom Trash, AI Models and Settings. Only the folders scroll. A hidden sidebar shrinks to icons.
+- Meetings are grouped under day headings. A row starts with its time, which turns into a box to tick when it is pointed at (`SelectTile`).
+- Settings have their sections down the side (`TabRail`).
+- A meeting has three views: Transcript, My notes and Summary. It opens on the summary if there is one. Searching in it always goes to the transcript; a search of all meetings that only matches the notes opens the notes.
 - The buttons in a meeting's header are those of the view that is showing.
 
 ## Summaries and models
@@ -68,7 +71,7 @@ Every colour, size, radius and shadow comes from `src/styles/tokens.css` or Tail
 
 ## Notes
 
-- My thoughts is a blank page: one line of placeholder, no Save button, and no toolbar until a person opens one with the round buttons at its lower edge. The summary is written in the same way. It never takes the keyboard by itself.
+- My notes is a blank page: one line of placeholder, no Save button, and no toolbar until a person opens one with the round buttons at its lower edge. The summary is written in the same way. It never takes the keyboard by itself.
 - The words on the screen are always the newest. A save, a slow answer or a change event never replaces them. A failed save is one quiet line, and is tried again.
 - `stores/notes.ts` is the only place that saves. Notes that are not saved yet stay there after the page closes.
 - Web addresses open through `openLink`; they are never real links in the page.

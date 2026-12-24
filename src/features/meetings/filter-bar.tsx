@@ -7,7 +7,7 @@ import { FilterMenu } from "./filter-menu";
 import { useFilters } from "./filters";
 import { usePreview, useRoomForPreview } from "./use-preview";
 
-/** Finding meetings, at the end of the line with the tabs. */
+/** Finding meetings, at the end of the line with the title. */
 export function FilterBar() {
   const text = useFilters((s) => s.text);
   const set = useFilters((s) => s.set);
@@ -20,15 +20,15 @@ export function FilterBar() {
   });
 
   return (
-    <div className="flex min-w-0 flex-1 items-center justify-end gap-1 pb-1.5">
+    <div className="flex min-w-0 items-center justify-end gap-1">
       <SearchInput
         ref={input}
         label="Search meetings and transcripts"
-        placeholder="Search"
+        placeholder="Filter by word"
         value={text}
         onChange={(next) => set({ text: next })}
         onKeyDown={(event) => event.key === "Escape" && set({ text: "" })}
-        className="mr-1 max-w-64 flex-1"
+        className="mr-1 w-52 @3xl:w-64"
       />
       <FilterMenu />
       {room && (

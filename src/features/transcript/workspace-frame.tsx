@@ -28,7 +28,7 @@ interface WorkspaceBodyProps {
   children: ReactNode;
 }
 
-/** Transcript or Summary, with the thoughts beside it if wanted. My thoughts has a panel of its own. */
+/** Transcript or Summary, with the thoughts beside it if wanted. My notes has a panel of its own. */
 export function WorkspaceBody({ meetingId, view, sideBySide, children }: WorkspaceBodyProps) {
   const split = sideBySide.active;
   return (

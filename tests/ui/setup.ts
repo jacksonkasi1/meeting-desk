@@ -7,6 +7,7 @@ import { useAssistant } from "@/stores/assistant";
 import { useAssistantFocus } from "@/stores/assistant-focus";
 import { useHiddenBacklog } from "@/stores/backlog";
 import { forgetClaims } from "@/stores/claims";
+import { usePreview } from "@/features/meetings/use-preview";
 import { useFolders } from "@/stores/folders";
 import { useImports } from "@/stores/imports";
 import { useJobs } from "@/stores/jobs";
@@ -95,6 +96,7 @@ const stores: Resettable[] = [
   useModels,
   useNav,
   useNotesStore,
+  usePreview,
   useProposals,
   useQuickNotes,
   useRecording,

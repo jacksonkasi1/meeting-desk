@@ -21,7 +21,7 @@ export function AnswerTools({ message, last }: { message: AssistantMessage; last
       <CopyButton text={() => plain} className={LOOK} />
       {seen && (
         <IconButton
-          label="Insert into my thoughts"
+          label="Insert into my notes"
           className={LOOK}
           onClick={() => void insertIntoNotes(seen.focus, plain)}
         >

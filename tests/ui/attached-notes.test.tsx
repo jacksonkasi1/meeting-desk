@@ -31,13 +31,13 @@ it("says that a quick note stays when its meeting is deleted", async () => {
   expect(await within(question).findByText(/The quick note added to it is kept in Quick Notes/)).toBeVisible();
 });
 
-it("hands My thoughts to another window and takes them back with a click", async () => {
+it("hands My notes to another window and takes them back with a click", async () => {
   const user = await openNotes("notes");
   await act(async () => bus.emit("notes-claimed", { key: "m-review", window: "notetaker" }));
   const back = await screen.findByRole("button", { name: /Open in another window/ });
-  expect(screen.getByRole("textbox", { name: "My thoughts" })).toHaveAttribute("contenteditable", "false");
+  expect(screen.getByRole("textbox", { name: "My notes" })).toHaveAttribute("contenteditable", "false");
   expect(backend.called("release_notes")).toEqual([{ key: "m-review" }]);
   await user.click(back);
-  await waitFor(() => expect(screen.getByRole("textbox", { name: "My thoughts" })).toHaveAttribute("contenteditable", "true"));
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "My notes" })).toHaveAttribute("contenteditable", "true"));
   expect(backend.called("claim_notes")).toHaveLength(2);
 });

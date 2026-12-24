@@ -74,13 +74,13 @@ interface DeleteButtonProps {
   meetingId: string;
 }
 
-/** Deleting cannot be undone, so the usual question comes first. */
+/** The usual question comes first, and the meeting goes to the Trash. */
 function DeleteButton({ messageId, change, meetingId }: DeleteButtonProps) {
   const [asking, setAsking] = useState(false);
   const meeting = useLibrary((s) => s.meetings?.find(({ id }) => id === meetingId));
   const onDeleted = () => {
     replaceChange(messageId, { ...change, state: "applied", canUndo: false });
-    // The conversation forgets a deleted meeting, and maybe this change with it.
+    // The conversation hides what was about a deleted meeting, maybe this change with it.
     void api.settleAssistantChange(messageId, change.id, "applied").catch(() => undefined);
     const { route } = useNav.getState();
     if (route.name === "transcript" && route.id === meetingId) go({ name: "meetings" });

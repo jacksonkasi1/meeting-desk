@@ -132,7 +132,7 @@ async function takeBack(wanted: (file: ImportFile) => boolean): Promise<void> {
     const waits = jobs.some((job) => job.meetingId === now?.id && job.state === "queued");
     if (!now || !waits || now.title !== meeting?.title || now.folderId !== null) continue;
     if ((await api.getNotesDocument(now.id)).doc !== null) continue;
-    await api.deleteMeeting(now.id);
+    if (!(await api.takeBackImport(now.id))) continue;
     keep(files().map((file) => (file.path === path ? waitingAgain(path) : file)));
   }
 }

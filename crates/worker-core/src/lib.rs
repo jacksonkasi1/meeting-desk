@@ -4,6 +4,7 @@
 pub mod audio;
 pub mod fluid;
 pub mod gguf;
+pub mod hints;
 pub mod language;
 pub mod protocol;
 pub mod sandbox;

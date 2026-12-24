@@ -1,6 +1,7 @@
 use crate::drops::Drag;
 use crate::float::{Float, Msg};
-use crate::{platform, tray};
+use crate::{ai_apps, platform, tray};
+use md_ai_apps::AiApps;
 use md_audio::{Capture, Player};
 use md_engine::{Engine, Event};
 use md_inference::ModelManager;
@@ -20,6 +21,7 @@ pub struct App {
     pub models: ModelManager,
     pub player: Player,
     pub float: Float,
+    pub ai_apps: AiApps,
     mic_test: Mutex<Option<Capture>>,
     picked: Mutex<Picked>,
     drag: Mutex<Drag>,
@@ -107,6 +109,7 @@ impl App {
             })
         };
         let engine = Engine::start(store, Arc::new(models.clone()), events)?;
+        let ai_apps = AiApps::new(data.join("ai-apps"), ai_apps::desk(handle, &engine));
         let warm = models.clone();
         std::thread::spawn(move || warm.warm_up());
         Ok(Self {
@@ -114,6 +117,7 @@ impl App {
             models,
             player: Player::new(),
             float,
+            ai_apps,
             mic_test: Mutex::default(),
             picked: Mutex::default(),
             drag: Mutex::default(),
@@ -132,6 +136,17 @@ impl App {
             .unwrap_or_else(PoisonError::into_inner)
             .take()
             .unwrap_or_default()
+    }
+
+    /// For what goes wrong before the window can listen.
+    pub fn add_early_notice(&self, notice: AppError) {
+        let mut early = self
+            .early_notices
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(waiting) = early.as_mut() {
+            waiting.push(notice);
+        }
     }
 
     pub fn picked(&self) -> MutexGuard<'_, Picked> {

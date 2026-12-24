@@ -56,7 +56,7 @@ it("stays out of folders and searches", async () => {
   await waitFor(() => expect(shown()).toBeNull());
   await user.clear(screen.getByRole("searchbox"));
   await offer(/no summary yet/);
-  await user.click(screen.getByRole("tab", { name: "Folders" }));
+  await user.click(screen.getByRole("button", { name: "Risk committee" }));
   expect(shown()).toBeNull();
 });
 

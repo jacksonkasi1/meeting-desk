@@ -1,12 +1,13 @@
 use crate::assistant::LiveWords;
 use crate::dictation::{DictationEvent, Dictations};
+use crate::dictionary::Dictionary;
 use crate::live::{self, Live};
 use crate::pipeline::ImportSource;
 use crate::queue::Queue;
 use crate::session::Session;
 use crate::writer::Writer;
 use crate::{retention, Providers};
-use md_store::{NewMeeting, Store};
+use md_store::{Moment, NewMeeting, Store};
 use md_types::*;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
@@ -45,6 +46,9 @@ pub struct Engine {
     /// Held from the check of a proposal until it is made, so that two clicks
     /// make it once.
     pub(crate) applying: Arc<Mutex<()>>,
+    /// Held while a meeting enters or leaves the Trash, so that one being
+    /// restored is never deleted at the same moment.
+    binning: Arc<Mutex<()>>,
     /// Dropping it ends the retention thread, which holds the store open.
     retention: Arc<Mutex<Option<std::sync::mpsc::Sender<()>>>>,
 }
@@ -56,31 +60,59 @@ struct Preview {
     last: Option<LiveTranscript>,
 }
 
-/// Deletes a meeting with all that is held of it, in the same way whether a
-/// person wants it or its time has come.
+/// Takes a meeting away with all that is held of it, for good or to the Trash,
+/// in the same way whether a person wants it or its time has come.
 pub(crate) struct Eraser {
     store: Store,
     events: Events,
     queue: Queue,
     writer: Writer,
     live: Arc<Mutex<Preview>>,
+    binning: Arc<Mutex<()>>,
 }
 
 impl Eraser {
     pub fn erase(&self, id: &str) -> Result<()> {
+        self.take(id, || self.store.delete_meeting(id))
+    }
+
+    pub fn trash(&self, id: &str) -> Result<()> {
+        let _binning = self.binning();
+        self.take(id, || {
+            self.queue.without_work(id, || self.store.trash_meeting(id))
+        })
+    }
+
+    /// Only one that is in the Trash.
+    pub fn erase_trashed(&self, id: &str) -> Result<()> {
+        let _binning = self.binning();
+        self.store.check_trashed(id)?;
+        self.erase(id)
+    }
+
+    fn binning(&self) -> MutexGuard<'_, ()> {
+        self.binning.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn take(&self, id: &str, remove: impl FnOnce() -> Result<()>) -> Result<()> {
+        // First, so that a job just being cancelled does not wait for it.
         self.queue.cancel_meeting(id)?;
         self.writer.cancel(id)?;
         let mut live = self.live.lock().unwrap_or_else(PoisonError::into_inner);
         live.last.take_if(|t| t.meeting_id == id);
         drop(live);
-        self.store.delete_meeting(id)?;
+        remove()?;
         // What was read of it must not get into an answer.
         self.writer.read_again();
-        // Any conversation may have lost something with it.
+        self.tell_conversations();
+        Ok(())
+    }
+
+    /// Any of them may have lost something with a meeting, or got it back.
+    fn tell_conversations(&self) {
         for conversation in self.store.conversations().unwrap_or_default() {
             (self.events)(Event::AssistantChanged(conversation.id));
         }
-        Ok(())
     }
 }
 
@@ -130,6 +162,7 @@ impl Engine {
             providers,
             live,
             applying: Arc::default(),
+            binning: Arc::default(),
             retention: Arc::default(),
         };
         engine.recover()?;
@@ -372,12 +405,18 @@ impl Engine {
     pub fn finish_dictation(&self) -> Result<zeroize::Zeroizing<String>> {
         let mark = self.writer.tidying_mark();
         let text = self.dictations.finish()?;
-        let formats = self.store.settings().is_ok_and(|s| s.writing.format);
-        let text = match formats {
+        let settings = self.store.settings().unwrap_or_default();
+        let dictionary = Dictionary::new(&settings.dictionary);
+        // First, so that the words to replace are those a person sees.
+        let text = match settings.writing.format {
             true => zeroize::Zeroizing::new(crate::dictation::form::formed(&text)),
             false => text,
         };
-        Ok(self.writer.tidy(&text, mark).unwrap_or(text))
+        let text = zeroize::Zeroizing::new(dictionary.apply(&text));
+        let tidied = self.writer.tidy(&text, mark);
+        Ok(tidied
+            .filter(|new| dictionary.is_kept(&text, new))
+            .unwrap_or(text))
     }
 
     /// Forgets everything. No event of this dictation follows.
@@ -495,6 +534,7 @@ impl Engine {
             queue: self.queue.clone(),
             writer: self.writer.clone(),
             live: self.live.clone(),
+            binning: self.binning.clone(),
         }
     }
 
@@ -503,21 +543,85 @@ impl Engine {
         retention::sweep(&self.store, now_ms, &|id| self.eraser().erase(id))
     }
 
+    /// Empties the Trash of what is due, as if it were this moment.
+    pub fn sweep_trash(&self, now: &Moment) -> Result<bool> {
+        retention::sweep_trash(&self.store, now, &self.eraser())
+    }
+
+    /// Deletes a meeting for good, without the Trash.
     pub fn delete_meeting(&self, id: &str) -> Result<()> {
-        if self
+        self.check_not_recorded(id)?;
+        self.eraser().erase(id)?;
+        self.meetings_changed();
+        Ok(())
+    }
+
+    /// What a person deletes. It can be restored for 30 days.
+    pub fn trash_meeting(&self, id: &str) -> Result<()> {
+        self.check_not_recorded(id)?;
+        self.eraser().trash(id)?;
+        self.meetings_changed();
+        Ok(())
+    }
+
+    pub fn restore_meeting(&self, id: &str) -> Result<Meeting> {
+        let eraser = self.eraser();
+        let restored = {
+            let _binning = eraser.binning();
+            self.store.restore_meeting(id)?
+        };
+        eraser.tell_conversations();
+        self.meetings_changed();
+        Ok(restored)
+    }
+
+    /// Deletes these for good, if they are in the Trash. One that cannot go
+    /// does not keep the others.
+    pub fn delete_trashed(&self, ids: &[String]) -> Result<()> {
+        let eraser = self.eraser();
+        let mut failure = None;
+        for id in ids {
+            match eraser.erase_trashed(id) {
+                Err(e) if e.code != ErrorCode::NotFound => failure = Some(e),
+                _ => {}
+            }
+        }
+        self.meetings_changed();
+        failure.map_or(Ok(()), Err)
+    }
+
+    /// Removes the meeting of a file that was just added, so that the file can
+    /// be added in another way. Returns false when its transcription is no
+    /// longer waiting.
+    pub fn take_back_import(&self, id: &str) -> Result<bool> {
+        let imported = self.store.meeting(id)?.origin == MeetingOrigin::Imported;
+        let jobs = self.store.jobs()?;
+        let waits = |j: &Job| j.meeting_id == id && j.state == JobState::Queued;
+        if !imported || !jobs.iter().any(waits) {
+            return Ok(false);
+        }
+        self.delete_meeting(id)?;
+        Ok(true)
+    }
+
+    fn check_not_recorded(&self, id: &str) -> Result<()> {
+        let recorded = self
             .session()
             .as_ref()
-            .is_some_and(|s| s.meeting_id() == id)
-        {
+            .is_some_and(|s| s.meeting_id() == id);
+        if recorded {
             return Err(AppError::new(
                 ErrorCode::InvalidState,
                 "Stop the recording before deleting it.",
             ));
         }
-        self.eraser().erase(id)?;
+        Ok(())
+    }
+
+    fn meetings_changed(&self) {
         self.emit(Event::MeetingsChanged);
         self.emit(Event::JobsChanged);
-        Ok(())
+        self.emit(Event::SummariesChanged);
     }
 
     /// The reviewer is done. Applies the retention policy.

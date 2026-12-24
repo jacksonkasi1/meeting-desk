@@ -39,7 +39,7 @@ const block = (text: string) => screen.getByText(text).closest<HTMLElement>("[da
 
 it("leads from a source of the running meeting to its time on the recording page", async () => {
   const { user, feed } = await openLive();
-  await user.click(tab("My thoughts"));
+  await user.click(tab("My notes"));
   act(() => openSource(source("transcript", 61_000)));
   expect(useNav.getState().route.name).toBe("recording");
   expect(tab("Transcript")).toHaveAttribute("aria-selected", "true");
@@ -47,16 +47,16 @@ it("leads from a source of the running meeting to its time on the recording page
   // It no longer follows the end, or the place would be gone with the next word.
   expect(await within(feed.parentElement ?? feed).findByRole("button", { name: "Go to the latest" })).toBeVisible();
   act(() => openSource(source("notes", null)));
-  expect(tab("My thoughts")).toHaveAttribute("aria-selected", "true");
+  expect(tab("My notes")).toHaveAttribute("aria-selected", "true");
 });
 
-it("adds what is dropped while recording to My thoughts, and stays on the recording", async () => {
+it("adds what is dropped while recording to My notes, and stays on the recording", async () => {
   await openLive();
   const items = [{ kind: "document", name: "plan.pdf", path: "/Users/me/plan.pdf" }];
   await act(async () => bus.emit("files-dropped", { items, x: 10, y: 10 }));
   await waitFor(() => expect(backend.called("add_note_file")).toHaveLength(1));
   expect(useNav.getState().route.name).toBe("recording");
-  expect(tab("My thoughts")).toHaveAttribute("aria-selected", "true");
+  expect(tab("My notes")).toHaveAttribute("aria-selected", "true");
   expect(await screen.findByRole("group", { name: "plan.pdf" })).toBeVisible();
 });
 
@@ -72,16 +72,16 @@ it("offers what can be done with live words, and marks who speaks", async () => 
 
 it("switches the views with ⌘1, ⌘2 and ⌘3", async () => {
   await openLive();
-  for (const [key, name] of [["1", "My thoughts"], ["3", "Summary"], ["2", "Transcript"]] as const) {
+  for (const [key, name] of [["2", "My notes"], ["3", "Summary"], ["1", "Transcript"]] as const) {
     fireEvent.keyDown(document.body, { key, metaKey: true });
     expect(tab(name)).toHaveAttribute("aria-selected", "true");
   }
 });
 
-it("keeps the width of My thoughts beside the words", async () => {
+it("keeps the width of My notes beside the words", async () => {
   const { user } = await openLive();
   await user.click(button("Show side by side"));
-  const edge = screen.getByRole("separator", { name: "Width of My thoughts" });
+  const edge = screen.getByRole("separator", { name: "Width of My notes" });
   const before = Number(edge.getAttribute("aria-valuenow"));
   fireEvent.keyDown(edge, { key: "ArrowLeft" });
   expect(Number(edge.getAttribute("aria-valuenow"))).toBeGreaterThan(before);

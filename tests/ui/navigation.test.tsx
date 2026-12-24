@@ -20,14 +20,14 @@ const setJobs = (change: () => void) =>
 it("lists the few places there are, and marks the current one", async () => {
   const user = await renderApp("empty");
   const names = sidebar().getAllByRole("button").map((b) => b.textContent);
-  expect(names).toEqual(["Meetings", "Assistant", "Quick Notes", "AI Models", "Settings", "Help"]);
+  expect(names).toEqual(["Search⌘K", "Meetings", "Ask", "Quick Notes", "New Folder", "Trash", "AI Models", "Settings"]);
   expect(entry("Meetings")).toHaveAttribute("aria-current", "page");
   await user.click(entry("AI Models"));
   expect(entry("AI Models")).toHaveAttribute("aria-current", "page");
   expect(entry("Meetings")).not.toHaveAttribute("aria-current");
   await user.click(entry("Settings"));
   expect(await screen.findByRole("tab", { name: "General" })).toHaveAttribute("aria-selected", "true");
-  await user.click(entry("Help"));
+  await user.click(button("Help"));
   expect(await screen.findByRole("dialog", { name: "Help" })).toBeVisible();
   expect(route().name).toBe("settings");
 });
@@ -55,7 +55,7 @@ it("says how many meetings wait when none is running, and goes when all are done
   expect(await sidebar().findByRole("button", { name: "2 meetings waiting" })).toBeVisible();
   await setJobs(() => backend.state.jobs.forEach((job) => Object.assign(job, { state: "completed" })));
   await waitFor(() => expect(sidebar().queryByText(/waiting/)).toBeNull());
-  expect(sidebar().getAllByRole("button")).toHaveLength(6);
+  expect(sidebar().queryByRole("button", { name: /^Transcribing/ })).toBeNull();
 });
 
 it("shows one way to the models, also when there is none to transcribe with", async () => {
@@ -129,22 +129,22 @@ it("moves through everything in the sidebar with the arrow keys", async () => {
   await sidebar().findByRole("button", { name: /Board preparation/ });
   await sidebar().findByRole("button", { name: /^Transcribing/ });
   const all = sidebar().getAllByRole("button");
-  act(() => entry("Meetings").focus());
+  act(() => entry("Search").focus());
   for (const next of all.slice(1)) {
     await user.keyboard("{ArrowDown}");
     expect(next).toHaveFocus();
   }
   await user.keyboard("{Home}");
-  expect(entry("Meetings")).toHaveFocus();
+  expect(entry("Search")).toHaveFocus();
 });
 
 it("closes a dialog with Escape and gives the keyboard back", async () => {
   const user = await renderApp();
-  await user.click(entry("Help"));
+  await user.click(button("Help"));
   await screen.findByRole("dialog", { name: "Help" });
   await user.keyboard("{Escape}");
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(entry("Help")).toHaveFocus();
+  expect(button("Help")).toHaveFocus();
 });
 
 it("gives the keyboard back to the menu a question was asked from", async () => {
@@ -185,8 +185,6 @@ it("keeps the keyboard on the page, and on the meeting a person comes back from"
   await user.keyboard("{Enter}");
   await screen.findByRole("tab", { name: "Transcript" });
   expect(screen.getByRole("main")).toHaveFocus();
-  await user.tab();
-  expect(button("Back to meetings")).toHaveFocus();
-  await user.keyboard("{Enter}");
+  await user.keyboard("{Meta>}[[{/Meta}");
   await waitFor(() => expect(button("Incident review")).toHaveFocus());
 });

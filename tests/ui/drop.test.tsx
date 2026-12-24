@@ -168,7 +168,7 @@ it("applies another language at once to files that wait, but not to a meeting so
   await user.click(await screen.findByRole("option", { name: "Hindi" }));
   await waitFor(() => expect(calls()).toHaveLength(4));
   expect(calls()[3]).toMatchObject({ path: "/Users/me/one.m4a", language: "hi" });
-  expect(backend.called("delete_meeting")).toHaveLength(1);
+  expect(backend.called("take_back_import")).toHaveLength(1);
 });
 
 it("goes back to the usual language for the next files", async () => {

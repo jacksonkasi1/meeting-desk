@@ -7,6 +7,7 @@ use super::page::Page;
 use super::speakers::Speakers;
 use super::tee::Heard;
 use super::{lock, Room};
+use crate::dictionary::Dictionary;
 use crate::{languages, Providers};
 use md_types::*;
 use std::sync::mpsc::Receiver;
@@ -100,6 +101,7 @@ impl Listening<'_> {
         let mut vad = providers.vad()?;
         let mut speech = providers.speech(&model, settings.hardware_acceleration)?;
         listener.language = Languages::new(language.clone(), settings.candidate_languages.clone());
+        listener.language.hints = Dictionary::new(&settings.dictionary).hints();
         let mut models = Models {
             vad: vad.as_mut(),
             speech: speech.as_mut(),

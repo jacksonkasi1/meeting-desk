@@ -77,6 +77,6 @@ export function onDrop({ items, x, y }: Dropped): void {
   void addToNotes(key, wanted, notes?.pointAt(x, y).pos ?? null);
   if (notes || notesOnScreen()?.textKey === key) return;
   // Leaving the page would close the dialog and lose what is in it.
-  if (isDialogOpen()) notify("Added to My thoughts");
+  if (isDialogOpen()) notify("Added to My notes");
   else goToMeeting(key, { part: "notes" });
 }

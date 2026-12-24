@@ -7,7 +7,7 @@ interface Searching {
   onSearch: () => void;
 }
 
-/** The buttons of the header. My thoughts and Summary have their own Copy below the text. */
+/** The buttons of the header. My notes and Summary have their own Copy below the text. */
 export interface HeaderTools extends Searching {
   copy?: () => string;
   onUndo?: () => void;

@@ -50,7 +50,7 @@ export function ChangeBody({ what, skip, onSkip }: ChangeBodyProps): ReactNode {
     case "transcribeAgain":
       return <WithNote note="The transcript there is now stays in its history.">{what.meeting.title}</WithNote>;
     case "deleteMeeting":
-      return <WithNote note="This can't be undone.">{what.meeting.title}</WithNote>;
+      return <WithNote note="It goes to the Trash for 30 days.">{what.meeting.title}</WithNote>;
   }
 }
 

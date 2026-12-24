@@ -32,14 +32,14 @@ pub struct NewTrack {
     pub participant: Option<String>,
 }
 
-const COLUMNS: &str =
+pub(crate) const COLUMNS: &str =
     "m.id, m.title, m.origin, m.source_name, m.created_at_ms, m.duration_ms, m.status,
     m.audio_state, m.language, m.expected_speakers,
     (SELECT count(*) FROM speakers s WHERE s.meeting_id = m.id AND s.merged_into IS NULL),
     (SELECT count(*) FROM meeting_tracks t WHERE t.meeting_id = m.id),
     m.speech_model, m.speaker_model, m.folder_id";
 
-fn from_row(r: &Row) -> rusqlite::Result<Meeting> {
+pub(crate) fn from_row(r: &Row) -> rusqlite::Result<Meeting> {
     Ok(Meeting {
         id: r.get(0)?,
         title: r.get(1)?,
@@ -59,8 +59,10 @@ fn from_row(r: &Row) -> rusqlite::Result<Meeting> {
     })
 }
 
+/// One in the Trash counts as gone.
 pub(crate) fn load(db: &Connection, id: &str) -> R<Meeting> {
-    let sql = format!("SELECT {COLUMNS} FROM meetings m WHERE m.id = ?1");
+    let sql =
+        format!("SELECT {COLUMNS} FROM meetings m WHERE m.id = ?1 AND m.trashed_at_ms IS NULL");
     Ok(db.prepare_cached(&sql)?.query_row([id], from_row)?)
 }
 
@@ -186,7 +188,8 @@ impl Store {
                         WHERE s.meeting_id = m.id AND instr(s.doc_search, ?1) > 0) END,
                  ?1 IS NULL OR instr(m.title_search, ?1) > 0
              FROM meetings m
-             WHERE (?2 = '[]' OR m.status IN (SELECT value FROM json_each(?2)))
+             WHERE m.trashed_at_ms IS NULL
+               AND (?2 = '[]' OR m.status IN (SELECT value FROM json_each(?2)))
                AND (?3 IS NULL OR m.created_at_ms >= ?3)
                AND (?4 IS NULL OR m.created_at_ms <= ?4)
                AND (?5 IS NULL OR m.folder_id = ?5)
@@ -246,6 +249,7 @@ impl Store {
     pub fn rename_meeting(&self, id: &str, title: &str) -> Result<()> {
         let title = clean_name(title)?;
         self.0.write(|tx| {
+            load(tx, id)?;
             let renamed = set_title(tx, id, title, TitleSource::Person)?;
             found(usize::from(renamed))
         })
@@ -304,7 +308,7 @@ impl Store {
     /// are removed the next time the store opens with the drive present.
     pub fn delete_meeting(&self, id: &str) -> Result<()> {
         let mut writers = crate::store::lock(&self.0.writers);
-        let root = self.destroy_key(&mut writers, id)?;
+        let root = self.destroy_key(&mut writers, id, false)?;
         let removed = self.remove_audio_files(root.as_deref(), id);
         self.0.write(|tx| {
             if removed.is_err() {

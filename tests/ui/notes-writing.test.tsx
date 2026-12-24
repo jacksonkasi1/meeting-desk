@@ -205,7 +205,7 @@ it("undoes and repeats, also after a look at the transcript", async () => {
   const user = await openNotes();
   await write("First");
   await user.click(screen.getByRole("tab", { name: "Transcript" }));
-  await user.click(screen.getByRole("tab", { name: "My thoughts" }));
+  await user.click(screen.getByRole("tab", { name: "My notes" }));
   await press("z", { metaKey: true });
   expect(page().textContent).toBe("");
   await press("z", { metaKey: true, shiftKey: true });

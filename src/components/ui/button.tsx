@@ -2,7 +2,7 @@ import type { ButtonHTMLAttributes, Ref } from "react";
 import { cn } from "@/lib/cn";
 
 const VARIANTS = {
-  primary: "bg-accent-solid text-white hover:bg-accent-solid-hover active:opacity-85",
+  primary: "bg-accent-solid text-white shadow-button hover:bg-accent-solid-hover active:opacity-85",
   secondary: "bg-button text-ink hover:bg-button-hover active:opacity-85 aria-expanded:bg-button-hover",
   ghost: "text-muted hover:bg-hover hover:text-ink active:bg-press aria-expanded:bg-hover aria-expanded:text-ink aria-pressed:bg-press aria-pressed:text-ink",
   danger: "bg-danger-solid text-white hover:bg-danger-solid-hover active:opacity-85",
@@ -10,7 +10,7 @@ const VARIANTS = {
 };
 
 const SIZES = {
-  md: "h-8 px-3",
+  md: "h-7.5 px-3",
   sm: "h-7 px-2.5",
 };
 

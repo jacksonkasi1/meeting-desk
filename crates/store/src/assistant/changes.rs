@@ -2,9 +2,9 @@
 
 use super::apply::{self, Undo};
 use crate::db::{json, name_of, named, to_json};
-use crate::error::{invalid, state, R};
-use crate::notes;
+use crate::error::{changed_since, invalid, state, R};
 use crate::Store;
+use crate::{notes, trash};
 use md_types::{AppPlace, AssistantChange, ChangeState, NotesUndo, ProposedChange, Result};
 use rusqlite::{Connection, Row};
 use uuid::Uuid;
@@ -110,6 +110,19 @@ fn save(db: &Connection, id: &str, saved: &Saved) -> R<AssistantChange> {
     Ok(db.query_row(&format!("{CHANGE} WHERE id = ?1"), [id], change)?)
 }
 
+/// A meeting in the Trash stays as it is. Plans leave it out by themselves.
+fn check_present(db: &Connection, what: &ProposedChange) -> R<()> {
+    if matches!(what, ProposedChange::Library { .. }) {
+        return Ok(());
+    }
+    for id in meetings(what) {
+        if trash::holds(db, id)? {
+            return Err(changed_since().into());
+        }
+    }
+    Ok(())
+}
+
 /// One that was undone may be applied once more.
 fn check_open(state_now: ChangeState) -> Result<()> {
     match state_now {
@@ -159,6 +172,7 @@ impl Store {
             let mut saved = load(tx, message_id, change_id)?;
             check_open(saved.state)?;
             without(&mut saved.what, skip)?;
+            check_present(tx, &saved.what)?;
             saved.undo = Some(apply::apply(tx, &saved.what)?);
             saved.state = ChangeState::Applied;
             save(tx, change_id, &saved)
@@ -171,6 +185,7 @@ impl Store {
         self.0.write(|tx| {
             let mut saved = load(tx, message_id, change_id)?;
             check_applied(saved.state)?;
+            check_present(tx, &saved.what)?;
             let undo = saved
                 .undo
                 .take()

@@ -630,3 +630,22 @@ fn a_meeting_language_can_change() {
         ErrorCode::NotFound
     );
 }
+
+#[test]
+fn an_import_that_starts_over_still_knows_its_file() {
+    let f = Fixture::new();
+    let (m, _) = f.meeting(1);
+    let job = f.store.enqueue(&m.id).unwrap();
+    f.store
+        .save_checkpoint(&job.id, "import", "source", b"file")
+        .unwrap();
+    f.store
+        .save_checkpoint(&job.id, "speech", "0", b"words")
+        .unwrap();
+    f.store
+        .reset_audio(&m.id, RecoveryPolicy::Recoverable, &new_tracks(1))
+        .unwrap();
+    let kept = |stage, key| f.store.checkpoint(&job.id, stage, key).unwrap();
+    assert!(kept("import", "source").is_some());
+    assert!(kept("speech", "0").is_none());
+}

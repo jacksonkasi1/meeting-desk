@@ -39,6 +39,9 @@ export CFLAGS="$private" CXXFLAGS="$private"
 cargo build --release -p md-worker-gguf
 cargo build --release -p md-worker-llama
 
+# What AI apps start to reach the running app. It holds no code of the app.
+cargo build --release -p md-ai-apps --bin meeting-desk-mcp
+
 # The engine for FluidVoice's own formats, at the version Package.resolved
 # pins. Its GPU code is compiled on each Mac, so the source travels along.
 swift build --package-path native/fluid -c release --scratch-path target/fluid \
@@ -52,21 +55,21 @@ if grep -rlq --include=CMakeCache.txt "GGML_NATIVE:BOOL=ON" target/release/build
   exit 1
 fi
 mkdir -p target/workers
-for worker in md-worker-gguf md-worker-llama md-worker-fluid; do
+for worker in md-worker-gguf md-worker-llama md-worker-fluid meeting-desk-mcp; do
   cp "target/release/$worker" "target/workers/$worker-$target"
 done
 kernels=FluidAudio_CohereV2Metal.bundle
 rm -rf "target/workers/$kernels"
 cp -R "$fluid/$kernels" target/workers/
 
-for worker in md-worker-gguf md-worker-llama md-worker-fluid; do
+for worker in md-worker-gguf md-worker-llama md-worker-fluid meeting-desk-mcp; do
   if strings -a "target/release/$worker" | grep -q "$HOME/"; then
     echo "$worker contains a folder of this Mac." >&2
     exit 1
   fi
 done
 
-config='{"bundle":{"externalBin":["../target/workers/md-worker-gguf","../target/workers/md-worker-llama","../target/workers/md-worker-fluid"],"resources":{"../THIRD_PARTY_NOTICES.md":"THIRD_PARTY_NOTICES.md","../target/workers/FluidAudio_CohereV2Metal.bundle":"FluidAudio_CohereV2Metal.bundle"}}}'
+config='{"bundle":{"externalBin":["../target/workers/md-worker-gguf","../target/workers/md-worker-llama","../target/workers/md-worker-fluid","../target/workers/meeting-desk-mcp"],"resources":{"../THIRD_PARTY_NOTICES.md":"THIRD_PARTY_NOTICES.md","../target/workers/FluidAudio_CohereV2Metal.bundle":"FluidAudio_CohereV2Metal.bundle"}}}'
 if [ "${1:-}" = "--test" ]; then
   # Its own identity, or it would share the layout and theme of the installed app.
   exec pnpm tauri build --debug --bundles app --features dev-harness --config "$config" \

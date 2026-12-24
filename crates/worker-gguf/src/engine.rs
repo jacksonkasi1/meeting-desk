@@ -6,11 +6,11 @@ use crate::{script, text};
 use md_types::{AppError, ErrorCode, ModelPurpose, Result, SpeechSegment, TranscribeOptions};
 use md_worker_core::language::Languages;
 use md_worker_core::protocol::{LoadSpec, Response, Task};
-use md_worker_core::{audio, cancelled, gguf, on_cancel, Engine};
+use md_worker_core::{audio, cancelled, gguf, hints, on_cancel, Engine};
 use std::sync::OnceLock;
 use transcribe_cpp::{
-    Backend, CancelToken, Error, Model, ModelOptions, Role, RunOptions, Session, TimestampKind,
-    Transcript,
+    Backend, CancelToken, Error, Feature, Model, ModelOptions, Role, RunOptions, Session,
+    TimestampKind, Transcript,
 };
 use zeroize::Zeroizing;
 
@@ -34,6 +34,9 @@ struct Speech {
     /// The beginning of a live line that is not open yet.
     opening: Zeroizing<Vec<i16>>,
     languages: Languages,
+    /// Whether it listens for given names, and those of this request.
+    takes_hints: bool,
+    hints: Vec<String>,
     timestamps: TimestampKind,
     /// The kind that also says how sure the model is of each piece.
     finest: TimestampKind,
@@ -75,6 +78,8 @@ pub fn load(spec: &LoadSpec) -> Result<Box<dyn Engine>> {
         }
     });
     Ok(Box::new(Speech {
+        takes_hints: model.supports(Feature::Vocabulary),
+        hints: vec![],
         session,
         streams: can.supports_streaming,
         names_languages: can.supports_streaming,
@@ -202,6 +207,11 @@ impl Speech {
         } else {
             self.timestamps
         };
+        self.hints = if self.takes_hints {
+            hints::usable(&options.hints)
+        } else {
+            vec![]
+        };
         let mut found = self.run_once(&samples, hint.as_deref(), kind)?;
         if hint.is_none() {
             // It listened for every language it knows. One that nobody is
@@ -225,7 +235,8 @@ impl Speech {
             .or_else(|| found.language.take())
             .or_else(|| self.languages.only());
         let language = language.map(|l| self.languages.plain(&l));
-        let found = text::segments(found, language, length_ms, self.word_lag_ms);
+        let mut found = text::segments(found, language, length_ms, self.word_lag_ms);
+        found.retain(|s| !hints::is_echo(&s.text, &self.hints));
         Ok(text::name_by_script(found, &options.candidate_languages))
     }
 
@@ -298,6 +309,7 @@ impl Speech {
         let options = RunOptions {
             timestamps,
             language: language.map(String::from),
+            vocabulary: self.hints.clone(),
             ..Default::default()
         };
         ready()?;

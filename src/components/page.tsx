@@ -10,9 +10,7 @@ export const COLUMN = "mx-auto w-full max-w-page px-5 @xl:px-8";
 export const READING = "mx-auto w-full max-w-reading px-5 @xl:px-8";
 
 interface PageProps {
-  title: string;
-  /** A way back above the title, for a screen that is not in the menu. */
-  back?: ReactNode;
+  title: ReactNode;
   actions?: ReactNode;
   /** Fixed content below the title that does not scroll with the body. */
   header?: ReactNode;
@@ -24,20 +22,18 @@ interface PageProps {
 }
 
 /** A scrolling screen under a fixed title row (and optional fixed header controls). */
-export function Page({ title, back, actions, header, bodyRef, footer, children }: PageProps) {
+export function Page({ title, actions, header, bodyRef, footer, children }: PageProps) {
   return (
     <div className="@container flex h-full flex-col">
       <header className="gutter shrink-0 overflow-hidden">
-        <div className={cn(COLUMN, back && "pt-5")}>
-          {back}
+        <div className={COLUMN}>
           <div
             className={cn(
-              "flex items-center justify-between gap-x-4",
+              "flex min-h-18 items-center justify-between gap-x-4 pt-6",
               header ? "pb-4" : "pb-5",
-              back ? "pt-3" : "min-h-18 pt-5",
             )}
           >
-            <h1 className="text-title font-semibold tracking-tight">{title}</h1>
+            {typeof title === "string" ? <h1 className="text-title font-semibold tracking-tight">{title}</h1> : title}
             {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
           </div>
           {header}

@@ -20,9 +20,9 @@ export function liveMenu(clicked: HTMLElement, lines: LiveLine[]): MenuGroups | 
       { id: "ask", label: "Ask AI", icon: <Sparkles />, run: () => askAbout(selection) },
       {
         id: "notes",
-        label: "Add to my thoughts",
+        label: "Add to my notes",
         icon: <NotebookPen />,
-        run: () => askAbout(selection, undefined, { text: "Add this to my thoughts", send: true }),
+        run: () => askAbout(selection, undefined, { text: "Add this to my notes", send: true }),
       },
       { id: "missed", label: "What did I miss?", icon: <Sparkles />, run: () => askAssistant("What did I miss?") },
     ],

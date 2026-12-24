@@ -1,35 +1,42 @@
+import { Lock, MessageCircle } from "lucide-react";
 import type { ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
-import { useAssistant } from "@/stores/assistant";
-import { AskField } from "./ask-field";
-
-/** The height and edge of everything in the row at the bottom of a page. */
-export const PILL = "h-12 rounded-full bg-raised shadow-card";
+import { toggleAssistant, useAssistant } from "@/stores/assistant";
 
 interface AskBarProps {
-  suggestion: string;
-  placeholder?: string;
   /** The column of the page above it. */
   column: string;
-  /** Stands before the question field, and stays when that goes. */
+  /** Follows where the meetings are kept, such as the length of this one. */
+  facts?: string[];
+  /** Instead of the note: the buttons of a recording. */
   children?: ReactNode;
 }
 
-/** The row at the bottom of a page. The question goes away while the Assistant is open beside it. */
-export function AskBar({ suggestion, placeholder, column, children }: AskBarProps) {
+/** The strip at the bottom of a page: where everything stays, and the way to ask about it. */
+export function AskBar({ column, facts = [], children }: AskBarProps) {
   const open = useAssistant((s) => s.open);
-  if (open && !children) return null;
   return (
-    <footer data-bottom-bar className="gutter shrink-0 overflow-hidden">
-      <div className={cn(column, "flex items-center justify-center gap-2 pt-2 pb-4")}>
-        {children}
-        {!open && (
-          <AskField
-            suggestion={suggestion}
-            placeholder={placeholder}
-            className={cn(PILL, "pr-2 pl-4.5", children && "hidden @xl:flex")}
-          />
+    <footer data-bottom-bar className="gutter shrink-0 overflow-hidden border-t border-line">
+      <div className={cn(column, "flex h-footer items-center justify-between gap-3")}>
+        {children ?? (
+          <p className="flex min-w-0 items-center gap-1.5 text-caption text-muted">
+            <Lock aria-hidden strokeWidth={1.75} className="size-3 shrink-0" />
+            <span className="truncate">{["Saved on this Mac", ...facts, "AI can make mistakes"].join(" · ")}</span>
+          </p>
         )}
+        <Tooltip content={open ? "Close the Assistant" : "Ask about your meetings"} shortcut="⌘J">
+          <Button
+            aria-label="Ask the Assistant"
+            aria-expanded={open}
+            onClick={toggleAssistant}
+            className="border border-line bg-raised hover:bg-hover aria-expanded:bg-accent-soft aria-expanded:text-accent-text"
+          >
+            <MessageCircle aria-hidden strokeWidth={1.75} /> Ask
+            <kbd aria-hidden className="pl-1 font-sans text-micro font-normal text-muted">⌘J</kbd>
+          </Button>
+        </Tooltip>
       </div>
     </footer>
   );

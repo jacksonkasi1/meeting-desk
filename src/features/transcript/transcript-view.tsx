@@ -8,6 +8,7 @@ import type { MeetingSummary, Transcript } from "@/types";
 import { JobBanner } from "./banners";
 import { transcriptTools } from "./header-tools";
 import type { SegmentHandlers } from "./segment-menu";
+import { peopleOf } from "./people";
 import type { TalkPlace } from "./talk-place";
 import { ToCheck } from "./to-check";
 import { type TranscriptDialog, TranscriptDialogs } from "./transcript-dialogs";
@@ -114,6 +115,7 @@ export function TranscriptView(props: TranscriptViewProps) {
       <WorkspaceHead sideBySide={sideBySide}>
         <TranscriptHeader
           meeting={meeting}
+          people={peopleOf(speakers)}
           tools={tools}
           searchRef={searchInput}
           aside={view === "transcript" && <ToCheck filter={filter} onStep={passage.stepFlagged} />}

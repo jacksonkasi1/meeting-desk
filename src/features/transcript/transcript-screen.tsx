@@ -7,6 +7,7 @@ import { AskBar } from "@/features/assistant/ask-bar";
 import { NotesPage } from "@/features/notes/notes-page";
 import { useSummary } from "@/features/summary/use-summary";
 import { useResource } from "@/hooks/use-resource";
+import { meetingFacts } from "@/lib/format";
 import { api } from "@/services/api";
 import { go } from "@/stores/nav";
 import type { TalkPlace } from "./talk-place";
@@ -98,7 +99,7 @@ export function TranscriptScreen({ meetingId, find }: TranscriptScreenProps) {
           <NotesPage meetingId={meetingId} className="flex-1 pb-6" />
         </div>
       </TabPanel>
-      {written && view !== "notes" && <AskBar suggestion="What was decided?" column={READING} />}
+      {written && <AskBar column={READING} facts={meetingFacts(data.meeting)} />}
     </TabsRoot>
   );
 }

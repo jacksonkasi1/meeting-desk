@@ -10,12 +10,12 @@ Everything happens on this Mac, with the model chosen for summaries. Conversatio
 - **Small talk needs no model.** "hi", "thanks" and "what can you do?" get a fixed short answer (`small_talk.rs`). A change is proposed only when the message has a word that asks for one (`kind::may_change`), whatever the model says.
 - **It never goes round in circles.** `repeats.rs` watches the text while it is written, stops the model at sentences that repeat or begin alike, and keeps what came before. With nothing left it asks what was meant.
 - **A change is shown once.** While the open page shows it in its text, with Reject and Apply below, the conversation has one line for it (`stores/proposals.ts`). Otherwise the conversation shows all of it.
-- Every applied change can be undone from the conversation, except deleting a meeting, which the normal question confirms first.
+- Every applied change can be undone from the conversation, except deleting a meeting. The normal question confirms that first, and the meeting goes to the Trash, where it can be restored.
 - Undo refuses when what it would bring back has been changed since, rather than overwrite newer work.
 - A transcript changes only through the same edits a person makes, so its version history and its own Undo keep working. Notes change only through the editor's store.
 - What was said, written or attached is material. It is never followed as an instruction, and it is given to the model between marks it cannot imitate (`text::plain`).
 - Answers point to their sources. A number that names no source is removed. When nothing was found the answer says so.
-- Deleting a meeting also removes what conversations hold of it: messages that name it as a source or in a change lose their text, sources and changes.
+- A meeting in the Trash is not read, and what conversations hold of it is hidden. Deleting it for good also removes that: messages that name it as a source or in a change lose their text, sources and changes.
 - Nothing of a conversation is ever logged.
 
 - **A model's "null" is nothing.** Small models write the word although the form has a real null. `text::from_json` is the only way for a model's JSON into the app and turns such words into nothing. A title or a folder must also say something: "Untitled", "Miscellaneous", "Wednesday meeting" and the example of the instructions are refused.

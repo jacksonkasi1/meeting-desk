@@ -7,7 +7,7 @@ interface NotesPageProps {
   className?: string;
 }
 
-/** My thoughts. Memoised: the recording around it updates ten times a second. */
+/** My notes. Memoised: the recording around it updates ten times a second. */
 export const NotesPage = memo(function NotesPage({ meetingId, className }: NotesPageProps) {
   return (
     <TextPage textKey={meetingId} className={className}>

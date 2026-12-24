@@ -12,32 +12,42 @@ pub async fn list_meetings(app: AppHandle, query: MeetingQuery) -> Result<Vec<Me
 
 #[tauri::command]
 pub async fn rename_meeting(app: AppHandle, id: String, title: String) -> Result<()> {
-    blocking(move || {
-        let title = title.trim();
-        if title.is_empty() || title.chars().count() > 200 {
-            return Err(AppError::new(
-                ErrorCode::InvalidInput,
-                "Enter a title of up to 200 characters.",
-            ));
-        }
-        let engine = &app.state::<App>().engine;
-        engine.store.rename_meeting(&id, title)?;
-        if engine
-            .recording_status()
-            .is_some_and(|s| s.meeting_id == id)
-        {
-            engine.rename_recording(title);
-        }
-        let _ = app.emit("meetings-changed", ());
-        let _ = app.emit("jobs-changed", ());
-        Ok(())
-    })
-    .await
+    blocking(move || rename(&app, &id, &title)).await
 }
 
+/// Also one that is being recorded.
+pub fn rename(app: &AppHandle, id: &str, title: &str) -> Result<()> {
+    let title = title.trim();
+    if title.is_empty() || title.chars().count() > 200 {
+        return Err(AppError::new(
+            ErrorCode::InvalidInput,
+            "Enter a title of up to 200 characters.",
+        ));
+    }
+    let engine = &app.state::<App>().engine;
+    engine.store.rename_meeting(id, title)?;
+    if engine
+        .recording_status()
+        .is_some_and(|s| s.meeting_id == id)
+    {
+        engine.rename_recording(title);
+    }
+    let _ = app.emit("meetings-changed", ());
+    let _ = app.emit("jobs-changed", ());
+    Ok(())
+}
+
+/// Deletes a meeting as a person does: it can be restored for 30 days.
 #[tauri::command]
-pub async fn delete_meeting(app: AppHandle, id: String) -> Result<()> {
-    blocking(move || app.state::<App>().engine.delete_meeting(&id)).await
+pub async fn trash_meeting(app: AppHandle, id: String) -> Result<()> {
+    blocking(move || app.state::<App>().engine.trash_meeting(&id)).await
+}
+
+/// Deletes the meeting of a file whose transcription has not begun, for good.
+/// Returns whether it did.
+#[tauri::command]
+pub async fn take_back_import(app: AppHandle, id: String) -> Result<bool> {
+    blocking(move || app.state::<App>().engine.take_back_import(&id)).await
 }
 
 #[tauri::command]

@@ -2,7 +2,7 @@ import { Confirm } from "@/components/ui/confirm";
 import { useAttachedCount } from "@/hooks/use-attached-notes";
 import { plural } from "@/lib/format";
 import { canDelete } from "@/lib/labels";
-import { api } from "@/services/api";
+import { moveToTrash } from "@/stores/trash";
 import type { Meeting } from "@/types";
 
 interface DeleteMeetingsProps {
@@ -20,7 +20,7 @@ export function DeleteMeetings({ meetings, onDeleted, onClose }: DeleteMeetingsP
   if (!first) return null;
   const remove = async () => {
     // Those already gone leave the list, so trying again goes on with the rest.
-    for (const meeting of meetings.filter(canDelete)) await api.deleteMeeting(meeting.id);
+    await moveToTrash(meetings);
     onDeleted?.();
   };
   return (
@@ -32,8 +32,8 @@ export function DeleteMeetings({ meetings, onDeleted, onClose }: DeleteMeetingsP
     >
       <p>
         {several
-          ? "Their transcripts, notes and any remaining audio are deleted from this Mac. You can't undo this."
-          : "The transcript, your notes and any remaining audio are deleted from this Mac. You can't undo this."}
+          ? "They go to the Trash for 30 days, and you can restore them from there. After that they are deleted for good."
+          : "It goes to the Trash for 30 days, and you can restore it from there. After that it is deleted for good."}
       </p>
       {attached > 0 && (
         <p>

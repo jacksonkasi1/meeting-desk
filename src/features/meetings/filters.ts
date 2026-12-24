@@ -33,8 +33,6 @@ export const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
   { value: "problem", label: "Not transcribed" },
 ];
 
-export type MeetingsTab = "all" | "folders";
-
 interface Filters {
   text: string;
   date: DateFilter;
@@ -47,10 +45,9 @@ export const isFiltered = ({ text, date, status }: Filters): boolean =>
   text.trim() !== "" || date !== "any" || status !== "any";
 
 interface FilterState extends Filters {
-  tab: MeetingsTab;
   /** The open folder. Only its meetings are listed and searched. */
   folderId: string | null;
-  show: (tab: MeetingsTab, folderId?: string) => void;
+  show: (folderId: string | null) => void;
   set: (patch: Partial<Filters>) => void;
   clear: () => void;
 }
@@ -58,11 +55,9 @@ interface FilterState extends Filters {
 /** Shared so the filters survive opening a transcript and coming back. */
 export const useFilters = create<FilterState>((set) => ({
   ...NONE,
-  tab: "all",
   folderId: null,
-  show: (tab, folderId) => set({ tab, folderId: folderId ?? null }),
-  // The list of folders has no meetings to search, so searching leaves it.
-  set: (patch) => set((s) => ({ ...patch, tab: s.folderId === null ? "all" : s.tab })),
+  show: (folderId) => set({ folderId }),
+  set: (patch) => set(patch),
   clear: () => set(NONE),
 }));
 

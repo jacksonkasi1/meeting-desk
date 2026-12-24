@@ -23,10 +23,10 @@ it("opens and closes with the keyboard, and gives the keyboard back", async () =
   expect(row).toHaveFocus();
 });
 
-it("opens from the header of a meeting and stays while going elsewhere", async () => {
+it("opens from the foot of a meeting and stays while going elsewhere", async () => {
   const user = await renderApp("assistant-empty");
   await user.click(await screen.findByRole("button", { name: "Vendor onboarding review" }));
-  await user.click(await within(screen.getByRole("main")).findByRole("button", { name: "Assistant" }));
+  await user.click(await within(screen.getByRole("main")).findByRole("button", { name: "Ask the Assistant" }));
   expect(chip()).toHaveTextContent("This meeting");
   await user.type(field(), "Not sent yet");
   await user.click(button("Settings"));
@@ -113,7 +113,7 @@ it("keeps everything when it takes the whole window and comes back", async () =>
   expect(field()).toHaveValue("And then");
   // Beside no page, the meeting has its name.
   expect(chip()).toHaveTextContent("Vendor onboarding review");
-  expect(button("Assistant")).toHaveAttribute("aria-current", "page");
+  expect(button("Ask")).toHaveAttribute("aria-current", "page");
   await user.click(button("Show beside the page"));
   expect(useNav.getState().route).toMatchObject({ name: "transcript", id: "m-review" });
   expect(field()).toHaveValue("And then");
@@ -124,7 +124,7 @@ it("keeps everything when it takes the whole window and comes back", async () =>
 it("asks about all meetings when opened from the sidebar", async () => {
   const user = await renderApp("assistant-empty");
   await user.click(await screen.findByRole("button", { name: "Vendor onboarding review" }));
-  await user.click(within(screen.getByRole("navigation", { name: "Main" })).getByRole("button", { name: "Assistant" }));
+  await user.click(within(screen.getByRole("navigation", { name: "Main" })).getByRole("button", { name: "Ask" }));
   expect(chip()).toHaveTextContent("All meetings");
   await user.click(button("Close the Assistant"));
   expect(useNav.getState().route).toMatchObject({ name: "transcript", id: "m-review" });

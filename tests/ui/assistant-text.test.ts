@@ -82,7 +82,7 @@ it("always leaves the page beside it enough room, and shrinks the sidebar for th
   for (const width of [900, 1000, 1084, 1280, 1600]) {
     for (const collapsed of [false, true]) {
       const { rail, max } = panelSpace(width, collapsed);
-      expect(width - (rail ? 64 : 208) - 16 - max).toBeGreaterThanOrEqual(420);
+      expect(width - (rail ? 64 : 224) - max).toBeGreaterThanOrEqual(420);
     }
   }
   expect(panelSpace(900, false).rail).toBe(true);

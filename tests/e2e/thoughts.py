@@ -44,7 +44,7 @@ try:
     id = d.start_recording("Garden")["meetingId"]
     saved = lambda: json.dumps(d.call("get_notes_document", meetingId=id)[1]["doc"], ensure_ascii=False)
     shot("recording")
-    d.click("My thoughts", "[role=tab]")
+    d.click("My notes", "[role=tab]")
     write("# ")
     write("Ask வணக்கம் about tulips")
     d.wait(lambda: "tulips" in saved(), 10, "the thoughts were not saved")
@@ -55,7 +55,7 @@ try:
     d.click("Stop Recording", "button")
     d.wait(lambda: not status(), 15, "the recording did not stop")
     d.wait(lambda: "tulips" in d.text(), 10, "the page did not stay with the thoughts")
-    check("the finished meeting stays with the thoughts", d.js("document.querySelector('[role=tab][aria-selected=true]').innerText.trim()") == "My thoughts")
+    check("the finished meeting stays with the thoughts", d.js("document.querySelector('[role=tab][aria-selected=true]').innerText.trim()") == "My notes")
     shot("stopped")
     d.quit()
     d.start()

@@ -1,4 +1,4 @@
-import { Folder as FolderIcon, FolderPlus } from "lucide-react";
+import { FolderPlus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -7,6 +7,7 @@ import { ROW_ACTION } from "@/lib/row-styles";
 import { cn } from "@/lib/cn";
 import { useFolder, useFolders } from "@/stores/folders";
 import type { Meeting } from "@/types";
+import { FolderGlyph } from "./folder-glyph";
 import { FolderPicker } from "./folder-picker";
 import { moveMeetings } from "./move-meetings";
 import { NewFolder } from "./new-folder";
@@ -81,11 +82,11 @@ export function MoveToFolder({ meeting, openFolder, alwaysShow }: MoveToFolderPr
             aria-label={label}
             className={cn(
               "relative min-w-0 px-2 text-caption font-normal",
-              alwaysShow ? "h-6.5 border border-line" : "hidden @xl:inline-flex",
+              alwaysShow ? "h-7.5 border border-line px-2.5" : "hidden @xl:inline-flex",
               alwaysShow && !named && "border-dashed border-field-line",
             )}
           >
-            {named ? <FolderIcon className="size-3.5!" /> : <FolderPlus className="size-3.5!" />}
+            {named ? <FolderGlyph folder={folder} className="size-3.5!" /> : <FolderPlus className="size-3.5!" />}
             <span className={cn("max-w-28 truncate", alwaysShow && "sr-only @md:not-sr-only")}>{folder?.name ?? "Add to folder"}</span>
           </Button>
         ) : (

@@ -7,7 +7,7 @@ import { isDictating } from "./phase";
 interface MicButtonProps {
   /** The text it is for, as given to `offerField`. */
   field: string;
-  /** What it writes into: "Dictate into my thoughts". */
+  /** What it writes into: "Dictate into my notes". */
   label: string;
   className?: string;
 }

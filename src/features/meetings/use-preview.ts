@@ -11,7 +11,7 @@ interface PreviewState {
 
 /** Whether the panel beside the meetings is wanted. */
 export const usePreview = create<PreviewState>((set, get) => ({
-  hidden: localStorage.getItem(KEY) === "true",
+  hidden: localStorage.getItem(KEY) !== "false",
   toggle: () => {
     const hidden = !get().hidden;
     localStorage.setItem(KEY, String(hidden));

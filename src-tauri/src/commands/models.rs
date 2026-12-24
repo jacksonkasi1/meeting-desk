@@ -120,15 +120,15 @@ fn activate(app: &AppHandle, id: &str) -> Result<()> {
         .find(|m| m.descriptor.id == id)
         .ok_or_else(|| AppError::new(ErrorCode::ModelMissing, "This model is not installed."))?;
     let save = || {
-        let mut settings = store.settings()?;
-        match info.descriptor.purpose {
+        let purpose = info.descriptor.purpose;
+        store.change_settings(|settings| match purpose {
             ModelPurpose::SpeechToText => settings.speech_model = id.into(),
             ModelPurpose::SpeakerDiarization => settings.speaker_model = id.into(),
             ModelPurpose::Summary => settings.summary_model = id.into(),
             // There is only one, so there is nothing to choose.
-            ModelPurpose::VoiceActivity => return Ok(()),
-        }
-        store.save_settings(&settings)
+            ModelPurpose::VoiceActivity => {}
+        })?;
+        Ok(())
     };
     if info.descriptor.purpose == ModelPurpose::Summary {
         state.models.verify(id)?;
@@ -177,21 +177,18 @@ pub async fn remove_model(app: AppHandle, id: String) -> Result<()> {
         // empty until the user downloads one.
         let store = &state.engine.store;
         if let Some(next) = next {
-            let mut settings = store.settings()?;
-            let chosen = if settings.speech_model == id {
-                Some(&mut settings.speech_model)
-            } else if settings.speaker_model == id {
-                Some(&mut settings.speaker_model)
-            } else if settings.summary_model == id {
-                Some(&mut settings.summary_model)
-            } else {
-                None
-            };
-            if let Some(chosen) = chosen {
-                *chosen = next;
-                store.save_settings(&settings)?;
-                let _ = app.emit("settings-changed", ());
-            }
+            store.change_settings(|settings| {
+                for chosen in [
+                    &mut settings.speech_model,
+                    &mut settings.speaker_model,
+                    &mut settings.summary_model,
+                ] {
+                    if *chosen == id {
+                        chosen.clone_from(&next);
+                    }
+                }
+            })?;
+            let _ = app.emit("settings-changed", ());
         }
         changed(&app);
         Ok(())

@@ -2,6 +2,7 @@
 //! is checkpointed, so a retry continues where the last attempt stopped.
 
 use crate::align::{align, flag, Heard, Passage, Turn};
+use crate::dictionary::Dictionary;
 use crate::echo::Playback;
 use crate::reader::{ms_to_samples, samples_to_ms, Block, TrackReader};
 use crate::speakers::{centroids, clean_excerpts, reconcile, LocalSpeaker, Side};
@@ -214,10 +215,12 @@ impl Pipeline<'_> {
         let mut vad = self.providers.vad()?;
         let own = !track.is_computer();
         let track = track.index;
+        let dictionary = Dictionary::new(&self.settings.dictionary);
         let options = TranscribeOptions {
             language: self.meeting.language.clone(),
             candidate_languages: self.settings.candidate_languages.clone(),
             draft: false,
+            hints: dictionary.hints(),
         };
         // Results from another model or language are never mixed in.
         let stage = format!(
@@ -585,6 +588,7 @@ impl Pipeline<'_> {
                     .map_or_else(|| format!("Speaker {}", i + 1), |n| n.1.clone()),
             })
             .collect();
+        let dictionary = Dictionary::new(&self.settings.dictionary);
         let segments: Vec<NewSegment> = passages
             .iter()
             .map(|p| NewSegment {
@@ -592,7 +596,7 @@ impl Pipeline<'_> {
                 start_ms: p.start_ms,
                 end_ms: p.end_ms,
                 speaker: p.speaker.and_then(|s| order.iter().position(|o| *o == s)),
-                text: p.text.clone(),
+                text: dictionary.apply(&p.text),
                 language: p.language.clone(),
                 review: p.review.clone(),
             })

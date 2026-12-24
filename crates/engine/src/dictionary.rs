@@ -1,0 +1,373 @@
+//! Writes the user's own words as they want them. Whole words only, once over
+//! the text: what was put in is never replaced again.
+
+use md_types::DictionaryWord;
+use std::collections::HashMap;
+
+/// Bytes of names a speech model is told in advance. More would leave some
+/// models too little room for what is said.
+const HINT_BYTES: usize = 240;
+
+pub struct Dictionary {
+    entries: Vec<Entry>,
+    /// Entries by their first letter, longest first.
+    first: HashMap<char, Vec<usize>>,
+    names: Vec<String>,
+}
+
+struct Entry {
+    /// In small letters, one space between words.
+    from: Vec<char>,
+    to: String,
+    /// Already right, so only its capitals may change.
+    same: bool,
+    /// Stands here only so that nothing inside it is replaced.
+    protects: bool,
+}
+
+impl Dictionary {
+    pub fn new(words: &[DictionaryWord]) -> Self {
+        let mut entries: Vec<Entry> = vec![];
+        for word in words.iter().filter(|w| !w.write.trim().is_empty()) {
+            let is_name = word.heard.trim().is_empty();
+            if !is_name {
+                entries.push(Entry {
+                    from: folded(&word.heard),
+                    to: word.write.clone(),
+                    same: false,
+                    protects: false,
+                });
+            }
+            entries.push(Entry {
+                from: folded(&word.write),
+                to: word.write.clone(),
+                same: true,
+                protects: !is_name,
+            });
+        }
+        entries.retain(|e| !e.from.is_empty());
+        let mut first: HashMap<char, Vec<usize>> = HashMap::new();
+        for (n, entry) in entries.iter().enumerate() {
+            first.entry(entry.from[0]).or_default().push(n);
+        }
+        for of_letter in first.values_mut() {
+            // What a person asked to replace goes before what is only guarded.
+            of_letter.sort_by_key(|n| {
+                let e = &entries[*n];
+                (std::cmp::Reverse(e.from.len()), e.protects, *n)
+            });
+        }
+        let names = words.iter().map(|w| w.write.clone()).collect();
+        Self {
+            entries,
+            first,
+            names,
+        }
+    }
+
+    pub fn apply(&self, text: &str) -> String {
+        if self.entries.is_empty() {
+            return text.to_owned();
+        }
+        let letters: Vec<(usize, char)> = text.char_indices().collect();
+        let place = |at: usize| letters.get(at).map_or(text.len(), |l| l.0);
+        let mut out = String::with_capacity(text.len());
+        let mut at = 0;
+        while at < letters.len() {
+            match self.found(&letters, at) {
+                Some((entry, to)) => {
+                    out.push_str(&entry.written(&text[place(at)..place(to)]));
+                    at = to;
+                }
+                None => {
+                    out.push(letters[at].1);
+                    at += 1;
+                }
+            }
+        }
+        out
+    }
+
+    /// The longest entry that begins here, and where it ends.
+    fn found(&self, letters: &[(usize, char)], at: usize) -> Option<(&Entry, usize)> {
+        if !is_edge(letters, at) {
+            return None;
+        }
+        let of_letter = self.first.get(&fold(letters[at].1))?;
+        of_letter.iter().find_map(|n| {
+            let entry = &self.entries[*n];
+            let to = entry.ends(letters, at)?;
+            is_edge(letters, to).then_some((entry, to))
+        })
+    }
+
+    /// Whether a rewritten text still has every word of this dictionary that
+    /// was there before.
+    pub fn is_kept(&self, before: &str, after: &str) -> bool {
+        self.names
+            .iter()
+            .all(|n| !before.contains(&**n) || after.contains(&**n))
+    }
+
+    /// Names for a speech model to expect, the latest first.
+    pub fn hints(&self) -> Vec<String> {
+        let mut left = HINT_BYTES;
+        let mut out: Vec<String> = vec![];
+        for name in self.names.iter().rev() {
+            // Two for the comma between them.
+            let size = name.len() + 2;
+            if size <= left && !out.contains(name) {
+                left -= size;
+                out.push(name.clone());
+            }
+        }
+        out
+    }
+}
+
+impl Entry {
+    fn ends(&self, letters: &[(usize, char)], from: usize) -> Option<usize> {
+        let mut at = from;
+        for wanted in &self.from {
+            let (_, c) = letters.get(at)?;
+            if *wanted == ' ' {
+                // "Exa-Project" is also two words, those on two lines are not.
+                let gap = letters[at..].iter().take_while(|(_, c)| is_gap(*c)).count();
+                if gap == 0 {
+                    return None;
+                }
+                at += gap;
+            } else if fold(*c) == *wanted {
+                at += 1;
+            } else {
+                return None;
+            }
+        }
+        Some(at)
+    }
+
+    fn written(&self, found: &str) -> String {
+        let has_capitals = self.to.chars().any(char::is_uppercase);
+        if self.protects || self.same && !has_capitals {
+            return found.to_owned();
+        }
+        let begins_large = found.chars().next().is_some_and(char::is_uppercase);
+        let mut letters = self.to.chars();
+        match letters.next() {
+            // The beginning of a sentence, unless capitals were chosen.
+            Some(first) if begins_large && !has_capitals => {
+                first.to_uppercase().chain(letters).collect()
+            }
+            _ => self.to.clone(),
+        }
+    }
+}
+
+fn is_gap(c: char) -> bool {
+    c == '-' || c.is_whitespace() && c != '\n'
+}
+
+fn fold(c: char) -> char {
+    match c {
+        '’' => '\'',
+        _ => c.to_lowercase().next().unwrap_or(c),
+    }
+}
+
+fn folded(text: &str) -> Vec<char> {
+    let mut out: Vec<char> = vec![];
+    for c in text.trim().chars() {
+        if !is_gap(c) {
+            out.push(fold(c));
+        } else if out.last().is_some_and(|l| *l != ' ') {
+            out.push(' ');
+        }
+    }
+    out
+}
+
+/// Whether a word can begin or end here.
+fn is_edge(letters: &[(usize, char)], at: usize) -> bool {
+    let (Some(before), Some(after)) = (at.checked_sub(1), letters.get(at)) else {
+        return true;
+    };
+    let before = letters[before].1;
+    let joined = is_in_word(before) && is_in_word(after.1);
+    !joined || has_no_spaces(before) && has_no_spaces(after.1) && !is_sign(after.1)
+}
+
+fn is_in_word(c: char) -> bool {
+    c.is_alphanumeric() || is_sign(c)
+}
+
+/// Signs that belong to the letter before them but are no letters to Rust,
+/// and the joiners between them.
+fn is_sign(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x0300..=0x036F
+            | 0x0610..=0x061A
+            | 0x064B..=0x065F
+            | 0x0900..=0x0903
+            | 0x093A..=0x094F
+            | 0x0E31
+            | 0x0E34..=0x0E3A
+            | 0x0E47..=0x0E4E
+            | 0x200C
+            | 0x200D
+    ) || ('\u{980}'..='\u{D7F}').contains(&c) && !c.is_alphanumeric()
+}
+
+/// Chinese, Japanese and Thai: nothing shows where a word ends.
+fn has_no_spaces(c: char) -> bool {
+    matches!(c as u32, 0x0E00..=0x0E7F | 0x3040..=0x30FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dictionary(words: &[(&str, &str)]) -> Dictionary {
+        let words: Vec<_> = words
+            .iter()
+            .map(|(heard, write)| DictionaryWord {
+                heard: (*heard).into(),
+                write: (*write).into(),
+            })
+            .collect();
+        Dictionary::new(&words)
+    }
+
+    fn all(words: &[(&str, &str)], cases: &[(&str, &str)]) {
+        let dictionary = dictionary(words);
+        for (said, written) in cases {
+            assert_eq!(dictionary.apply(said), *written, "said: {said}");
+        }
+    }
+
+    #[test]
+    fn whole_words_and_phrases_are_replaced() {
+        all(
+            &[
+                ("extra project", "Exa Project"),
+                ("exa", "Exa"),
+                ("cooper netties", "Kubernetes"),
+            ],
+            &[
+                ("The extra project is late.", "The Exa Project is late."),
+                ("Extra-Project, please.", "Exa Project, please."),
+                ("exa's plan (exa)", "Exa's plan (Exa)"),
+                ("We run Cooper  Netties.", "We run Kubernetes."),
+                (
+                    "An example, a hexagon, extra projects",
+                    "An example, a hexagon, extra projects",
+                ),
+                ("1. extra\n2. project", "1. extra\n2. project"),
+                ("", ""),
+            ],
+        );
+    }
+
+    #[test]
+    fn capitals_are_kept_as_chosen_or_as_the_sentence_needs() {
+        all(
+            &[
+                ("color", "colour"),
+                ("", "iPhone"),
+                ("", "Asha"),
+                ("i phone", "iPhone"),
+            ],
+            &[
+                ("Color it. The color.", "Colour it. The colour."),
+                (
+                    "Iphone and IPHONE and i phone",
+                    "iPhone and iPhone and iPhone",
+                ),
+                ("asha and ASHA", "Asha and Asha"),
+            ],
+        );
+        // A name in small letters changes nothing.
+        all(&[("", "npm")], &[("NPM and Npm", "NPM and Npm")]);
+    }
+
+    #[test]
+    fn what_is_right_already_stays() {
+        all(
+            &[
+                ("desk", "Meeting Desk"),
+                ("aple", "Apple"),
+                ("a", "b"),
+                ("b", "a"),
+            ],
+            &[
+                (
+                    "The desk is Meeting Desk.",
+                    "The Meeting Desk is Meeting Desk.",
+                ),
+                ("An apple and an aple", "An apple and an Apple"),
+                ("a b", "b a"),
+            ],
+        );
+    }
+
+    #[test]
+    fn the_longest_one_wins() {
+        all(
+            &[("new york", "NY"), ("new", "old"), ("new york city", "NYC")],
+            &[("new york city, new york, new", "NYC, NY, old")],
+        );
+    }
+
+    #[test]
+    fn it_works_in_any_script() {
+        all(
+            &[
+                ("ஆசா", "ஆஷா"),
+                ("कोमल", "Komal"),
+                ("東京と", "東京都"),
+                ("ravi", "ரவி"),
+            ],
+            &[
+                ("ஆசா வந்தாள். ஆசாவை பார்", "ஆஷா வந்தாள். ஆசாவை பார்"),
+                ("कोमल बैंक, कोमली", "Komal बैंक, कोमली"),
+                ("私は東京とに住む", "私は東京都に住む"),
+                ("Ravi வந்தான்", "ரவி வந்தான்"),
+            ],
+        );
+        // A vowel sign after it makes it another word.
+        all(&[("क", "ख")], &[("क की क्या क", "ख की क्या ख")]);
+    }
+
+    #[test]
+    fn a_rewritten_text_has_to_keep_the_words() {
+        let d = dictionary(&[("exa", "exa-core"), ("", "Asha")]);
+        assert!(d.is_kept("Ask Asha about exa-core", "Please ask Asha about exa-core."));
+        assert!(!d.is_kept("Ask Asha about exa-core", "Please ask Asha about Exa Core."));
+        assert!(d.is_kept("Nothing here", "Nothing at all"));
+    }
+
+    #[test]
+    fn hints_are_few_and_the_latest() {
+        let words: Vec<(String, String)> = (0..100)
+            .map(|n| (String::new(), format!("Name{n:02}")))
+            .collect();
+        let words: Vec<_> = words.iter().map(|(a, b)| (&**a, &**b)).collect();
+        let hints = dictionary(&words).hints();
+        assert_eq!(hints[0], "Name99");
+        assert_eq!(hints.len(), HINT_BYTES / 8);
+        assert!(dictionary(&[]).hints().is_empty());
+    }
+
+    #[test]
+    fn a_full_dictionary_takes_no_time() {
+        let words: Vec<_> = (0..500)
+            .map(|n| (format!("word number {n}"), format!("Name {n}")))
+            .collect();
+        let words: Vec<_> = words.iter().map(|(a, b)| (&**a, &**b)).collect();
+        let d = dictionary(&words);
+        let text = "this is word number 499 and wording without end ".repeat(200);
+        let began = std::time::Instant::now();
+        assert!(d.apply(&text).contains("Name 499 and"));
+        assert!(began.elapsed() < std::time::Duration::from_secs(1));
+    }
+}

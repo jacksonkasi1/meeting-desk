@@ -1,5 +1,4 @@
 import { CircleCheck } from "lucide-react";
-import { BackToMeetings } from "@/components/back-to-meetings";
 import { EmptyState } from "@/components/empty-state";
 import { Page } from "@/components/page";
 import { Button } from "@/components/ui/button";
@@ -16,7 +15,7 @@ export function QueueScreen() {
   const { jobs, error, load } = useJobs();
   const { open, stopped, done } = sortJobs(jobs ?? []);
   return (
-    <Page title="In progress" back={<BackToMeetings />}>
+    <Page title="In progress">
       {error && (
         <ErrorNote
           error={error}

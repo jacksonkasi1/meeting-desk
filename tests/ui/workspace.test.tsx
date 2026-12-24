@@ -36,7 +36,7 @@ async function openRecording() {
   return { user, feed: await screen.findByRole("log") };
 }
 
-const thoughts = () => screen.getByRole("tab", { name: "My thoughts" });
+const thoughts = () => screen.getByRole("tab", { name: "My notes" });
 
 it("finds the words at the top and puts them back at the same height", () => {
   layOut();
@@ -85,7 +85,7 @@ it("stays on the tab when the recording stops and when the transcript arrives", 
   await user.click(button("Stop Recording"));
   await waitFor(() => expect(screen.queryByRole("timer")).toBeNull());
   await waitFor(() => expect(thoughts()).toHaveAttribute("aria-selected", "true"));
-  const panel = screen.getByRole("tabpanel", { name: "My thoughts" });
+  const panel = screen.getByRole("tabpanel", { name: "My notes" });
 
   const meeting = backend.state.meetings.find((m) => m.id === "m-live");
   const ready = backend.state.meetings.find((m) => m.id === "m-ready");
@@ -94,13 +94,13 @@ it("stays on the tab when the recording stops and when the transcript arrives", 
   backend.state.transcripts.set("m-live", { ...makeTranscript(ready), meeting });
   backend.state.live = null;
   act(() => bus.emit("meetings-changed", null));
-  await screen.findByRole("button", { name: "Search" });
+  await screen.findByRole("button", { name: "Find in transcript" });
   expect(thoughts()).toHaveAttribute("aria-selected", "true");
   // The same panel, so that nobody loses the cursor while writing.
-  expect(screen.getByRole("tabpanel", { name: "My thoughts" })).toBe(panel);
+  expect(screen.getByRole("tabpanel", { name: "My notes" })).toBe(panel);
 });
 
-it("gives My thoughts all of the page", async () => {
+it("gives My notes all of the page", async () => {
   const { user, feed } = await openRecording();
   const other = feed.closest("[role=tabpanel]")?.parentElement?.parentElement;
   expect(other).not.toHaveClass("hidden");

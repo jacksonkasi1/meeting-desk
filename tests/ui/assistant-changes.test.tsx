@@ -62,7 +62,7 @@ it("changes the notes through their editor, and undoes it", async () => {
   const user = await openChange("notes");
   await user.click(button("Apply"));
   expect(await pane().findByText("Applied")).toBeVisible();
-  expect(button(/^Add to my thoughts/)).toHaveFocus();
+  expect(button(/^Add to my notes/)).toHaveFocus();
   expect(apply).toHaveBeenCalledWith("m-review", { spot: { kind: "end" }, markdown: expect.stringContaining("## Follow-up") });
   expect(settled()[0]).toMatchObject({ state: "applied", notes: UNDO });
   await user.click(button("Undo"));
@@ -87,8 +87,8 @@ it("puts an answer in the notes", async () => {
   const apply = vi.spyOn(notesEdits, "applyNotesEdit").mockResolvedValue(UNDO);
   const user = await openPanel();
   await openEarlier(user, "What was decided?");
-  await user.click(button("Insert into my thoughts"));
-  expect((await screen.findAllByText("Added to my thoughts"))[0]).toBeVisible();
+  await user.click(button("Insert into my notes"));
+  expect((await screen.findAllByText("Added to my notes"))[0]).toBeVisible();
   expect(apply).toHaveBeenCalledWith("m-review", { spot: { kind: "end" }, markdown: expect.not.stringContaining("[1]") });
   vi.restoreAllMocks();
 });

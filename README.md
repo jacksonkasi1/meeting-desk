@@ -2,6 +2,14 @@
 
 A macOS app that records meetings, writes down what was said and labels who spoke. All of this happens on your Mac. Recordings are encrypted before they are saved. The app uses the internet only to download AI models, and you can block that in Settings.
 
+![The list of meetings](docs/screenshots/meetings.png)
+
+| While you record | Ask about a meeting |
+|---|---|
+| ![A recording with live words](docs/screenshots/recording.png) | ![The Assistant beside a transcript](docs/screenshots/assistant.png) |
+
+The names and words in these pictures are made up.
+
 ## What you need
 
 - A Mac with Apple Silicon and macOS 14.2 or later.
@@ -10,7 +18,7 @@ A macOS app that records meetings, writes down what was said and labels who spok
 
 ## Install
 
-1. Download the `.dmg` file of the [latest release](https://github.com/vtshreeram/meeting-desk/releases/latest). You need access to this repository.
+1. Download the `.dmg` file of the [latest release](https://github.com/jacksonkasi1/meeting-desk/releases/latest).
 2. Quit Meeting Desk if it is running.
 3. Open the file and drag **Meeting Desk** to Applications. Choose **Replace** when updating. Your meetings and models are kept.
 4. The app is not signed with an Apple Developer ID yet, so macOS may refuse to open it the first time. If you trust this copy, open **System Settings**, **Privacy & Security**, and choose **Open Anyway**.
@@ -32,15 +40,18 @@ No internet on this Mac? Download the model files on another computer and use **
 
 ## Finding things
 
-- **Assistant** answers questions about one meeting or all of them and shows where the answer comes from. It can also rewrite, translate, take notes and sort meetings into folders. You see each change first and can undo it.
-- **My thoughts** in a meeting, also while you record, take text, checklists, links, pictures and files. They save by themselves. You can edit the summary in the same way.
+- **Search** (⌘K) finds meetings by any word that was said, and folders and actions by name. ⌘[ and ⌘] go back and forward.
+- **Ask** (⌘J) opens the Assistant. It answers questions about one meeting or all of them and shows where the answer comes from. It can also rewrite, translate, take notes and sort meetings into folders. You see each change first and can undo it.
+- **My notes** in a meeting, also while you record, take text, checklists, links, pictures and files. They save by themselves. You can edit the summary in the same way.
 - The **floating button** at the edge of the screen types what you say into any app. Press it or tap ⌥, speak, and press again. macOS asks once to allow this under **Accessibility**; without it the text is copied. Music and videos go silent while it listens. Undo is in its right-click menu. Drag the button to the left, bottom or right.
-- Count points while you dictate and you get a numbered list. **Fix grammar** and **Writing style** correct the words before they are written, if you have a summary model; you can also describe a style of your own. Turn each of them off in **Settings**, **General**.
-- **Quick Notes** (⌥Q) and the small **Notetaker** window (⌥M) open from the same button. Change the shortcuts or hide the button in **Settings**, **General**.
-- **Folders** group meetings. Point at a meeting and choose **Add to Folder**.
-- Point at a meeting to see how it begins and where its recording is saved. In a small window choose **…**, then **Details**. The recording is encrypted: only Meeting Desk can open it.
+- List what you have to do while you dictate, counted or not, and you get a list. **Fix grammar** and **Writing style** correct the words before they are written, if you have a summary model; you can also describe a style of your own. Under **Dictionary** you teach the app names and words it gets wrong. All of this is in **Settings**, **Dictation**.
+- **Quick Notes** (⌥Q) and the small **Notetaker** window (⌥M) open from the same button. Change the shortcuts or hide the button in **Settings**, **Dictation**.
+- **Folders** in the sidebar group meetings. Point at a meeting and choose **Add to Folder**. Right-click a folder to give it an icon and a colour.
+- **Trash** keeps deleted meetings for 30 days. Restore one, or delete it for good there.
+- **AI apps** on this Mac, such as Claude, can read your meetings if you allow it in **Settings**, **AI apps**. It is off until you turn it on. Such an app may send what it reads to its own online service. See [AI apps](docs/ai-apps.md).
+- Turn on the preview at the top right of **Meetings**, then point at a meeting to see how it begins and where its recording is saved. In a small window choose **…**, then **Details**. The recording is encrypted: only Meeting Desk can open it.
 - **…** beside a model in **AI Models**, then **Show in Finder**, opens its folder. **Remove**, deletes it and frees its space.
-- Command-B hides the sidebar. The button at the top right switches between light and dark.
+- ⌘B makes the sidebar small. The button at its foot switches between light and dark.
 
 ## How a meeting flows
 
@@ -71,6 +82,7 @@ While it records you can look at other meetings, models and settings. The record
 - [Development, build and installation](docs/development.md)
 - [Changelog](CHANGELOG.md)
 - [Architecture](docs/architecture.md)
+- [AI apps](docs/ai-apps.md)
 - [Assistant](docs/assistant.md) and [notes](docs/notes.md)
 - [Audio pipeline](docs/audio-pipeline.md)
 - [Models](docs/model-management.md)

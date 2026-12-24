@@ -134,7 +134,7 @@ fn composition(tap_uid: &NSString, uid: &str) -> Retained<NSDictionary<NSString,
 }
 
 /// None before this app has used audio; then it has nothing to leave out.
-fn own_process() -> Option<AudioObjectID> {
+pub fn own_process() -> Option<AudioObjectID> {
     let address = AudioObjectPropertyAddress {
         mSelector: kAudioHardwarePropertyTranslatePIDToProcessObject,
         mScope: kAudioObjectPropertyScopeGlobal,

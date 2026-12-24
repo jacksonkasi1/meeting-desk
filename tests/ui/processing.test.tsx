@@ -54,11 +54,11 @@ it.each([
   expect(button(action)).toBeEnabled();
 });
 
-it("leads back to the meetings", async () => {
+it("leads back to where a person came from", async () => {
   const user = await renderApp();
   await user.click(await screen.findByRole("button", { name: /^Transcribing/ }));
-  await user.click(await screen.findByRole("button", { name: "Back to meetings" }));
-  expect(await screen.findByRole("heading", { name: "Meetings" })).toBeVisible();
+  await user.click(await screen.findByRole("button", { name: "Back" }));
+  expect(await screen.findByRole("heading", { name: "Meetings", level: 1 })).toBeVisible();
 });
 
 it("does not offer a retry when the recording cannot be unlocked", async () => {

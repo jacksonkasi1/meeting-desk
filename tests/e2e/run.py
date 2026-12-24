@@ -194,7 +194,7 @@ try:
     check("correcting one passage leaves the others", ok and changed == [1], str(changed))
     d.call("undo_edit", meetingId=meeting(d, "Board review")["meeting"]["id"])
 
-    d.click("Search", "button")
+    d.click("Find in transcript", "button")
     d.type("Search transcript", "report")
     d.wait(lambda: "1 of" in d.text(), 5, "no search results")
     shot(d, "search")
@@ -209,8 +209,7 @@ try:
     board = meeting(d, "Board review")["meeting"]["id"]
     ok, folder = d.call("create_folder", name="Board")
     d.call("set_meeting_folder", meetingId=board, folderId=folder["id"])
-    d.click("Folders", "[role=tab]")
-    d.click("Board", "main button")
+    d.click("Board", "nav button")
     d.wait(lambda: "Board review" in d.text(), 5, "the folder is empty")
     check("a folder shows only its meetings", "Microphone check" not in d.js("document.querySelector('main').innerText"))
     shot(d, "folder")
@@ -219,7 +218,7 @@ try:
     check("details show the real words and where the audio is", len(about["opening"]) > 50 and blocks.exists() and data.resolve() in blocks.resolve().parents and about["audioBytes"] > 1_000_000, f"{about['audioBytes']} bytes")
     d.call("delete_folder", id=folder["id"])
     check("deleting a folder keeps its meetings", meeting(d, "Board review")["meeting"]["folderId"] is None)
-    d.click("All meetings", "[role=tab]")
+    d.click("Meetings", "nav button")
     shot(d, "meetings")
 
     # Another model: use it, live and for a meeting, then go back and remove it.

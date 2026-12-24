@@ -3,7 +3,7 @@ import { useRecording } from "@/stores/recording";
 import { useStarting } from "@/stores/starting";
 import type { MeetingPart } from "@/types";
 
-export type SettingsTab = "general" | "recording" | "privacy";
+export type SettingsTab = "general" | "recording" | "dictation" | "privacy" | "apps";
 
 export type Route =
   | { name: "meetings" }
@@ -17,20 +17,26 @@ export type Route =
   /** The Assistant on the whole page instead of beside one. */
   | { name: "assistant" }
   | { name: "queue" }
+  | { name: "trash" }
   /** `show` scrolls to the models that write summaries. */
   | { name: "models"; show?: "summaries" }
   | { name: "settings"; tab?: SettingsTab };
 
-export type AppDialog = "help" | null;
+export type AppDialog = "help" | "search" | null;
 
 interface NavState {
   route: Route;
   /** Where a person was before the Assistant took the whole page. */
   before: Route;
+  /** Where Back and Forward lead, the nearest last. */
+  past: Route[];
+  future: Route[];
   dialog: AppDialog;
   /** When Cmd+F was pressed, until the visible screen has focused its search. */
   searchRequestedAt: number | null;
   go: (route: Route) => void;
+  back: () => void;
+  forward: () => void;
   open: (dialog: AppDialog) => void;
   requestSearch: () => void;
 }
@@ -41,22 +47,44 @@ export type Navigator = (route: Route) => boolean;
 let navigator: Navigator | null = null;
 export const setNavigator = (next: Navigator | null) => void (navigator = next);
 
-export const useNav = create<NavState>((set) => ({
+/** More steps than anyone takes back. */
+const STEPS = 50;
+
+/** A tab of Settings is not a step of its own, nor is following a link in the open meeting. */
+const samePage = (a: Route, b: Route): boolean =>
+  a.name === b.name && ("id" in a ? a.id : null) === ("id" in b ? b.id : null);
+
+export const useNav = create<NavState>((set, get) => ({
   route: { name: "meetings" },
   before: { name: "meetings" },
+  past: [],
+  future: [],
   dialog: null,
   searchRequestedAt: null,
   go: (route) => {
     if (navigator?.(route)) return;
-    set((s) => ({ route, before: s.route.name === "assistant" ? s.before : s.route }));
+    set((s) => ({
+      route,
+      before: s.route.name === "assistant" ? s.before : s.route,
+      ...(!samePage(s.route, route) && { past: [...s.past, s.route].slice(-STEPS), future: [] }),
+    }));
+  },
+  back: () => {
+    const { past, route, future } = get();
+    const to = past.at(-1);
+    if (to) set({ route: to, before: route, past: past.slice(0, -1), future: [...future, route] });
+  },
+  forward: () => {
+    const { past, route, future } = get();
+    const to = future.at(-1);
+    if (to) set({ route: to, before: route, past: [...past, route], future: future.slice(0, -1) });
   },
   open: (dialog) => set({ dialog }),
-  requestSearch: () =>
-    set((s) => ({
-      // Only meetings and transcripts can be searched.
-      route: s.route.name === "transcript" ? s.route : { name: "meetings" },
-      searchRequestedAt: Date.now(),
-    })),
+  requestSearch: () => {
+    // Only meetings and transcripts can be searched.
+    if (get().route.name !== "transcript") get().go({ name: "meetings" });
+    set({ searchRequestedAt: Date.now() });
+  },
 }));
 
 export const go = (route: Route) => useNav.getState().go(route);

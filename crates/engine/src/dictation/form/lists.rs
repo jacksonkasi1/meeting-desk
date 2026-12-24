@@ -1,7 +1,7 @@
 //! Finds the points a person counted. A list needs a first and a second point
 //! in order; a "then" counts only where it fills the gap between two numbers.
 
-use super::{capital, core, ends_clause, is_sentence_end};
+use super::{capital, core, ends_clause, is_sentence_end, named, tasks};
 
 const ORDINALS: &[&[&str]] = &[
     &["first", "firstly", "முதலாவது", "முதலில்", "पहला", "पहले"],
@@ -82,6 +82,8 @@ fn block(words: &[String]) -> String {
     let marks = marks(words);
     let list = numbered(&marks).or_else(|| bullets(&marks));
     list.and_then(|list| written(words, &list))
+        .or_else(|| named::listed(words))
+        .or_else(|| tasks::listed(words))
         .unwrap_or_else(|| words.join(" "))
 }
 
@@ -208,28 +210,37 @@ fn bullets(marks: &[Mark]) -> Option<List<'_>> {
 
 /// None when a point has nothing in it.
 fn written(words: &[String], list: &List) -> Option<String> {
-    let mut lines = vec![];
+    let mut points = vec![];
     let without_and = |from: usize, to: usize| {
         let joins = to > from && core(&words[to - 1]) == "and";
         &words[from..to - usize::from(joins)]
     };
     let intro = without_and(0, list.points[0].from).join(" ");
+    for (n, point) in list.points.iter().enumerate() {
+        let to = list.points.get(n + 1).map_or(words.len(), |next| next.from);
+        points.push(without_and(point.to, to).join(" "));
+    }
+    in_lines(&intro, &points, list.numbered)
+}
+
+/// What introduces a list, and its points. None when a point has nothing in it.
+pub(super) fn in_lines(intro: &str, points: &[String], numbered: bool) -> Option<String> {
+    let signs = [',', ';', ':'];
+    let mut lines = vec![];
     if !intro.is_empty() {
-        let open = intro.trim_end_matches([',', ';', ':']);
+        let open = intro.trim_end_matches(signs);
         lines.push(if is_sentence_end(open) {
             open.to_owned()
         } else {
             format!("{open}:")
         });
     }
-    for (n, point) in list.points.iter().enumerate() {
-        let to = list.points.get(n + 1).map_or(words.len(), |next| next.from);
-        let text = without_and(point.to, to).join(" ");
-        let text = text.trim_end_matches([',', ';', ':']);
+    for (n, text) in points.iter().enumerate() {
+        let text = text.trim_end_matches(signs);
         if !text.chars().any(char::is_alphanumeric) {
             return None;
         }
-        let sign = if list.numbered {
+        let sign = if numbered {
             format!("{}. ", n + 1)
         } else {
             "- ".into()

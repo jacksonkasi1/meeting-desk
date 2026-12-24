@@ -1,7 +1,6 @@
 import { useRef, useState } from "react";
-import { BackToMeetings } from "@/components/back-to-meetings";
 import { EditableTitle, type TitleHandle } from "@/components/editable-title";
-import { AssistantButton } from "@/features/assistant/assistant-button";
+import { PageTools } from "@/components/page-tools";
 import { MeetingFacts } from "@/features/transcript/meeting-facts";
 import { dateTime } from "@/lib/format";
 import { api } from "@/services/api";
@@ -26,25 +25,21 @@ export function RecordingHeader({ status, explanation }: RecordingHeaderProps) {
   const folderId = meeting?.folderId ?? null;
 
   return (
-    <header className="pt-5 pb-3">
-      <div className="flex h-9 items-center justify-between gap-3">
-        <BackToMeetings />
-        <div className="flex shrink-0 items-center gap-0.5">
-          <MicControl status={status} open={changing} onOpenChange={setChanging} />
-          <AssistantButton />
-          <RecordingMenu
-            meetingId={status.meetingId}
-            title={status.title}
-            folderId={folderId}
-            onRename={() => title.current?.edit()}
-          />
-        </div>
-      </div>
+    <header className="pt-6 pb-2">
+      <PageTools>
+        <MicControl status={status} open={changing} onOpenChange={setChanging} />
+        <RecordingMenu
+          meetingId={status.meetingId}
+          title={status.title}
+          folderId={folderId}
+          onRename={() => title.current?.edit()}
+        />
+      </PageTools>
       <EditableTitle
         ref={title}
         value={status.title}
         onSave={(next) => attempt(() => api.renameMeeting(status.meetingId, next))}
-        className="mt-3 mb-1"
+        className="mb-1.5"
       />
       <div className="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1.5 text-label text-muted">
         <MeetingFacts

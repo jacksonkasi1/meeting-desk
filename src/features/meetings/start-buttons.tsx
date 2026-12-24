@@ -17,12 +17,12 @@ export function StartButtons({ named }: { named?: boolean }) {
           <FileUp /> Import Audio
         </Button>
       ) : (
-        <IconButton label="Import Audio" shortcut="⌘O" onClick={add}>
+        <IconButton label="Import Audio" shortcut="⌘O" onClick={add} className="size-titlebar">
           <FileUp />
         </IconButton>
       )}
       <Tooltip content={recording ? "Go to Recording" : "Start Recording"} shortcut="⌘N">
-        <Button variant="primary" onClick={startRecording}>
+        <Button variant="primary" size={named ? "md" : "sm"} onClick={startRecording}>
           <Mic /> {recording ? "Go to Recording" : "Start Recording"}
         </Button>
       </Tooltip>

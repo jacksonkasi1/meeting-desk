@@ -20,7 +20,7 @@ import { useChecklist } from "./use-checklist";
 import { useSuggestion } from "./use-suggestion";
 
 /** The meeting has a microphone too, so each says what it is for. */
-const DICTATE = { notes: "Dictate into my thoughts", summary: "Dictate into the summary", quick: "Dictate into this note" };
+const DICTATE = { notes: "Dictate into my notes", summary: "Dictate into the summary", quick: "Dictate into this note" };
 
 interface WritingToolsProps {
   editor: Editor;

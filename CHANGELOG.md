@@ -1,6 +1,34 @@
 # Changelog
 
-What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/vtshreeram/meeting-desk/releases).
+What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/jacksonkasi1/meeting-desk/releases).
+
+## 0.5.0 (24 December 2026)
+
+### New
+
+- **A new look.** Flat, neutral and compact, with purple for the one main button and the open tab, in light and dark. The app icon matches.
+- **Search everything** with ⌘K: meetings by any word that was said, folders, and actions such as Start Recording.
+- **Back and Forward** at the top, also with ⌘[ and ⌘]. The actions of a page are always at the top right.
+- **Folders in the sidebar**, with a count, and an icon and a colour that you choose.
+- **Trash.** A deleted meeting can be restored for 30 days. After that, or when you choose **Delete Forever**, it is gone.
+- **AI apps.** Claude and other apps on this Mac can read your meetings through MCP, if you allow it in **Settings › AI apps**. It is off until you turn it on, and making changes needs a second switch. They never get the sound.
+- **Dictionary.** Teach Meeting Desk names and words that it writes wrong, in **Settings › Dictation**.
+- **Call reminders.** When an app starts to use the microphone, Meeting Desk offers to record, and asks whether to stop when the call is over.
+
+### Changed
+
+- **Lists without counting.** Say what you have to do, one sentence after another, and it is written as a list, also when you don't say "first" or "second". A word said twice by accident is written once.
+- Deleting a meeting moves it to the Trash and offers **Undo**. Until it is deleted for good, its encrypted audio and text stay on this Mac.
+- A meeting shows Transcript, My notes and Summary in this order, with its date, people and folder under the title.
+- Settings have their sections at the side. Everything about speaking instead of typing is under **Dictation**.
+- The preview beside the list of meetings is hidden until you turn it on.
+- Meeting Desk has moved to a public repository.
+
+### Fixed
+
+- A file whose import was stopped partway can be transcribed again.
+- Two settings saved at the same moment can no longer undo each other.
+- Settings stay readable beside the Assistant in a small window.
 
 ## 0.4.7 (24 December 2026)
 

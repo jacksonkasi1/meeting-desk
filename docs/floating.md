@@ -13,11 +13,11 @@ These come first where they differ from the sections below.
 3. **Copied by itself.** Whenever the text was not typed, it is on the clipboard already and the small card says "Copied", with Copy and Paste.
 4. **Silent when it worked.** Once the text is typed, nothing is shown. The card comes only when it was not typed, goes by itself after 8 s (at most 30 s under the pointer) and has a close button.
 5. **Undo** is in the menu of the right button, while the same app is in front and nothing else was pressed or clicked since. Simple text is taken back with ⌫, letter by letter, because terminals and other apps do not know ⌘Z. Other scripts and emoji use ⌘Z, since one ⌫ may remove a part of a letter there.
-6. **Looks like Wispr Flow's:** black, a long Dictate button and two round ones, the one that is pointed at lighter, and the name with its keys in a round label. No arrow for more options.
+6. **One dark control:** black, a long Dictate button and two round ones, the one that is pointed at lighter, and the name with its keys in a round label. No arrow for more options.
 7. **A middle or side mouse button** can be a shortcut. macOS tells of it without a permission; the app under the pointer gets the click too.
 8. **Sounds** when it starts and stops listening: Handy's two "pop" sounds (MIT). They can be turned off and are silent during a meeting.
 9. **Other sounds are silent** while it listens (`crates/audio/src/hush.rs`): the output is muted, or its volume set to 0 where it has no mute, and set back as it was. Not paused: the play key only toggles, so it could start music that was not playing. Never during a meeting. If the app crashes meanwhile, the sound stays off until a person turns it up. Can be turned off.
-10. **Microphone in our own text.** My thoughts, the summary, Quick Notes and the Assistant's field have a microphone. It uses the same dictation, inserts at the cursor of that window, shows its own small bar there and leaves the floating control at rest. It is separate from the meeting's microphone: it never pauses, mutes or stops a recording, and its text goes only to where the cursor is.
+10. **Microphone in our own text.** My notes, the summary, Quick Notes and the Assistant's field have a microphone. It uses the same dictation, inserts at the cursor of that window, shows its own small bar there and leaves the floating control at rest. It is separate from the meeting's microphone: it never pauses, mutes or stops a recording, and its text goes only to where the cursor is.
 
 ## 1. Main decisions
 
@@ -65,7 +65,7 @@ The chevron opens a native menu: Microphone and Computer Sound (tick), Microphon
 ### Notetaker window
 420 × 560 pt, smallest 360 × 420. Clicking the button or ⌥M starts recording as the app does (`useStarting`) and opens it. If a recording runs, it only opens. **Nothing stops a recording by accident**: Stop is in the window, the chevron's menu and the menu bar.
 
-Header: title, time, level, Pause, Stop, Expand, close. Tabs **My thoughts**, **Transcript** (live, with speakers), **Summary** (says that it comes after the meeting; then shows it). Below: the Assistant's question field, which opens the shared conversation about this meeting. My thoughts is the same document as in the meeting, and has the same name everywhere.
+Header: title, time, level, Pause, Stop, Expand, close. Tabs **My notes**, **Transcript** (live, with speakers), **Summary** (says that it comes after the meeting; then shows it). Below: the Assistant's question field, which opens the shared conversation about this meeting. My notes is the same document as in the meeting, and has the same name everywhere.
 
 Expand opens the main window at the recording and closes this one. Minimise and close keep recording; the pill shows the red dot.
 
@@ -81,7 +81,7 @@ Expand opens the main window at the recording and closes this one. Minimise and 
 - **Add to a meeting…** in the menu of a row and of a tab; a meeting being recorded is offered first. The note stays a quick note and is also shown in that meeting.
 - The title is the first line with text, up to 80 characters, else "Untitled".
 
-The editor with exactly these tools is being built for My thoughts and the summary. Quick Notes **must use that one** and adds only the rail, tabs, history, delete and copy.
+The editor with exactly these tools is being built for My notes and the summary. Quick Notes **must use that one** and adds only the rail, tabs, history, delete and copy.
 
 ## 3. Special cases
 
@@ -373,6 +373,15 @@ pub enum DictationEvent {
 
 `format` comes first and needs no model: `dictation/form/` has plain rules for lists, line breaks, numbers and hesitation. A list needs a first and a second point in order. "Then" counts only where it fills the gap between two numbers. In doubt the words stay. Numbers and hesitation are for English only; points are also known in Tamil and Hindi.
 
+Two kinds of list need no counting aloud:
+
+- **Tasks** (`tasks.rs`): three or more neighbouring sentences, each with a task or plan of its own ("I have to", "must", "remember to", "will" and a verb…). A short introduction before and ordinary text after may stay around them. Questions, greetings, habits, stories, what "you" should do, and sentences that refer back to the one before keep it prose. Two sentences always do.
+- **Things named after an announcement** (`named.rs`): "I need three things: milk, bread and eggs". The number has to fit, or a colon has to announce them.
+
+A word said twice by mistake is written once, except where people mean it ("very very", "had had", "bye bye").
+
+**Dictionary** (`Settings.dictionary`, `crates/engine/src/dictionary.rs`): the person's own words, "heard as" and "write as", or a name alone that only has to be spelled that way. Whole words and phrases in any script, the longest first. At most 500 entries of 80 letters each side, encrypted with the other settings. It is applied after the plain rules, before a model tidies, and what the model returns must keep these words. New transcripts use it too; old ones are never rewritten. Words shown while a person still speaks are not changed yet. Some speech models also get the words as a hint; see [models](model-management.md#hints).
+
 The rest uses the chosen summary model; without one it does not happen.
 
 - `finish_dictation` returns the tidied words. `writer/tidy.rs` does the waiting and the memory, `assistant/spoken.rs` asks the model and checks the result.
@@ -451,7 +460,8 @@ Until both exist the buttons are not shown ("Do not add a control until it works
 
 - The float entry must not load the editor, the Assistant or the stores of meetings.
 - `go` in the small windows calls `open_main`. `stores/nav.ts` gets `setNavigator`.
-- New tokens: `--float`, `--float-raised`, `--float-line`, `--float-ink`, `--float-muted`, sizes `--spacing-float-button`, `--spacing-float-rest`. The control is dark in both themes. Listening uses the app's teal; **red only for a meeting being recorded**.
+- New tokens: `--float`, `--float-raised`, `--float-line`, `--float-ink`, `--float-muted`, sizes `--spacing-float-button`, `--spacing-float-rest`. The control is dark in both themes. Listening uses the app's purple; **red only for a meeting being recorded**.
+- `call-card.tsx` asks about a call in another app; see [calls](calls.md).
 - With reduced motion, forms change without movement and the level is a steady dot. Buttons have names for VoiceOver.
 - `shortcut-field.tsx` sends `KeyboardEvent.code`; Rust turns it into a key code. Combinations need ⌥, ⌃ or ⌘. ⌘ with a letter is refused.
 

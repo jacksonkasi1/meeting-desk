@@ -116,7 +116,7 @@ try:
     check("it is still there after quitting the app", True)
     raw = b"".join(p.read_bytes() for p in (home / "data").rglob("*") if p.is_file() and p.parent.name != "drive")
     check("no word of it can be read on the disk", b"Call the vendor" not in raw and WORDS.encode() not in raw)
-    ok, _ = call(QUICK, "delete_meeting", id="x")
+    ok, _ = call(QUICK, "trash_meeting", id="x")
     check("this window may not delete meetings", not ok)
 finally:
     if d.process and d.process.poll() is None:

@@ -42,13 +42,13 @@ function AssistantPane({ full }: { full: boolean }) {
       onFocusCapture={holdQuote}
       style={full ? undefined : { width }}
       className={cn(
-        "relative flex min-w-0 rounded-panel border border-line bg-canvas",
-        full ? "flex-1" : "ml-2 shrink-0 animate-sheet-in",
+        "relative flex min-w-0 bg-canvas",
+        full ? "flex-1" : "shrink-0 border-l border-line animate-sheet-in",
       )}
     >
       {!full && <ResizeHandle label="Width of the Assistant" {...handle} />}
       {full && column && <SideConversations />}
-      <div className="flex min-w-0 flex-1 flex-col overflow-clip rounded-panel">
+      <div className="flex min-w-0 flex-1 flex-col overflow-clip">
         <AssistantHeader full={full} />
         {!full && history ? <ConversationList className="min-h-0 flex-1" /> : <Chat full={full} />}
       </div>

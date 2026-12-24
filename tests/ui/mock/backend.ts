@@ -1,5 +1,6 @@
 import type { AppError } from "@/types";
 import { bus } from "./bus";
+import { aiAppsCommands } from "./commands-ai-apps";
 import { assistantCommands, haltAssistant } from "./commands-assistant";
 import { floatingCommands, haltDictation } from "./commands-floating";
 import { folderCommands } from "./commands-folders";
@@ -10,6 +11,7 @@ import { halt, recordingCommands } from "./commands-recording";
 import { settingsCommands } from "./commands-settings";
 import { summaryCommands } from "./commands-summary";
 import { transcriptCommands } from "./commands-transcript";
+import { trashCommands } from "./commands-trash";
 import { makeState, type Scenario, type State } from "./state";
 
 // Arguments arrive untyped over IPC, as they do in the real backend.
@@ -19,11 +21,13 @@ export type Commands = Record<string, (state: State, args: Args) => unknown>;
 
 const COMMANDS: Commands = {
   ...meetingCommands,
+  ...trashCommands,
   ...folderCommands,
   ...floatingCommands,
   ...recordingCommands,
   ...transcriptCommands,
   ...settingsCommands,
+  ...aiAppsCommands,
   ...summaryCommands,
   ...notesCommands,
   ...quickNoteCommands,

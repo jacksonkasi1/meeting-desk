@@ -7,7 +7,7 @@ use crate::whisper_session::{Reading, Session};
 use md_types::{AppError, ErrorCode, Result, SpeechSegment, TranscribeOptions};
 use md_worker_core::language::Languages;
 use md_worker_core::protocol::{Response, Task};
-use md_worker_core::{audio, Engine};
+use md_worker_core::{audio, hints, Engine};
 use std::collections::VecDeque;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
@@ -63,7 +63,7 @@ impl Engine for Whisper {
             Task::Listen { .. } => Ok(Response::Line(None)),
             Task::Transcribe(options) => self.transcribe(pcm, &options).map(Response::Segments),
             Task::DetectLanguage(candidates) => {
-                let found = self.recognise(pcm, &candidates)?;
+                let found = self.recognise(pcm, &candidates, &[])?;
                 Ok(Response::Language(found.map(|(l, p, _)| (l, p))))
             }
             _ => Err(AppError::internal("This model cannot do that")),
@@ -86,21 +86,24 @@ impl Whisper {
         options: &TranscribeOptions,
     ) -> Result<Vec<SpeechSegment>> {
         let candidates = &options.candidate_languages;
+        let hints = &options.hints;
         let hint = self
             .languages
             .choose(options.language.as_deref(), candidates)?;
         let (language, reading) = match hint {
             Some(hint) if !is_empty(pcm) => (self.languages.plain(&hint), {
-                self.read(pcm, Some(&hint))?
+                self.read(pcm, Some(&hint), hints)?
             }),
             Some(_) => return Ok(vec![]),
-            None => match self.recognise(pcm, candidates)? {
+            None => match self.recognise(pcm, candidates, hints)? {
                 Some((language, _, reading)) => (language, reading),
                 None => return Ok(vec![]),
             },
         };
         let length_ms = milliseconds(pcm);
-        Ok(segments(reading, &language, length_ms))
+        let mut found = segments(reading, &language, length_ms);
+        found.retain(|s| !hints::is_echo(&s.text, hints));
+        Ok(found)
     }
 
     /// The language spoken, how likely that is, and the text in it.
@@ -108,6 +111,7 @@ impl Whisper {
         &mut self,
         pcm: &[i16],
         candidates: &[String],
+        hints: &[String],
     ) -> Result<Option<(String, f32, Reading)>> {
         if is_empty(pcm) {
             return Ok(None);
@@ -127,15 +131,15 @@ impl Whisper {
         if (1..=MOST_COMPARED).contains(&possible.len()) {
             let mut read = Vec::with_capacity(possible.len());
             for language in possible {
-                let reading = self.read(pcm, Some(&language))?;
+                let reading = self.read(pcm, Some(&language), hints)?;
                 read.push((self.languages.plain(&language), reading));
             }
             return Ok(surest(read));
         }
-        let mut reading = self.read(pcm, None)?;
+        let mut reading = self.read(pcm, None, hints)?;
         let mut language = reading.language.clone().unwrap_or_default();
         if let Some(better) = self.languages.correction(&language, candidates) {
-            reading = self.read(pcm, Some(&better))?;
+            reading = self.read(pcm, Some(&better), hints)?;
             language = better;
         }
         let likely = if reading.rows.is_empty() {
@@ -146,9 +150,10 @@ impl Whisper {
         Ok((!language.is_empty()).then(|| (self.languages.plain(&language), likely, reading)))
     }
 
-    fn read(&mut self, pcm: &[i16], language: Option<&str>) -> Result<Reading> {
+    fn read(&mut self, pcm: &[i16], language: Option<&str>, hints: &[String]) -> Result<Reading> {
         let mut hasher = DefaultHasher::new();
         pcm.hash(&mut hasher);
+        hints.hash(&mut hasher);
         let sound = hasher.finish();
         let known = self.recent.iter().find(|(s, l, r)| {
             *s == sound
@@ -158,7 +163,9 @@ impl Whisper {
         if let Some((_, _, reading)) = known {
             return Ok(reading.clone());
         }
-        let reading = self.session.read(&audio::normalised(pcm), language)?;
+        let reading = self
+            .session
+            .read(&audio::normalised(pcm), language, hints)?;
         if self.recent.len() == REMEMBERED {
             self.recent.pop_front();
         }

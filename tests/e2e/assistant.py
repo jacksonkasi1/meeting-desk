@@ -132,7 +132,7 @@ try:
     first = meetings()[0]
     id = first["id"]
     d.click(first["title"], "main button")
-    d.click("Assistant", "main header button")
+    d.click("Ask the Assistant", "main button")
     answer = ask("What was this meeting about?")
     check("a question about the meeting is answered", answer["state"]["kind"] == "done" and len(answer["text"]) > 20)
     check("its sources belong to the meeting", all(s["meetingId"] == id for s in answer["sources"]), len(answer["sources"]))
@@ -162,7 +162,7 @@ try:
         check("Undo brings it back", True)
 
     # Notes written by a person, and by the Assistant.
-    d.click("My thoughts", "[role=tab]")
+    d.click("My notes", "[role=tab]")
     d.wait(lambda: d.js(f"!!{EDITOR}"), 10, "no editor")
     d.js(f"{EDITOR}.focus(); 0")
     for text in ("# ", "Garden plan"):
@@ -202,7 +202,7 @@ try:
         check("a note is added and taken back", True)
 
     # All meetings, in the full window.
-    d.click("Assistant", "nav button")
+    d.click("Ask", "nav button")
     new_talk()
     answer = ask("Make a folder for each project")
     check("folders are proposed for the projects", any(c["what"]["kind"] == "library" for c in answer["changes"]), answer["text"][:80])
@@ -220,11 +220,11 @@ try:
     d.start_recording("Now")
     d.wait(lambda: d.js("!!document.querySelector('[role=tab][aria-selected=true]')?.innerText.includes('Transcript')"), 10, "not on the transcript")
     tabs = d.js("[...document.querySelectorAll('[role=tab]')].map((t) => t.innerText.trim())")
-    check("a recording has the same three tabs", tabs == ["My thoughts", "Transcript", "Summary"], tabs)
+    check("a recording has the same three tabs", tabs == ["Transcript", "My notes", "Summary"], tabs)
     check("Stop is in view", d.js("(() => { const r = __t.find('Stop Recording', 'button').getBoundingClientRect(); return r.bottom <= innerHeight && r.right <= innerWidth; })()"))
     shot("recording")
     if not d.js(f"!!{FIELD}"):
-        d.click("Assistant", "main header button")
+        d.click("Ask the Assistant", "main button")
     answer = ask("What did I miss?")
     check("a question during a recording gets an answer", answer["state"]["kind"] == "done", answer["state"])
     check("the recording goes on meanwhile", d.call("recording_status")[1]["phase"] == "recording")
@@ -242,7 +242,8 @@ try:
     d.quit()
     d.start()
     check("conversations are kept", len(d.call("list_conversations")[1]) == talks, talks)
-    d.call("delete_meeting", id=id)
+    d.call("trash_meeting", id=id)
+    d.call("delete_trashed", ids=[id])
     left = json.dumps([d.call("get_conversation", id=c["id"])[1] for c in d.call("list_conversations")[1]])
     check("a deleted meeting is gone from the conversations", id not in left)
     raw = b"".join(p.read_bytes() for p in (home / "data").glob("*") if p.is_file())

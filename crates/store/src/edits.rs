@@ -109,7 +109,9 @@ fn assign(segment: &mut Segment, speaker_id: Option<&str>) {
 /// The meeting, name and renamed flag of a speaker that is not merged away.
 fn load_speaker(db: &Connection, id: &str) -> R<(String, String, bool)> {
     Ok(db.query_row(
-        "SELECT meeting_id, name, renamed FROM speakers WHERE id = ?1 AND merged_into IS NULL",
+        "SELECT s.meeting_id, s.name, s.renamed FROM speakers s
+         JOIN meetings m ON m.id = s.meeting_id AND m.trashed_at_ms IS NULL
+         WHERE s.id = ?1 AND s.merged_into IS NULL",
         [id],
         |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
     )?)
@@ -206,6 +208,7 @@ pub(crate) fn latest_edit(db: &Connection, meeting_id: &str) -> R<Option<i64>> {
 }
 
 pub(crate) fn undo_latest(tx: &Connection, meeting_id: &str) -> R<bool> {
+    crate::meetings::load(tx, meeting_id).map_err(|_| not_found())?;
     let last = tx
         .query_row(
             "SELECT id, before FROM transcript_revisions WHERE meeting_id = ?1
@@ -215,7 +218,6 @@ pub(crate) fn undo_latest(tx: &Connection, meeting_id: &str) -> R<bool> {
         )
         .optional()?;
     let Some((revision, before)) = last else {
-        crate::meetings::load(tx, meeting_id).map_err(|_| not_found())?;
         return Ok(false);
     };
     match before {

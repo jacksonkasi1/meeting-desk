@@ -1,8 +1,9 @@
-//! Applies the configured audio and transcript retention periods.
+//! Applies the configured audio and transcript retention periods, and empties
+//! the Trash of what was in it for 30 days.
 
 use crate::engine::Eraser;
 use crate::{Event, Events};
-use md_store::Store;
+use md_store::{Moment, Store};
 use md_types::*;
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -11,19 +12,14 @@ const DAY_MS: i64 = 86_400_000;
 
 /// Destroys a meeting's audio only after its saved transcript opens.
 pub fn dispose(store: &Store, meeting_id: &str) -> Result<()> {
-    let meeting = store.meeting(meeting_id)?;
-    if meeting.audio_state == AudioState::Disposed {
-        return Ok(());
-    }
-    let transcript = store.transcript(meeting_id)?;
-    store.verify_transcript(meeting_id, transcript.segments.len())?;
+    store.verify_transcript(meeting_id, store.passage_count(meeting_id)?)?;
     store.dispose_audio(meeting_id)
 }
 
 /// Audio is never removed automatically on the strength of an empty
 /// transcript: it may be the only record of what was said.
 pub fn has_words(store: &Store, meeting_id: &str) -> Result<bool> {
-    Ok(!store.transcript(meeting_id)?.segments.is_empty())
+    Ok(store.passage_count(meeting_id)? > 0)
 }
 
 /// Checks at launch and then hourly, until the returned guard is dropped.
@@ -31,6 +27,11 @@ pub(crate) fn spawn(store: Store, events: Events, eraser: Eraser) -> Sender<()> 
     let (guard, stopped) = channel();
     let run = move || loop {
         match sweep(&store, now_ms(), &|id| eraser.erase(id)) {
+            Ok(true) => events(Event::MeetingsChanged),
+            Ok(false) => {}
+            Err(e) => events(Event::Notice(e)),
+        }
+        match sweep_trash(&store, &Moment::now(), &eraser) {
             Ok(true) => events(Event::MeetingsChanged),
             Ok(false) => {}
             Err(e) => events(Event::Notice(e)),
@@ -49,7 +50,24 @@ pub(crate) fn spawn(store: Store, events: Events, eraser: Eraser) -> Sender<()> 
     guard
 }
 
-/// Returns whether anything was removed. `erase` deletes a whole meeting.
+/// Deletes for good what was in the Trash for 30 days. One that cannot go now
+/// does not keep the others, and is tried again next time.
+pub(crate) fn sweep_trash(store: &Store, now: &Moment, eraser: &Eraser) -> Result<bool> {
+    let mut changed = false;
+    let mut failure = None;
+    for id in store.expired_trash(now)? {
+        match eraser.erase_trashed(&id) {
+            Ok(()) => changed = true,
+            // Restored or deleted a moment ago.
+            Err(e) if e.code == ErrorCode::NotFound => {}
+            Err(e) => failure = Some(e),
+        }
+    }
+    failure.map_or(Ok(changed), Err)
+}
+
+/// Returns whether anything was removed. `erase` deletes a whole meeting. What
+/// is in the Trash keeps its audio and words no longer than the rest.
 pub(crate) fn sweep(store: &Store, now: i64, erase: &dyn Fn(&str) -> Result<()>) -> Result<bool> {
     let settings = store.settings()?;
     let audio_days = match settings.retention {
@@ -59,9 +77,14 @@ pub(crate) fn sweep(store: &Store, now: i64, erase: &dyn Fn(&str) -> Result<()>)
     };
     let mut changed = false;
     let mut failure = None;
-    for item in store.list_meetings(&MeetingQuery::default())? {
-        let m = item.meeting;
+    let listed = store.list_meetings(&MeetingQuery::default())?;
+    let listed = listed.into_iter().map(|item| {
         let working = item.job.as_ref().is_some_and(|j| is_open(j.state));
+        (item.meeting, working)
+    });
+    // Nothing works on those in the Trash.
+    let trashed = store.trashed_meetings()?.into_iter().map(|m| (m, false));
+    for (m, working) in listed.chain(trashed) {
         if m.status == MeetingStatus::Recording || working {
             continue;
         }

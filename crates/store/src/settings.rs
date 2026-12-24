@@ -11,6 +11,20 @@ impl Store {
         self.0.read(load)
     }
 
+    /// Changes some of them and leaves the rest as they are at that moment, so
+    /// that two changes at once cannot undo each other. Returns all of them.
+    /// The folder of the recordings has `set_audio_dir`.
+    pub fn change_settings(&self, change: impl Fn(&mut Settings)) -> Result<Settings> {
+        self.0.write(|tx| {
+            let mut settings = load(tx)?;
+            let storage_path = settings.storage_path.clone();
+            change(&mut settings);
+            settings.storage_path = storage_path;
+            save(tx, &settings)?;
+            Ok(settings)
+        })
+    }
+
     /// Saves everything except `storage_path`, which only `set_audio_dir`
     /// changes because it must first prove the folder usable.
     pub fn save_settings(&self, settings: &Settings) -> Result<()> {

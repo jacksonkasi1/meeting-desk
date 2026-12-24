@@ -1,0 +1,25 @@
+[package]
+name = "md-ai-apps"
+description = "Lets AI apps on this Mac read meetings over MCP, when a person allows it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# What an AI app starts. It uses nothing of the library but `lines.rs`, so
+# that neither the database nor anything else of the app is inside it.
+[[bin]]
+name = "meeting-desk-mcp"
+path = "src/bin/meeting-desk-mcp.rs"
+
+[dependencies]
+md-types.workspace = true
+md-store.workspace = true
+log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# poll, getpeereid and local time.
+libc = "0.2"
+
+[dev-dependencies]
+tempfile.workspace = true

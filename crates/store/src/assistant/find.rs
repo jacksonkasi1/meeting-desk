@@ -53,7 +53,7 @@ impl Store {
         self.0.read(|db| {
             let mut statement = db.prepare_cached(
                 "SELECT g.meeting_id, g.id, g.text_search FROM transcript_segments g
-                 JOIN meetings m ON m.id = g.meeting_id
+                 JOIN meetings m ON m.id = g.meeting_id AND m.trashed_at_ms IS NULL
                  WHERE g.meeting_id IN (SELECT value FROM json_each(?1))
                  ORDER BY m.created_at_ms DESC, m.rowid DESC, g.start_ms, g.position",
             )?;

@@ -7,7 +7,7 @@ export async function insertIntoNotes({ meetingId, part }: AssistantFocus, markd
   const spot = { kind: part === "notes" ? "cursor" : "end" } as const;
   const undo = await attempt(() => applyNotesEdit(meetingId, { spot, markdown }));
   if (!undo) return;
-  notify("Added to my thoughts", {
+  notify("Added to my notes", {
     label: "Undo",
     run: () => void attempt(() => undoNotesEdit(meetingId, undo)),
   });

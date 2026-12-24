@@ -109,7 +109,7 @@ pub async fn set_shortcut(
                 FloatAction::Notetaker => &mut f.notetaker,
                 FloatAction::QuickNotes => &mut f.quick_notes,
             };
-            *place = shortcut;
+            *place = shortcut.clone();
         })?;
         app.state::<App>()
             .float

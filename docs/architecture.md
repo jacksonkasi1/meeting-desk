@@ -131,15 +131,26 @@ A model on this Mac writes them (`Settings.summary_model`). `crates/engine/src/w
 
 ## Notes
 
-What a person writes about a meeting: one rich text with links, pictures and attached files, kept as a document of the editor. [My thoughts](notes.md) lists what may be in it, and `save_notes_document` refuses anything else. Notes can be written at any time, also during the recording.
+What a person writes about a meeting: one rich text with links, pictures and attached files, kept as a document of the editor. [My notes](notes.md) lists what may be in it, and `save_notes_document` refuses anything else. Notes can be written at any time, also during the recording.
 
 - **Lifetime.** Notes belong to the meeting, not to its audio or transcript. Finishing a review, removing audio and transcribing again leave them alone. They are deleted with the meeting. "Delete transcripts after" deletes whole meetings, so it deletes their notes too.
 - **Pictures and files.** `add_note_file` and `add_note_picture` store one and return what the document needs to name it. It is part of the notes once they are saved with that name. What neither the notes nor the Undo of an Assistant's change name is removed when the store next opens, so that Undo in the editor always works.
 - **Text of files** (`crates/store/src/attachment/`) is taken out when a file is added, for the Assistant: plain text, Word, PowerPoint and Excel in Rust, PDF and RTF through macOS. Time and size are bounded. A file that cannot be read is attached all the same.
-- **Limits per meeting** are in [My thoughts](notes.md). A picture has at most 20,000 pixels a side and 50 megapixels.
+- **Limits per meeting** are in [My notes](notes.md). A picture has at most 20,000 pixels a side and 50 megapixels.
 - **Older notes** became documents in migration 009 (`crates/store/src/schema/note_blocks.rs`).
 - **Search.** The meeting search counts matching lines with the matching passages. The excerpt comes from the transcript, or from the notes when only they match.
 - **Models.** Notes and the text of attached files are given only to the Assistant, on this Mac. Summaries are made without them.
+
+## Trash
+
+`Engine::trash_meeting` stops the work on a meeting and sets `meetings.trashed_at_ms` and `trashed_count_ms`. The first is shown to people. The second is the Trash's own count of time (`trash_clock`, `crates/store/src/trash/clock.rs`), which decides the order and the end of the 30 days.
+
+- `meetings::load` does not find a trashed meeting, so commands on one answer `not_found`. Queries that do not go through it leave out rows with `trashed_at_ms`. **A new query over meetings, transcripts, notes or jobs has to do the same.**
+- A quick note keeps its link, but shows none until the meeting is restored. Messages about the meeting are blanked when they are read, not in the database.
+- `Engine::restore_meeting` clears both columns. A folder that was deleted meanwhile is gone; cancelled work can be tried again.
+- `Engine::delete_trashed` deletes for good, and only what is in the Trash. The retention thread does the same for what is due, at start and hourly. `binning` keeps a restore and a deletion apart.
+
+What the Trash holds and until when is in [Security](security.md#trash).
 
 ## Worker processes
 
@@ -150,6 +161,10 @@ Adding a runtime means adding a row to `RUNTIMES` in `crates/inference/src/worke
 **Second speech runtime.** `transcribe.cpp` runs speech models in GGUF format through the `transcribe-cpp` package. It has its own executable, `md-worker-gguf`, because it contains a different version of ggml than whisper.cpp and one program cannot hold both. `scripts/build-app.sh` puts it beside the app's executable, where `md-inference` expects it. It uses the same protocol and sandbox.
 
 **Third runtime.** `md-worker-fluid` runs the formats of FluidVoice through the Swift package in `native/fluid`. `scripts/build-app.sh` builds both. A plain `cargo build` makes a worker that only says it cannot run these models, so Swift is not needed for other work. See [Model management](model-management.md).
+
+## Other AI apps
+
+`md-ai-apps` lets AI apps on this Mac read the meetings, if a person allows it. It holds the MCP server and the small program `meeting-desk-mcp` that AI apps start. `src-tauri/src/ai_apps.rs` joins it to the engine. See [AI apps](ai-apps.md).
 
 ## Crate APIs
 
@@ -182,6 +197,8 @@ settings()->Result<Settings>; save_settings(&Settings)
 // meetings
 create_meeting(NewMeeting{title,origin,source_name,language,expected_speakers}, RecoveryPolicy, &[NewTrack{label,participant}]) -> Result<(Meeting, Vec<Track>)>  // makes the audio key
 meeting(id); tracks(meeting_id); list_meetings(&MeetingQuery)->Vec<MeetingListItem>; rename_meeting; set_meeting_status; set_meeting_duration; set_meeting_models; delete_meeting(id)   // key, files, rows
+// trash
+trash_meeting(id); restore_meeting(id)->Meeting; trash()->Vec<TrashedMeeting>; check_trashed(id); expired_trash(&Moment)->Vec<String>; trashed_meetings()
 // audio
 block_writer(meeting_id, track_id) -> Result<Box<dyn BlockWriter>>
 blocks(meeting_id, track_index) -> Result<Vec<BlockInfo{seq,start_us,end_us,samples,gap_before}>>
@@ -224,6 +241,7 @@ capture.tracks()->Vec<CaptureTrack{label,participant}>            // one per dev
 capture.start(writers:Vec<Box<dyn BlockWriter>>)->Result<()>; pause(); resume(); stop()->Result<CaptureReport{duration_ms,dropped_frames,gaps,drift_ppm:Vec<f32>}>
 capture.levels()->Vec<TrackLevel>; warnings()->Vec<String>; elapsed_ms(); blocks_written(); fault()->Option<AppError>   // fatal: a write failed
 decode_file(path:&Path, separate_channels:bool, make_writers:FnMut(channels:u16)->Result<Vec<Box<dyn BlockWriter>>>, progress:FnMut(f32), &CancelToken)->Result<i64 /*duration ms*/>
+microphone_users()->Result<Vec<String>>   // bundles of other processes with a microphone open; needs no permission
 Player::new(); play(samples:Zeroizing<Vec<i16>>); stop(); is_playing()
 ```
 
@@ -246,9 +264,11 @@ Arguments are in camelCase. Every command can fail with an `AppError`, except `m
 
 | Area | Commands |
 |---|---|
-| Meetings | `list_meetings(query)`: MeetingListItem[], `rename_meeting(id,title)`, `delete_meeting(id)`, `finish_review(id)`: Meeting, `meeting_overview(id)`: MeetingOverview, `reveal_meeting_audio(id)` (shows the encrypted audio in Finder; the path is built in Rust) |
-| Folders | `list_folders()`: Folder[], `create_folder(name)`: Folder, `rename_folder(id,name)`, `delete_folder(id)` (its meetings stay), `set_meeting_folder(meetingId,folderId)`: Meeting |
+| Meetings | `list_meetings(query)`: MeetingListItem[], `rename_meeting(id,title)`, `trash_meeting(id)`, `take_back_import(id)`: boolean (deletes a file that still waits, for good), `finish_review(id)`: Meeting, `meeting_overview(id)`: MeetingOverview, `reveal_meeting_audio(id)` (shows the encrypted audio in Finder; the path is built in Rust) |
+| Trash | `list_trash()`: TrashedMeeting[] (last deleted first), `restore_meeting(id)`: Meeting, `delete_trashed(ids)` (for good; ids that are not in the Trash are passed over) |
+| Folders | `list_folders()`: Folder[], `create_folder(name)`: Folder, `rename_folder(id,name)`, `set_folder_look(id,icon,color)`, `delete_folder(id)` (its meetings stay), `set_meeting_folder(meetingId,folderId)`: Meeting |
 | Recording | `list_input_devices()`, `mic_permission()`, `request_mic_permission()`, `open_mic_settings()`, the same three for the sound of the Mac (`computer_sound_permission()`, `request_computer_sound_permission()`, `open_computer_sound_settings()`), `start_mic_test(sources)`, `mic_test_levels()`: TrackLevel[], `stop_mic_test()`, `start_recording(title,sources,language)`: RecordingStatus, `set_recording_language(language)`: RecordingStatus, `set_recording_sources(sources)`: RecordingStatus (the same recording goes on; each new microphone gets its own track), `pause_recording()`, `resume_recording()`, `stop_recording()`: Meeting, `recording_status()`: RecordingStatus or null, `live_transcript(meetingId)`: LiveTranscript or null, `early_notices()`: AppError[] from before the window was ready |
+| Calls | `call_notice()`: CallNotice or null, `answer_call_notice(id,yes)` (ignored once the question has gone); see [calls](calls.md) |
 | Summaries | `get_summary(meetingId)`: MeetingSummary, `summarize_meeting(meetingId)` (queues it, also to write it again), `cancel_summary(meetingId)`, `summary_backlog()`: SummaryBacklog, `summarize_all()`, `cancel_summarize_all()` |
 | Notes | `get_notes_document(meetingId)`: NotesDocument, `save_notes_document(meetingId,doc)`, `pick_note_files()`: string[], `add_note_file(meetingId,path)`: NoteFile (only a file that was picked or dropped), `add_note_picture(meetingId,data)`: NoteFile (data is base64, for pasted pictures), `note_picture(meetingId,id)`: string (a `data:` URL), `save_note_file(meetingId,id)` (asks where), `open_link(url)` (in the browser) |
 | Assistant | `list_conversations()`: ConversationInfo[], `get_conversation(id)`, `ask_assistant(ask)` and `retry_assistant(messageId)`: Conversation (at once; the answer follows in events), `stop_assistant(conversationId)`, `rename_conversation(id,title)`, `delete_conversation(id)`, `apply_assistant_change(messageId,changeId,skip)`, `undo_assistant_change(messageId,changeId)`, `reject_assistant_change(messageId,changeId)` and `settle_assistant_change(messageId,changeId,state,notes)`: AssistantChange, `notes_change_undo(messageId,changeId)`: NotesUndo |
@@ -257,6 +277,7 @@ Arguments are in camelCase. Every command can fail with an `AppError`, except `m
 | Queue | `list_jobs()`: Job[], `cancel_job(id)`, `retry_job(id)`, `transcribe_again(meetingId)` |
 | Models | `list_models()`: ModelInfo[], `download_model(id)`, `cancel_download(id)`, `import_model()`: ModelInfo or null, `local_models()`: LocalModels, `use_local_model(id)`: ModelInfo, `verify_model(id)`, `activate_model(id)`, `unload_model(id)`, `remove_model(id)` |
 | Settings | `get_settings()`, `update_settings(settings)`: Settings, `system_info()`: SystemInfo, `choose_storage_folder()`: Settings or null |
+| AI apps | `ai_apps_info()`: AiAppsInfo, `set_ai_apps_access(access)`: Settings (`update_settings` leaves the access as it is) |
 
 ## Events
 
@@ -271,7 +292,9 @@ Arguments are in camelCase. Every command can fail with an `AppError`, except `m
 | `assistant-writing` | AssistantWriting: the answer so far |
 | `files-drag` | Dragged: the kinds of what is held over the window and where, about 30 per second. Null once it has left or was dropped |
 | `files-dropped` | Dropped: each thing with its kind and path or address, and where. A folder stands for the sound and videos directly in it. At most 500 |
+| `ai-apps-changed` | None. An AI app has connected, given its name or gone |
 | `notice` | AppError |
+| `call-notice` | CallNotice, or null once nothing is asked. Main window only; the floating control gets it in `float-status` |
 | `navigate` | Route from the menu bar |
 
 `import_audio` and `add_note_file` accept only files from the open panel or a drop that macOS reported to Rust (`Picked` in `state.rs`, `drops.rs`). Nothing the page says adds to them. Positions are CSS pixels: macOS gives points of the window. A link dragged from a browser comes without files, so its address is read from the drag pasteboard (`platform.rs`).

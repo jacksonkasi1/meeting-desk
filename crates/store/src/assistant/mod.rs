@@ -10,7 +10,7 @@ use crate::db::{json, to_json};
 use crate::error::{invalid, not_found, state, R};
 use crate::meetings::{self, clean_name, found};
 use crate::store::now_ms;
-use crate::{folders, Store};
+use crate::{folders, trash, Store};
 use md_types::{
     AssistantAsk, AssistantFocus, AssistantMessage, AssistantScope, AssistantSource, ChangeState,
     Conversation, ConversationInfo, MessageRole, MessageState, ProposedChange, Result, UsedModel,
@@ -101,22 +101,37 @@ fn info(r: &Row) -> rusqlite::Result<ConversationInfo> {
     })
 }
 
+/// Whether a message is about a meeting in the Trash. Until that is restored
+/// it is shown as `meeting_forgotten` would leave it (008_assistant.sql).
+const TRASHED: &str = "EXISTS (SELECT 1 FROM meetings t WHERE t.trashed_at_ms IS NOT NULL AND (
+    instr(messages.sources, '\"' || t.id || '\"') > 0
+    OR instr(messages.about, '\"' || t.id || '\"') > 0
+    OR EXISTS (SELECT 1 FROM message_changes c WHERE c.message_id = messages.id
+               AND (instr(c.what, '\"' || t.id || '\"') > 0
+                    OR instr(coalesce(c.undo, ''), '\"' || t.id || '\"') > 0))))";
+
 const INFO: &str = "SELECT id, title, scope, updated_at_ms FROM conversations";
 
 fn load(db: &Connection, id: &str) -> R<Conversation> {
     let info = db.query_row(&format!("{INFO} WHERE id = ?1"), [id], info)?;
     let mut messages = db
-        .prepare_cached(
-            "SELECT id, role, at_ms, text, state, error, sources, focus, model
-             FROM messages WHERE conversation_id = ?1 ORDER BY position",
-        )?
-        .query_map([id], message)?
+        .prepare_cached(&format!(
+            "SELECT id, role, at_ms, text, state, error, sources, focus, model, {TRASHED}
+             FROM messages WHERE conversation_id = ?1 ORDER BY position"
+        ))?
+        .query_map([id], |r| Ok((message(r)?, r.get::<_, bool>(9)?)))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    for message in &mut messages {
-        if message.role == MessageRole::Assistant {
+    for (message, trashed) in &mut messages {
+        if message.role == MessageRole::Person {
+            message.selection.take_if(|_| *trashed);
+        } else if *trashed {
+            message.text.clear();
+            message.sources.clear();
+        } else {
             message.changes = changes::of(db, &message.id)?;
         }
     }
+    let messages = messages.into_iter().map(|(message, _)| message).collect();
     Ok(Conversation { info, messages })
 }
 
@@ -345,7 +360,8 @@ impl Store {
     /// that was deleted while it was written is saved as stopped and empty.
     pub fn finish_answer(&self, answer_id: &str, answer: FinishedAnswer) -> Result<bool> {
         self.0.write(|tx| {
-            let mut exists = tx.prepare_cached("SELECT 1 FROM meetings WHERE id = ?1")?;
+            let mut exists = tx
+                .prepare_cached("SELECT 1 FROM meetings WHERE id = ?1 AND trashed_at_ms IS NULL")?;
             let mut gone = false;
             for id in named(&answer) {
                 gone |= !exists.exists([id])?;
@@ -433,7 +449,7 @@ fn remember(tx: &Connection, answer_id: &str, ids: Vec<&str>) -> R<()> {
 }
 
 fn question_of(db: &Connection, answer_id: &str) -> R<AssistantAsk> {
-    Ok(db.query_row(
+    let mut ask = db.query_row(
         "SELECT q.conversation_id, q.text, q.scope, q.focus
          FROM messages a JOIN messages q ON q.conversation_id = a.conversation_id
               AND q.position = a.position - 1 AND q.role = 'person'
@@ -447,5 +463,11 @@ fn question_of(db: &Connection, answer_id: &str) -> R<AssistantAsk> {
                 focus: optional(r, 3)?,
             })
         },
-    )?)
+    )?;
+    let trashed = match &ask.focus {
+        Some(focus) => trash::holds(db, &focus.meeting_id)?,
+        None => false,
+    };
+    ask.focus.take_if(|_| trashed);
+    Ok(ask)
 }

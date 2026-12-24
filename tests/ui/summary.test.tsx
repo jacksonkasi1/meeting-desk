@@ -174,7 +174,7 @@ it("copies the summary as plain text", async () => {
 
 it.each(["the keyboard", "the button"])("searches the transcript from the summary, with %s", async (way) => {
   const user = await open("summary");
-  if (way === "the button") await user.click(button("Search"));
+  if (way === "the button") await user.click(button("Find in transcript"));
   else await user.keyboard("{Meta>}f{/Meta}");
   const field = await screen.findByRole("searchbox", { name: "Search transcript" });
   expect(tab("Transcript")).toHaveAttribute("aria-selected", "true");
@@ -198,7 +198,7 @@ it("switches with the arrow keys", async () => {
   const user = await open("summary");
   act(() => tab("Summary").focus());
   await user.keyboard("{ArrowLeft}");
-  expect(tab("Transcript")).toHaveAttribute("aria-selected", "true");
+  expect(tab("My notes")).toHaveAttribute("aria-selected", "true");
 });
 
 it("keeps the summary out of the console and out of storage", async () => {

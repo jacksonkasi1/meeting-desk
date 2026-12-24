@@ -70,6 +70,18 @@ Each model runs in a child process, so a native crash or running out of memory c
 - Cancelling asks the model to stop and ends the process after 0.8 s. A crash or missed deadline is reported as such, and the next call starts a new worker.
 - `sandbox_init` is deprecated by Apple but works on the tested system (macOS 27). If it ever stops working, models refuse to load.
 
+## Hints
+
+`TranscribeOptions.hints` holds words of the person's dictionary, the latest first, at most 240 bytes together: more would leave Whisper too little room for the text itself. A hint makes a word likelier and promises nothing, so the dictionary is applied to the text in any case.
+
+| Models | Hints |
+|---|---|
+| Whisper | Yes, as the text before the sound. With automatic language it reads once more |
+| GGUF models whose file supports a vocabulary, such as Qwen3, Nemotron and Parakeet TDT | Yes, but not while words appear live |
+| Parakeet CTC, and all models of the Core ML worker | No |
+
+An answer that only repeats the hints is thrown away. The effect on real speech has not been measured.
+
 ## Installing
 
 **Download** happens only after the user asks and network access is allowed: https only, resumable, checked for free space, and installed only when the SHA-256 matches.

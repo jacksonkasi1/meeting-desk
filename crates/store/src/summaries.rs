@@ -74,6 +74,7 @@ fn without_summary(db: &Connection, letters: usize) -> R<Vec<String>> {
          JOIN transcript_segments t ON t.meeting_id = m.id
          LEFT JOIN summaries s ON s.meeting_id = m.id
          WHERE (s.meeting_id IS NULL OR (s.content IS NULL AND s.state <> 'waiting'))
+           AND m.trashed_at_ms IS NULL
            AND m.status NOT IN ('recording', 'queued', 'processing')
          ORDER BY m.created_at_ms DESC, m.rowid DESC",
     )?;

@@ -242,6 +242,20 @@ mod tests {
         let clear = |new| is_restyled(list, new, WritingStyle::Polished, "");
         assert!(clear("1. Pay the rent.\n2. Call Asha."));
         assert!(!clear("Pay the rent and call Asha."));
+
+        // Also one nobody counted, with text around it.
+        let tasks = crate::dictation::form::formed(
+            "I have to pay the rent. I need to call Asha. I must book the hall. That is all.",
+        );
+        let any = |new, style| is_restyled(&tasks, new, style, "");
+        let kept = "1. Pay the rent.\n2. Call Asha.\n3. Book the hall.\n\nThat is all.";
+        for style in [WritingStyle::Professional, WritingStyle::Short] {
+            assert!(any(kept, style));
+            assert!(!any(
+                "Pay the rent, call Asha and book the hall. That is all.",
+                style
+            ));
+        }
     }
 
     #[test]

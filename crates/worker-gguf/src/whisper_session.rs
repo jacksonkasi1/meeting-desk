@@ -3,7 +3,7 @@
 //! languages look like any other result.
 
 use md_types::{AppError, ErrorCode, Result};
-use md_worker_core::cancelled;
+use md_worker_core::{cancelled, hints};
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::mem::zeroed;
 use std::path::Path;
@@ -79,11 +79,19 @@ impl Session {
     }
 
     /// Reads at most 30 s, in one language or in the one it recognises.
-    pub fn read(&mut self, samples: &[f32], language: Option<&str>) -> Result<Reading> {
+    pub fn read(
+        &mut self,
+        samples: &[f32],
+        language: Option<&str>,
+        hints: &[String],
+    ) -> Result<Reading> {
         if cancelled() {
             return Err(AppError::cancelled());
         }
         let language = language.and_then(|l| CString::new(l).ok());
+        let hints = hints::usable(hints).into_iter().map(CString::new);
+        let hints: Vec<CString> = hints.filter_map(|h| h.ok()).collect();
+        let terms: Vec<*const c_char> = hints.iter().map(|h| h.as_ptr()).collect();
         let length = i32::try_from(samples.len()).map_err(|_| failed())?;
         // SAFETY: the structs are initialised by the library and, like the
         // strings and samples, outlive the call that reads them.
@@ -96,6 +104,10 @@ impl Session {
             sys::transcribe_run_params_init(&mut run);
             run.timestamps = sys::transcribe_timestamp_kind::TRANSCRIBE_TIMESTAMPS_SEGMENT;
             run.language = language.as_ref().map_or(null(), |l| l.as_ptr());
+            if !terms.is_empty() {
+                run.vocabulary = terms.as_ptr();
+                run.n_vocabulary = terms.len() as i32;
+            }
             run.family = from_ref(&whisper).cast();
             sys::transcribe_run(self.session, samples.as_ptr(), length, &run)
         };

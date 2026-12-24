@@ -60,7 +60,8 @@ fn place(db: &Connection, meeting_id: &str) -> R<Option<Placed>> {
     Ok(db
         .prepare_cached(
             "SELECT m.title, m.title_source, f.id, f.name
-             FROM meetings m LEFT JOIN folders f ON f.id = m.folder_id WHERE m.id = ?1",
+             FROM meetings m LEFT JOIN folders f ON f.id = m.folder_id
+             WHERE m.id = ?1 AND m.trashed_at_ms IS NULL",
         )?
         .query_row([meeting_id], |r| {
             Ok(Placed {
@@ -222,7 +223,7 @@ fn entries(
         "SELECT m.id, m.title, f.name, m.created_at_ms, s.content, s.doc
          FROM meetings m LEFT JOIN folders f ON f.id = m.folder_id
                          LEFT JOIN summaries s ON s.meeting_id = m.id
-         WHERE (?1 IS NULL OR {filter})
+         WHERE m.trashed_at_ms IS NULL AND (?1 IS NULL OR {filter})
          ORDER BY m.created_at_ms DESC, m.rowid DESC LIMIT ?2"
     ))?;
     let rows = statement.query_map((value, limit), |r| {

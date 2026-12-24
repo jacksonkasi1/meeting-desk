@@ -351,3 +351,31 @@ fn a_meeting_is_written_down_without_a_speaker_model() {
     let m = wait_for(&engine, &m.id, |m| m.speaker_model.is_some());
     assert_eq!(engine.store.transcript(&m.id).unwrap().speakers.len(), 2);
 }
+
+#[test]
+fn new_transcripts_use_the_dictionary_and_old_ones_stay() {
+    let b = Bench::new();
+    let engine = b.start(b.store());
+    let source = b.wav("call.wav", &conversation());
+    let words = |id: &str| {
+        let t = engine.store.transcript(id).unwrap();
+        t.segments.into_iter().map(|s| s.text).collect::<Vec<_>>()
+    };
+    let old = engine.import(&source, Some("en".into()), false).unwrap();
+    wait_for(&engine, &old.id, finished);
+    let before = words(&old.id);
+
+    let mut settings = engine.store.settings().unwrap();
+    settings.dictionary = vec![DictionaryWord {
+        heard: "voice0 speaks".into(),
+        write: "Asha Speaks".into(),
+    }];
+    engine.store.save_settings(&settings).unwrap();
+    let new = engine.import(&source, Some("en".into()), false).unwrap();
+    wait_for(&engine, &new.id, finished);
+    assert_eq!(
+        words(&new.id),
+        ["Asha Speaks.", "voice1 speaks.", "Asha Speaks."]
+    );
+    assert_eq!(words(&old.id), before);
+}

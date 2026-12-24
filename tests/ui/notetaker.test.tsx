@@ -68,12 +68,12 @@ it("answers a question in place of the meeting", async () => {
   await user.type(await screen.findByRole("textbox", { name: "Ask anything" }), "Who is late?{Enter}");
   await waitFor(() => expect(backend.called("ask_assistant")).toHaveLength(1));
   await user.click(await button("Back to the meeting"));
-  expect(await tab("My thoughts")).toBeVisible();
+  expect(await tab("My notes")).toBeVisible();
 });
 
 it("uses only what this window may do", async () => {
   const user = await show();
-  for (const name of ["Transcript", "Summary", "My thoughts"]) await user.click(await tab(name));
+  for (const name of ["Transcript", "Summary", "My notes"]) await user.click(await tab(name));
   await user.click(await button("Stop Recording"));
   for (const name of ["Transcript", "Summary"]) await user.click(await tab(name));
   const refused = ["get_notices", "early_notices", "save_summary_document", "quick_notes_of", "update_settings"];

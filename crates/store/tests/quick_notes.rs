@@ -358,13 +358,15 @@ fn the_desk_returns_and_closing_an_empty_note_removes_it() {
     assert_eq!(list(&f.reopen()).len(), 1);
 }
 
-/// Every row of every table, but for the quick notes.
+/// Every row of every table, but for the quick notes. Without what the step
+/// 012 adds, whose defaults are checked where it is.
 fn everything(f: &Fixture) -> Vec<(String, String, Vec<String>)> {
     let db = f.sql();
     let mut tables = db
         .prepare(
             "SELECT name, sql FROM sqlite_master WHERE type = 'table'
-             AND name NOT LIKE 'quick_%' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+             AND name NOT LIKE 'quick_%' AND name NOT LIKE 'sqlite_%'
+             AND name <> 'trash_clock' ORDER BY name",
         )
         .unwrap();
     let tables: Vec<(String, String)> = tables
@@ -374,9 +376,13 @@ fn everything(f: &Fixture) -> Vec<(String, String, Vec<String>)> {
         .collect();
     let rows = |table: &str| {
         let mut all = db.prepare(&format!("SELECT * FROM {table}")).unwrap();
-        let columns = all.column_count();
+        let columns: Vec<usize> = (0..all.column_count())
+            .filter(|i| !ADDED.contains(&(table, all.column_name(*i).unwrap())))
+            .collect();
         let rows = all.query_map([], |r| {
-            let values = (0..columns).map(|i| r.get_ref(i).map(|v| format!("{v:?}")));
+            let values = columns
+                .iter()
+                .map(|i| r.get_ref(*i).map(|v| format!("{v:?}")));
             Ok(values.collect::<rusqlite::Result<Vec<_>>>()?.join("|"))
         });
         rows.unwrap().map(Result::unwrap).collect()
@@ -385,13 +391,22 @@ fn everything(f: &Fixture) -> Vec<(String, String, Vec<String>)> {
         .into_iter()
         .map(|(name, sql)| {
             let rows = rows(&name);
-            (name, sql, rows)
+            let changed = ADDED.iter().any(|(table, _)| *table == name);
+            (name, if changed { String::new() } else { sql }, rows)
         })
         .collect()
 }
 
-/// The steps after 010 only add tables, so without those it is a database as
-/// 0.3.0 left it.
+/// What the step 012 adds to tables that were there before.
+const ADDED: [(&str, &str); 4] = [
+    ("folders", "icon"),
+    ("folders", "color"),
+    ("meetings", "trashed_at_ms"),
+    ("meetings", "trashed_count_ms"),
+];
+
+/// The steps after 010 only add tables and columns, so without those it is a
+/// database as 0.3.0 left it.
 #[test]
 fn a_database_from_0_3_0_opens_unchanged() {
     let f = Fixture::new();
@@ -421,6 +436,11 @@ fn a_database_from_0_3_0_opens_unchanged() {
                DROP TABLE quick_note_texts; DROP TABLE quick_note_versions;
                DROP TABLE quick_note_pictures; DROP TABLE quick_note_files;
                DROP TABLE quick_notes; DROP TABLE quick_desk;
+               DROP TABLE trash_clock; DROP INDEX meetings_trashed;
+               ALTER TABLE meetings DROP COLUMN trashed_at_ms;
+               ALTER TABLE meetings DROP COLUMN trashed_count_ms;
+               ALTER TABLE folders DROP COLUMN icon;
+               ALTER TABLE folders DROP COLUMN color;
                PRAGMA user_version = 10;"#,
             m.id
         ))

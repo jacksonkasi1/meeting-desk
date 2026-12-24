@@ -23,7 +23,7 @@ export function openPlace(place: AppPlace): void {
   if (place.kind === "meeting") {
     goToMeeting(place.meeting.meetingId, place);
   } else if (place.kind === "folder") {
-    useFilters.getState().show("folders", place.id);
+    useFilters.getState().show(place.id);
     go({ name: "meetings" });
   } else if (place.kind === "recording") startRecording();
   else go({ name: place.kind });

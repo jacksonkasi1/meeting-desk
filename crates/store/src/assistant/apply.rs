@@ -1,13 +1,16 @@
 //! Makes a proposed change and takes it back. Both check first that nothing
 //! newer would be overwritten.
 
+use crate::db::{name_of, named};
 use crate::error::{changed_since, invalid, state, R};
 use crate::library::{apply_plan, undo_plan, PlanUndo};
 use crate::search::fold;
 use crate::summaries::{self, content, Kept};
 use crate::transcript::load_segment;
 use crate::{edits, folders};
-use md_types::{NotesUndo, ProposedChange, Segment, Summary, SummaryContent};
+use md_types::{
+    FolderColor, FolderIcon, NotesUndo, ProposedChange, Segment, Summary, SummaryContent,
+};
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
@@ -31,6 +34,10 @@ pub(super) enum Undo {
         name: String,
         created_at_ms: i64,
         meetings: Vec<String>,
+        #[serde(default)]
+        icon: FolderIcon,
+        #[serde(default)]
+        color: FolderColor,
     },
     Summary {
         meeting_id: String,
@@ -267,10 +274,10 @@ pub(super) fn apply(db: &Connection, what: &ProposedChange) -> R<Undo> {
 }
 
 fn delete_folder(db: &Connection, id: &str, name: &str) -> R<Undo> {
-    let (now, created_at_ms): (String, i64) = or_changed(db.query_row(
-        "SELECT name, created_at_ms FROM folders WHERE id = ?1",
+    let (now, created_at_ms, icon, color): (String, _, _, _) = or_changed(db.query_row(
+        "SELECT name, created_at_ms, icon, color FROM folders WHERE id = ?1",
         [id],
-        |r| Ok((r.get(0)?, r.get(1)?)),
+        |r| Ok((r.get(0)?, r.get(1)?, named(r, 2)?, named(r, 3)?)),
     ))?;
     same(now.as_str(), name)?;
     let meetings = db
@@ -283,6 +290,8 @@ fn delete_folder(db: &Connection, id: &str, name: &str) -> R<Undo> {
         name: now,
         created_at_ms,
         meetings,
+        icon,
+        color,
     })
 }
 
@@ -310,12 +319,15 @@ pub(super) fn undo(db: &Connection, undo: &Undo) -> R<()> {
             name,
             created_at_ms,
             meetings,
+            icon,
+            color,
         } => {
             let key = fold(name);
             folders::check_unused(db, &key, "")?;
             db.execute(
-                "INSERT INTO folders (id, name, name_key, created_at_ms) VALUES (?1, ?2, ?3, ?4)",
-                (id, name, key, created_at_ms),
+                "INSERT INTO folders (id, name, name_key, created_at_ms, icon, color)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                (id, name, key, created_at_ms, name_of(icon), name_of(color)),
             )?;
             for meeting in meetings {
                 let rows = db.execute(

@@ -2,7 +2,9 @@
 //! devices or models are async so they never block the interface.
 
 mod access;
+mod ai_apps;
 mod assistant;
+mod calls;
 mod floating;
 mod folders;
 mod meetings;
@@ -13,6 +15,9 @@ mod recording;
 mod settings;
 mod summaries;
 mod transcript;
+mod trash;
+
+pub use meetings::rename as rename_meeting;
 
 use md_types::{AppError, Result};
 use tauri::ipc::Invoke;
@@ -31,16 +36,23 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         assistant::reject_assistant_change,
         assistant::settle_assistant_change,
         assistant::notes_change_undo,
+        calls::call_notice,
+        calls::answer_call_notice,
         folders::list_folders,
         folders::create_folder,
         folders::rename_folder,
+        folders::set_folder_look,
         folders::delete_folder,
         folders::set_meeting_folder,
         meetings::list_meetings,
         meetings::meeting_overview,
         meetings::reveal_meeting_audio,
         meetings::rename_meeting,
-        meetings::delete_meeting,
+        meetings::trash_meeting,
+        meetings::take_back_import,
+        trash::list_trash,
+        trash::restore_meeting,
+        trash::delete_trashed,
         meetings::finish_review,
         meetings::pick_audio_files,
         meetings::import_audio,
@@ -113,6 +125,8 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         settings::system_info,
         settings::early_notices,
         settings::choose_storage_folder,
+        ai_apps::ai_apps_info,
+        ai_apps::set_ai_apps_access,
         quick_notes::quick_notes,
         quick_notes::quick_notes_of,
         quick_notes::quick_note,

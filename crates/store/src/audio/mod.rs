@@ -103,7 +103,7 @@ impl Store {
     ) -> Result<Vec<Track>> {
         check_tracks(tracks)?;
         let mut writers = lock(&self.0.writers);
-        let old_root = self.destroy_key(&mut writers, meeting_id)?;
+        let old_root = self.destroy_key(&mut writers, meeting_id, true)?;
         self.remove_audio_files(old_root.as_deref(), meeting_id)?;
 
         let key = Key::generate()?;

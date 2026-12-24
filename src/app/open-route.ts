@@ -3,7 +3,7 @@ import { expandAssistant } from "@/stores/assistant";
 import { go, type SettingsTab, startRecording, useNav } from "@/stores/nav";
 import type { MeetingPart } from "@/types";
 
-const SETTINGS_TABS: string[] = ["general", "recording", "privacy"];
+const SETTINGS_TABS: string[] = ["general", "recording", "dictation", "privacy", "apps"];
 
 const PARTS: string[] = ["notes", "transcript", "summary"];
 
@@ -16,6 +16,7 @@ export function openRoute(path: string): void {
   switch (name) {
     case "meetings":
     case "queue":
+    case "trash":
       go({ name });
       break;
     case "models":

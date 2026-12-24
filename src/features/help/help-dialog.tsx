@@ -10,9 +10,9 @@ const SHORTCUTS: [string, string[]][] = [
   ["Pause or resume it", ["⌥", "⌘", "P"]],
   ["Import audio or video", ["⌘", "O"]],
   ["Search", ["⌘", "F"]],
-  ["My thoughts, Transcript or Summary", ["⌘", "1", "2", "3"]],
+  ["My notes, Transcript or Summary", ["⌘", "1", "2", "3"]],
   ["Ask the Assistant", ["⌘", "J"]],
-  ["Show my thoughts beside a meeting", ["⌥", "⌘", "S"]],
+  ["Show my notes beside a meeting", ["⌥", "⌘", "S"]],
   ["Hide or show the sidebar", ["⌘", "B"]],
   ["Settings", ["⌘", ","]],
   ["Undo in a transcript", ["⌘", "Z"]],
@@ -38,7 +38,7 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           them on the window. They are added at once.
         </Topic>
         <Topic title="Write your own notes">
-          Use My thoughts, while you record or later in the meeting. You can paste pictures and links.
+          Use My notes, while you record or later in the meeting. You can paste pictures and links.
           It saves by itself.
         </Topic>
         <Topic title="Correct a transcript">

@@ -1,4 +1,4 @@
-import { Ellipsis, FileAudio, FileText } from "lucide-react";
+import { Ellipsis } from "lucide-react";
 import { memo } from "react";
 import { Highlight } from "@/components/highlight";
 import { InlineName } from "@/components/inline-name";
@@ -36,7 +36,7 @@ export const MeetingRow = memo(function MeetingRow(props: MeetingRowProps) {
   const openFolder = useFilters((s) => s.folderId);
   const { meeting, matchExcerpt, matchCount } = item;
   const { id, title } = meeting;
-  const facts = [time(meeting.createdAtMs), ...meetingFacts(meeting)];
+  const facts = [...meetingFacts(meeting), ...(meeting.origin === "imported" ? ["Imported"] : [])];
   const pattern = matcher(query);
 
   return (
@@ -45,7 +45,7 @@ export const MeetingRow = memo(function MeetingRow(props: MeetingRowProps) {
       className={cn(ROW, previewed && "@4xl/meetings:bg-subtle", picked && "bg-accent-soft hover:bg-accent-soft")}
     >
       <SelectTile
-        icon={meeting.origin === "imported" ? FileAudio : FileText}
+        time={time(meeting.createdAtMs)}
         label={`Select ${title}`}
         checked={picked}
         selecting={selecting}
@@ -68,7 +68,7 @@ export const MeetingRow = memo(function MeetingRow(props: MeetingRowProps) {
             <Highlight text={title} ranges={findRanges(title, pattern)} />
           </button>
         )}
-        <p className="truncate text-caption text-muted tabular-nums">{facts.join(" · ")}</p>
+        {facts.length > 0 && <p className="truncate text-caption text-muted tabular-nums">{facts.join(" · ")}</p>}
         {matchExcerpt && (
           <p className="mt-1 line-clamp-2 text-caption text-muted">
             <Highlight text={matchExcerpt} ranges={findRanges(matchExcerpt, pattern)} />

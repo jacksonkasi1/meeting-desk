@@ -139,6 +139,9 @@ export const makeSettings = (): Settings => ({
     hush: true,
   },
   writing: { format: true, fixGrammar: false, restyle: false, style: "polished", ownStyle: "" },
+  dictionary: [],
+  callReminders: { offer: true, askToStop: true, stopUnasked: false },
+  aiApps: { read: false, change: false },
 });
 
 export const makeSystemInfo = (): SystemInfo => ({

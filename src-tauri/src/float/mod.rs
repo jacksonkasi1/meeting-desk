@@ -54,6 +54,8 @@ pub enum Msg {
     Pointer(Option<(f64, f64)>),
     Dictation(DictationEvent),
     Recording(Option<FloatRecording>),
+    /// A question about a call in another app.
+    Call(Option<CallNotice>),
     Press(FloatAction),
     Settled(FloatForm),
     Height(f64),
@@ -102,6 +104,7 @@ impl Default for Float {
                     place: FloatPlace::Bottom,
                     dictation: DictationStatus::Idle,
                     recording: None,
+                    call: None,
                     shortcuts: vec![],
                 }),
                 fields: Mutex::default(),
@@ -256,7 +259,7 @@ pub fn on_menu(app: &AppHandle, id: &str) {
             let app = app.clone();
             std::thread::spawn(move || target::undo(&app, typed));
         }
-        SETTINGS => windows::open_main(app, Some("settings/general")),
+        SETTINGS => windows::open_main(app, Some("settings/dictation")),
         HIDE => {
             let app = app.clone();
             std::thread::spawn(move || {
@@ -290,11 +293,9 @@ fn on_main<T: Send + 'static>(
 }
 
 /// Changes one of the control's own settings.
-pub fn change(app: &AppHandle, f: impl FnOnce(&mut FloatingSettings)) -> Result<()> {
+pub fn change(app: &AppHandle, f: impl Fn(&mut FloatingSettings)) -> Result<()> {
     let store = &app.state::<App>().engine.store;
-    let mut settings = store.settings()?;
-    f(&mut settings.floating);
-    store.save_settings(&settings)?;
+    store.change_settings(|settings| f(&mut settings.floating))?;
     let _ = app.emit("settings-changed", ());
     Ok(())
 }
@@ -387,6 +388,7 @@ struct Desk {
     paused: bool,
     allowed: bool,
     recording: Option<FloatRecording>,
+    call: Option<CallNotice>,
     target: Option<target::Target>,
     /// The last dictation ended right where this one begins.
     goes_on: bool,
@@ -418,6 +420,7 @@ impl Desk {
             paused: false,
             allowed: false,
             recording: None,
+            call: None,
             target: None,
             goes_on: false,
             dragging: false,
@@ -535,17 +538,18 @@ impl Desk {
                     self.recording = recording;
                 }
             }
+            Msg::Call(call) => self.call = call,
             Msg::Press(FloatAction::Dictate) => self.press(),
             Msg::Press(action) => self.open(action),
             Msg::Settled(form) => {
-                if self.shrink.is_some() && form == self.control.form() {
+                if self.shrink.is_some() && form == self.form() {
                     self.draw();
                 }
             }
             Msg::Height(height) => {
                 if height.is_finite() && height != self.height {
                     self.height = height;
-                    if matches!(self.control.form(), FloatForm::Live | FloatForm::Card) {
+                    if matches!(self.form(), FloatForm::Live | FloatForm::Card) {
                         self.draw();
                     }
                 }
@@ -848,8 +852,20 @@ impl Desk {
         }
     }
 
+    /// A question takes the place of the resting control and its buttons.
+    /// Dictation goes first.
+    fn form(&self) -> FloatForm {
+        match self.control.form() {
+            FloatForm::Rest | FloatForm::Open if self.call.is_some() => FloatForm::Card,
+            form => form,
+        }
+    }
+
     fn is_visible(&self) -> bool {
-        self.settings.show || self.dragging || self.control.shown() != DictationStatus::Idle
+        self.settings.show
+            || self.dragging
+            || self.call.is_some()
+            || self.control.shown() != DictationStatus::Idle
     }
 
     /// Gives the window the size of what is shown.
@@ -863,7 +879,7 @@ impl Desk {
             on_main(&self.app, panel::hide);
             return;
         }
-        let (form, place, height) = (self.control.form(), self.settings.place, self.height);
+        let (form, place, height) = (self.form(), self.settings.place, self.height);
         self.drawn = Some(form);
         let float = self.float.clone();
         on_main(&self.app, move |app| {
@@ -886,10 +902,11 @@ impl Desk {
         }
         self.tell_own();
         let status = FloatStatus {
-            form: self.control.form(),
+            form: self.form(),
             place: self.settings.place,
             dictation: self.control.shown(),
             recording: self.recording,
+            call: self.call.clone(),
             shortcuts: self.shortcuts.clone(),
         };
         let visible = self.is_visible();

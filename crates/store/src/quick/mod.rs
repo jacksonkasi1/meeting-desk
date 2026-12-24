@@ -21,7 +21,10 @@ use uuid::Uuid;
 /// Characters of a title.
 const MAX_TITLE: usize = 80;
 
-const INFO: &str = "id, title, updated_at_ms, meeting_id";
+/// A meeting in the Trash is not named; the link is there again when it is
+/// restored.
+const INFO: &str = "id, title, updated_at_ms,
+    (SELECT m.id FROM meetings m WHERE m.id = meeting_id AND m.trashed_at_ms IS NULL)";
 
 fn info(r: &Row) -> rusqlite::Result<QuickNoteInfo> {
     Ok(QuickNoteInfo {

@@ -122,13 +122,13 @@ const SCREENS: [string, Scenario, (string | RegExp)[]][] = [
   ["edit speakers", "default", ["Vendor onboarding review", "More actions", "Edit speakers"]],
   ["summary", "summary", ["Vendor onboarding review"]],
   ["summary being rewritten", "summary-rewriting", ["Vendor onboarding review"]],
-  ["assistant", "assistant", ["Assistant", "What was decided?", "3 sources"]],
-  ["assistant beside a page", "assistant", ["Assistant", "Show beside the page", "Conversations"]],
-  ["meetings to ask about", "assistant-empty", ["Assistant", /^Asking about/]],
-  ["assistant without a model", "no-summary-model", ["Assistant"]],
-  ["answer that failed", "assistant-failed", ["Assistant", "What was decided?"]],
-  ["proposed titles and folders", "assistant-changes", ["Assistant", "Change: library"]],
-  ["several proposed changes", "assistant-changes", ["Assistant", "Tidy this meeting"]],
+  ["assistant", "assistant", ["Ask", "What was decided?", "3 sources"]],
+  ["assistant beside a page", "assistant", ["Ask", "Show beside the page", "Conversations"]],
+  ["meetings to ask about", "assistant-empty", ["Ask", /^Asking about/]],
+  ["assistant without a model", "no-summary-model", ["Ask"]],
+  ["answer that failed", "assistant-failed", ["Ask", "What was decided?"]],
+  ["proposed titles and folders", "assistant-changes", ["Ask", "Change: library"]],
+  ["several proposed changes", "assistant-changes", ["Ask", "Tidy this meeting"]],
   ["notes", "notes", ["Vendor onboarding review"]],
   ["notes beside a recording", "notes", [/Board preparation/]],
   ["queue", "default", [/^Transcribing/, "Finished"]],
@@ -147,7 +147,7 @@ it.each(SCREENS)("has no accessibility violations: %s", async (_, scenario, clic
     const item = screen.queryByRole("menuitem", { name });
     await user.click(item ?? (await screen.findByRole("button", { name })));
   }
-  if (_ === "notes") await user.click(screen.getByRole("tab", { name: "My thoughts" }));
+  if (_ === "notes") await user.click(screen.getByRole("tab", { name: "My notes" }));
   await act(async () => new Promise((resolve) => setTimeout(resolve, 60)));
   // setup.ts gives the editor an answer of its own here, from which axe
   // concludes that no dialog is open.

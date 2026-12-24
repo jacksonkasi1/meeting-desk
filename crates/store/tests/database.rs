@@ -621,3 +621,27 @@ fn meeting_details_can_be_changed() {
     );
     assert_eq!(f.store.settings().unwrap(), Settings::default());
 }
+
+/// Two changes at the same time: neither may bring back what the other one
+/// replaced, above all not the access of AI apps.
+#[test]
+fn settings_changed_at_the_same_time_all_stay() {
+    let f = Fixture::new();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            for _ in 0..50 {
+                f.store
+                    .change_settings(|s| s.floating.live_words = !s.floating.live_words)
+                    .unwrap();
+            }
+        });
+        scope.spawn(|| {
+            for n in 1..=50 {
+                let saved = f.store.change_settings(|s| s.speech_model = n.to_string());
+                assert_eq!(saved.unwrap().speech_model, n.to_string());
+                assert_eq!(f.store.settings().unwrap().speech_model, n.to_string());
+            }
+        });
+    });
+    assert_eq!(f.store.settings().unwrap().speech_model, "50");
+}

@@ -23,12 +23,13 @@ pub struct JobUpdate {
 }
 
 /// An unfinished import keeps the "import"/"source" checkpoint. It can start
-/// over from the source file, so it does not need its stored audio.
+/// over from the source file, so it does not need its stored audio. Jobs of
+/// meetings in the Trash are not shown and cannot be tried again.
 const SELECT: &str = "SELECT j.id, j.meeting_id, m.title, m.duration_ms, j.state, j.progress,
         j.elapsed_ms, j.remaining_ms, j.attempt, j.error, m.audio_state, j.created_at_ms,
         EXISTS (SELECT 1 FROM processing_checkpoints c
                 WHERE c.job_id = j.id AND c.stage = 'import' AND c.key = 'source')
-    FROM processing_jobs j JOIN meetings m ON m.id = j.meeting_id";
+    FROM processing_jobs j JOIN meetings m ON m.id = j.meeting_id AND m.trashed_at_ms IS NULL";
 
 fn from_row(r: &Row) -> rusqlite::Result<Job> {
     let state: JobState = named(r, 4)?;

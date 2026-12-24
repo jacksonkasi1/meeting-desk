@@ -59,7 +59,11 @@ it("deletes the selected meetings after one question", async () => {
   await user.click(button("Delete Meetings"));
   await waitFor(() => expect(screen.queryByRole("button", { name: "Design critique" })).toBeNull());
   expect(screen.queryByRole("button", { name: "Incident review" })).toBeNull();
-  expect(backend.called("delete_meeting")).toHaveLength(2);
+  expect(backend.called("trash_meeting")).toHaveLength(2);
+  expect(await screen.findByText("2 meetings moved to the Trash")).toBeVisible();
+  await user.click(button("Undo"));
+  expect(await screen.findByRole("button", { name: "Incident review" })).toBeVisible();
+  expect(await screen.findByRole("button", { name: "Design critique" })).toBeVisible();
 });
 
 it("asks the Assistant about the selected meetings", async () => {
@@ -95,6 +99,8 @@ it("renames in place with F2, and Escape leaves the name alone", async () => {
 it("hides the preview, and remembers it", async () => {
   const user = await renderApp();
   await title("Incident review");
+  await user.click(button("Show preview"));
+  expect(localStorage.getItem("preview-hidden")).toBe("false");
   await user.click(button("Hide preview"));
   expect(screen.queryByRole("complementary", { name: "Overview" })).toBeNull();
   expect(localStorage.getItem("preview-hidden")).toBe("true");
@@ -105,6 +111,7 @@ it("hides the preview, and remembers it", async () => {
 it("changes the width of the preview from the keyboard", async () => {
   const user = await renderApp();
   await title("Incident review");
+  await user.click(button("Show preview"));
   const edge = screen.getByRole("separator", { name: "Width of the preview" });
   const before = Number(edge.getAttribute("aria-valuenow"));
   edge.focus();
@@ -116,7 +123,7 @@ it("offers what can be done with a passage on a right-click", async () => {
   const user = await renderApp();
   await user.click(await title("Vendor onboarding review"));
   await user.click(await screen.findByRole("tab", { name: "Transcript" }));
-  const [first] = await screen.findAllByRole("listitem");
+  const [first] = await within(await screen.findByRole("list", { name: "Transcript" })).findAllByRole("listitem");
   fireEvent.contextMenu(first as HTMLElement);
   const menu = within(await screen.findByRole("menu"));
   for (const name of [/^Edit text/, /^Change speaker/, /^Copy text/, /^Flag for review|^Mark as checked/]) {

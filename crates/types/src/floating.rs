@@ -1,6 +1,6 @@
 //! The floating control and dictation into any app. See docs/floating.md.
 
-use crate::{AppError, RecordingPhase};
+use crate::{AppError, CallNotice, RecordingPhase};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use ts_rs::TS;
@@ -140,6 +140,8 @@ pub struct FloatStatus {
     pub dictation: DictationStatus,
     /// Seconds change only while the control is open.
     pub recording: Option<FloatRecording>,
+    /// Shown as a card while nothing is dictated.
+    pub call: Option<CallNotice>,
     pub shortcuts: Vec<ShortcutInfo>,
 }
 

@@ -9,7 +9,7 @@ import { notify } from "@/stores/toasts";
 import type { AppError } from "@/types";
 
 /**
- * Texts that are open or not saved yet, by their key: My thoughts, summaries
+ * Texts that are open or not saved yet, by their key: My notes, summaries
  * and quick notes (`stores/texts.ts`). This is the only place that saves them,
  * so what is here is always newer than what is saved, as long as no other
  * window writes them.

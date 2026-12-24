@@ -71,13 +71,13 @@ const NOTETAKER = {
   "taker-12-stopped-summary": taker(then(stop, tab("Summary"))),
   "taker-13-small-window": taker(undefined, smallest),
   "taker-14-small-transcript": taker(tab("Transcript"), smallest),
-  "taker-15-dictating": taker(then(press("Dictate into my thoughts"), wait(900))),
+  "taker-15-dictating": taker(then(press("Dictate into my notes"), wait(900))),
   "taker-16-live-waiting": taker(tab("Transcript"), { scenario: "live-starting" }),
 };
 
 const review = (page) => button(page, "Vendor onboarding review");
 const MAIN = {
-  "main-quick-attached": { scenario: "quick-notes", act: then(review, tab("My thoughts"), wait(400), (p) => p.getByRole("region", { name: "Quick notes" }).scrollIntoViewIfNeeded()) },
+  "main-quick-attached": { scenario: "quick-notes", act: then(review, tab("My notes"), wait(400), (p) => p.getByRole("region", { name: "Quick notes" }).scrollIntoViewIfNeeded()) },
   "main-quick-delete": { scenario: "quick-notes", act: then((p) => p.getByRole("checkbox", { name: "Select Vendor onboarding review" }).click(), (p) => p.getByRole("button", { name: /^Delete/ }).click(), wait(300)) },
 };
 

@@ -31,7 +31,7 @@ it("asks about chosen meetings or a folder", async () => {
   await user.keyboard("{Escape}");
   expect(chip()).toHaveTextContent("3 meetings");
   await user.click(chip());
-  await user.click(await screen.findByRole("button", { name: "Risk committee" }));
+  await user.click(await within(await screen.findByRole("dialog")).findByRole("button", { name: "Risk committee" }));
   expect(chip()).toHaveTextContent("Folder: Risk committee");
   await user.type(field(), "Compare them{Enter}");
   expect(lastAsk().scope).toEqual({ kind: "folder", id: "f-risk" });
@@ -164,7 +164,7 @@ it("takes the first meeting found with Return", async () => {
 
 it("suggests nothing to ask before there is a meeting", async () => {
   const user = await renderApp("empty");
-  await user.click(button("Assistant"));
+  await user.click(button("Ask"));
   expect(await screen.findByText("Record or import a meeting first.")).toBeVisible();
   expect(screen.queryByRole("list", { name: "Suggestions" })).toBeNull();
 });

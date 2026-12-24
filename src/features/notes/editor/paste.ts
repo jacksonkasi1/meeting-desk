@@ -49,7 +49,7 @@ export function onPaste(key: TextKey, view: EditorView, event: ClipboardEvent): 
   const picture = pastedPicture(data);
   if (picture) {
     if (schema.nodes.picture) void addPicture(key, picture);
-    else notifyHint("Pictures can be added to My thoughts.");
+    else notifyHint("Pictures can be added to My notes.");
     return true;
   }
   const text = data.getData("text/plain");
@@ -57,7 +57,7 @@ export function onPaste(key: TextKey, view: EditorView, event: ClipboardEvent): 
     notifyError({
       code: "invalid_input",
       message: "Files can't be pasted here.",
-      action: `Drag them from the Finder onto ${takesFiles(key) ? "the page" : "My thoughts"}.`,
+      action: `Drag them from the Finder onto ${takesFiles(key) ? "the page" : "My notes"}.`,
     });
     return true;
   }

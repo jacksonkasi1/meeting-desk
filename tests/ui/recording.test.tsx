@@ -183,8 +183,8 @@ it("shows the three meeting tabs in order, opens on Transcript, and preserves th
   const user = await renderApp("recording");
   await user.click(await screen.findByRole("button", { name: /Board preparation/ }));
   expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
-    "My thoughts",
     "Transcript",
+    "My notes",
     "Summary",
   ]);
   expect(screen.getByRole("tab", { name: "Transcript" })).toHaveAttribute("aria-selected", "true");
@@ -195,14 +195,13 @@ it("shows the three meeting tabs in order, opens on Transcript, and preserves th
   expect(await screen.findByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true");
 });
 
-it("shows the inline ask field in the floating bar and hides it while the Assistant is open", async () => {
+it("asks about what was said so far, with the controls still in reach", async () => {
   const user = await renderApp("recording");
   await user.click(await screen.findByRole("button", { name: /Board preparation/ }));
-  expect(screen.getByRole("textbox", { name: "Ask anything" })).toBeVisible();
-  expect(button("What did I miss?")).toBeVisible();
-  await user.click(button("What did I miss?"));
-  expect(await screen.findByRole("complementary", { name: "Assistant" })).toBeVisible();
-  expect(screen.queryByRole("textbox", { name: "Ask anything" })).toBeNull();
+  await user.click(button("Ask the Assistant"));
+  const panel = within(await screen.findByRole("complementary", { name: "Assistant" }));
+  expect(panel.getByRole("button", { name: "What did I miss?" })).toBeVisible();
+  expect(button("Stop Recording")).toBeVisible();
 });
 
 it("turns the mic control to warning colour and shows warnings", async () => {
@@ -220,7 +219,7 @@ it("toggles side-by-side thoughts with the button on wide pages", async () => {
   expect(toggle).toHaveAttribute("aria-pressed", "false");
   await user.click(toggle);
   expect(toggle).toHaveAttribute("aria-pressed", "true");
-  expect(await screen.findByRole("region", { name: "My thoughts" })).toBeVisible();
+  expect(await screen.findByRole("region", { name: "My notes" })).toBeVisible();
 });
 
 it("renames the recording in place", async () => {

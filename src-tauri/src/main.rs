@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod ai_apps;
+mod calls;
 mod commands;
 #[cfg(feature = "dev-harness")]
 mod driver;
@@ -41,7 +43,9 @@ fn main() {
             app.manage(float::windows::Windows::default());
             app.manage(state);
             tray::create(app.handle())?;
+            ai_apps::start(app.handle());
             app.state::<App>().float.start(app.handle());
+            app.manage(calls::Calls::start(app.handle()));
             platform::confirm_quit(app.handle());
             #[cfg(feature = "dev-harness")]
             driver::start(app.handle());
@@ -90,7 +94,9 @@ fn main() {
         RunEvent::Exit => {
             float::end_hush(app);
             let _ = app.emit("recording-status", ());
-            app.state::<App>().engine.shutdown();
+            let state = app.state::<App>();
+            let _ = state.ai_apps.apply(Default::default());
+            state.engine.shutdown();
         }
         _ => {}
     });

@@ -2,36 +2,36 @@
    these by name and never state a value of their own; a test enforces it.
    Text pairs meet WCAG AA in both themes. */
 :root {
-  --canvas: #fefefd;
-  --preview: #f8f7f4;
-  --sidebar: #f4f3ef;
+  --canvas: #fafafa;
+  --preview: #f6f6f6;
+  --sidebar: #ececec;
   --raised: #ffffff;
-  --subtle: #f6f5f2;
-  --hover: #efede8;
-  --press: #e9e7e0;
-  --line: #eae8e2;
-  --button: #efede7;
-  --button-hover: #e5e2da;
-  --field: #f6f5f2;
-  --field-line: #dedbd3;
-  --line-strong: #8b877e;
-  --scroll: rgb(29 28 26 / 0.2); /* scroll bars, and while one is dragged */
-  --scroll-held: rgb(29 28 26 / 0.38);
-  --ink: #1d1c1a;
-  --muted: #66635c;
+  --subtle: #f3f3f3;
+  --hover: #eeeeee;
+  --press: #dfdfdf;
+  --line: #e0e0e0;
+  --button: #ececec;
+  --button-hover: #e4e4e4;
+  --field: #f6f6f6;
+  --field-line: #d9d9d9;
+  --line-strong: #858585;
+  --scroll: rgb(81 81 81 / 0.25); /* scroll bars, and while one is dragged */
+  --scroll-held: rgb(81 81 81 / 0.42);
+  --ink: #292929;
+  --muted: #5c5c5c;
 
-  --accent: #0d9488;
-  --accent-solid: #0f766e;
-  --accent-solid-hover: #115e59;
-  --accent-text: #0f766e;
-  --accent-soft: #e4f3f1;
-  --focus: #0d9488;
+  --accent: #6f00ff;
+  --accent-solid: #6f00ff;
+  --accent-solid-hover: #6600eb;
+  --accent-text: #6400e6;
+  --accent-soft: #f0e8ff;
+  --focus: #6f00ff;
 
-  --danger: #d92d3a;
-  --danger-solid: #cb2431;
-  --danger-solid-hover: #ad1c28;
-  --danger-text: #b91c28;
-  --danger-soft: #fdecec;
+  --danger: #c13e51;
+  --danger-solid: #b63c4d;
+  --danger-solid-hover: #a13041;
+  --danger-text: #a13041;
+  --danger-soft: #f4e5e8;
 
   --warn-text: #875200;
   --warn-soft: #fdf4e1;
@@ -53,14 +53,14 @@
   --picture-height-large: 70vh; /* and on its own */
   --note-indent: 24px; /* lists and quotes among the notes */
 
-  --scrim: rgb(20 26 27 / 0.32);
-  --shadow-card: 0 0 0 1px rgb(0 0 0 / 0.05), 0 1px 2px rgb(0 0 0 / 0.04);
-  --shadow-pop: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 8px 28px rgb(0 0 0 / 0.14);
+  --scrim: rgb(22 22 22 / 0.22);
+  --shadow-card: 0 0 0 1px rgb(0 0 0 / 0.07), 0 1px 2px rgb(23 23 23 / 0.03);
+  --shadow-pop: 0 0 0 1px rgb(0 0 0 / 0.08), 0 16px 44px rgb(23 23 23 / 0.1), 0 2px 6px rgb(23 23 23 / 0.05);
   --shadow-modal: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 24px 64px rgb(0 0 0 / 0.22);
 
-  --speaker-0: #0f766e;
+  --speaker-0: #6400e6;
   --speaker-1: #1d5fbf;
-  --speaker-2: #7a3fb5;
+  --speaker-2: #0f766e;
   --speaker-3: #96540b;
   --speaker-4: #b02a6b;
   --speaker-5: #2f7534;
@@ -71,22 +71,28 @@
   /* How much of it colours what they said. */
   --speaker-tint: 10%;
 
-  /* Meeting workspace tab accents. */
-  --tab-thoughts: #7a5c28;
-  --tab-transcript: #0f766e;
-  --tab-summary: #5b4b9e;
+  /* What a person sees on the pictures of their folders. */
+  --folder-gray: #5c5c5c;
+  --folder-purple: #6f00ff;
+  --folder-blue: #1d5fbf;
+  --folder-teal: #0f766e;
+  --folder-green: #2f7534;
+  --folder-yellow: #8a6100;
+  --folder-orange: #b04a00;
+  --folder-red: #b63c4d;
+  --folder-pink: #b02a6b;
 
   /* The floating control and the dictation bar. Dark in both themes, because
      they lie over other apps. */
-  --float: #000000;
-  --float-raised: #2c2c2c;
-  --float-press: #3d3d3d;
+  --float: #1f1f22;
+  --float-raised: #2f2f33;
+  --float-press: #434347;
   --float-line: rgb(255 255 255 / 0.16);
   --float-line-strong: rgb(255 255 255 / 0.36);
-  --float-ink: #f6f5f2;
-  --float-muted: #b5b2aa;
-  --float-accent: #2cb5a7;
-  --float-accent-soft: rgb(44 181 167 / 0.24);
+  --float-ink: #f7f7fa;
+  --float-muted: #b9b8c1;
+  --float-accent: #b780ff;
+  --float-accent-soft: rgb(183 128 255 / 0.24);
   --float-danger: #f25b62;
 
   /* Official provider icon colours (@lobehub/icons-static-svg, MIT). */
@@ -106,36 +112,36 @@
 }
 
 .dark {
-  --canvas: #1f1f1e;
-  --preview: #1a1a19;
-  --sidebar: #161615;
-  --raised: #292927;
-  --subtle: #262624;
-  --hover: #2d2d2a;
-  --press: #353532;
-  --line: #31312e;
-  --button: #30302d;
-  --button-hover: #3b3b37;
-  --field: #262624;
-  --field-line: #40403b;
-  --line-strong: #868379;
-  --scroll: rgb(238 237 234 / 0.2);
-  --scroll-held: rgb(238 237 234 / 0.38);
-  --ink: #eeedea;
-  --muted: #a6a39b;
+  --canvas: #1b1b1d;
+  --preview: #202021;
+  --sidebar: #242425;
+  --raised: #29292b;
+  --subtle: #242426;
+  --hover: #2a2a2c;
+  --press: #3b3b3e;
+  --line: #343436;
+  --button: #333335;
+  --button-hover: #3b3b3e;
+  --field: #2f2f31;
+  --field-line: #454548;
+  --line-strong: #87848d;
+  --scroll: rgb(167 164 173 / 0.25);
+  --scroll-held: rgb(167 164 173 / 0.42);
+  --ink: #e7e6eb;
+  --muted: #a7a4ad;
 
-  --accent: #14a697;
-  --accent-solid: #0f766e;
-  --accent-solid-hover: #0d857b;
-  --accent-text: #5cc9bd;
-  --accent-soft: #1b3836;
-  --focus: #2cb5a7;
+  --accent: #b780ff;
+  --accent-solid: #6f00ff;
+  --accent-solid-hover: #7d1aff;
+  --accent-text: #c398ff;
+  --accent-soft: #33293f;
+  --focus: #b780ff;
 
-  --danger: #f25b62;
+  --danger: #f098a5;
   --danger-solid: #cb2f3b;
   --danger-solid-hover: #b82733;
-  --danger-text: #ff8f90;
-  --danger-soft: #412528;
+  --danger-text: #f4a7b2;
+  --danger-soft: #47292f;
 
   --warn-text: #ecbd66;
   --warn-soft: #382e1b;
@@ -153,14 +159,14 @@
   --mark-current: #f0b93a;
   --mark-ink: #1b2021;
 
-  --scrim: rgb(0 0 0 / 0.5);
+  --scrim: rgb(0 0 0 / 0.4);
   --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.06);
   --shadow-pop: 0 0 0 0.5px rgb(255 255 255 / 0.14), 0 8px 28px rgb(0 0 0 / 0.5);
   --shadow-modal: 0 0 0 0.5px rgb(255 255 255 / 0.14), 0 24px 64px rgb(0 0 0 / 0.6);
 
-  --speaker-0: #5cc9bd;
+  --speaker-0: #c398ff;
   --speaker-1: #85b4f5;
-  --speaker-2: #c39cee;
+  --speaker-2: #5cc9bd;
   --speaker-3: #e6b073;
   --speaker-4: #f094bf;
   --speaker-5: #8fcb92;
@@ -170,9 +176,15 @@
   --speaker-9: #c9c76c;
   --speaker-tint: 16%;
 
-  --tab-thoughts: #d9b87a;
-  --tab-transcript: #5cc9bd;
-  --tab-summary: #b5a6f0;
+  --folder-gray: #a7a4ad;
+  --folder-purple: #b780ff;
+  --folder-blue: #85b4f5;
+  --folder-teal: #5cc9bd;
+  --folder-green: #8fcb92;
+  --folder-yellow: #e6c069;
+  --folder-orange: #f2a36b;
+  --folder-red: #f098a5;
+  --folder-pink: #f094bf;
 
 
   --brand-tile-dark: #18181a;
@@ -192,13 +204,12 @@
 
 /* A dialog is lighter than the page in the dark, so the cards on it are too. */
 .dark :is([role="dialog"], [role="alertdialog"]) {
-  --subtle: #373734;
-  --hover: #3b3b38;
+  --subtle: #323235;
+  --hover: #38383b;
 }
 
 @theme inline {
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
-  --font-display: ui-serif, "New York", Georgia, serif; /* the title of a meeting */
 
   --color-canvas: var(--canvas);
   --color-preview: var(--preview);
@@ -239,9 +250,15 @@
   --color-brand-tile-light: var(--brand-tile-light);
   --color-brand-tile-ink: var(--brand-tile-ink);
   --color-scrim: var(--scrim);
-  --color-tab-thoughts: var(--tab-thoughts);
-  --color-tab-transcript: var(--tab-transcript);
-  --color-tab-summary: var(--tab-summary);
+  --color-folder-gray: var(--folder-gray);
+  --color-folder-purple: var(--folder-purple);
+  --color-folder-blue: var(--folder-blue);
+  --color-folder-teal: var(--folder-teal);
+  --color-folder-green: var(--folder-green);
+  --color-folder-yellow: var(--folder-yellow);
+  --color-folder-orange: var(--folder-orange);
+  --color-folder-red: var(--folder-red);
+  --color-folder-pink: var(--folder-pink);
   --color-float: var(--float);
   --color-float-raised: var(--float-raised);
   --color-float-press: var(--float-press);
@@ -252,6 +269,7 @@
   --color-float-accent: var(--float-accent);
   --color-float-danger: var(--float-danger);
 
+  --shadow-button: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 1px 2px rgb(0 0 0 / 0.12);
   --shadow-card: var(--shadow-card);
   --shadow-pop: var(--shadow-pop);
   --shadow-modal: var(--shadow-modal);
@@ -272,29 +290,35 @@
   --text-heading--line-height: 22px;
   --text-section: 19px; /* a heading among the notes */
   --text-section--line-height: 26px;
-  --text-title: 24px;
+  --text-title: 23px;
   --text-title--line-height: 30px;
-  --text-display: 32px;
-  --text-display--line-height: 40px;
+  --text-display: 27px;
+  --text-display--line-height: 34px;
   --text-timer: 32px;
   --text-timer--line-height: 40px;
 
-  --radius-control: 8px; /* buttons, fields, menu items */
-  --radius-card: 12px; /* cards, notes, bubbles, menus */
-  --radius-panel: 16px; /* the page and dialogs */
+  --radius-control: 6px; /* buttons, fields, menu items */
+  --radius-card: 8px; /* cards, notes, bubbles, menus */
+  --radius-panel: 12px; /* the page and dialogs */
 
-  --spacing-topbar: 40px; /* the strip that drags the window */
+  --spacing-topbar: 44px; /* the strip that drags the window */
   --spacing-titlebar: 28px; /* its buttons, level with the traffic lights */
   --spacing-lights: 80px; /* room for the traffic lights */
-  --spacing-sidebar: 208px;
+  --spacing-sidebar: 224px;
+  --spacing-history-start: 132px; /* Back and Forward when only the icons of the sidebar show */
+  --spacing-footer: 52px; /* the strip at the bottom of the sidebar and of a page */
+  --spacing-time: 72px; /* the time in front of a meeting */
   --spacing-rail: 64px; /* the sidebar with icons only */
   --spacing-overview: 300px; /* the panel beside the meetings */
   --spacing-sheet: 380px;
   --spacing-history: 760px;
-  --container-page: 860px; /* every screen shares one column */
+  --container-page: 1080px; /* every screen shares one column */
   --container-reading: 784px; /* what is read: a meeting, 720 px of words */
   --container-wide: 1200px; /* a meeting with the thoughts beside it */
   --container-dialog: 480px;
+  --container-search: 600px;
+  --container-settings: 680px;
+  --spacing-results: 420px; /* tallest list of what a search found */
   --spacing-notice: 108px; /* messages stay above the bars and the question field at the bottom */
   --spacing-list: 340px; /* tallest open list */
   --spacing-dialog-top: clamp(24px, 10vh, 96px); /* gap above a dialog */

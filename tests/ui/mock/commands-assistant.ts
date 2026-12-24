@@ -111,7 +111,7 @@ function perform(state: State, what: ProposedChange, skip: number[]): (() => voi
     if (summary) setSummary(state, what.meetingId, { summary: { ...summary, ...what.after } });
     return () => setSummary(state, what.meetingId, { summary });
   }
-  if (what.kind === "createFolder") state.folders.push({ id: `f-${what.name}`, name: what.name });
+  if (what.kind === "createFolder") state.folders.push({ id: `f-${what.name}`, name: what.name, icon: "folder", color: "gray" });
   if (what.kind === "renameFolder") found(state.folders.find((f) => f.id === what.folderId)).name = what.newName;
   if (what.kind === "deleteFolder") state.folders = state.folders.filter((f) => f.id !== what.folderId);
   bus.emit("meetings-changed");

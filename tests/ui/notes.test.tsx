@@ -35,8 +35,8 @@ function hold(name: string) {
 async function open(scenario?: Scenario, title: string | RegExp = TITLE) {
   const user = await renderApp(scenario);
   await user.click(await screen.findByRole("button", { name: title }));
-  await user.click(await screen.findByRole("tab", { name: "My thoughts" }));
-  await screen.findByRole("textbox", { name: "My thoughts" });
+  await user.click(await screen.findByRole("tab", { name: "My notes" }));
+  await screen.findByRole("textbox", { name: "My notes" });
   return user;
 }
 
@@ -94,14 +94,14 @@ it("saves each meeting's notes to that meeting while switching between them", as
   await write("For the first");
   await user.click(button("Meetings"));
   await user.click(await screen.findByRole("button", { name: "Incident review" }));
-  await user.click(await screen.findByRole("tab", { name: "My thoughts" }));
-  await screen.findByRole("textbox", { name: "My thoughts" });
+  await user.click(await screen.findByRole("tab", { name: "My notes" }));
+  await screen.findByRole("textbox", { name: "My notes" });
   await write("For the second");
   await user.click(button("Meetings"));
   await user.click(await screen.findByRole("button", { name: TITLE }));
-  await user.click(await screen.findByRole("tab", { name: "My thoughts" }));
+  await user.click(await screen.findByRole("tab", { name: "My notes" }));
   // Not saved yet, and still there.
-  expect(await screen.findByRole("textbox", { name: "My thoughts" })).toHaveTextContent("For the first");
+  expect(await screen.findByRole("textbox", { name: "My notes" })).toHaveTextContent("For the first");
   while (waiting.length > 0) await release();
   await waitFor(() => expect(saved()).toEqual(lines("For the first")));
   expect(saved("m-done")).toEqual(lines("For the second"));
@@ -144,11 +144,11 @@ it("does not offer an empty page when the notes could not be read", async () => 
   const user = await renderApp("notes");
   await user.click(await screen.findByRole("button", { name: TITLE }));
   backend.failNext("get_notes_document", { code: "internal", message: "The notes can't be read.", action: null });
-  await user.click(await screen.findByRole("tab", { name: "My thoughts" }));
+  await user.click(await screen.findByRole("tab", { name: "My notes" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("The notes can't be read.");
   expect(screen.queryByRole("textbox")).toBeNull();
   await user.click(button("Try again"));
-  expect(await screen.findByRole("textbox", { name: "My thoughts" })).toHaveTextContent(/^Ask Karthik/);
+  expect(await screen.findByRole("textbox", { name: "My notes" })).toHaveTextContent(/^Ask Karthik/);
 });
 
 it("copies the notes as text", async () => {
@@ -182,14 +182,14 @@ it("leads from a search to the notes that match", async () => {
   await user.type(await screen.findByRole("searchbox"), "slide 12");
   await screen.findByText(/Their chart from/);
   await user.click(await screen.findByRole("button", { name: TITLE }));
-  expect(await screen.findByRole("tab", { name: "My thoughts" })).toHaveAttribute("aria-selected", "true");
+  expect(await screen.findByRole("tab", { name: "My notes" })).toHaveAttribute("aria-selected", "true");
 });
 
 it("writes beside a running recording, and finds the notes in the finished meeting", async () => {
   const user = await renderApp("live");
   await user.click(await screen.findByRole("button", { name: /Board preparation/ }));
-  await user.click(await screen.findByRole("tab", { name: "My thoughts" }));
-  const pad = await screen.findByRole("textbox", { name: "My thoughts" });
+  await user.click(await screen.findByRole("tab", { name: "My notes" }));
+  const pad = await screen.findByRole("textbox", { name: "My notes" });
   // It never takes the keyboard by itself.
   expect(pad).not.toHaveFocus();
   await write("Ask about the budget");
@@ -198,16 +198,16 @@ it("writes beside a running recording, and finds the notes in the finished meeti
   await user.click(button("Stop Recording"));
   await waitFor(() => expect(useNav.getState().route.name).toBe("transcript"));
   await waitFor(() => expect(saved("m-live")).toEqual(lines("Ask about the budget")));
-  await user.click(await screen.findByRole("tab", { name: "My thoughts" }));
-  expect(await screen.findByRole("textbox", { name: "My thoughts" })).toHaveTextContent("Ask about the budget");
+  await user.click(await screen.findByRole("tab", { name: "My notes" }));
+  expect(await screen.findByRole("textbox", { name: "My notes" })).toHaveTextContent("Ask about the budget");
 });
 
 it("does not hold up stopping when saving the notes is slow", async () => {
   const user = await renderApp("live");
   await user.click(await screen.findByRole("button", { name: /Board preparation/ }));
   hold("save_notes_document");
-  await user.click(await screen.findByRole("tab", { name: "My thoughts" }));
-  await screen.findByRole("textbox", { name: "My thoughts" });
+  await user.click(await screen.findByRole("tab", { name: "My notes" }));
+  await screen.findByRole("textbox", { name: "My notes" });
   await write("Slow");
   await user.click(button("Stop Recording"));
   await waitFor(() => expect(useNav.getState().route.name).toBe("transcript"));

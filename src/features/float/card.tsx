@@ -13,6 +13,8 @@ interface CardProps {
   title: string;
   pointed: string | null;
   onHeight: (height: number) => void;
+  /** Forgets the dictation unless something else is meant. */
+  onClose?: () => void;
   children?: ReactNode;
   /** What can be done, at the end. */
   actions: ReactNode;
@@ -20,8 +22,10 @@ interface CardProps {
 
 const CLOSE = "Close";
 
+const dismiss = () => tell(dictation.dismiss());
+
 /** A small card in place of the bar, for what a person has to see. */
-export function Card({ place, icon, title, pointed, onHeight, children, actions }: CardProps) {
+export function Card({ place, icon, title, pointed, onHeight, onClose = dismiss, children, actions }: CardProps) {
   const card = useRef<HTMLElement>(null);
   useLayoutEffect(() => onHeight(card.current?.offsetHeight ?? 0));
   return (
@@ -38,7 +42,7 @@ export function Card({ place, icon, title, pointed, onHeight, children, actions 
         <h1 className="min-w-0 flex-1 font-medium break-words">
           <span role="status">{title}</span>
         </h1>
-        <BarButton label={CLOSE} pointed={pointed === CLOSE} onPress={() => tell(dictation.dismiss())} className="-mt-0.5">
+        <BarButton label={CLOSE} pointed={pointed === CLOSE} onPress={onClose} className="-mt-0.5">
           <X strokeWidth={2.5} />
         </BarButton>
       </header>

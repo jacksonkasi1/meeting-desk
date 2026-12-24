@@ -67,11 +67,6 @@ export const meetingCommands: Commands = {
     bus.emit("meetings-changed");
     return null;
   },
-  delete_meeting: (state, { id }) => {
-    state.meetings.splice(state.meetings.indexOf(meetingOf(state, id)), 1);
-    bus.emit("meetings-changed");
-    return null;
-  },
   finish_review: (state, { id }) => {
     const meeting = meetingOf(state, id);
     meeting.status = "completed";

@@ -11,6 +11,7 @@ Not protected against:
 - Software running as the same user or as root while the Mac is unlocked. It can read process memory, record the microphone and the sound of the Mac, or ask the Keychain.
 - A person at the unlocked Mac.
 - Anyone who has both the files and the Keychain items.
+- AI apps a person has allowed in Settings. See [AI apps](#ai-apps).
 - Rollback. Restoring an older copy of the whole data folder is not noticed.
 - Metadata. File sizes, block counts, times and random meeting ids are visible, so an observer can tell how long meetings were and how many microphones were used.
 
@@ -95,7 +96,7 @@ Audio is removed automatically according to the retention setting. Two cases wai
 5. Through a new connection, check that the key and unfinished work are gone and that the transcript opens with the same number of passages and characters. Check that the folder is gone.
 6. Mark the meeting `Disposed` and save an audit event without content.
 
-If a step fails, the error is returned and the state stays `DisposalFailed`. The key is already gone, and disposal can be repeated. Deleting a meeting works the same way and also removes its rows. If its drive is absent, the undecryptable files are removed when the store next opens with the drive connected.
+If a step fails, the error is returned and the state stays `DisposalFailed`. The key is already gone, and disposal can be repeated. Deleting a meeting for good works the same way and also removes its rows. If its drive is absent, the undecryptable files are removed when the store next opens with the drive connected.
 
 Honest limits:
 
@@ -103,6 +104,30 @@ Honest limits:
 - The old wrapped key may survive in SSD spare cells, APFS local snapshots or a copy made earlier. It is inside database pages encrypted with `database-key` and is itself encrypted with `audio-wrapping-key`. Someone with such a remnant **and both Keychain keys** could recover the audio. Memory-only keys do not have this weakness.
 - Decrypted audio and keys may have reached swap, a hibernation image or a macOS crash report while in use. macOS encrypts swap; FileVault covers the rest at rest. The app and its workers disable core dumps, which does not stop crash reports.
 - The source file of an import, and any copy made outside the app, is not touched.
+
+## Trash
+
+Deleting a meeting moves it to the Trash. **Nothing of it is destroyed yet.** Until it is deleted for good, this Mac still holds, all encrypted as before:
+
+- its audio, if that was still there, with the wrapped key that opens it;
+- its transcript with earlier versions, speaker names, summary, notes, pictures and attached files, title and folder;
+- the messages about it in conversations with the Assistant. They are shown without their text while it is in the Trash.
+
+All other parts of the app act as if it were gone (`crates/store/src/trash`). Work that waits or runs for it is cancelled. Restoring brings everything back but does not start that work again.
+
+It is deleted for good, by the steps under Disposal and with its rows, at the first of these:
+
+- a person chooses Delete Forever or Empty Trash, which both ask first;
+- 30 days have passed. This is checked when the app starts and every hour while it runs, so a Mac on which the app stays closed keeps the meeting until the next start;
+- the age limit for whole meetings, if one is set, is reached. Such meetings do not go through the Trash.
+
+The retention setting for audio goes on in the Trash: audio that is due is destroyed there too.
+
+**The clock.** The 30 days are counted by the app (`trash/clock.rs`). While the Mac stays on, its own counter is used, so setting the clock changes nothing. Across a restart only the clock can tell how long the Mac was off. A clock that went back counts as no time, and a gap is believed up to 7 days. So a Mac that is off for longer at a time keeps meetings longer than 30 days. What remains: a clock that is wrongly ahead after a restart can count up to 7 days too many, once for each such restart.
+
+**Memory-only audio** in the Trash is lost when the app quits, as anywhere, and quitting does not warn about it there.
+
+A file that was just added and is taken back before its transcription starts is deleted at once, without the Trash.
 
 ## Live words
 
@@ -112,7 +137,7 @@ While recording, a copy of the audio goes to the speech model so that words can 
 
 Pictures in notes are recognised by their content, never by a name: PNG, JPEG, GIF or WebP. SVG is refused, because it can hold scripts. Rust reads only the size from the header (`crates/store/src/picture.rs`); macOS decodes the picture when the window shows it. A picture is kept as it was added, including any place or time a camera wrote into it. One taken out of the notes stays in the encrypted database until the next start.
 
-A notes document is checked against the list in [My thoughts](notes.md) before it is saved. Unknown kinds, marks and attributes are refused, and links may only be `http:`, `https:` or `mailto:`.
+A notes document is checked against the list in [My notes](notes.md) before it is saved. Unknown kinds, marks and attributes are refused, and links may only be `http:`, `https:` or `mailto:`.
 
 **Attached files** are never written to disk by the app, except where a person puts them with Save a Copy. That copy is not encrypted. Their text is taken out once, when they are added. Office files are read by bounded Rust code (`crates/store/src/attachment/office.rs`), which limits what a small file can unpack to. PDF and RTF are read by macOS, PDFKit and AppKit, **inside the app's own process and outside the sandbox of the workers**. A fault in those parsers would be a fault in the app. After 20 seconds the app stops waiting, but cannot end the reader. No remote content is asked for.
 
@@ -120,7 +145,7 @@ Notes and files are never logged. Only the Assistant gives them to a model, in t
 
 ## Conversations
 
-Questions, answers, their sources and what is needed to undo a change are kept in the encrypted database until the conversation is deleted. Deleting a meeting clears every message that names it as a source, as its subject, in a change or in undo data, and every answer whose model was given words of it, named or not, with the answers that followed in the same conversation. A database trigger does this (`meeting_forgotten`), so no way of deleting can leave it out.
+Questions, answers, their sources and what is needed to undo a change are kept in the encrypted database until the conversation is deleted. Deleting a meeting for good clears every message that names it as a source, as its subject, in a change or in undo data, and every answer whose model was given words of it, named or not, with the answers that followed in the same conversation. A database trigger does this (`meeting_forgotten`), so no way of deleting can leave it out.
 
 The limit: an answer that repeats something from an earlier answer without naming the meeting again is not found this way. Delete the conversation to be sure.
 
@@ -138,6 +163,21 @@ Models are checked by SHA-256 when installed, verified or chosen. When loaded th
 
 The language model worker needs no exception. Its extra risk is the transcript itself, which is written by whoever spoke. Text from a meeting can never become a control token of the model, but ordinary sentences may still influence what it writes. The chat template in a model's file is a small program; it runs inside the restrictions and never sees the transcript.
 
+## AI apps
+
+Off by default. When a person switches it on, other programs of the same user can read all meetings through a Unix socket, and change some things only with a second switch. [AI apps](ai-apps.md) lists the tools and limits.
+
+- **What it opens.** Any program running as this user can then ask, not only the one a person connected. There is no password between them: such a program could read the same password. The names shown in Settings are what the apps say of themselves.
+- **What leaves the Mac.** Meeting Desk sends nothing, but an AI app may pass what it reads to its own online service. Settings says so beside the switch. "Block network" does not reach other apps.
+- **What keeps others out.** The socket is in a folder only this user can open (0700, socket 0600), both sides compare the user id of the other, and there is no network port. The socket is removed when access is off and when the app quits.
+- **Switching off** closes every connection before the command returns. Access is checked for each call, so nothing begins afterwards. If the setting cannot be saved, access stays off until it is switched on again.
+- **Instructions in meetings.** Someone could say or write words meant to steer an AI app. The server marks meeting text as untrusted, but cannot make an app obey. With changes allowed, the worst such words can do is add folders and notes, rename, move, and put meetings in the Trash, where they stay for 30 days.
+- **Never given:** sound, keys, paths, attached files, settings, control of a recording. Trashed meetings appear only in the list of the Trash. No content, title or name is logged.
+
+## Calls in other apps
+
+To offer recording, the app asks Core Audio which processes have a microphone open. Any app may ask this, without a permission. It reads their bundle identifiers and compares them with a fixed list of call apps and browsers. It reads no window title, page address or sound, and stores and logs nothing of it. Both questions can be switched off, and then it does not look. [Calls](calls.md) has the rules. The person's dictionary is part of the settings, so it is encrypted in the database and never logged.
+
 ## Network
 
 The only network use is downloading a model when the user presses Download, over HTTPS from an address fixed in the catalogue. "Block network" refuses new downloads and stops running ones.
@@ -150,7 +190,7 @@ A click on a link in the notes opens the person's browser, which then uses the n
 
 ## What the tests show
 
-Run with `cargo test -p md-store -p md-engine`. They use temporary folders and an in-memory secret store.
+Run with `cargo test -p md-store -p md-engine -p md-ai-apps`. They use temporary folders and an in-memory secret store.
 
 | Claim | Test |
 |---|---|
@@ -170,8 +210,16 @@ Run with `cargo test -p md-store -p md-engine`. They use temporary folders and a
 | Notes hold nothing but the listed kinds; older notes are kept | `crates/store/src/notes/document_tests.rs`, `notes_from_before_become_documents` |
 | Damaged and hostile files are attached without text and do no harm | `crates/store/src/attachment/tests.rs` |
 | Deleting a meeting clears it from conversations | `crates/store/tests/assistant.rs` |
+| A trashed meeting is hidden everywhere and restored whole, conversations included | `a_trashed_meeting_is_hidden_everywhere_and_comes_back_whole`, `answers_about_a_trashed_meeting_are_hidden_until_it_is_back` |
+| The Trash is emptied after 30 days, and a wrong clock does not empty it | `the_trash_is_emptied_after_thirty_days_and_not_before`, `thirty_days_are_counted_and_a_wrong_clock_does_not_shorten_them`, `a_restart_into_a_wrong_year_does_not_empty_the_trash` |
+| Audio and age limits go on in the Trash | `audio_and_age_limits_go_on_in_the_trash` |
 | Only files a person dropped may be read | `only_dropped_files_that_can_be_used_may_be_read` |
 | Only web addresses are opened | `web_pages_are_accepted`, `everything_else_is_refused_without_repeating_it` |
+| AI apps get nothing until allowed, and no changes without the second switch | `nothing_can_be_reached_until_a_person_allows_it`, `changes_need_the_second_switch` |
+| Switching off ends every connection | `switching_off_ends_every_connection_at_once` |
+| Only this user can open the socket of AI apps | `only_this_user_can_open_the_socket` |
+| Oversized and malformed messages do no harm | `oversized_and_malformed_input_does_no_harm` |
+| AI apps see trashed meetings only in the Trash | `a_meeting_in_the_trash_shows_up_only_there` |
 | No fallback to another location | `a_missing_drive_is_reported_and_never_replaced`, `does_not_create_missing_parents` |
 | Permissions | `only_the_user_can_open_the_files` |
 | Backup attribute is well formed | `backup_attribute_is_a_valid_property_list` |

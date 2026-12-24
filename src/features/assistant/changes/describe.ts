@@ -68,9 +68,9 @@ function libraryTitle(changes: { newTitle: string | null; newFolder: string | nu
 }
 
 function notesTitle({ before, markdown, spot }: Extract<Change, { kind: "notes" }>): string {
-  if (!markdown.trim()) return "Remove from my thoughts";
-  if (before.trim() || spot.kind === "replace") return "Change my thoughts";
-  return "Add to my thoughts";
+  if (!markdown.trim()) return "Remove from my notes";
+  if (before.trim() || spot.kind === "replace") return "Change my notes";
+  return "Add to my notes";
 }
 
 export function placeLabel(place: AppPlace): string {

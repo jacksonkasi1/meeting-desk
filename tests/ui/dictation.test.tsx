@@ -12,7 +12,7 @@ import { backend } from "./mock/backend";
 import { bus } from "./mock/bus";
 import { button, editor, lines, openNotes, page, press, write } from "./notes-editor";
 
-const NAME = "Dictate into my thoughts";
+const NAME = "Dictate into my notes";
 const FINISH = "Finish dictation";
 const bar = () => screen.queryByRole("group", { name: "Dictation" });
 const emit = (event: string, payload: unknown) => act(async () => bus.emit(event, payload));

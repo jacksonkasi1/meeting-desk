@@ -35,6 +35,8 @@ struct Memory {
     /// Milliseconds of each stretch that was read in full.
     finals: Mutex<Vec<usize>>,
     languages: Mutex<Vec<Option<String>>>,
+    /// The names of the last reading.
+    hints: Mutex<Vec<String>>,
     installed: Mutex<Vec<ModelDescriptor>>,
     /// The one unfinished line of a model that follows speech.
     follows: AtomicBool,
@@ -119,6 +121,7 @@ impl SpeechToTextProvider for Speech {
         }
         self.0.read.fetch_add(1, Ordering::SeqCst);
         lock(&self.0.languages).push(options.language.clone());
+        *lock(&self.0.hints) = options.hints.clone();
         if !options.draft {
             lock(&self.0.finals).push(pcm.len() / 16);
         }
@@ -637,6 +640,21 @@ fn each_line_has_a_language_of_its_own() {
     asked.dedup();
     let asked: Vec<_> = asked.iter().map(|l| l.as_deref().unwrap()).collect();
     assert_eq!(asked, ["en", "ta", "en"]);
+}
+
+#[test]
+fn models_are_told_the_words_of_the_dictionary() {
+    let desk = Desk::new();
+    desk.settings(|s| {
+        s.dictionary = vec![DictionaryWord {
+            heard: String::new(),
+            write: "Exa Project".into(),
+        }]
+    });
+    desk.start();
+    desk.hear(2000, 5000);
+    desk.finish();
+    assert_eq!(*lock(&desk.memory.hints), ["Exa Project"]);
 }
 
 #[test]

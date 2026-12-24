@@ -1,4 +1,4 @@
-import { ChevronLeft, Ellipsis } from "lucide-react";
+import { Ellipsis } from "lucide-react";
 import { useState } from "react";
 import { InlineName } from "@/components/inline-name";
 import { ActionMenu } from "@/components/ui/action-menu";
@@ -6,31 +6,28 @@ import { IconButton } from "@/components/ui/icon-button";
 import { api } from "@/services/api";
 import type { Folder } from "@/types";
 import { folderActions } from "./folder-actions";
-import { DeleteFolder, type FolderQuestion } from "./folder-dialogs";
+import { FolderDialogs, type FolderQuestion } from "./folder-dialogs";
+import { FolderGlyph } from "./folder-glyph";
 
-/** The name of the open folder, with the way back to the others. */
+/** The title of the page of a folder, with what can be done with it. */
 export function FolderHeading({ folder, onLeave }: { folder: Folder; onLeave: () => void }) {
   const [asking, setAsking] = useState<FolderQuestion | null>(null);
   const close = () => setAsking(null);
   return (
-    <div className="mb-3 -ml-2 flex items-center gap-1">
-      <IconButton label="All folders" onClick={onLeave}>
-        <ChevronLeft />
-      </IconButton>
+    <div className="flex min-w-0 items-center gap-2.5">
+      <FolderGlyph folder={folder} className="size-5" />
       {asking === "rename" ? (
-        <div className="min-w-0 flex-1 px-1.5">
-          <InlineName
-            label="Folder name"
-            value={folder.name}
-            onSave={(name) => api.renameFolder(folder.id, name)}
-            onClose={close}
-            className="text-heading"
-          />
-        </div>
+        <InlineName
+          label="Folder name"
+          value={folder.name}
+          onSave={(name) => api.renameFolder(folder.id, name)}
+          onClose={close}
+          className="text-title font-semibold"
+        />
       ) : (
-        <h2 onDoubleClick={() => setAsking("rename")} className="min-w-0 truncate text-heading font-semibold">
+        <h1 onDoubleClick={() => setAsking("rename")} className="min-w-0 truncate text-title font-semibold tracking-tight">
           {folder.name}
-        </h2>
+        </h1>
       )}
       <ActionMenu
         align="start"
@@ -41,7 +38,7 @@ export function FolderHeading({ folder, onLeave }: { folder: Folder; onLeave: ()
           </IconButton>
         }
       />
-      {asking === "delete" && <DeleteFolder folder={folder} onDeleted={onLeave} onClose={close} />}
+      <FolderDialogs asking={asking} folder={folder} onDeleted={onLeave} onClose={close} />
     </div>
   );
 }

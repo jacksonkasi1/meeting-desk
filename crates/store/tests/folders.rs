@@ -145,3 +145,27 @@ fn an_overview_tells_who_spoke_and_where_the_audio_is() {
         ErrorCode::NotFound
     );
 }
+
+#[test]
+fn a_folder_keeps_the_look_a_person_gave_it() {
+    let f = Fixture::new();
+    let id = f.store.create_folder("Board").unwrap().id;
+    let look = |f: &Fixture| {
+        let folder = f.store.folders().unwrap().remove(0);
+        (folder.icon, folder.color)
+    };
+    assert_eq!(look(&f), (FolderIcon::Folder, FolderColor::Gray));
+    f.store
+        .set_folder_look(&id, FolderIcon::Rocket, FolderColor::Teal)
+        .unwrap();
+    f.store.rename_folder(&id, "Launch").unwrap();
+    let f = f.reopen();
+    assert_eq!(look(&f), (FolderIcon::Rocket, FolderColor::Teal));
+    let gone = f
+        .store
+        .set_folder_look("nope", FolderIcon::Star, FolderColor::Red);
+    assert_eq!(code(gone), ErrorCode::NotFound);
+    // Other names cannot even be asked for.
+    assert!(serde_json::from_str::<FolderIcon>("\"skull\"").is_err());
+    assert!(serde_json::from_str::<FolderColor>("\"#fff\"").is_err());
+}

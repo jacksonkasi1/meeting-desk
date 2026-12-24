@@ -4,6 +4,7 @@ import { QueueScreen } from "@/features/queue/queue-screen";
 import { RecordingScreen } from "@/features/recording/recording-screen";
 import { SettingsScreen } from "@/features/settings/settings-screen";
 import { TranscriptScreen } from "@/features/transcript/transcript-screen";
+import { TrashScreen } from "@/features/trash/trash-screen";
 import { useNav } from "@/stores/nav";
 
 export function Screen() {
@@ -19,6 +20,8 @@ export function Screen() {
       return null; // It has a place of its own beside the screens.
     case "queue":
       return <QueueScreen />;
+    case "trash":
+      return <TrashScreen />;
     case "models":
       return <ModelsScreen show={route.show} />;
     case "settings":

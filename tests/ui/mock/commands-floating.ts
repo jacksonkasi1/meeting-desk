@@ -21,6 +21,7 @@ export const makeFloatStatus = (): FloatStatus => ({
   place: "bottom",
   dictation: { phase: "idle" },
   recording: null,
+  call: null,
   shortcuts: [
     { action: "dictate", label: "⌥", problem: null },
     { action: "notetaker", label: "⌥M", problem: null },

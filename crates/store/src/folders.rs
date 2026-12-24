@@ -1,12 +1,13 @@
 //! Folders the user sorts meetings into, and what can be told about a
 //! meeting without opening it.
 
+use crate::db::{name_of, named};
 use crate::error::{disposed, invalid, state, R};
 use crate::meetings::{found, load};
 use crate::search::fold;
 use crate::store::now_ms;
 use crate::Store;
-use md_types::{ErrorCode, Folder, Meeting, MeetingOverview, Result};
+use md_types::{ErrorCode, Folder, FolderColor, FolderIcon, Meeting, MeetingOverview, Result};
 use rusqlite::{Connection, OptionalExtension};
 use std::path::PathBuf;
 use uuid::Uuid;
@@ -15,13 +16,18 @@ const MAX_FOLDER_NAME: usize = 80;
 /// Characters of transcript or summary in an overview.
 const OPENING: usize = 300;
 
-const COLUMNS: &str = "f.id, f.name, (SELECT count(*) FROM meetings m WHERE m.folder_id = f.id)";
+/// Without those in the Trash.
+const COLUMNS: &str = "f.id, f.name,
+    (SELECT count(*) FROM meetings m WHERE m.folder_id = f.id AND m.trashed_at_ms IS NULL),
+    f.icon, f.color";
 
 fn from_row(r: &rusqlite::Row) -> rusqlite::Result<Folder> {
     Ok(Folder {
         id: r.get(0)?,
         name: r.get(1)?,
         meeting_count: r.get(2)?,
+        icon: named(r, 3)?,
+        color: named(r, 4)?,
     })
 }
 
@@ -98,11 +104,19 @@ impl Store {
             id,
             name,
             meeting_count: 0,
+            icon: FolderIcon::default(),
+            color: FolderColor::default(),
         })
     }
 
     pub fn rename_folder(&self, id: &str, name: &str) -> Result<()> {
         self.0.write(|tx| rename(tx, id, name))
+    }
+
+    pub fn set_folder_look(&self, id: &str, icon: FolderIcon, color: FolderColor) -> Result<()> {
+        let sql = "UPDATE folders SET icon = ?2, color = ?3 WHERE id = ?1";
+        self.0
+            .write(|tx| found(tx.execute(sql, (id, name_of(&icon), name_of(&color)))?))
     }
 
     /// Its meetings stay, without a folder.
@@ -166,7 +180,7 @@ impl Store {
             return Err(disposed());
         }
         let root: Option<String> = self.0.read(|db| {
-            let sql = "SELECT audio_root FROM meetings WHERE id = ?1";
+            let sql = "SELECT audio_root FROM meetings WHERE id = ?1 AND trashed_at_ms IS NULL";
             Ok(db.query_row(sql, [meeting_id], |r| r.get(0))?)
         })?;
         Ok(self.audio_root(root.as_deref()).join(meeting_id))

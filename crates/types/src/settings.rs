@@ -1,4 +1,6 @@
-use crate::{FloatingSettings, TrackSource, WritingSettings};
+use crate::{
+    AiAppsAccess, CallReminders, DictionaryWord, FloatingSettings, TrackSource, WritingSettings,
+};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -76,6 +78,10 @@ pub struct Settings {
     pub floating: FloatingSettings,
     /// For dictated words, wherever they go.
     pub writing: WritingSettings,
+    /// The user's own words, for dictation and new transcripts.
+    pub dictionary: Vec<DictionaryWord>,
+    pub call_reminders: CallReminders,
+    pub ai_apps: AiAppsAccess,
 }
 
 impl Default for Settings {
@@ -105,6 +111,9 @@ impl Default for Settings {
             storage_path: None,
             floating: FloatingSettings::default(),
             writing: WritingSettings::default(),
+            dictionary: vec![],
+            call_reminders: CallReminders::default(),
+            ai_apps: AiAppsAccess::default(),
         }
     }
 }

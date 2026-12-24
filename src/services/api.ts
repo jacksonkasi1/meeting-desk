@@ -1,16 +1,21 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listenHere } from "@/services/listen";
 import type {
+  AiAppsAccess,
+  AiAppsInfo,
   AppError,
   AssistantAsk,
   AssistantChange,
   AssistantWriting,
+  CallNotice,
   ChangeState,
   Conversation,
   ConversationInfo,
   Dragged,
   Dropped,
   Folder,
+  FolderColor,
+  FolderIcon,
   InputDevice,
   Job,
   LiveTranscript,
@@ -37,6 +42,7 @@ import type {
   Transcript,
   TranscriptVersion,
   TranscriptVersionInfo,
+  TrashedMeeting,
 } from "@/types";
 
 /** Commands reject with AppError; anything else is a fault in the bridge. */
@@ -64,7 +70,14 @@ export const api = {
   // Meetings
   listMeetings: (query: MeetingQuery) => call<MeetingListItem[]>("list_meetings", { query }),
   renameMeeting: (id: string, title: string) => call<unknown>("rename_meeting", { id, title }),
-  deleteMeeting: (id: string) => call<unknown>("delete_meeting", { id }),
+  /** Not deleted yet: it can be restored for 30 days. */
+  trashMeeting: (id: string) => call<unknown>("trash_meeting", { id }),
+  listTrash: () => call<TrashedMeeting[]>("list_trash"),
+  restoreMeeting: (id: string) => call<Meeting>("restore_meeting", { id }),
+  /** Deletes these for good, if they are in the Trash. */
+  deleteTrashed: (ids: string[]) => call<unknown>("delete_trashed", { ids }),
+  /** Deletes a file that was just added, for good. False if it is being transcribed already. */
+  takeBackImport: (id: string) => call<boolean>("take_back_import", { id }),
   finishReview: (id: string) => call<Meeting>("finish_review", { id }),
 
   meetingOverview: (id: string) => call<MeetingOverview>("meeting_overview", { id }),
@@ -74,6 +87,8 @@ export const api = {
   listFolders: () => call<Folder[]>("list_folders"),
   createFolder: (name: string) => call<Folder>("create_folder", { name }),
   renameFolder: (id: string, name: string) => call<unknown>("rename_folder", { id, name }),
+  setFolderLook: (id: string, icon: FolderIcon, color: FolderColor) =>
+    call<unknown>("set_folder_look", { id, icon, color }),
   deleteFolder: (id: string) => call<unknown>("delete_folder", { id }),
   setMeetingFolder: (meetingId: string, folderId: string | null) =>
     call<unknown>("set_meeting_folder", { meetingId, folderId }),
@@ -103,6 +118,8 @@ export const api = {
   /** Null when there is none. Kept in memory until the final transcript is saved. */
   liveTranscript: (meetingId: string) =>
     call<LiveTranscript | null>("live_transcript", { meetingId }),
+  callNotice: () => call<CallNotice | null>("call_notice"),
+  answerCallNotice: (id: number, yes: boolean) => call<unknown>("answer_call_notice", { id, yes }),
   earlyNotices: () => call<AppError[]>("early_notices"),
   recordingStatus: () => call<RecordingStatus | null>("recording_status"),
 
@@ -223,6 +240,9 @@ export const api = {
   getSettings: () => call<Settings>("get_settings"),
   updateSettings: (settings: Settings) => call<Settings>("update_settings", { settings }),
   systemInfo: () => call<SystemInfo>("system_info"),
+  aiAppsInfo: () => call<AiAppsInfo>("ai_apps_info"),
+  /** Not part of `updateSettings`, which leaves it as it is. */
+  setAiAppsAccess: (access: AiAppsAccess) => call<Settings>("set_ai_apps_access", { access }),
   chooseStorageFolder: () => call<Settings | null>("choose_storage_folder"),
 };
 
@@ -231,6 +251,8 @@ export interface AppEvents {
   "jobs-changed": null;
   "models-changed": null;
   "settings-changed": null;
+  /** An AI app has connected, given its name or gone. */
+  "ai-apps-changed": null;
   "summaries-changed": null;
   /** The id of a conversation in which something other than text changed. */
   "assistant-changed": string;
@@ -242,6 +264,8 @@ export interface AppEvents {
   /** `lines` holds only the changes; see `mergeLines`. */
   "live-transcript": LiveTranscript;
   notice: AppError;
+  /** Null once it is answered or no longer asked. */
+  "call-notice": CallNotice | null;
   navigate: string;
   "quick-notes-changed": null;
   /** To a small window: it is shown, for the first time or again. */
@@ -259,6 +283,7 @@ export type ChangeEvent =
   | "jobs-changed"
   | "models-changed"
   | "settings-changed"
+  | "ai-apps-changed"
   | "summaries-changed"
   | "quick-notes-changed";
 

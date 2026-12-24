@@ -3,6 +3,7 @@
 use super::{audio, cancelled, words, Engine};
 use crate::protocol::{LoadSpec, Response, Task};
 use md_types::{AppError, ErrorCode, Result, SpeechSegment, TranscribeOptions, SAMPLE_RATE};
+use md_worker_core::hints;
 use serde::Deserialize;
 use serde_json::Value;
 use std::ffi::{c_int, c_void};
@@ -239,7 +240,10 @@ impl Whisper {
         } else {
             FULL_CONTEXT
         };
-        self.decode(pcm, &samples, language, context)
+        let hints = hints::usable(&request.hints);
+        let mut found = self.decode(pcm, &samples, language, context, &hints)?;
+        found.retain(|s| !hints::is_echo(&s.text, &hints));
+        Ok(found)
     }
 
     fn decode(
@@ -248,9 +252,13 @@ impl Whisper {
         samples: &[f32],
         language: &'static str,
         audio_context: c_int,
+        hints: &[String],
     ) -> Result<Vec<SpeechSegment>> {
         let mut parameters = self.parameters(language);
         parameters.set_audio_ctx(audio_context);
+        if !hints.is_empty() {
+            parameters.set_initial_prompt(&hints::joined(hints));
+        }
         self.state.full(parameters, samples).map_err(failed)?;
         let crowded = self.state.as_iter().any(|s| s.n_tokens() >= CROWDED);
         if crowded && pcm.len() >= 2 * MIN_SPLIT {
@@ -259,11 +267,16 @@ impl Whisper {
             // would be lost or repeated.
             let cut = audio::quietest(pcm, pcm.len() / 3, pcm.len() * 2 / 3);
             let (first, second) = pcm.split_at(cut);
-            let mut segments = self.decode(first, &self::samples(first), language, FULL_CONTEXT)?;
+            let mut segments =
+                self.decode(first, &self::samples(first), language, FULL_CONTEXT, hints)?;
             let offset = milliseconds(cut);
-            for mut segment in
-                self.decode(second, &self::samples(second), language, FULL_CONTEXT)?
-            {
+            for mut segment in self.decode(
+                second,
+                &self::samples(second),
+                language,
+                FULL_CONTEXT,
+                hints,
+            )? {
                 segment.start_ms += offset;
                 segment.end_ms += offset;
                 for word in &mut segment.words {

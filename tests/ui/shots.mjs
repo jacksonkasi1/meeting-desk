@@ -35,6 +35,8 @@ const mock = (page, change) => page.evaluate(`(async () => {
   ${change}
 })()`);
 const importing = (page) => mock(page, `
+  // The files wait a moment before they are added.
+  for (let i = 0; i < 60 && backend.state.jobs.filter((j) => j.meetingTitle.startsWith("Interview")).length < 2; i++) await new Promise((r) => setTimeout(r, 100));
   const jobs = backend.state.jobs.filter((j) => j.meetingTitle.startsWith("Interview"));
   Object.assign(jobs[0], { state: "completed" });
   Object.assign(backend.state.meetings.find((m) => m.id === jobs[0].meetingId), { status: "ready" });
@@ -49,14 +51,14 @@ const failImports = (page) => mock(page, `
     return invoke(command, args);
   };`);
 const ask = (p) => p.keyboard.press("Meta+j");
-const notes = (page) => page.getByRole("tab", { name: "My thoughts" }).click();
+const notes = (page) => page.getByRole("tab", { name: "My notes" }).click();
 const live = async (page) => {
   await button(page, /Board preparation/);
   await page.waitForTimeout(800);
 };
 const unsaved = async (page) => {
   await mock(page, `backend.failNext("save_notes_document", { code: "disk_full", message: "The disk is full.", action: null });`);
-  await page.getByRole("textbox", { name: "My thoughts", exact: true }).click();
+  await page.getByRole("textbox", { name: "My notes", exact: true }).click();
   await page.keyboard.press("Meta+ArrowDown");
   await page.keyboard.type(" and more");
   await page.waitForTimeout(700);
@@ -96,13 +98,19 @@ const beside = async (page) => {
 /** More than fits: the hidden words of a long talk once made the window taller. */
 const longTalk = async (page) => {
   for (let i = 0; i < 4; i += 1) {
-    await page.getByLabel("Ask the Assistant").fill("What did I miss?");
+    await page.getByRole("textbox", { name: "Ask the Assistant" }).fill("What did I miss?");
     await page.keyboard.press("Enter");
     await page.getByRole("button", { name: "Stop", exact: true }).last().waitFor();
     await page.getByRole("button", { name: "Send" }).waitFor();
   }
 };
 
+const trashed = [
+  ...["Incident review", "Weekly operations sync"].flatMap((name) => [
+    (p) => rowMenu(p, name), (p) => item(p, "Delete"), (p) => button(p, "Delete Meeting"), (p) => p.waitForTimeout(300),
+  ]),
+  (p) => nav(p, "Trash"),
+];
 export const SHOTS = {
   "01-meetings": {},
   "02-meetings-empty": { scenario: "empty" },
@@ -127,14 +135,20 @@ export const SHOTS = {
     await p.waitForTimeout(400);
   } },
   "07e-meetings-folder-menu": { act: (p) => button(p, /is in Risk committee/) },
-  "07f-folders": { act: (p) => p.getByRole("tab", { name: "Folders" }).click() },
+  "07f-search": { act: async (p) => {
+    await p.keyboard.press("Meta+k");
+    await p.waitForTimeout(300);
+  } },
+  "07o-search-found": { act: async (p) => {
+    await p.keyboard.press("Meta+k");
+    await p.keyboard.type("ri");
+    await p.waitForTimeout(400);
+  } },
   "07g-folder": { act: async (p) => {
-    await p.getByRole("tab", { name: "Folders" }).click();
-    await button(p, "Risk committee");
+    await nav(p, "Risk committee");
   } },
   "07h-folder-empty": { act: async (p) => {
-    await p.getByRole("tab", { name: "Folders" }).click();
-    await button(p, "Hiring");
+    await nav(p, "Hiring");
   } },
   "07i-details": { act: then((p) => rowMenu(p, "Weekly operations sync"), (p) => item(p, "Details")) },
   "07j-sidebar-small": { scenario: "live", act: (p) => button(p, "Hide sidebar") },
@@ -142,10 +156,13 @@ export const SHOTS = {
     for (const name of ["Weekly operations sync", "Incident review"]) await p.getByRole("checkbox", { name: `Select ${name}` }).click();
   } },
   "07l-meetings-context": { act: (p) => p.getByRole("button", { name: "Incident review", exact: true }).click({ button: "right" }) },
-  "07m-preview-hidden": { act: (p) => button(p, "Hide preview") },
+  "07m-preview": { act: (p) => button(p, "Show preview") },
+  "07p-folder-look": { act: async (p) => {
+    await p.getByRole("navigation").getByRole("button", { name: "Risk committee", exact: true }).click({ button: "right" });
+    await item(p, "Icon and Color…");
+  } },
   "07n-folder-rename": { act: async (p) => {
-    await p.getByRole("tab", { name: "Folders" }).click();
-    await p.getByRole("button", { name: "Risk committee", exact: true }).focus();
+    await p.getByRole("navigation").getByRole("button", { name: "Risk committee", exact: true }).focus();
     await p.keyboard.press("F2");
   } },
   "08-boot-error": { scenario: "boot-error" },
@@ -277,7 +294,7 @@ export const SHOTS = {
   "55b-summarise-all-running": { scenario: "summaries-running" },
   "56-assistant": { scenario: "assistant-empty", act: then(review, ask) },
   "56b-assistant-changes": { scenario: "assistant-changes", act: then(review, ask, (p) => button(p, "Conversations"), (p) => button(p, "Tidy this meeting")) },
-  "56c-assistant-page": { scenario: "assistant", act: then((p) => nav(p, "Assistant"), (p) => button(p, "What was decided?")) },
+  "56c-assistant-page": { scenario: "assistant", act: then((p) => nav(p, "Ask"), (p) => button(p, "What was decided?")) },
   "58-drop": { act: (p) => emit(p, "files-drag", { kinds: ["audio"], x: 600, y: 300 }) },
   "58b-dropped": { act: then((p) => dropped(p, 14), importing) },
   "58c-dropped-all": { act: then((p) => dropped(p, 14), importing, (p) => button(p, "and 9 more")) },
@@ -294,14 +311,16 @@ export const SHOTS = {
   "59g-notes-recording": { scenario: "notes", act: live },
   "59h-notes-recording-empty": { scenario: "live", act: live },
   "59i-notes-recording-sound": { scenario: "recording", act: (p) => button(p, /Board preparation/) },
-  "59j-notes-dictating": { scenario: "notes", act: then(review, notes, dictate("Dictate into my thoughts")) },
-  "59k-notes-dictating-empty": { act: then(review, notes, dictate("Dictate into my thoughts", 180)) },
-  "59l-notes-dictating-recording": { scenario: "live", act: then(live, notes, dictate("Dictate into my thoughts")) },
-  "59m-notes-dictated": { act: then(review, notes, dictate("Dictate into my thoughts", 1600), dictate("Finish dictation", 1500)) },
-  "59n-notes-dictating-narrow": { scenario: "notes", act: then(review, notes, beside, dictate("Dictate into my thoughts")) },
+  "59j-notes-dictating": { scenario: "notes", act: then(review, notes, dictate("Dictate into my notes")) },
+  "59k-notes-dictating-empty": { act: then(review, notes, dictate("Dictate into my notes", 180)) },
+  "59l-notes-dictating-recording": { scenario: "live", act: then(live, notes, dictate("Dictate into my notes")) },
+  "59m-notes-dictated": { act: then(review, notes, dictate("Dictate into my notes", 1600), dictate("Finish dictation", 1500)) },
+  "59n-notes-dictating-narrow": { scenario: "notes", act: then(review, notes, beside, dictate("Dictate into my notes")) },
   "59o-summary-dictating": { scenario: "summary", act: then(review, dictate("Dictate into the summary")) },
   "60-queue": { act: (p) => nav(p, /^Transcribing/) },
   "61-queue-empty": { scenario: "empty", act: openQueue },
+  "65-trash": { act: then(...trashed) },
+  "66-delete-forever": { act: then(...trashed, (p) => button(p, "Empty Trash…")) },
   "70-models": { act: (p) => nav(p, "AI Models") },
   "71-models-offline": { scenario: "offline", act: model(/^Whisper Small/) },
   "72-models-missing-language": { act: model(/^Parakeet/) },
@@ -322,14 +341,18 @@ export const SHOTS = {
   } },
   "79e-models-summary-details": { act: model(/^Gemma 4 12B/) },
   "80-settings-general": { act: settings("General") },
-  "80b-settings-floating": { act: then(settings("General"), (p) => p.getByText("Type into other apps").scrollIntoViewIfNeeded()) },
-  "80c-settings-shortcut": { act: then(settings("General"), (p) => button(p, /^Notetaker shortcut/), (p) => p.keyboard.press("m")) },
+  "80b-settings-floating": { act: then(settings("Dictation"), (p) => p.getByText("Type into other apps").scrollIntoViewIfNeeded()) },
+  "80c-settings-shortcut": { act: then(settings("Dictation"), (p) => button(p, /^Notetaker shortcut/), (p) => p.keyboard.press("m")) },
   "81-settings-recording": { act: then(settings("Recording"), (p) => button(p, "Test Microphones")) },
   "81b-settings-call-denied": { scenario: "call-denied", act: settings("Recording") },
+  "81d-settings-calls": { act: then(settings("Recording"), (p) => p.getByRole("switch", { name: "Stop without an answer" }).scrollIntoViewIfNeeded()) },
+  "80d-settings-dictionary": { act: then(settings("Dictation"), (p) => button(p, "Add Word")) },
+  "67-call-notice": { act: (p) => emit(p, "call-notice", { id: 1, question: "record", app: "Discord", stopsSoon: false }) },
   "81c-settings-after-meeting": { scenario: "no-summary-model", act: then(settings("Recording"), (p) => p.getByRole("switch", { name: "Name meetings automatically" }).scrollIntoViewIfNeeded()) },
   "82-settings-recording-advanced": { act: then(settings("Recording"), (p) => button(p, "Advanced")) },
   "82b-settings-live-unsupported": { scenario: "live-off", act: settings("Recording") },
   "83-settings-privacy": { act: settings("Privacy") },
+  "88-settings-ai-apps": { act: then(settings("AI apps"), (p) => p.getByRole("switch", { name: "Let AI apps read your meetings" }).click(), (p) => p.waitForTimeout(400)) },
   "84-settings-memory-only": { scenario: "no-model", act: then(settings("Privacy"), (p) => button(p, "Advanced")) },
   "86-settings-disk-missing": { scenario: "disk-missing", act: settings("Privacy") },
   "87-settings-delete": { act: async (p) => {
@@ -342,7 +365,7 @@ export const SHOTS = {
   "91c-beside-summary": { scenario: "summary", act: then(summary, beside) },
   "91d-beside-recording": { scenario: "live", act: then((p) => button(p, /Board preparation/), beside) },
   "91i-beside-recording-long": { scenario: "live", act: then((p) => button(p, /Board preparation/), beside, longTalk) },
-  "91j-beside-thoughts": { scenario: "notes", act: then(live, (p) => p.getByRole("tab", { name: "My thoughts" }).click(), beside) },
+  "91j-beside-thoughts": { scenario: "notes", act: then(live, (p) => p.getByRole("tab", { name: "My notes" }).click(), beside) },
   "91e-beside-models": { act: then((p) => nav(p, "AI Models"), beside) },
   "91f-beside-settings": { act: then(settings("Recording"), beside) },
   "91g-beside-queue": { act: then(openQueue, beside) },

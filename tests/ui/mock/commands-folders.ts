@@ -39,7 +39,7 @@ export const folderCommands: Commands = {
     })),
   create_folder: (state, { name }) => {
     refuseDuplicate(state, name);
-    const folder = { id: `f-${state.folders.length}-${name}`, name };
+    const folder = { id: `f-${state.folders.length}-${name}`, name, icon: "folder", color: "gray" } as const;
     state.folders.push(folder);
     bus.emit("meetings-changed");
     return { ...folder, meetingCount: 0 };
@@ -47,6 +47,11 @@ export const folderCommands: Commands = {
   rename_folder: (state, { id, name }) => {
     refuseDuplicate(state, name, id);
     folderOf(state, id).name = name;
+    bus.emit("meetings-changed");
+    return null;
+  },
+  set_folder_look: (state, { id, icon, color }) => {
+    Object.assign(folderOf(state, id), { icon, color });
     bus.emit("meetings-changed");
     return null;
   },

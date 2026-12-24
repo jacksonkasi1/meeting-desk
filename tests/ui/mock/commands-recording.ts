@@ -46,6 +46,11 @@ export function run(state: State): void {
 }
 
 export const recordingCommands: Commands = {
+  call_notice: () => null,
+  answer_call_notice: () => {
+    bus.emit("call-notice", null);
+    return null;
+  },
   list_input_devices: (state) => state.devices,
   mic_permission: (state) => state.permission,
   request_mic_permission: (state) => (state.permission = "granted"),

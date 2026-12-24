@@ -18,7 +18,7 @@ export function SectionNav<T extends string>({ label, sections, current, onGo }:
           type="button"
           aria-current={id === current ? "location" : undefined}
           onClick={() => onGo(id)}
-          className={cn(TAB, "aria-[current=location]:border-ink aria-[current=location]:text-ink")}
+          className={cn(TAB, "aria-[current=location]:border-accent aria-[current=location]:text-ink")}
         >
           {name}
         </button>

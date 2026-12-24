@@ -12,6 +12,7 @@ mod words;
 
 pub use words::DictationEvent;
 
+use crate::dictionary::Dictionary;
 use crate::live::language::Languages;
 use crate::live::listener::Listener;
 use crate::live::speakers::Speakers;
@@ -235,6 +236,7 @@ impl Listening<'_> {
         let language = self.settings.default_language.clone();
         let mut listener = Listener::new(Speakers::none());
         listener.language = Languages::new(language, self.settings.candidate_languages.clone());
+        listener.language.hints = Dictionary::new(&self.settings.dictionary).hints();
         listener.drafts = self.run.words.are_shown();
 
         self.room.clear(&models.model, quit);

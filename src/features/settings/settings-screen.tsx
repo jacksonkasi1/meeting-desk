@@ -1,25 +1,39 @@
-import { type ComponentType, useLayoutEffect, useRef } from "react";
-import { Page } from "@/components/page";
-import { TabList, TabPanel, TabsRoot } from "@/components/ui/tabs";
+import { AudioLines, Blocks, Lock, Mic, Settings as Gear } from "lucide-react";
+import { type ComponentType, type ReactNode, useLayoutEffect, useRef } from "react";
+import { COLUMN } from "@/components/page";
+import { TabPanel, TabRail, TabsRoot } from "@/components/ui/tabs";
+import { cn } from "@/lib/cn";
 import { go, type SettingsTab } from "@/stores/nav";
 import { useSettings } from "@/stores/settings";
 import type { Settings } from "@/types";
+import { AiAppsSettings } from "./ai-apps";
+import { DictationSettings } from "./dictation-settings";
 import { GeneralSettings } from "./general-settings";
 import type { PanelProps } from "./panel";
 import { PrivacySettings } from "./privacy-settings";
 import { RecordingSettings } from "./recording-settings";
 
-const TABS: { id: SettingsTab; label: string; Panel: ComponentType<PanelProps> }[] = [
-  { id: "general", label: "General", Panel: GeneralSettings },
-  { id: "recording", label: "Recording", Panel: RecordingSettings },
-  { id: "privacy", label: "Privacy & storage", Panel: PrivacySettings },
+interface Section {
+  id: SettingsTab;
+  label: string;
+  icon: ReactNode;
+  Panel: ComponentType<PanelProps>;
+}
+
+const SECTIONS: Section[] = [
+  { id: "general", label: "General", icon: <Gear />, Panel: GeneralSettings },
+  { id: "recording", label: "Recording", icon: <Mic />, Panel: RecordingSettings },
+  { id: "dictation", label: "Dictation", icon: <AudioLines />, Panel: DictationSettings },
+  { id: "privacy", label: "Privacy & storage", icon: <Lock />, Panel: PrivacySettings },
+  { id: "apps", label: "AI apps", icon: <Blocks />, Panel: AiAppsSettings },
 ];
 
+/** The sections down the side, and the chosen one beside them. */
 export function SettingsScreen({ tab }: { tab: SettingsTab }) {
   const settings = useSettings((s) => s.settings);
   const save = useSettings((s) => s.update);
   const body = useRef<HTMLDivElement>(null);
-  // Every tab starts at its top.
+  // Every section starts at its top.
   useLayoutEffect(() => {
     if (body.current) body.current.scrollTop = 0;
   }, [tab]);
@@ -27,21 +41,25 @@ export function SettingsScreen({ tab }: { tab: SettingsTab }) {
   const update = (patch: Partial<Settings>) => void save(patch);
   return (
     <TabsRoot
+      orientation="vertical"
       value={tab}
       onValueChange={(next) => go({ name: "settings", tab: next as SettingsTab })}
-      className="h-full"
+      className="@container h-full"
     >
-      <Page
-        bodyRef={body}
-        title="Settings"
-        header={<TabList label="Settings sections" tabs={TABS} />}
-      >
-        {TABS.map(({ id, Panel }) => (
-          <TabPanel key={id} value={id} className="outline-none">
-            <Panel settings={settings} update={update} />
-          </TabPanel>
-        ))}
-      </Page>
+      <div className={cn(COLUMN, "flex h-full gap-3 pr-0! @2xl:gap-6 @3xl:gap-10")}>
+        <div className="w-9 shrink-0 pt-6 @2xl:w-44">
+          <h1 className="sr-only pb-5 pl-2.5 text-title font-semibold tracking-tight @2xl:not-sr-only @2xl:pb-5 @2xl:pl-2.5">Settings</h1>
+          <TabRail label="Settings sections" tabs={SECTIONS} />
+        </div>
+        <div ref={body} className="gutter min-w-0 flex-1 overflow-y-auto pr-5 pl-1 @xl:pr-8">
+          {SECTIONS.map(({ id, label, Panel }) => (
+            <TabPanel key={id} value={id} className="max-w-settings pt-6 pb-10 outline-none">
+              <h2 className="pb-5 text-title font-semibold tracking-tight">{label}</h2>
+              <Panel settings={settings} update={update} />
+            </TabPanel>
+          ))}
+        </div>
+      </div>
     </TabsRoot>
   );
 }

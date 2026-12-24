@@ -96,11 +96,9 @@ def meetings():
     d.click("Meetings")
     d.wait(lambda: "Board review" in d.text(), 5)
     yield "meetings"
-    d.click("Folders", "[role=tab]")
-    yield "folders"
-    d.click("Board", "main button")
+    d.click("Board", "nav button")
     yield "folder"
-    d.click("All meetings", "[role=tab]")
+    d.click("Meetings", "nav button")
     d.click("Hide sidebar")
     yield "sidebar-hidden"
     d.click("Show sidebar")
@@ -112,7 +110,7 @@ def transcript():
     d.click("Board review", "main button")
     d.wait(lambda: "Speaker 1" in d.text(), 5)
     yield "transcript"
-    d.click("Search", "button")
+    d.click("Find in transcript", "button")
     d.type("Search transcript", "report")
     d.wait(lambda: "1 of" in d.text(), 5, "no search results")
     yield "transcript-search"
@@ -218,7 +216,8 @@ try:
     d.call("transcribe_again", meetingId=board["id"])
     problems += take(while_busy)
     d.call("stop_recording")
-    d.call("delete_meeting", id=recording["meetingId"])
+    d.call("trash_meeting", id=recording["meetingId"])
+    d.call("delete_trashed", ids=[recording["meetingId"]])
     d.wait(transcribed, 240, "not transcribed again")
 
     problems += take(everything)

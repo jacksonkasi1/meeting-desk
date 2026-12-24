@@ -28,7 +28,7 @@ const float = (frame, status, { words, level, point, wait = 700 } = {}) => ({
       const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
       document.documentElement.style.setProperty("background", dark ? "#101214" : "#e8ecf1", "important");
     });
-    await emit(page, "float-status", { form: "rest", place: "bottom", dictation: { phase: "idle" }, recording: null, shortcuts, ...status });
+    await emit(page, "float-status", { form: "rest", place: "bottom", dictation: { phase: "idle" }, recording: null, call: null, shortcuts, ...status });
     await page.waitForTimeout(60);
     if (words) await emit(page, "dictation-words", { id: 1, ...words });
     for (const value of level ?? []) await emit(page, "dictation-level", value);

@@ -54,6 +54,10 @@ pub struct TranscribeOptions {
     /// last bit of accuracy. Models without a quicker way ignore it.
     #[serde(default)]
     pub draft: bool,
+    /// Names that may be said, most important first. Models that cannot use
+    /// them ignore them.
+    #[serde(default)]
+    pub hints: Vec<String>,
 }
 
 pub trait SpeechToTextProvider: ModelProvider {

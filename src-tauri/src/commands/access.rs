@@ -16,6 +16,7 @@ const CONTROL: &[&str] = &[
     "dictation_copy",
     "dictation_paste",
     "dictation_help",
+    "answer_call_notice",
 ];
 
 /// For both small windows.
@@ -117,14 +118,15 @@ mod tests {
     #[test]
     fn a_window_may_only_do_its_own_work() {
         assert!(may_call("float", "float_press"));
-        assert!(may_call("main", "delete_meeting"));
+        assert!(may_call("main", "delete_trashed"));
         assert!(may_call(NOTETAKER, "stop_recording"));
         assert!(may_call(QUICK_NOTES, "save_quick_note"));
         for (window, command) in [
             ("float", "get_transcript"),
             ("float", "update_settings"),
             ("main", "float_height"),
-            (NOTETAKER, "delete_meeting"),
+            (NOTETAKER, "trash_meeting"),
+            (QUICK_NOTES, "delete_trashed"),
             (QUICK_NOTES, "get_transcript"),
             (QUICK_NOTES, "remove_model"),
             ("other", "get_settings"),

@@ -49,7 +49,10 @@ fn segment_from_row(r: &Row) -> rusqlite::Result<Segment> {
 /// A segment with its meeting's id.
 pub(crate) fn load_segment(db: &Connection, id: &str) -> R<(String, Segment)> {
     Ok(db
-        .prepare_cached(&format!("{SEGMENT} WHERE id = ?1"))?
+        .prepare_cached(&format!(
+            "{SEGMENT} WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM meetings m
+                 WHERE m.id = meeting_id AND m.trashed_at_ms IS NOT NULL)"
+        ))?
         .query_row([id], |r| Ok((r.get(10)?, segment_from_row(r)?)))?)
 }
 
@@ -209,11 +212,17 @@ impl Store {
         self.0.read(|db| load_segment(db, id))
     }
 
+    /// Passages of a meeting, also of one in the Trash.
+    pub fn passage_count(&self, meeting_id: &str) -> Result<usize> {
+        let sql = "SELECT count(*) FROM transcript_segments WHERE meeting_id = ?1";
+        self.0
+            .read(|db| Ok(db.query_row(sql, [meeting_id], |r| r.get(0))?))
+    }
+
     /// Reads the saved transcript back through a new connection. Call before
-    /// destroying the audio it was made from.
+    /// destroying the audio it was made from. Also for one in the Trash.
     pub fn verify_transcript(&self, meeting_id: &str, expected_segments: usize) -> Result<()> {
         let db = self.0.fresh_connection()?;
-        meetings::load(&db, meeting_id)?;
         if load_segments(&db, meeting_id)?.len() == expected_segments {
             Ok(())
         } else {

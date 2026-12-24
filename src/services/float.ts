@@ -24,6 +24,7 @@ export const float = {
   menu: (action: FloatAction | null) => call<null>("float_menu", { action }),
   /** The pointer moved 4 px while pressed. Rust follows it from here. */
   drag: () => call<null>("float_drag"),
+  answerCall: (id: number, yes: boolean) => call<null>("answer_call_notice", { id, yes }),
 };
 
 /** Also for the microphone in our own text fields. */

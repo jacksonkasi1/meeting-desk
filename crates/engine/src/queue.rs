@@ -132,6 +132,11 @@ impl Queue {
 
     /// Stops any work on a meeting and waits until its files are not in use.
     pub fn cancel_meeting(&self, meeting_id: &str) -> Result<()> {
+        self.without_work(meeting_id, || Ok(()))
+    }
+
+    /// The same, and calls `then` before any job can start.
+    pub fn without_work<T>(&self, meeting_id: &str, then: impl FnOnce() -> Result<T>) -> Result<T> {
         let mut running = self.0.running();
         let deadline = Instant::now() + Duration::from_secs(20);
         while let Some((job, (_, token))) = running.iter().find(|(_, (m, _))| m == meeting_id) {
@@ -152,7 +157,7 @@ impl Queue {
                 .unwrap_or_else(PoisonError::into_inner)
                 .0;
         }
-        Ok(())
+        then()
     }
 
     /// Requeues work cut off by a quit or crash, keeping its checkpoints.
