@@ -44,6 +44,7 @@ export type { ActionItem } from "./generated/ActionItem";
 export type { Summary } from "./generated/Summary";
 export type { SummaryState } from "./generated/SummaryState";
 export type { MeetingSummary } from "./generated/MeetingSummary";
+export type { SummaryBacklog } from "./generated/SummaryBacklog";
 export type { LibraryChange } from "./generated/LibraryChange";
 export type { LibraryPlan } from "./generated/LibraryPlan";
 export type { NoteBlock } from "./generated/NoteBlock";

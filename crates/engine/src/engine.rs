@@ -370,6 +370,19 @@ impl Engine {
         self.writer.cancel(meeting_id)
     }
 
+    pub fn summary_backlog(&self) -> Result<SummaryBacklog> {
+        self.writer.backlog()
+    }
+
+    /// Queues every meeting that never had a summary, behind all others.
+    pub fn summarise_all(&self) -> Result<()> {
+        self.writer.ask_all()
+    }
+
+    pub fn cancel_summarise_all(&self) -> Result<()> {
+        self.writer.cancel_all()
+    }
+
     /// What a request in a person's own words would change. Blocks until the
     /// model has answered.
     pub fn plan_library(&self, request: &str) -> Result<LibraryPlan> {

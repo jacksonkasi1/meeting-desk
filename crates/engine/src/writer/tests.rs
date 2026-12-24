@@ -124,6 +124,9 @@ fn meeting(store: &Store) -> String {
     store
         .replace_transcript(&m.id, &[], &[said], &UsedModels::default())
         .unwrap();
+    store
+        .set_meeting_status(&m.id, MeetingStatus::Ready)
+        .unwrap();
     m.id
 }
 
@@ -461,4 +464,51 @@ fn a_recording_that_starts_at_any_moment_gets_the_room() {
         b.queue.set_recording(false);
     }
     b.finishes();
+}
+
+#[test]
+fn all_older_meetings_are_summarised_after_the_newest_one() {
+    let b = bench();
+    b.change(|s| s.auto_summary = false);
+    let others: Vec<_> = (0..3).map(|_| meeting(b.store())).collect();
+    assert_eq!(b.writer.backlog().unwrap().missing, 4);
+    b.writer.ask_all().unwrap();
+    b.finishes();
+    b.wait("all of them", || others.iter().all(|id| b.has_summary(id)));
+    assert_eq!(b.writer.backlog().unwrap(), SummaryBacklog::default());
+}
+
+#[test]
+fn giving_up_all_ends_the_present_one_but_not_what_was_asked_for_by_itself() {
+    let b = bench();
+    let others: Vec<_> = (0..3).map(|_| meeting(b.store())).collect();
+    b.model.endless.store(true, Ordering::SeqCst);
+    b.writer.ask_all().unwrap();
+    b.wait("writing", || b.asked() > 0);
+    b.writer.cancel_all().unwrap();
+    b.wait("the end", || !b.writer.is_writing());
+    let backlog = b.writer.backlog().unwrap();
+    assert_eq!((backlog.missing, backlog.waiting), (4, 0));
+    assert!(matches!(b.state(), SummaryState::Idle));
+
+    b.writer.ask(&b.meeting).unwrap();
+    b.writer.ask_all().unwrap();
+    b.wait("writing", || b.asked() > 1);
+    b.writer.cancel_all().unwrap();
+    b.finishes();
+    assert!(!others.iter().any(|id| b.has_summary(id)));
+}
+
+#[test]
+fn older_meetings_wait_for_a_model_that_cannot_be_loaded() {
+    let b = bench();
+    let second = meeting(b.store());
+    *lock(&b.model.broken) = Some(ErrorCode::InsufficientMemory);
+    b.writer.ask_all().unwrap();
+    b.wait("several attempts", || b.tried().len() >= 3);
+    assert_eq!(b.writer.backlog().unwrap().waiting, 2);
+    assert_eq!(lock(&b.notices).len(), 1);
+    *lock(&b.model.broken) = None;
+    b.finishes();
+    b.wait("the other", || b.has_summary(&second));
 }

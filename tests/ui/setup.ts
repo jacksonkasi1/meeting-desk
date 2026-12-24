@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
 import { useFilters } from "@/features/meetings/filters";
+import { useHiddenBacklog } from "@/stores/backlog";
 import { useFolders } from "@/stores/folders";
 import { useImports } from "@/stores/imports";
 import { useJobs } from "@/stores/jobs";
@@ -52,6 +53,7 @@ interface Resettable {
 const stores: Resettable[] = [
   useFilters,
   useFolders,
+  useHiddenBacklog,
   useImports,
   useJobs,
   useLayout,

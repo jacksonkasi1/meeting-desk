@@ -1,4 +1,4 @@
-import type { Folder, InputDevice, LiveTranscript, LocalModels, MeetingSummary, MicPermission, NoteBlock, RecordingStatus, TrackLevel, TrackSource, Transcript } from "@/types";
+import type { Folder, InputDevice, LiveTranscript, LocalModels, MeetingSummary, MicPermission, NoteBlock, RecordingStatus, SummaryBacklog, TrackLevel, TrackSource, Transcript } from "@/types";
 import { computerSource, isComputer } from "@/lib/sources";
 import type { SavedVersion } from "./commands-transcript";
 import { saidBefore } from "./live";
@@ -37,6 +37,8 @@ export type Scenario =
   | "summary-writing"
   | "summary-failed"
   | "no-summary-model"
+  | "summaries-missing"
+  | "summaries-running"
   | "notes"
   | "organise-slow"
   | "organise-nothing";
@@ -94,6 +96,10 @@ export function makeState(scenario: Scenario) {
     undo: new Map<string, Transcript[]>(),
     versions: new Map<string, SavedVersion[]>(),
     summaries: new Map<string, MeetingSummary>(),
+    backlog: {
+      missing: scenario === "summaries-missing" ? 12 : 0,
+      waiting: scenario === "summaries-running" ? 9 : 0,
+    } as SummaryBacklog,
     notes: new Map<string, NoteBlock[]>(scenario === "notes" ? [["m-review", makeNotes()], ["m-live", makeNotes()]] : []),
     pictures: new Map<string, string>([[PICTURE.id, PICTURE_URL]]),
     stopPlanning: null as (() => void) | null,

@@ -5,7 +5,9 @@ use crate::error::R;
 use crate::meetings::{self, clean_name, set_title, TitleSource};
 use crate::transcript::{load_segments, load_speakers};
 use crate::Store;
-use md_types::{AppError, MeetingSummary, Result, Summary, SummaryState, Transcript};
+use md_types::{
+    AppError, MeetingSummary, Result, Summary, SummaryBacklog, SummaryState, Transcript,
+};
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OptionalExtension};
 
@@ -14,6 +16,8 @@ pub struct WaitingSummary {
     pub meeting_id: String,
     /// A person asked for it, so they are told when it cannot be written.
     pub asked: bool,
+    /// Asked for together with all others, not one by one.
+    pub backlog: bool,
 }
 
 /// What became of a summary that was written.
@@ -50,6 +54,37 @@ fn unchanged(db: &Connection, read: &Transcript) -> R<bool> {
             .iter()
             .zip(&read.segments)
             .all(|(a, b)| (&a.text, &a.speaker_id) == (&b.text, &b.speaker_id)))
+}
+
+/// Meetings with at least `letters` letters, but neither a summary nor one on
+/// its way, newest first. One being transcribed gets new words soon.
+fn without_summary(db: &Connection, letters: usize) -> R<Vec<String>> {
+    let mut texts = db.prepare_cached(
+        "SELECT m.id, t.text FROM meetings m
+         JOIN transcript_segments t ON t.meeting_id = m.id
+         LEFT JOIN summaries s ON s.meeting_id = m.id
+         WHERE (s.meeting_id IS NULL OR (s.content IS NULL AND s.state <> 'waiting'))
+           AND m.status NOT IN ('recording', 'queued', 'processing')
+         ORDER BY m.created_at_ms DESC, m.rowid DESC",
+    )?;
+    let mut rows = texts.query([])?;
+    let mut found: Vec<String> = Vec::new();
+    let mut counted = (String::new(), 0);
+    while let Some(row) = rows.next()? {
+        let id = row.get_ref(0)?.as_str().map_err(rusqlite::Error::from)?;
+        if counted.0 != id {
+            counted = (id.to_owned(), 0);
+        }
+        if counted.1 >= letters {
+            continue;
+        }
+        let text = row.get_ref(1)?.as_str().map_err(rusqlite::Error::from)?;
+        counted.1 += text.chars().filter(|c| c.is_alphanumeric()).count();
+        if counted.1 >= letters {
+            found.push(counted.0.clone());
+        }
+    }
+    Ok(found)
 }
 
 impl Store {
@@ -96,10 +131,54 @@ impl Store {
                  ON CONFLICT (meeting_id) DO UPDATE SET
                      asked = excluded.asked OR (state = 'waiting' AND asked),
                      position = iif(state = 'waiting', position, excluded.position),
-                     state = 'waiting', error = NULL",
+                     state = 'waiting', error = NULL, backlog = 0",
                 (meeting_id, asked),
             )?;
             Ok(())
+        })
+    }
+
+    /// Queues every meeting that never had a summary and in which at least
+    /// `letters` letters were said, newest first. Returns how many there were.
+    pub fn queue_backlog(&self, letters: usize) -> Result<u32> {
+        self.0.write(|tx| {
+            let missing = without_summary(tx, letters)?;
+            let mut queue = tx.prepare_cached(
+                "INSERT INTO summaries (meeting_id, state, asked, backlog, position)
+                 VALUES (?1, 'waiting', 1, 1, (SELECT coalesce(max(position), 0) + 1 FROM summaries))
+                 ON CONFLICT (meeting_id) DO UPDATE SET
+                     asked = 1, backlog = 1, position = excluded.position,
+                     state = 'waiting', error = NULL",
+            )?;
+            for id in &missing {
+                queue.execute([id])?;
+            }
+            Ok(missing.len() as u32)
+        })
+    }
+
+    /// Those asked for all together are not going to be written after all.
+    pub fn drop_backlog(&self) -> Result<()> {
+        self.0.write(|tx| {
+            tx.execute(
+                "UPDATE summaries SET state = 'idle', error = NULL
+                 WHERE state = 'waiting' AND backlog",
+                [],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn summary_backlog(&self, letters: usize) -> Result<SummaryBacklog> {
+        self.0.read(|db| {
+            Ok(SummaryBacklog {
+                missing: without_summary(db, letters)?.len() as u32,
+                waiting: db.query_row(
+                    "SELECT count(*) FROM summaries WHERE state = 'waiting' AND backlog",
+                    [],
+                    |r| r.get(0),
+                )?,
+            })
         })
     }
 
@@ -109,30 +188,33 @@ impl Store {
         self.0.read(|db| {
             Ok(db
                 .prepare_cached(
-                    "SELECT asked FROM summaries WHERE meeting_id = ?1 AND state = 'waiting'",
+                    "SELECT asked, backlog FROM summaries WHERE meeting_id = ?1 AND state = 'waiting'",
                 )?
                 .query_row([meeting_id], |r| {
                     Ok(WaitingSummary {
                         meeting_id: meeting_id.to_owned(),
                         asked: r.get(0)?,
+                        backlog: r.get(1)?,
                     })
                 })
                 .optional()?)
         })
     }
 
-    /// The next one to write. Those a person asked for come first.
+    /// The next one to write. Those a person asked for one by one come first,
+    /// those asked for all together last.
     pub fn next_summary(&self) -> Result<Option<WaitingSummary>> {
         self.0.read(|db| {
             Ok(db
                 .prepare_cached(
-                    "SELECT meeting_id, asked FROM summaries WHERE state = 'waiting'
-                     ORDER BY asked DESC, position LIMIT 1",
+                    "SELECT meeting_id, asked, backlog FROM summaries WHERE state = 'waiting'
+                     ORDER BY backlog, asked DESC, position LIMIT 1",
                 )?
                 .query_row([], |r| {
                     Ok(WaitingSummary {
                         meeting_id: r.get(0)?,
                         asked: r.get(1)?,
+                        backlog: r.get(2)?,
                     })
                 })
                 .optional()?)

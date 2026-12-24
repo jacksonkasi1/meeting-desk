@@ -148,6 +148,13 @@ These need a person and real equipment:
 
 23 December 2026, Mac mini M6, 24 GB, macOS 27.2. The long meetings, disk tests, audits and the quality table are from the day before.
 
+Version 0.2.1, 24 December 2026, the same Mac:
+
+| Check | Result |
+|---|---|
+| `tests/e2e/older_meetings.py`, the real app with SraVaani 1.5 and Qwen 3.5 2B | 10 of 10 passed: three older meetings summarised with one button, after a recording, Stop and a restart |
+| `tests/e2e/summaries.py` with the same models | 21 of 21 passed |
+
 Version 0.2.0, 24 December 2026, the same Mac:
 
 | Check | Result |

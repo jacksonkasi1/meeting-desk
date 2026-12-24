@@ -44,7 +44,7 @@ No internet on this Mac? Download the model files on another computer and use **
 1. **Record** with one or more microphones. On a call, the other people are recorded too, also when you wear headphones. This works with any app: Discord, Zoom, Teams, or Google Meet in a browser. Or drop audio files or a folder on the window, or choose **Import Audio**. WAV, MP3, M4A, MP4, AAC and FLAC work. Your original files are not changed.
 2. On a Mac with enough memory, words appear while people speak. This is a draft without speakers.
 3. When you stop, the transcript is made for you. A small card in the sidebar shows the progress. You can keep working, or quit. Unfinished work continues the next time you open the app.
-4. With a summary model, a summary with decisions and to-dos follows, and the meeting gets a title. A title you typed stays.
+4. With a summary model, a summary with decisions and to-dos follows, and the meeting gets a title. A title you typed stays. For meetings from before, choose **Summarise all** on the Meetings screen.
 5. **Review** the transcript. Play a passage, correct the text, name the speakers. Passages the app is unsure about are marked.
 6. **Finish the review.** By default this removes the recording for good and keeps the transcript. You can change when recordings are removed in Settings.
 

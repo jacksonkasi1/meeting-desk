@@ -6,7 +6,7 @@ use serde::Deserialize;
 use std::collections::HashMap;
 
 /// Fewer letters than this, about twenty words, hold nothing to summarise.
-const FEWEST_LETTERS: usize = 100;
+pub(crate) const FEWEST_LETTERS: usize = 100;
 /// Notes of notes, for meetings of any length. Each round is much shorter
 /// than the one before.
 const MAX_ROUNDS: usize = 5;

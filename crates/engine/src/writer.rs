@@ -216,6 +216,42 @@ impl Writer {
         Ok(())
     }
 
+    pub fn backlog(&self) -> Result<SummaryBacklog> {
+        self.0.store.summary_backlog(text::FEWEST_LETTERS)
+    }
+
+    /// Asks for a summary of every meeting that never had one. They wait
+    /// behind all others, and also for a model that cannot be loaded now.
+    pub fn ask_all(&self) -> Result<()> {
+        let inner = &self.0;
+        text_model(&*inner.providers, &inner.store.settings()?)?;
+        inner.store.queue_backlog(text::FEWEST_LETTERS)?;
+        // A person is there to hear whether it works now.
+        *lock(&inner.rest) = None;
+        inner.changed();
+        inner.queue.wake();
+        Ok(())
+    }
+
+    /// Those already written stay.
+    pub fn cancel_all(&self) -> Result<()> {
+        let inner = &self.0;
+        let present = lock(&inner.writing).as_ref().map(|w| w.meeting_id.clone());
+        let ends = match &present {
+            Some(id) => inner.store.waiting_summary(id)?.is_some_and(|w| w.backlog),
+            None => false,
+        };
+        // Saved first, so that a finished answer is not kept after all.
+        inner.store.drop_backlog()?;
+        if let Some(w) = lock(&inner.writing).as_ref() {
+            if ends && present.as_ref() == Some(&w.meeting_id) {
+                w.cancel.cancel();
+            }
+        }
+        inner.changed();
+        Ok(())
+    }
+
     /// An earlier summary stays.
     pub fn cancel(&self, meeting_id: &str) -> Result<()> {
         // Saved first, so that a finished answer is not kept after all.
@@ -364,7 +400,7 @@ impl Inner {
             Ok(waiting.filter(|w| {
                 !rest
                     .as_ref()
-                    .is_some_and(|r| r.holds_back(w.asked, &chosen, Instant::now()))
+                    .is_some_and(|r| r.holds_back(w.asked && !w.backlog, &chosen, Instant::now()))
             }))
         });
         match next {
@@ -477,7 +513,7 @@ impl Inner {
             (_, ErrorCode::Cancelled) => return Ok(false),
             // The next summary could not be saved either.
             (Failure::Other(_), ErrorCode::DiskFull) => return Err(error.clone()),
-            _ if waiting.asked => {}
+            _ if waiting.asked && !waiting.backlog => {}
             (Failure::Model(_), _) => return Ok(false),
             // Nobody has to know that a meeting was not worth a summary, that
             // there is no model any more, or that a title was not found.
@@ -485,7 +521,7 @@ impl Inner {
                 self.store.drop_summary_request(id)?;
                 return Ok(false);
             }
-            _ if !self.store.settings()?.auto_summary => {
+            _ if !waiting.asked && !self.store.settings()?.auto_summary => {
                 self.store.drop_summary_request(id)?;
                 return Ok(false);
             }

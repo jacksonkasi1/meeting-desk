@@ -56,6 +56,18 @@ pub struct MeetingSummary {
     pub summary: Option<Summary>,
 }
 
+/// Meetings that were never summarised, such as those from before there were
+/// summaries.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SummaryBacklog {
+    /// They could be summarised, and nobody has asked for it yet.
+    pub missing: u32,
+    /// Still to be written since a person asked for all of them.
+    pub waiting: u32,
+}
+
 /// One meeting to rename, move, or both. Null leaves that part alone.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]

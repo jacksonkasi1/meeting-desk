@@ -8,7 +8,7 @@ mod split;
 mod summary;
 
 pub(crate) use plan::{plan, MAX_REQUEST};
-pub(crate) use summary::{enough_words, write};
+pub(crate) use summary::{enough_words, write, FEWEST_LETTERS};
 
 use md_types::*;
 use serde::de::DeserializeOwned;

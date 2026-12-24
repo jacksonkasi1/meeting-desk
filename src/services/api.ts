@@ -19,6 +19,7 @@ import type {
   NoteBlock,
   RecordingStatus,
   Settings,
+  SummaryBacklog,
   SystemInfo,
   TrackLevel,
   TrackSource,
@@ -125,6 +126,10 @@ export const api = {
   getSummary: (meetingId: string) => call<MeetingSummary>("get_summary", { meetingId }),
   summarizeMeeting: (meetingId: string) => call<unknown>("summarize_meeting", { meetingId }),
   cancelSummary: (meetingId: string) => call<unknown>("cancel_summary", { meetingId }),
+  summaryBacklog: () => call<SummaryBacklog>("summary_backlog"),
+  /** Those that never had one. They come after everything else. */
+  summarizeAll: () => call<unknown>("summarize_all"),
+  cancelSummarizeAll: () => call<unknown>("cancel_summarize_all"),
 
   // Notes
   getNotes: (meetingId: string) => call<MeetingNotes>("get_notes", { meetingId }),

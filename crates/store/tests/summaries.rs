@@ -19,6 +19,9 @@ fn transcribed(f: &Fixture, words: &str) -> String {
             &UsedModels::default(),
         )
         .unwrap();
+    f.store
+        .set_meeting_status(&m.id, MeetingStatus::Ready)
+        .unwrap();
     m.id
 }
 
@@ -281,4 +284,52 @@ fn a_title_alone_leaves_no_summary_unless_a_person_asked() {
     assert_eq!(save("A title again"), Some(summary("New.")));
     f.store.rename_meeting(&id, "Mine").unwrap();
     assert!(!f.store.title_is_free(&id).unwrap());
+}
+
+#[test]
+fn all_that_were_never_summarised_wait_behind_the_others() {
+    let f = Fixture::new();
+    let long = "We start in May. ".repeat(10);
+    let old = transcribed(&f, &long);
+    let newer = transcribed(&f, &long);
+    let short = transcribed(&f, "Hello.");
+    let done = transcribed(&f, &long);
+    write(&f, &done, None);
+    let failed = transcribed(&f, &long);
+    f.store.queue_summary(&failed, true).unwrap();
+    f.store
+        .fail_summary(&failed, &AppError::internal("No."))
+        .unwrap();
+    let backlog = |missing, waiting| {
+        let expected = SummaryBacklog { missing, waiting };
+        assert_eq!(f.store.summary_backlog(100).unwrap(), expected);
+    };
+    backlog(3, 0);
+    assert_eq!(f.store.queue_backlog(100).unwrap(), 3);
+    backlog(0, 3);
+    assert_eq!(f.store.queue_backlog(100).unwrap(), 0);
+    assert!(f.store.waiting_summary(&short).unwrap().is_none());
+
+    // A meeting transcribed now does not wait for the old ones.
+    let next = || f.store.next_summary().unwrap().unwrap();
+    assert_eq!(next().meeting_id, failed, "newest first");
+    let fresh = transcribed(&f, &long);
+    f.store.queue_summary(&fresh, false).unwrap();
+    assert_eq!(next().meeting_id, fresh);
+    // Neither does one that a person asks for by itself.
+    f.store.queue_summary(&old, true).unwrap();
+    assert_eq!(next().meeting_id, old);
+    assert!(!next().backlog);
+
+    // One being transcribed is not offered: its words are about to change.
+    f.store
+        .set_meeting_status(&newer, MeetingStatus::Processing)
+        .unwrap();
+    // Giving up all of them leaves those two.
+    f.store.drop_backlog().unwrap();
+    backlog(1, 0);
+    assert!(f.store.waiting_summary(&newer).unwrap().is_none());
+    for id in [&fresh, &old] {
+        assert!(f.store.waiting_summary(id).unwrap().is_some());
+    }
 }

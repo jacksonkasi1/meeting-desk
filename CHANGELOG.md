@@ -2,6 +2,15 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/vtshreeram/meeting-desk/releases).
 
+## 0.2.1 (24 December 2026)
+
+### New
+
+- **Summarise all.** Meetings from before you had summaries get one with a single button on the Meetings screen. It shows how many are left, and **Stop** ends it. The ones already written stay.
+- They wait behind everything else, so a new recording or a summary you ask for is never held up. You can quit; it continues the next time.
+- With **Name meetings automatically** on, older meetings get a title too. A title you typed always stays.
+- If you don't want this on the Meetings screen, choose **Hide**. The button stays in **Settings → Recording**.
+
 ## 0.2.0 (24 December 2026)
 
 ### New

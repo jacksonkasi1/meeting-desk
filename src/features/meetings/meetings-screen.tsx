@@ -9,6 +9,7 @@ import { FolderHeading } from "@/features/folders/folder-heading";
 import { FolderList } from "@/features/folders/folder-list";
 import { ImportGroup } from "@/features/import/import-group";
 import { chooseAudio } from "@/features/import/receive";
+import { SummariseAll } from "@/features/summary/summarise-all";
 import { useDebounced } from "@/hooks/use-debounced";
 import { useFolder } from "@/stores/folders";
 import { useImports } from "@/stores/imports";
@@ -108,6 +109,7 @@ export function MeetingsScreen() {
           <div className="pt-4">
             <ImportGroup />
             <TabPanel value="all" className="outline-none">
+              {data?.everything && <SummariseAll />}
               {list}
             </TabPanel>
             <TabPanel value="folders" className="outline-none">

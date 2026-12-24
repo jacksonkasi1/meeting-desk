@@ -24,6 +24,7 @@ Every colour, size, radius and shadow comes from `src/styles/tokens.css` or Tail
 - Text from a meeting or a model is shown as plain text only. It is never written to the console or to storage.
 - Nobody has to have a model for summaries. Mention a missing one only where a person asked for a summary, never as a general notice.
 - Show the download size and the memory of a summary model. Do not rate what has not been measured.
+- Older meetings without a summary are offered in one slim row above all meetings, which can be hidden for good; the same button stays in Settings. This row is the one place that offers summaries unasked. While they are written it says how many are left.
 - What a model suggests (Organise) is shown as a list to tick first. Nothing changes before Apply.
 
 ## Adding files

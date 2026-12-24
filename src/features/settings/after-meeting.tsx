@@ -3,6 +3,7 @@ import { Note } from "@/components/ui/note";
 import { Row, RowGroup } from "@/components/ui/rows";
 import { Switch } from "@/components/ui/switch";
 import { useSummaryModelMissing } from "@/stores/models";
+import { OlderMeetings } from "./older-meetings";
 import type { PanelProps } from "./panel";
 
 /** What happens to a meeting once its transcript is ready. */
@@ -36,6 +37,7 @@ export function AfterMeeting({ settings, update }: PanelProps) {
           onChange={(next) => update({ autoTitle: next })}
         />
       </Row>
+      <OlderMeetings />
     </RowGroup>
   );
 }

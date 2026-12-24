@@ -233,6 +233,8 @@ export const SHOTS = {
   "54g-summary-failed": { scenario: "summary-failed", act: summary },
   "54h-summary-no-model": { scenario: "no-summary-model", act: summary },
   "54i-summary-end": { scenario: "summary", act: then(review, (p) => p.getByText(/It can contain mistakes/).scrollIntoViewIfNeeded()) },
+  "55-summarise-all": { scenario: "summaries-missing" },
+  "55b-summarise-all-running": { scenario: "summaries-running" },
   "56-organise": { act: (p) => button(p, "Organise") },
   "56b-organise-changes": { act: async (p) => {
     await organise(p);

@@ -10,6 +10,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("schema/004_version_models.sql"),
     include_str!("schema/005_summaries.sql"),
     include_str!("schema/006_notes.sql"),
+    include_str!("schema/007_summary_backlog.sql"),
 ];
 
 pub(crate) fn migrate(db: &mut Connection, migrations: &[&str]) -> R<()> {

@@ -1,4 +1,4 @@
-import type { LibraryChange, MeetingSummary, SummaryState } from "@/types";
+import type { LibraryChange, MeetingSummary, SummaryBacklog, SummaryState } from "@/types";
 import type { Commands } from "./backend";
 import { bus } from "./bus";
 import type { State } from "./state";
@@ -18,6 +18,12 @@ const move = (state: State, meetingId: string, next: SummaryState) => {
   return null;
 };
 
+export function setBacklog(state: State, backlog: SummaryBacklog): null {
+  state.backlog = backlog;
+  bus.emit("summaries-changed");
+  return null;
+}
+
 function apply(state: State, { meetingId, newTitle, newFolder }: LibraryChange): void {
   const meeting = state.meetings.find((m) => m.id === meetingId);
   if (!meeting) return;
@@ -32,6 +38,10 @@ export const summaryCommands: Commands = {
   get_summary: (state, { meetingId }) => summaryOf(state, meetingId),
   summarize_meeting: (state, { meetingId }) => move(state, meetingId, { kind: "waiting" }),
   cancel_summary: (state, { meetingId }) => move(state, meetingId, { kind: "idle" }),
+
+  summary_backlog: (state) => ({ ...state.backlog }),
+  summarize_all: (state) => setBacklog(state, { missing: 0, waiting: state.backlog.missing }),
+  cancel_summarize_all: (state) => setBacklog(state, { missing: state.backlog.waiting, waiting: 0 }),
 
   plan_library: (state) =>
     state.scenario === "organise-slow"
