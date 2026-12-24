@@ -2,6 +2,7 @@
 //! the cursor is. Sound and words are held in memory only. It listens with the
 //! code and the models of the live words, beside a recording or without one.
 
+pub(crate) mod form;
 mod models;
 mod run;
 mod sound;

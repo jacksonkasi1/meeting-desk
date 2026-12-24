@@ -1,0 +1,240 @@
+//! Finds the points a person counted. A list needs a first and a second point
+//! in order; a "then" counts only where it fills the gap between two numbers.
+
+use super::{capital, core, ends_clause, is_sentence_end};
+
+const ORDINALS: &[&[&str]] = &[
+    &["first", "firstly", "முதலாவது", "முதலில்", "पहला", "पहले"],
+    &["second", "secondly", "இரண்டாவது", "दूसरा", "दूसरी"],
+    &["third", "thirdly", "மூன்றாவது", "तीसरा", "तीसरी"],
+    &["fourth", "fourthly", "நான்காவது", "நாலாவது", "चौथा", "चौथी"],
+    &["fifth", "ஐந்தாவது", "पाँचवाँ", "पांचवां"],
+    &["sixth", "ஆறாவது", "छठा"],
+    &["seventh"],
+    &["eighth"],
+    &["ninth"],
+    &["tenth"],
+];
+const CARDINALS: &[&str] = &[
+    "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+];
+/// "Point number one" and "the first thing".
+const THINGS: &[&str] = &["point", "number", "step", "item", "task", "thing"];
+/// Begin what is said about a point, so no sign has to stand between.
+const SPEAKERS: &[&str] = &["i", "we", "you", "they", "please", "my", "our"];
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Sign {
+    Number(usize),
+    /// "Then": a point only between two others.
+    Then,
+    /// "Finally": the last one of a list there is.
+    Last,
+    Bullet,
+}
+
+struct Mark {
+    sign: Sign,
+    /// Its own words.
+    from: usize,
+    to: usize,
+}
+
+pub fn laid_out(words: &[String]) -> String {
+    let mut out = String::new();
+    let mut from = 0;
+    let mut at = 0;
+    while at < words.len() {
+        match line_break(words, at) {
+            Some(sign) if at > from || !out.is_empty() => {
+                out.push_str(&block(&words[from..at]));
+                out.push_str(sign);
+                at += 2;
+                from = at;
+            }
+            _ => at += 1,
+        }
+    }
+    out.push_str(&block(&words[from..]));
+    out.trim_end().to_owned()
+}
+
+/// "New line" and "new paragraph", said by themselves.
+fn line_break(words: &[String], at: usize) -> Option<&'static str> {
+    let alone = begins_clause(words, at) && words.get(at + 1).is_some_and(|w| ends_clause(w));
+    if !alone || core(&words[at]) != "new" {
+        return None;
+    }
+    match &*core(&words[at + 1]) {
+        "line" => Some("\n"),
+        "paragraph" => Some("\n\n"),
+        _ => None,
+    }
+}
+
+fn begins_clause(words: &[String], at: usize) -> bool {
+    at == 0
+        || ends_clause(&words[at - 1])
+        || core(&words[at - 1]) == "and" && (at == 1 || ends_clause(&words[at - 2]))
+}
+
+fn block(words: &[String]) -> String {
+    let marks = marks(words);
+    let list = numbered(&marks).or_else(|| bullets(&marks));
+    list.and_then(|list| written(words, &list))
+        .unwrap_or_else(|| words.join(" "))
+}
+
+fn marks(words: &[String]) -> Vec<Mark> {
+    let mut out = vec![];
+    let mut at = 0;
+    while at < words.len() {
+        let found = begins_clause(words, at).then(|| mark(words, at)).flatten();
+        match found {
+            Some((sign, to)) => {
+                out.push(Mark { sign, from: at, to });
+                at = to;
+            }
+            None => at += 1,
+        }
+    }
+    out
+}
+
+fn mark(words: &[String], from: usize) -> Option<(Sign, usize)> {
+    let word = |at: usize| words.get(at).map(|w| core(w)).unwrap_or_default();
+    let is = |at: usize, all: &[&str]| all.contains(&&*word(at));
+    let begins_sentence = from == 0 || is_sentence_end(&words[from - 1]);
+    // "The first thing is that ..." begins with what follows.
+    let after = |at: usize| at + usize::from(!ends_clause(&words[at - 1]) && is(at, &["is"]));
+
+    if is(from, &["bullet", "next"]) && is(from + 1, &["point"]) {
+        return Some((Sign::Bullet, after(from + 2)));
+    }
+    let at = from + usize::from(is(from, &["the"]));
+    let ordinal = ORDINALS.iter().position(|all| is(at, all));
+    let last = is(at, &["last", "final", "lastly", "finally"]);
+    if ordinal.is_some() || last && begins_sentence {
+        let sign = ordinal.map_or(Sign::Last, |n| Sign::Number(n + 1));
+        if !ends_clause(&words[at]) {
+            if is(at + 1, THINGS) || is(at + 1, &["one"]) {
+                return Some((sign, after(at + 2)));
+            }
+            if is(at + 1, &["of"]) && is(at + 2, &["all"]) {
+                return Some((sign, at + 3));
+            }
+        }
+        let clear = ends_clause(&words[at]) || word(at).ends_with("ly") || is(at + 1, SPEAKERS);
+        return (clear && at == from).then_some((sign, at + 1));
+    }
+    let first = &words[from];
+    let digits = first.strip_suffix(['.', ')']).and_then(|n| n.parse().ok());
+    if let Some(n) = digits.filter(|n| (1..=20).contains(n)) {
+        return Some((Sign::Number(n), from + 1));
+    }
+    let mut at = from;
+    while is(at, THINGS) && !ends_clause(&words[at]) {
+        at += 1;
+    }
+    if at > from {
+        let n = word(at);
+        let spelled = CARDINALS.iter().position(|c| *c == n).map(|n| n + 1);
+        let n = spelled.or_else(|| n.parse().ok().filter(|n| (1..=20).contains(n)))?;
+        return Some((Sign::Number(n), after(at + 1)));
+    }
+    if begins_sentence && is(from, &["then", "next", "after"]) {
+        let to = if is(from, &["after"]) && is(from + 1, &["that"]) {
+            from + 2
+        } else if is(from, &["after"]) {
+            return None;
+        } else {
+            from + 1
+        };
+        return Some((Sign::Then, to));
+    }
+    None
+}
+
+struct List<'a> {
+    points: Vec<&'a Mark>,
+    numbered: bool,
+}
+
+/// None unless every number from one on is there or was a "then".
+fn numbered(marks: &[Mark]) -> Option<List<'_>> {
+    let mut points: Vec<&Mark> = vec![];
+    let mut between: Vec<&Mark> = vec![];
+    for mark in marks {
+        match mark.sign {
+            Sign::Number(n) if points.is_empty() => {
+                if n != 1 {
+                    return None;
+                }
+                points.push(mark);
+                between.clear();
+            }
+            Sign::Number(n) => {
+                let missing = n.checked_sub(points.len() + 1)?;
+                if missing > 0 {
+                    if between.len() != missing {
+                        return None;
+                    }
+                    points.append(&mut between);
+                }
+                points.push(mark);
+                between.clear();
+            }
+            Sign::Then => between.push(mark),
+            Sign::Last if !points.is_empty() => {
+                points.push(mark);
+                break;
+            }
+            Sign::Last | Sign::Bullet => {}
+        }
+    }
+    (points.len() > 1).then_some(List {
+        points,
+        numbered: true,
+    })
+}
+
+fn bullets(marks: &[Mark]) -> Option<List<'_>> {
+    let points: Vec<_> = marks.iter().filter(|m| m.sign == Sign::Bullet).collect();
+    (points.len() > 1).then_some(List {
+        points,
+        numbered: false,
+    })
+}
+
+/// None when a point has nothing in it.
+fn written(words: &[String], list: &List) -> Option<String> {
+    let mut lines = vec![];
+    let without_and = |from: usize, to: usize| {
+        let joins = to > from && core(&words[to - 1]) == "and";
+        &words[from..to - usize::from(joins)]
+    };
+    let intro = without_and(0, list.points[0].from).join(" ");
+    if !intro.is_empty() {
+        let open = intro.trim_end_matches([',', ';', ':']);
+        lines.push(if is_sentence_end(open) {
+            open.to_owned()
+        } else {
+            format!("{open}:")
+        });
+    }
+    for (n, point) in list.points.iter().enumerate() {
+        let to = list.points.get(n + 1).map_or(words.len(), |next| next.from);
+        let text = without_and(point.to, to).join(" ");
+        let text = text.trim_end_matches([',', ';', ':']);
+        if !text.chars().any(char::is_alphanumeric) {
+            return None;
+        }
+        let sign = if list.numbered {
+            format!("{}. ", n + 1)
+        } else {
+            "- ".into()
+        };
+        lines.push(sign + &capital(text));
+    }
+    Some(lines.join("\n"))
+}

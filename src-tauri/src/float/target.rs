@@ -24,6 +24,11 @@ pub struct Typed {
 }
 
 impl Typed {
+    /// The cursor is still behind it, so what comes next needs a space.
+    pub fn goes_on(&self, target: Option<Target>) -> bool {
+        target.is_some_and(|t| t.pid == self.pid) && self.can_undo()
+    }
+
     pub fn can_undo(&self) -> bool {
         Presses::now().only_menu_since(&self.after)
     }
@@ -80,6 +85,7 @@ pub fn insert(
     target: Option<Target>,
     text: &str,
     was_allowed: bool,
+    goes_on: bool,
 ) -> (Outcome, Option<Typed>) {
     let front_now = now(app);
     let allowed = access::allowed();
@@ -103,6 +109,7 @@ pub fn insert(
     let Some(Target { pid }) = target else {
         return (copied(NotTyped::MovedAway), None);
     };
+    let text = &joined(text, goes_on);
     // Typed, a line break would send a message in a chat. Pasted, it does not.
     if text.trim().contains('\n') && clipboard::write(text) {
         if !paste(app) {
@@ -127,6 +134,14 @@ pub fn insert(
         letters: typing::erasable(text),
     };
     (Outcome::Typed, Some(typed))
+}
+
+fn joined(text: &str, goes_on: bool) -> String {
+    match goes_on {
+        true if text.contains('\n') => format!("\n{text}"),
+        true => format!(" {text}"),
+        false => text.to_owned(),
+    }
 }
 
 /// Into whatever has the cursor now. False when macOS does not allow it.
@@ -173,6 +188,13 @@ mod tests {
             plan(false, true, true, Field::Unknown),
             Plan::Copy(NotTyped::UpdateTookPermission)
         );
+    }
+
+    #[test]
+    fn a_second_dictation_does_not_stick_to_the_first() {
+        assert_eq!(joined("And you?", true), " And you?");
+        assert_eq!(joined("1. A\n2. B", true), "\n1. A\n2. B");
+        assert_eq!(joined("And you?", false), "And you?");
     }
 
     #[test]

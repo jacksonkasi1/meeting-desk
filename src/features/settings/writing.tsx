@@ -23,15 +23,21 @@ const MOST = 1000;
 export function WritingSettings({ settings: { writing }, update }: PanelProps) {
   const missing = useSummaryModelMissing();
   const change = (patch: Partial<Writing>) => update({ writing: { ...writing, ...patch } });
-  const { fixGrammar, restyle, style, ownStyle } = writing;
+  const { format, fixGrammar, restyle, style, ownStyle } = writing;
   return (
     <RowGroup
       title="Dictated text"
       hint="Done on this Mac before your words are written. If it takes too long, they are written as you said them."
     >
       <Row
+        title="Format automatically"
+        description="Makes a list when you count points, writes numbers as digits, and leaves out “uh”."
+      >
+        <Switch label="Format automatically" checked={format} onChange={(next) => change({ format: next })} />
+      </Row>
+      <Row
         title="Fix grammar"
-        description="Corrects grammar and spelling, and leaves out “um” and repeated words."
+        description="Corrects grammar and spelling, and leaves out words you repeat."
         below={
           missing &&
           (fixGrammar || restyle) && (

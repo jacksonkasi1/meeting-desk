@@ -372,6 +372,11 @@ impl Engine {
     pub fn finish_dictation(&self) -> Result<zeroize::Zeroizing<String>> {
         let mark = self.writer.tidying_mark();
         let text = self.dictations.finish()?;
+        let formats = self.store.settings().is_ok_and(|s| s.writing.format);
+        let text = match formats {
+            true => zeroize::Zeroizing::new(crate::dictation::form::formed(&text)),
+            false => text,
+        };
         Ok(self.writer.tidy(&text, mark).unwrap_or(text))
     }
 

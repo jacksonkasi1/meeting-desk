@@ -369,13 +369,17 @@ pub enum DictationEvent {
 
 ## 9a. Tidying dictated text
 
-`Settings.writing`: `fix_grammar`, `restyle`, `style` and `own_style`. Off by default. It uses the chosen summary model; without one nothing happens.
+`Settings.writing`: `format`, `fix_grammar`, `restyle`, `style` and `own_style`. All on by default with the style Clear, as the owner wished. 0.4.6 saved them as off before anybody chose; settings without `format` are from then and are turned on.
+
+`format` comes first and needs no model: `dictation/form/` has plain rules for lists, line breaks, numbers and hesitation. A list needs a first and a second point in order. "Then" counts only where it fills the gap between two numbers. In doubt the words stay. Numbers and hesitation are for English only; points are also known in Tamil and Hindi.
+
+The rest uses the chosen summary model; without one it does not happen.
 
 - `finish_dictation` returns the tidied words. `writer/tidy.rs` does the waiting and the memory, `assistant/spoken.rs` asks the model and checks the result.
 - **Memory.** If both models fit, the text model loads once the speech model is ready, while the person still speaks, and stays through the next dictation (`TextTurn.shared`). Nothing else is written with it meanwhile. If they do not fit, the speech model leaves after the dictation first. A recording or a transcription takes the memory back as always; during a recording the rules for questions apply (`writer/beside.rs`).
 - **Time.** At most 6 s and 1 s more for each 60 letters, never above 20 s. Then the words are written as they were spoken. Cancelling ends it at once.
 - **Checks.** A correction must keep every number and name, the language and most of the words, so that a question is not answered instead of written. A style may not bring in numbers that were neither said nor described; all but Short and My own must keep every number and name. What fails stays as it was spoken. A changed word that is no name or number is not noticed.
-- **Line breaks** come only from a style. In another app such a text is pasted, because a typed line break would send a message in a chat; it stays on the clipboard then. In our notes the lines become paragraphs and lists.
+- **Line breaks** come from a list, "new line" or a style. In another app such a text is pasted, because a typed line break would send a message in a chat; it stays on the clipboard then. In our notes the lines become paragraphs and lists.
 - Nothing is stored or logged but the settings.
 
 ## 10. Storage

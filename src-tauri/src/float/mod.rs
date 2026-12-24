@@ -388,6 +388,8 @@ struct Desk {
     allowed: bool,
     recording: Option<FloatRecording>,
     target: Option<target::Target>,
+    /// The last dictation ended right where this one begins.
+    goes_on: bool,
     dragging: bool,
     /// Taken back when Esc ends the drag.
     height: f64,
@@ -417,6 +419,7 @@ impl Desk {
             allowed: false,
             recording: None,
             target: None,
+            goes_on: false,
             dragging: false,
             height: 0.0,
             drawn: None,
@@ -601,8 +604,9 @@ impl Desk {
         match effect {
             Effect::Start { id, own } => {
                 self.check_access();
-                *lock(&self.float.shared.typed) = None;
+                let before = lock(&self.float.shared.typed).take();
                 self.target = target::now(&self.app);
+                self.goes_on = before.is_some_and(|typed| typed.goes_on(self.target));
                 if own.is_none() && self.target.is_some_and(target::Target::is_password) {
                     let error = AppError::new(ErrorCode::InvalidInput, "This is a password field.");
                     let help = None;
@@ -667,8 +671,9 @@ impl Desk {
         }
         let (app, float, target) = (self.app.clone(), self.float.clone(), self.target);
         let was_allowed = self.settings.accessibility_was_allowed;
+        let goes_on = self.goes_on;
         std::thread::spawn(move || {
-            let (outcome, typed) = target::insert(&app, target, &text, was_allowed);
+            let (outcome, typed) = target::insert(&app, target, &text, was_allowed, goes_on);
             *lock(&float.shared.typed) = typed;
             float.send(inserted(outcome));
         });

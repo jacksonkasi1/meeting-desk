@@ -24,7 +24,7 @@ Examples:
 \"Call Asha by Monday.\" stays \"Call Asha by Monday.\"";
 
 const STYLED: &str = "\
-The text between <text> and </text> was dictated. Write it down in the style described between <style> and </style>. {material} Say the same as the text and invent nothing. Keep all names, numbers and dates as they are written. {language} Use plain text without bold or headings; a list has lines that begin with \"- \". Write only the new text, without a comment.";
+The text between <text> and </text> was dictated. Write it down in the style described between <style> and </style>. {material} Say the same as the text and invent nothing. Keep all names, numbers and dates as they are written. {language} Use plain text without bold or headings; keep the lines and their marks where the text has them; the points of a new list begin with \"- \". Write only the new text, without a comment.";
 
 /// None when the words should stay as they were spoken.
 pub fn tidy(mind: &mut Mind, text: &str, wish: &WritingSettings) -> Result<Option<String>> {
@@ -42,10 +42,24 @@ pub fn tidy(mind: &mut Mind, text: &str, wish: &WritingSettings) -> Result<Optio
 fn corrected(mind: &mut Mind, text: &str) -> Result<Option<String>> {
     let instructions = CORRECT.replace("{material}", MATERIAL);
     let mut any = false;
+    let mut lines = vec![];
+    for line in text.lines() {
+        // The mark of a point is not for the model to change.
+        let words = without_mark(line);
+        let mark = &line[..line.len() - words.len()];
+        let new = corrected_line(mind, &instructions, words)?;
+        any |= new.is_some();
+        lines.push(format!("{mark}{}", new.as_deref().unwrap_or(words)));
+    }
+    Ok(any.then(|| lines.join("\n")))
+}
+
+fn corrected_line(mind: &mut Mind, instructions: &str, text: &str) -> Result<Option<String>> {
+    let mut any = false;
     let mut out = vec![];
     for piece in pieces(text) {
         let letters = translate::range(language::written(&piece).unwrap_or_default());
-        let new = translate::one(mind, &instructions, &piece, letters)?;
+        let new = translate::one(mind, instructions, &piece, letters)?;
         let new = new.filter(|n| is_correction(&piece, n));
         any |= new.is_some();
         out.push(new.unwrap_or(piece));
@@ -93,7 +107,10 @@ fn styled(mind: &mut Mind, text: &str, wish: &WritingSettings) -> Result<Option<
         material: format!(
             "<style>\n{}\n</style>\n<text>\n{}\n</text>",
             without_marks(style),
-            plain(&without_marks(text))
+            text.lines()
+                .map(|line| plain(&without_marks(line)))
+                .collect::<Vec<_>>()
+                .join("\n")
         ),
         grammar: None,
         // One that is longer fails, rather than lose its end.
@@ -138,12 +155,13 @@ fn is_restyled(before: &str, after: &str, style: WritingStyle, own: &str) -> boo
         _ => old * 2 + 20,
     };
     let is_text = after.chars().any(char::is_alphanumeric) && !after.contains(['<', '>']);
-    let shown = after
-        .lines()
-        .map(without_number)
-        .collect::<Vec<_>>()
-        .join("\n");
-    let (said, written) = (digits(before), digits(&shown));
+    let bare = |text: &str| {
+        text.lines()
+            .map(without_mark)
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let (said, written) = (digits(&bare(before)), digits(&bare(after)));
     let described = digits(own);
     let invented = |n: &String| !said.contains(n) && !described.contains(n);
     if !is_text || new > most || written.iter().any(invented) {
@@ -155,15 +173,20 @@ fn is_restyled(before: &str, after: &str, style: WritingStyle, own: &str) -> boo
         || new * 5 >= old * 2
             && said.iter().all(|n| written.contains(n))
             && keeps_names(before, after);
-    same && whole
+    // A list a person counted stays one.
+    let points = |text: &str| text.lines().filter(|l| without_mark(l) != *l).count();
+    let listed = style == WritingStyle::Own || points(before) == points(after);
+    same && whole && listed
 }
 
-/// A line of a list without its "1. ".
-fn without_number(line: &str) -> &str {
-    let line = line.trim_start();
+/// A line of a list without its "1. " or "- ".
+fn without_mark(line: &str) -> &str {
+    if let Some(text) = line.strip_prefix("- ") {
+        return text;
+    }
     let rest = line.trim_start_matches(|c: char| c.is_ascii_digit());
     match rest.strip_prefix(['.', ')']) {
-        Some(text) if rest.len() < line.len() && text.starts_with(' ') => text,
+        Some(text) if rest.len() < line.len() && text.starts_with(' ') => text.trim_start(),
         _ => line,
     }
 }
@@ -211,6 +234,14 @@ mod tests {
         assert!(!formal(
             "Please inform him that the rent is 45000 and we meet on 3 May."
         ));
+    }
+
+    #[test]
+    fn a_counted_list_stays_a_list() {
+        let list = "1. Pay the rent\n2. Call Asha";
+        let clear = |new| is_restyled(list, new, WritingStyle::Polished, "");
+        assert!(clear("1. Pay the rent.\n2. Call Asha."));
+        assert!(!clear("Pay the rent and call Asha."));
     }
 
     #[test]

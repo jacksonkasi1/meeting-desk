@@ -2,6 +2,21 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/vtshreeram/meeting-desk/releases).
 
+## 0.4.7 (24 December 2026)
+
+### New
+
+- **Lists by themselves.** Count your points while you dictate ("point number one", "first", "second", "then", "third", "finally") and they are written as a numbered list. "Bullet point" makes a list with dashes, and "new line" and "new paragraph" do what they say. It needs no AI model and takes no time.
+- **Numbers in digits.** "Twenty five percent" becomes "25 percent". "Uh", "um" and small words said twice are left out. In English.
+
+### Changed
+
+- **Format automatically**, **Fix grammar** and **Writing style** (Clear) are now on from the start, also if you had 0.4.6. Turn off what you don't want in **Settings › General › Dictated text**.
+
+### Fixed
+
+- Two dictations in a row in another app were written without a space between them.
+
 ## 0.4.6 (24 December 2026)
 
 ### New

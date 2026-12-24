@@ -760,7 +760,10 @@ const WRITTEN: &str = "The train leaves on 3 March.";
 
 impl Bench {
     fn fixes_grammar(&self) {
-        self.change(|s| s.writing.fix_grammar = true);
+        self.change(|s| {
+            s.writing.fix_grammar = true;
+            s.writing.restyle = false;
+        });
         *lock(&self.model.says) = WRITTEN.into();
     }
 
@@ -777,6 +780,10 @@ impl Bench {
 #[test]
 fn dictated_words_are_corrected_only_when_a_person_wants_it() {
     let b = bench();
+    b.change(|s| {
+        s.writing.fix_grammar = false;
+        s.writing.restyle = false;
+    });
     assert_eq!(b.tidy(), None);
     assert!(b.tried().is_empty(), "nothing is loaded for it");
     b.fixes_grammar();

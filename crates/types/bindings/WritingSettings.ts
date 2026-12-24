@@ -3,6 +3,11 @@ import type { WritingStyle } from "./WritingStyle";
 
 export type WritingSettings = { 
 /**
+ * Lists where points were counted, numbers in digits, no "uh". Needs no
+ * model.
+ */
+format: boolean, 
+/**
  * Corrects grammar and spelling, and leaves out "um" and repeated words.
  */
 fixGrammar: boolean, 
