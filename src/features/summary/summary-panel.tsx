@@ -4,9 +4,8 @@ import type { Resource } from "@/hooks/use-resource";
 import { useSummaryModelMissing } from "@/stores/models";
 import type { MeetingSummary } from "@/types";
 import { NoSummary } from "./no-summary";
-import { SummariseButton } from "./summary-buttons";
+import { SummaryPage } from "./summary-page";
 import { SummaryStatus } from "./summary-status";
-import { SummaryText } from "./summary-text";
 
 interface SummaryPanelProps {
   meetingId: string;
@@ -26,16 +25,7 @@ export function SummaryPanel({ meetingId, resource: { data, error, reload } }: S
   return (
     <>
       <SummaryStatus meetingId={meetingId} state={state} outdated={outdated} />
-      <SummaryText
-        summary={summary}
-        action={
-          canRepeat && (
-            <SummariseButton meetingId={meetingId} variant="ghost" size="sm">
-              Summarise again
-            </SummariseButton>
-          )
-        }
-      />
+      <SummaryPage meetingId={meetingId} summary={summary} canRepeat={canRepeat} />
     </>
   );
 }

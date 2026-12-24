@@ -16,7 +16,7 @@ handy-recorder = "=0.1.2"
 rubato = "=5.0.0"
 # File decoding without external processes. MPL-2.0, used unmodified.
 symphonia = { version = "0.5.5", default-features = false, features = [
-    "aac", "adpcm", "alac", "flac", "isomp4", "mp3", "pcm", "wav",
+    "aac", "adpcm", "aiff", "alac", "flac", "isomp4", "mp3", "pcm", "wav",
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]

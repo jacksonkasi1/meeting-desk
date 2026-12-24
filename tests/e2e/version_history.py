@@ -66,7 +66,7 @@ try:
     d.size(1200, 800)
     d.click("Meetings")
     d.click(meeting["title"], "main button")
-    d.click("Version history")
+    d.more("Version history")
     text = d.wait(lambda: (t := d.text()) and "from the version before" in t and t, 10, "the changes are not shown")
     check("the history says what made it and what changed", second["name"] in text and f"before: {first['name']}" in text and "Corrected by hand" in text, next((l for l in text.splitlines() if "from the version before" in l), ""))
     if pictures:

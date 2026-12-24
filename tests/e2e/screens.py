@@ -122,7 +122,7 @@ def transcript():
     yield "finish-review"
     d.click("Cancel", "[role=alertdialog] button")
     dialog_closed()
-    d.click("Edit Speakers")
+    d.more("Edit Speakers")
     yield "speakers"
     d.click("Close")
     dialog_closed()

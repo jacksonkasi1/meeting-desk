@@ -4,6 +4,8 @@
 mod chat;
 mod context;
 mod engine;
+mod live;
+mod loops;
 mod sampling;
 mod template;
 mod thinking;

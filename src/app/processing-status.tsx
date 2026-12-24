@@ -1,10 +1,10 @@
-import { ChevronRight, LoaderCircle, Sparkles } from "lucide-react";
+import { ChevronRight, Cpu, LoaderCircle } from "lucide-react";
 import { IconButton } from "@/components/ui/icon-button";
 import { Progress } from "@/components/ui/progress";
+import { useRail } from "@/features/assistant/use-panel-space";
 import { percent, plural } from "@/lib/format";
 import { isOpen, isRunning, JOB_LABEL } from "@/lib/labels";
 import { useJobs } from "@/stores/jobs";
-import { useLayout } from "@/stores/layout";
 import { useSpeechModelMissing } from "@/stores/models";
 import { type Route, useNav } from "@/stores/nav";
 
@@ -37,17 +37,18 @@ interface StatusLinkProps {
 
 function StatusLink({ to, title, detail, children }: StatusLinkProps) {
   const go = useNav((s) => s.go);
-  const collapsed = useLayout((s) => s.collapsed);
+  const collapsed = useRail();
   if (collapsed) {
     return (
       <IconButton
         label={detail ? `${title}, ${detail}` : title}
         variant="secondary"
+        side="right"
         data-nav-item
         onClick={() => go({ name: to })}
         className="mx-auto mb-2 size-9"
       >
-        {to === "models" ? <Sparkles /> : <LoaderCircle />}
+        {to === "models" ? <Cpu /> : <LoaderCircle />}
       </IconButton>
     );
   }

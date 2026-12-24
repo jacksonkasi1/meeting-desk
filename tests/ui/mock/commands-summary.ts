@@ -1,8 +1,8 @@
 import type { LibraryChange, MeetingSummary, SummaryBacklog, SummaryState } from "@/types";
 import type { Commands } from "./backend";
 import { bus } from "./bus";
+import { summaryTextCommands } from "./commands-summary-text";
 import type { State } from "./state";
-import { makePlan } from "./summaries";
 
 export const summaryOf = (state: State, meetingId: string): MeetingSummary =>
   state.summaries.get(meetingId) ?? { meetingId, state: { kind: "idle" }, summary: null };
@@ -35,6 +35,7 @@ function apply(state: State, { meetingId, newTitle, newFolder }: LibraryChange):
 }
 
 export const summaryCommands: Commands = {
+  ...summaryTextCommands,
   get_summary: (state, { meetingId }) => summaryOf(state, meetingId),
   summarize_meeting: (state, { meetingId }) => move(state, meetingId, { kind: "waiting" }),
   cancel_summary: (state, { meetingId }) => move(state, meetingId, { kind: "idle" }),
@@ -43,18 +44,6 @@ export const summaryCommands: Commands = {
   summarize_all: (state) => setBacklog(state, { missing: 0, waiting: state.backlog.missing }),
   cancel_summarize_all: (state) => setBacklog(state, { missing: state.backlog.waiting, waiting: 0 }),
 
-  plan_library: (state) =>
-    state.scenario === "organise-slow"
-      ? new Promise((_, reject) => {
-          state.stopPlanning = () => reject({ code: "cancelled", message: "Cancelled.", action: null });
-        })
-      : state.scenario === "organise-nothing"
-        ? { changes: [] }
-        : makePlan(),
-  cancel_library_plan: (state) => {
-    state.stopPlanning?.();
-    return null;
-  },
   apply_library_plan: (state, { plan }) => {
     for (const change of plan.changes) apply(state, change);
     bus.emit("meetings-changed");

@@ -14,7 +14,7 @@ const WITHOUT_NAME = 52;
 const FOCUS_FRAMES = 20;
 
 export interface SegmentListHandle {
-  reveal: (index: number) => void;
+  reveal: (index: number, align?: "start" | "center") => void;
   /** Scrolls to the row, makes it active and gives it keyboard focus. */
   focus: (index: number) => void;
 }
@@ -73,7 +73,7 @@ export function useVirtualRows({ ref, segments, starts, activeId, onActive }: Vi
 
   useImperativeHandle(ref, () => ({
     focus,
-    reveal: (index) => virtualizer.scrollToIndex(index, { align: "center" }),
+    reveal: (index, align = "center") => virtualizer.scrollToIndex(index, { align }),
   }));
 
   return { scroller, virtualizer, activeIndex, focus };

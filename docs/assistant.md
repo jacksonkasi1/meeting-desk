@@ -7,6 +7,7 @@ Everything happens on this Mac, with the model chosen for summaries. Conversatio
 ## Rules
 
 - **Nothing changes until a person clicks Apply.** The model can only propose. `Open` only goes somewhere, on a click.
+- **A change is shown once.** While the open page shows it in its text, with Reject and Apply below, the conversation has one line for it (`stores/proposals.ts`). Otherwise the conversation shows all of it.
 - Every applied change can be undone from the conversation, except deleting a meeting, which the normal question confirms first.
 - Undo refuses when what it would bring back has been changed since, rather than overwrite newer work.
 - A transcript changes only through the same edits a person makes, so its version history and its own Undo keep working. Notes change only through the editor's store.
@@ -25,6 +26,21 @@ Everything happens on this Mac, with the model chosen for summaries. Conversatio
 6. The answer is saved with its sources and proposed changes, and `assistant-changed` is sent.
 
 The person's language is the language of the answer, unless they ask for another. Names, numbers and dates stay as they are when text is corrected or translated.
+
+The changes offered beside a text (polish, a more professional or casual tone, shorter) are asked one line at a time (`assistant/restyle.rs`). Marks at the beginning of a line stay out of it. A result without a name, a number or a link the line had is refused, and the line stays as it was.
+
+Every meeting whose words the model was given is kept with the answer (`FinishedAnswer.read`, column `messages.about`). Deleting that meeting clears the answer, even when it names no source.
+
+## During a recording
+
+Questions are answered while a meeting is recorded, about it and about any other. Its words are the live transcript, read from memory (`assistant/running.rs`): a draft, with "You", "Others" and "Speaker n" as guesses, which the model is told. A source then has a time and a speaker, but names no passage (`segmentId` is null).
+
+- "What did I miss?" reads the last five minutes, or as many as the person says; "so far" reads all of it. Of a long recording the model gets what fits the question, then the end.
+- Notes can be written meanwhile. The summary, transcript and speakers of the running meeting cannot be changed yet, and the answer says so. Without live words there is nothing to read, and the answer says that too.
+- **The recording and the live words come first.** The text model is loaded only after the speech model, and only if both together take at most two thirds of the memory and enough is free. Otherwise the question fails at once and names what helps: a smaller summary model. A question reads at most 6000 tokens, because both models share the graphics chip. A summary model of more than 6 GB is kept brief (`Mind::has_to_be_brief`): 2500 tokens to read, 600 to write, and at most ten passages translated.
+- Live words can still come late while an answer is written. Measured on a Mac with 24 GB before large models were kept brief: with Whisper Large v3, two to six seconds beside Qwen 3.5 2B and three to thirteen beside Gemma 4 12B. The recording itself is not touched, and the words catch up.
+- The model stays for two minutes after an answer, or 20 seconds when macOS is asking for memory. It leaves at once in distress, when the live words load another model, and when the recording ends. An answer cut off by the start of a recording begins again beside it; one cut off by its end, after the transcription.
+- Summaries wait until the recording has ended and is transcribed.
 
 ## Storage (`md-store`)
 

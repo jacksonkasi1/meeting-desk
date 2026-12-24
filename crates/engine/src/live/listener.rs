@@ -1,0 +1,350 @@
+//! Turns arriving audio into lines.
+
+use super::language::Languages;
+use super::mix::Mix;
+use super::page::Page;
+use super::parts;
+use super::sides::{Sides, Turn};
+use super::speakers::{Speakers, Spoken};
+use super::tee::Heard;
+use crate::reader::{ms_to_samples, samples_to_ms};
+use crate::speakers::Side;
+use crate::{align, legible, windows};
+use md_types::*;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use zeroize::Zeroizing;
+
+/// Silence that ends a sentence.
+const PAUSE_MS: i64 = 600;
+/// Longest stretch shown as one line.
+pub const LINE_MS: i64 = 15_000;
+const LEAST_MS: i64 = 500;
+/// Speech needed before a new sentence first appears.
+const FIRST_MS: i64 = 700;
+/// New speech needed before an unfinished sentence is shown again. A slower
+/// model waits for twice the time it needs.
+const REFRESH_MS: i64 = 400;
+/// A model that answers within this may start a sentence sooner.
+const INSTANT: Duration = Duration::from_millis(250);
+const INSTANT_FIRST_MS: i64 = 500;
+/// With less silence than this between two lines, the same person goes on.
+const GOES_ON_MS: i64 = 400;
+/// Nobody asks who spoke while more than this waits to be written.
+const BUSY_MS: i64 = 15_000;
+
+pub struct Models<'a> {
+    pub vad: &'a mut dyn VoiceActivityProvider,
+    pub speech: &'a mut dyn SpeechToTextProvider,
+}
+
+pub struct Listener {
+    pub mix: Mix,
+    pub group: usize,
+    pub language: Languages,
+    /// Nothing more is coming for now, so what there is becomes final.
+    pub settle: bool,
+    pub last_heard: Instant,
+    /// What each track of the group holds.
+    tracks: Arc<[Side]>,
+    sides: Sides,
+    speakers: Speakers,
+    /// The other side has said something, so this is a call. The computer's
+    /// sound is also recorded in meetings where it plays nothing.
+    call: bool,
+    /// Lines from the microphones before that.
+    before_call: Vec<u32>,
+    line: u32,
+    /// The last line with words, its side and where its speech ended.
+    previous: Option<(u32, Option<Side>, i64)>,
+    /// Audio already covered by the unfinished line on screen.
+    shown_ms: i64,
+    /// How much of the unfinished line the model has been given, if it is one
+    /// that follows speech.
+    followed_ms: Option<i64>,
+    follows: bool,
+    /// What it wrote for that line so far.
+    draft: Zeroizing<String>,
+    last_cost: Duration,
+}
+
+impl Listener {
+    pub fn new(speakers: Speakers) -> Self {
+        Self {
+            mix: Mix::new(),
+            group: 0,
+            language: Languages::default(),
+            settle: false,
+            last_heard: Instant::now(),
+            tracks: Arc::new([]),
+            sides: Sides::new(),
+            speakers,
+            call: false,
+            before_call: vec![],
+            line: 0,
+            previous: None,
+            shown_ms: 0,
+            followed_ms: None,
+            follows: true,
+            draft: Zeroizing::default(),
+            last_cost: Duration::ZERO,
+        }
+    }
+
+    pub fn hear(&mut self, heard: &Heard) {
+        self.last_heard = Instant::now();
+        if self.group != heard.group || self.tracks.is_empty() {
+            if self.group != heard.group {
+                // Another microphone hears the room differently.
+                self.sides = Sides::new();
+                self.before_call.clear();
+            }
+            self.group = heard.group;
+            self.tracks = heard.sides.clone();
+        }
+        self.mix
+            .add(heard.track, &heard.sides, heard.start_us, &heard.samples);
+    }
+
+    /// Carries on after a gap without keeping silence for it in memory.
+    pub fn restart(&mut self) {
+        self.mix = Mix::new();
+        self.sides.restart();
+        self.previous = None;
+        self.next_line();
+        self.settle = false;
+    }
+
+    fn next_line(&mut self) {
+        self.line += parts::MOST;
+        self.shown_ms = 0;
+        self.followed_ms = None;
+        self.language.line = None;
+    }
+
+    pub fn step(&mut self, models: &mut Models, page: &Page, cancel: &CancelToken) -> Result<()> {
+        // Another line may already be waiting behind a change of side.
+        while self.line(models, page, cancel)? {}
+        Ok(())
+    }
+
+    /// True when a line ended and more may already be waiting behind it.
+    fn line(&mut self, models: &mut Models, page: &Page, cancel: &CancelToken) -> Result<bool> {
+        let mut total = self.mix.ready_ms().min(windows::MAX_WINDOW_MS);
+        if total < LEAST_MS {
+            return Ok(false);
+        }
+        let mut pcm = self.mix.all(0..ms_to_samples(total));
+        let mut spans = models.vad.detect(&pcm, cancel)?;
+        let turn = self.turn(total);
+        // Only in front of speech: a change may lie in what is not speech.
+        let change = turn.change.map(samples_to_ms);
+        let change = change.filter(|cut| spans.iter().any(|s| s.end_ms > *cut));
+        // A pause that passed while the model was busy. With much waiting,
+        // fewer and longer lines are quicker.
+        let missed = first_pause(&spans).filter(|_| total <= LINE_MS);
+        let more = change.is_some() || missed.is_some();
+        if let Some(cut) = change.into_iter().chain(missed).min() {
+            total = cut;
+            pcm.truncate(ms_to_samples(total));
+            spans.retain(|s| s.start_ms < total);
+            spans
+                .iter_mut()
+                .for_each(|s| s.end_ms = s.end_ms.min(total));
+        }
+        let (Some(first), Some(last)) = (spans.first(), spans.last()) else {
+            // Keep a little in case a word is just starting.
+            self.mix
+                .consume(if more { total } else { total - LEAST_MS });
+            self.shown_ms = 0;
+            self.followed_ms = None;
+            return Ok(more);
+        };
+        let paused = total - last.end_ms >= PAUSE_MS;
+        let settled = paused || more || total >= LINE_MS || self.settle;
+        let end = match (paused, settled) {
+            (true, _) => (last.end_ms + 200).min(total),
+            (false, true) if more => total,
+            (false, true) => samples_to_ms(windows::stretch_end(&spans, &pcm)),
+            (false, false) => total,
+        };
+        let start = (first.start_ms - 200).clamp(0, end);
+        if !settled && self.follows {
+            let from = self.followed_ms.unwrap_or(start);
+            if end <= from {
+                return Ok(false);
+            }
+            let new = &pcm[ms_to_samples(from)..ms_to_samples(end)];
+            let new_line = self.followed_ms.is_none();
+            let options = self.language.options();
+            if let Some(text) = models.speech.listen(new, &options, new_line, cancel)? {
+                self.followed_ms = Some(end);
+                if self.shown_ms > 0 || !text.trim().is_empty() {
+                    self.draft = Zeroizing::new(text.trim().to_owned());
+                    let text = self.draft.to_string();
+                    self.show(first.start_ms, text, false, turn.side, page);
+                    self.shown_ms = end;
+                }
+                return Ok(false);
+            }
+            self.follows = false;
+        }
+        // An unfinished sentence is only shown while there is time for it.
+        let instant = !self.last_cost.is_zero() && self.last_cost < INSTANT;
+        let refresh = if self.shown_ms == 0 {
+            if instant {
+                INSTANT_FIRST_MS
+            } else {
+                FIRST_MS
+            }
+        } else {
+            REFRESH_MS.max(2 * self.last_cost.as_millis() as i64)
+        };
+        if !settled && end - self.shown_ms.max(start) < refresh {
+            return Ok(false);
+        }
+        let began = Instant::now();
+        let phrase = &pcm[ms_to_samples(start)..ms_to_samples(end)];
+        let mut options = self.language.of_line(phrase, models.speech, cancel)?;
+        options.draft = !settled;
+        let said = models.speech.transcribe(phrase, &options, cancel)?;
+        self.last_cost = began.elapsed();
+        let said: Vec<_> = said
+            .into_iter()
+            .filter(|s| !align::is_noise(s))
+            .filter_map(legible::keep)
+            .collect();
+        let mut text = said
+            .iter()
+            .map(|s| s.text.trim().to_owned())
+            .collect::<Vec<_>>()
+            .join(" ");
+        let known = self.shown_ms > 0;
+        // A draft that went on into the next line's words is not this one.
+        let whole = self.shown_ms <= total;
+        if text.is_empty() && known && self.followed_ms.is_some() && whole {
+            // Words that were read once are not taken away again.
+            text = self.draft.to_string();
+        }
+        let has_words = !text.is_empty();
+        if known || has_words {
+            self.show(first.start_ms, text, settled, turn.side, page);
+        }
+        if !settled {
+            self.shown_ms = end;
+            return Ok(false);
+        }
+        if has_words {
+            self.settled(&spans, start..end, words(said), turn.side, page);
+        }
+        self.mix.consume(end);
+        self.next_line();
+        Ok(more)
+    }
+
+    /// Who speaks first in what is waiting, and until when.
+    fn turn(&mut self, total: i64) -> Turn {
+        let has = |side| self.tracks.contains(&side);
+        if !(has(Side::Room) && has(Side::Call)) {
+            // Microphones alone are not a side of anything.
+            let side = has(Side::Call).then_some(Side::Call);
+            return Turn { side, change: None };
+        }
+        let ready = ms_to_samples(total);
+        self.sides.listen(&self.mix, ready);
+        self.sides.turn(&self.mix, 0..ready)
+    }
+
+    /// After a line has its final words.
+    fn settled(
+        &mut self,
+        spans: &[Span],
+        shown: std::ops::Range<i64>,
+        words: Vec<Word>,
+        side: Option<Side>,
+        page: &Page,
+    ) {
+        let both = self.tracks.contains(&Side::Call);
+        if side == Some(Side::Call) && !self.call {
+            self.call = true;
+            let yours = std::mem::take(&mut self.before_call);
+            page.yours(&yours);
+            self.speakers.are_yours(yours);
+        }
+        let speech = |s: &Span| (s.start_ms.max(shown.start), s.end_ms.min(shown.end));
+        let speech: Vec<_> = spans.iter().map(speech).filter(|(a, b)| b > a).collect();
+        let (from, to) = (
+            speech.first().map_or(shown.start, |s| s.0) + self.mix.start_ms(),
+            speech.last().map_or(shown.end, |s| s.1) + self.mix.start_ms(),
+        );
+        let goes_on = self
+            .previous
+            .filter(|(_, before, ended)| *before == side && from - ended < GOES_ON_MS)
+            .map(|p| p.0);
+        self.previous = Some((self.line, side, to));
+        if side == Some(Side::Room) && both {
+            if self.call {
+                // The person at the Mac is known without comparing voices.
+                return;
+            }
+            self.before_call.push(self.line);
+        }
+        let side = side.unwrap_or(Side::Room);
+        if !self.speakers.listens() || self.mix.ready_ms() - shown.end > BUSY_MS {
+            return;
+        }
+        let start = ms_to_samples(shown.start);
+        let mut pcm = self.mix.side(side, start..ms_to_samples(shown.end));
+        let mut quiet = 0;
+        for (a, b) in speech {
+            pcm[quiet..ms_to_samples(a) - start].fill(0);
+            quiet = ms_to_samples(b) - start;
+        }
+        pcm[quiet..].fill(0);
+        self.speakers.said(Spoken {
+            line: self.line,
+            side,
+            goes_on,
+            start_ms: self.mix.start_ms() + shown.start,
+            pcm,
+            words,
+        });
+    }
+
+    fn show(&self, start_ms: i64, text: String, settled: bool, side: Option<Side>, page: &Page) {
+        page.line(LiveLine {
+            id: self.line,
+            start_ms: self.mix.start_ms() + start_ms,
+            text,
+            settled,
+            speaker: match side {
+                Some(Side::Call) => Some(LiveSpeaker::Others),
+                Some(Side::Room) if self.call => Some(LiveSpeaker::You),
+                _ => None,
+            },
+        });
+    }
+}
+
+/// Where the first pause between two stretches of speech is long enough.
+fn first_pause(spans: &[Span]) -> Option<i64> {
+    let pause = |w: &&[Span]| w[1].start_ms - w[0].end_ms >= PAUSE_MS;
+    let w = spans.windows(2).find(pause)?;
+    Some(w[0].end_ms + PAUSE_MS)
+}
+
+/// The words of a line, if every piece of it has them.
+fn words(said: Vec<SpeechSegment>) -> Vec<Word> {
+    if said.iter().any(|s| s.words.is_empty()) {
+        return vec![];
+    }
+    let mut out = vec![];
+    for mut segment in said {
+        // Pieces of a line are written with a space between them.
+        if let Some(first) = segment.words.first_mut() {
+            first.text = format!(" {}", first.text.trim_start());
+        }
+        out.extend(segment.words);
+    }
+    out
+}

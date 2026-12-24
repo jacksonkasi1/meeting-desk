@@ -1,8 +1,8 @@
-//! Writes real summaries, titles and a library plan, to compare models with the
+//! Writes real summaries and titles, to compare models with the
 //! application's own prompts and checks.
 //!
 //! cargo run --release -p md-engine --example summaries -- \
-//!     <worker-exe> <model.gguf> <request, or ""> <talk.txt>...
+//!     <worker-exe> <model.gguf> <talk.txt>...
 //!
 //! A talk has the language code on its first line and then "Name: words" lines.
 //! Everything written is printed, so do not use a confidential talk.
@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let [worker, model, request, talks @ ..] = args.as_slice() else {
+    let [worker, model, talks @ ..] = args.as_slice() else {
         return Err("see the usage at the top of summaries.rs".into());
     };
     let dir = tempfile::tempdir()?;
@@ -56,20 +56,6 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
             for a in s.actions {
                 println!("  to do: {} [{}]", a.text, a.owner.unwrap_or_default());
             }
-        }
-    }
-    if !request.is_empty() {
-        let started = Instant::now();
-        let plan = engine.plan_library(request);
-        println!("\n-- {request}: {:.1} s", started.elapsed().as_secs_f32());
-        match plan {
-            Ok(plan) => plan.changes.iter().for_each(|c| {
-                println!(
-                    "  {} -> {:?}, folder {:?}",
-                    c.current_title, c.new_title, c.new_folder
-                );
-            }),
-            Err(e) => println!("FAILED: {}", e.message),
         }
     }
     engine.shutdown();

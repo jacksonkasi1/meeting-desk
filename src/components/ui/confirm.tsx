@@ -41,7 +41,7 @@ export function Confirm(props: ConfirmProps) {
         <Radix.Overlay className="fixed inset-0 z-50 bg-scrim animate-fade-in" />
         <Radix.Content
           onCloseAutoFocus={returnFocus}
-          className="fixed top-1/2 left-1/2 z-50 w-dialog-fit max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-panel bg-raised p-6 shadow-modal animate-fade-in"
+          className="fixed top-1/2 left-1/2 z-50 w-dialog-fit max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-panel bg-raised p-6 shadow-modal animate-dialog-in"
         >
           <Radix.Title className="text-heading font-semibold text-balance break-words">
             {title}

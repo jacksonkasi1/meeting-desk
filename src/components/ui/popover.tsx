@@ -23,7 +23,7 @@ export function Popover({ label, trigger, open, onOpenChange, align = "start", c
           sideOffset={4}
           collisionPadding={12}
           aria-label={label}
-          className={cn("z-50 rounded-card bg-raised shadow-pop animate-fade-in", className)}
+          className={cn("z-50 rounded-card bg-raised shadow-pop origin-(--radix-popper-transform-origin) animate-pop-in", className)}
         >
           {children}
         </Radix.Content>

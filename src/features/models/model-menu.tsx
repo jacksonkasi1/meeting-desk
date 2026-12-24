@@ -1,4 +1,4 @@
-import { CheckCircle2, Ellipsis, FolderOpen, Info, MemoryStick, Trash2 } from "lucide-react";
+import { CheckCircle2, Ellipsis, FolderOpen, MemoryStick, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Confirm } from "@/components/ui/confirm";
@@ -12,12 +12,10 @@ import { removalSentence, replacementFor } from "./model-facts";
 
 interface ModelMenuProps {
   model: ModelInfo;
-  open: boolean;
-  onToggle: () => void;
 }
 
 /** Secondary technical upkeep and removal actions for a model. */
-export function ModelMenu({ model, open, onToggle }: ModelMenuProps) {
+export function ModelMenu({ model }: ModelMenuProps) {
   const [asking, setAsking] = useState(false);
   const replacement = useModels((s) => replacementFor(model, s.models ?? []));
   const { busy, run } = useAction();
@@ -27,6 +25,8 @@ export function ModelMenu({ model, open, onToggle }: ModelMenuProps) {
   const canRemove = diskBytes > 0 && !working;
   const onThisMac = status.kind === "installed";
 
+  // The same room, so that the buttons of all rows stay in line.
+  if (!onThisMac && !canRemove) return <span aria-hidden className="w-8" />;
   return (
     <>
       <Menu
@@ -40,9 +40,6 @@ export function ModelMenu({ model, open, onToggle }: ModelMenuProps) {
           </Button>
         }
       >
-        <MenuItem onSelect={onToggle}>
-          <Info /> {open ? "Hide details" : "Details"}
-        </MenuItem>
         {onThisMac && (
           <MenuItem disabled={busy} onSelect={() => void run(() => api.revealModel(id))}>
             <FolderOpen /> Show in Finder
@@ -63,7 +60,7 @@ export function ModelMenu({ model, open, onToggle }: ModelMenuProps) {
         )}
         {canRemove && (
           <>
-            <MenuSeparator />
+            {onThisMac && <MenuSeparator />}
             <MenuItem danger onSelect={() => setAsking(true)}>
               <Trash2 /> Remove ({bytes(diskBytes)})…
             </MenuItem>
@@ -73,7 +70,7 @@ export function ModelMenu({ model, open, onToggle }: ModelMenuProps) {
       {asking && (
         <Confirm
           title={`Remove ${name}?`}
-          confirmLabel="Remove"
+          confirmLabel="Remove Model"
           onConfirm={() => api.removeModel(id)}
           onClose={() => setAsking(false)}
         >

@@ -1,6 +1,8 @@
 //! One live recording: capture into encrypted blocks, watched by a monitor
 //! that reports status and ends the recording if it can't continue safely.
 
+use crate::live::Track;
+use crate::speakers::Side;
 use crate::{Event, Events};
 use md_audio::{Capture, CaptureTrack};
 use md_store::{NewMeeting, NewTrack, Store};
@@ -46,7 +48,7 @@ impl Session {
         language: Option<String>,
         events: Events,
         ended: Arc<dyn Fn(AppError) + Send + Sync>,
-        listen: impl FnOnce(&str, Vec<Box<dyn BlockWriter>>) -> Vec<Box<dyn BlockWriter>>,
+        listen: impl FnOnce(&str, Vec<Track>) -> Vec<Box<dyn BlockWriter>>,
     ) -> Result<Self> {
         if !store.storage_available() {
             return Err(AppError::new(
@@ -83,7 +85,7 @@ impl Session {
         let started = store.check_encryption(&meeting.id).and_then(|()| {
             let writers = tracks
                 .iter()
-                .map(|t| store.block_writer(&meeting.id, &t.id))
+                .map(|t| Ok((Side::of(t), store.block_writer(&meeting.id, &t.id)?)))
                 .collect::<Result<Vec<_>>>()?;
             store.set_meeting_status(&meeting.id, MeetingStatus::Recording)?;
             capture.start(listen(&meeting.id, writers))
@@ -197,7 +199,7 @@ impl Microphones {
         &self,
         store: &Store,
         sources: &[TrackSource],
-        listen: impl FnOnce(Vec<Box<dyn BlockWriter>>) -> Vec<Box<dyn BlockWriter>>,
+        listen: impl FnOnce(Vec<Track>) -> Vec<Box<dyn BlockWriter>>,
     ) -> Result<()> {
         let Shared {
             meeting_id,
@@ -212,7 +214,7 @@ impl Microphones {
             let tracks = store.add_tracks(meeting_id, &new_tracks(tracks))?;
             let writers = tracks
                 .iter()
-                .map(|t| store.block_writer(meeting_id, &t.id))
+                .map(|t| Ok((Side::of(t), store.block_writer(meeting_id, &t.id)?)))
                 .collect::<Result<Vec<_>>>()?;
             Ok(listen(writers))
         })?;

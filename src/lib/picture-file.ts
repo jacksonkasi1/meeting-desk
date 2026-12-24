@@ -18,14 +18,16 @@ export function pastedPicture(data: DataTransfer): File | null {
   return !text || text === picture.name ? picture : null;
 }
 
-/** The contents as base64, or the reason it cannot be used. */
-export function readPicture(file: File): Promise<string> {
+/** Why a picture cannot be used, if so. */
+export function pictureProblem(file: File): AppError | null {
   if (!TYPES.includes(file.type)) {
-    return Promise.reject(refused("This kind of picture can't be added.", "Use a PNG, JPEG, GIF or WebP picture."));
+    return refused("This kind of picture can't be added.", "Use a PNG, JPEG, GIF or WebP picture.");
   }
-  if (file.size > MAX_BYTES) {
-    return Promise.reject(refused("This picture is too large.", "Use one of up to 10 MB."));
-  }
+  return file.size > MAX_BYTES ? refused("This picture is too large.", "Use one of up to 10 MB.") : null;
+}
+
+/** The contents as base64. */
+export function readPicture(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result).replace(/^[^,]*,/, ""));

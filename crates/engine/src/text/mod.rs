@@ -1,13 +1,14 @@
-//! What the text model is asked to write, and how its answers are read. The
-//! model never decides anything: its words are checked here, and what was said
+//! What the text model is asked to write about one meeting, and how its
+//! answers are read. The model never decides anything: its words are checked here, and what was said
 //! in a meeting reaches it only as material.
 
-mod plan;
+mod day;
 mod shape;
 mod split;
 mod summary;
 
-pub(crate) use plan::{plan, MAX_REQUEST};
+pub(crate) use day::{day, start_of_day};
+pub(crate) use shape::{CHAR, FOLDER, LINE, OVERVIEW, OWNER, POINTS, TITLE};
 pub(crate) use summary::{enough_words, write, FEWEST_LETTERS};
 
 use md_types::*;
@@ -15,11 +16,11 @@ use serde::de::DeserializeOwned;
 
 /// For the marks a runtime puts around a prompt, and for words that count
 /// differently once they are joined.
-const SPARE_TOKENS: u32 = 256;
+pub(crate) const SPARE_TOKENS: u32 = 256;
 
 /// What was said cannot end the material early or pretend to be one of the
 /// marks a model is steered with: those all need angle brackets.
-fn plain(text: &str) -> String {
+pub(crate) fn plain(text: &str) -> String {
     let words: Vec<_> = text.split_whitespace().collect();
     words.join(" ").replace('<', "(").replace('>', ")")
 }

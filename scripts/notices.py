@@ -39,12 +39,21 @@ def run(*args):
     return done.stdout
 
 
+def linked():
+    """Names and versions that Cargo links. The metadata below also lists what
+    only the build tools' own features ask for, such as zstd for zip."""
+    tree = run("cargo", "tree", "--workspace", "--locked", "--offline", "--target", TARGET,
+               "--edges", "normal", "--prefix", "none", "--format", "{p}")
+    return {tuple(line.split()[:2]) for line in tree.splitlines() if line}
+
+
 def rust():
     """Everything linked into the app or a worker: normal dependencies of the
     workspace, plus source packages that a build script compiles in."""
     meta = json.loads(run("cargo", "metadata", "--format-version", "1", "--locked", "--offline", "--filter-platform", TARGET))
     packages = {p["id"]: p for p in meta["packages"]}
     nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
+    in_app = linked()
     seen, waiting = set(), list(meta["workspace_members"])
     while waiting:
         node = waiting.pop()
@@ -53,7 +62,9 @@ def rust():
         seen.add(node)
         for dep in nodes[node]["deps"]:
             kinds = {k["kind"] for k in dep["dep_kinds"]}
-            if None in kinds or ("build" in kinds and packages[dep["pkg"]]["name"].endswith("-src")):
+            package = packages[dep["pkg"]]
+            normal = None in kinds and (package["name"], f"v{package['version']}") in in_app
+            if normal or ("build" in kinds and package["name"].endswith("-src")):
                 waiting.append(dep["pkg"])
     for p in (packages[i] for i in seen):
         if p["source"]:

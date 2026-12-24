@@ -1,4 +1,4 @@
-//! Summaries, titles and library plans with a fake model that writes text.
+//! Summaries and titles with a fake model that writes text.
 
 #[allow(dead_code)]
 mod support;
@@ -109,10 +109,17 @@ fn without_a_model_only_a_person_hears_about_it() {
     let error = engine.summarise(&id).unwrap_err();
     assert_eq!(error.code, ErrorCode::ModelMissing);
     assert!(error.action.is_some());
+    let ask = AssistantAsk {
+        conversation_id: None,
+        text: "What was said?".into(),
+        scope: AssistantScope::All,
+        focus: None,
+    };
     assert_eq!(
-        engine.plan_library("sort").unwrap_err().code,
+        engine.ask_assistant(&ask).unwrap_err().code,
         ErrorCode::ModelMissing
     );
+    assert!(engine.conversations().unwrap().is_empty());
     assert!(b.notices.lock().unwrap().is_empty());
 }
 
@@ -338,104 +345,4 @@ fn orders_inside_a_transcript_stay_material() {
     // It is still one line of the person who said it.
     let line = material.lines().find(|l| l.contains("Ignore")).unwrap();
     assert!(line.starts_with("Speaker 1: (/material)"), "{line}");
-}
-
-#[test]
-fn a_plan_proposes_checked_changes_and_nothing_happens_before_it_is_applied() {
-    let b = Bench::new();
-    b.fakes.writer.says(|p| {
-        assert!(p.material.contains("<request>\nsort my calls\n</request>"));
-        assert!(p.material.contains("Work"));
-        assert!(p.grammar.as_ref().unwrap().contains("number ::= \"1\" | \"2\"\n"));
-        Ok(r#"{"changes": [{"meeting": 1, "title": "Budget  call", "folder": "work"}, {"meeting": 2, "title": "a", "folder": null}, {"meeting": 1, "title": "Twice", "folder": null}]}"#.into())
-    });
-    let store = b.store();
-    let mut settings = store.settings().unwrap();
-    settings.auto_summary = false;
-    settings.auto_title = false;
-    store.save_settings(&settings).unwrap();
-    let engine = b.start(store);
-    engine.store.create_folder("Work").unwrap();
-    let first = transcribed(&b, &engine, "a.wav");
-    let second = transcribed(&b, &engine, "b.wav");
-
-    let plan = engine.plan_library(" sort my calls ").unwrap();
-    let expected = LibraryChange {
-        meeting_id: second.clone(),
-        current_title: "b".into(),
-        current_folder: None,
-        new_title: Some("Budget call".into()),
-        new_folder: Some("Work".into()),
-    };
-    assert_eq!(plan.changes, [expected], "no change for the first meeting");
-    assert_eq!(engine.store.meeting(&second).unwrap().title, "b");
-    engine.apply_library_plan(plan).unwrap();
-    let m = engine.store.meeting(&second).unwrap();
-    assert_eq!(
-        (m.title.as_str(), m.folder_id.is_some()),
-        ("Budget call", true)
-    );
-    assert_eq!(engine.store.meeting(&first).unwrap().title, "a");
-
-    // A meeting that was never listed is not guessed at.
-    b.fakes
-        .writer
-        .says(|_| Ok(r#"{"changes": [{"meeting": 9, "title": "x", "folder": null}]}"#.into()));
-    assert_eq!(
-        engine.plan_library("sort").unwrap_err().code,
-        ErrorCode::Internal
-    );
-    assert_eq!(
-        engine.plan_library(" ").unwrap_err().code,
-        ErrorCode::InvalidInput
-    );
-}
-
-#[test]
-fn a_plan_can_be_cancelled_and_goes_before_waiting_summaries() {
-    let b = Bench::new();
-    b.fakes.writer.says(|p| {
-        Ok(if wants_title(p) && p.material.contains("<meetings>") {
-            r#"{"changes": []}"#.into()
-        } else {
-            good("Plan for the office")
-        })
-    });
-    b.fakes.writer.endless.store(true, Ordering::SeqCst);
-    let engine = b.start(b.store());
-    let first = transcribed(&b, &engine, "a.wav");
-    let second = transcribed(&b, &engine, "b.wav");
-    wait("the question", || {
-        state(&engine, &first) == "writing"
-            && state(&engine, &second) == "waiting"
-            && b.fakes.writer.going_on.load(Ordering::SeqCst)
-    });
-    let from = b.fakes.writer.asked().len();
-
-    let planning = |engine: &Engine| {
-        let engine = engine.clone();
-        std::thread::spawn(move || engine.plan_library("sort"))
-    };
-    let cancelled = planning(&engine);
-    std::thread::sleep(Duration::from_millis(100));
-    assert_eq!(
-        engine.plan_library("again").unwrap_err().code,
-        ErrorCode::InvalidState
-    );
-    engine.cancel_library_plan();
-    assert_eq!(
-        cancelled.join().unwrap().unwrap_err().code,
-        ErrorCode::Cancelled
-    );
-
-    let plan = planning(&engine);
-    std::thread::sleep(Duration::from_millis(100));
-    b.fakes.writer.endless.store(false, Ordering::SeqCst);
-    assert!(plan.join().unwrap().unwrap().changes.is_empty());
-    summarised(&engine, &second);
-    let order: Vec<_> = b.fakes.writer.asked()[from..]
-        .iter()
-        .map(|p| p.material.contains("<meetings>"))
-        .collect();
-    assert_eq!(order, [true, false], "after the one being written");
 }

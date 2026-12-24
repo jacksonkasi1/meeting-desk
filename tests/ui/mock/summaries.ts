@@ -36,6 +36,8 @@ const IDLE: SummaryState = { kind: "idle" };
 
 /** The summary of the vendor review in each scenario; elsewhere there is none. */
 export const SUMMARIES: Record<string, () => MeetingSummary> = {
+  assistant: () => of(IDLE, makeSummary()),
+  "assistant-changes": () => of(IDLE, makeSummary()),
   summary: () => of(IDLE, makeSummary()),
   "summary-short": () => of(IDLE, makeSummary({ keyPoints: [], decisions: [], actions: [] })),
   "summary-outdated": () => of(IDLE, makeSummary({ outdated: true })),
@@ -51,7 +53,5 @@ export const makePlan = (): LibraryPlan => ({
     { meetingId: "m-failed", currentTitle: "Customer interview, Coimbatore branch", currentFolder: null, newTitle: null, newFolder: "Client calls" },
     { meetingId: "m-review", currentTitle: "Vendor onboarding review", currentFolder: "Risk committee", newTitle: null, newFolder: "hiring" },
     { meetingId: "m-done", currentTitle: "Incident review", currentFolder: null, newTitle: "Portal outage review", newFolder: null },
-    // Changes nothing, so it is not worth showing.
-    { meetingId: "m-stuck", currentTitle: "Legal briefing", currentFolder: null, newTitle: "Legal briefing", newFolder: null },
   ],
 });

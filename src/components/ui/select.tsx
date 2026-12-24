@@ -25,7 +25,7 @@ export function Select<T extends string>(props: SelectProps<T>) {
         aria-label={label}
         className={cn(
           FIELD,
-          "flex h-9 min-w-0 items-center justify-between gap-2 px-3 disabled:opacity-45 [&>span]:truncate",
+          "flex h-8 min-w-0 items-center justify-between gap-2 px-2.5 text-label disabled:opacity-45 [&>span]:truncate",
           className,
         )}
       >
@@ -37,14 +37,14 @@ export function Select<T extends string>(props: SelectProps<T>) {
           position="popper"
           sideOffset={4}
           collisionPadding={8}
-          className="z-50 max-h-(--radix-select-content-available-height) min-w-(--radix-select-trigger-width) rounded-card bg-raised p-1 shadow-pop animate-fade-in"
+          className="z-50 max-h-(--radix-select-content-available-height) min-w-(--radix-select-trigger-width) rounded-card bg-raised p-1 shadow-pop origin-(--radix-popper-transform-origin) animate-pop-in"
         >
           <Radix.Viewport>
             {options.map((option) => (
               <Radix.Item
                 key={option.value}
                 value={option.value}
-                className="flex h-8 items-center gap-6 rounded-control pr-2 pl-2.5 outline-none data-highlighted:bg-hover"
+                className="flex h-7 items-center gap-6 rounded-control pr-2 pl-2.5 text-label outline-none data-highlighted:bg-hover"
               >
                 <Radix.ItemText>{option.label}</Radix.ItemText>
                 <Radix.ItemIndicator className="ml-auto">

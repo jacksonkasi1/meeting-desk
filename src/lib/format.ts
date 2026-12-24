@@ -26,7 +26,8 @@ export function duration(ms: number): string {
 export function bytes(value: number): string {
   if (value <= 0) return "0 KB";
   const units = ["KB", "MB", "GB", "TB"];
-  let size = value / 1000;
+  // Something is never shown as nothing.
+  let size = Math.max(1, value / 1000);
   let unit = 0;
   while (size >= 999.5 && unit < units.length - 1) {
     size /= 1000;

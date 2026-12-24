@@ -193,6 +193,43 @@ fn compressed_formats_keep_time_and_channels() {
     }
 }
 
+/// One second of 440 Hz beside a picture track, written by macOS.
+#[test]
+fn the_sound_of_a_video_is_read() {
+    for name in ["video.mov", "video.m4v"] {
+        let video = decode(&fixture(name), false).unwrap();
+        assert!(
+            (980..=1100).contains(&video.duration_ms),
+            "{name}: {}",
+            video.duration_ms
+        );
+        let samples = &video.tracks[0].samples;
+        assert!(strength(&samples[2_000..14_000], 440.0) > 9_000.0, "{name}");
+    }
+}
+
+#[test]
+fn aiff_is_read() {
+    let tone: Vec<i16> = (0..16_000)
+        .map(|i| (12_000.0 * (TAU * 440.0 * f64::from(i) / 16_000.0).sin()) as i16)
+        .collect();
+    let data = tone.len() as u32 * 2;
+    let mut file = b"FORM".to_vec();
+    file.extend((46 + data).to_be_bytes());
+    file.extend(b"AIFFCOMM\0\0\0\x12\0\x01");
+    file.extend((tone.len() as u32).to_be_bytes());
+    // 16 bits, and 16,000 as an 80-bit number.
+    file.extend(b"\0\x10\x40\x0c\xfa\0\0\0\0\0\0\0SSND");
+    file.extend((data + 8).to_be_bytes());
+    file.extend([0; 8]);
+    file.extend(tone.iter().flat_map(|s| s.to_be_bytes()));
+    for name in ["tone.aiff", "tone.aif"] {
+        let sound = decode(&Scratch::new(name, &file).0, false).unwrap();
+        assert_eq!(sound.duration_ms, 1000);
+        assert!(strength(&sound.tracks[0].samples, 440.0) > 11_000.0);
+    }
+}
+
 #[test]
 fn he_aac_keeps_its_duration() {
     let got = decode(&fixture("tone_heaac.m4a"), false).unwrap();

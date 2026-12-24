@@ -6,7 +6,7 @@ import { useSettings } from "@/stores/settings";
 import type { ModelInfo } from "@/types";
 import { ModelAction } from "./model-action";
 import { ModelDetails } from "./model-details";
-import { fit, FIT_LABEL, isInUse, isPresent } from "./model-facts";
+import { fit, FIT_LABEL, isInUse } from "./model-facts";
 import { ModelMenu } from "./model-menu";
 import { ModelProgress } from "./model-progress";
 import { ProviderIcon } from "./provider-icon";
@@ -28,7 +28,6 @@ export function ModelRow({ model, main, recommended, blocked, open, onToggle }: 
   const macBytes = useSettings((s) => s.info?.memoryBytes);
   const fits = macBytes ? fit(descriptor, macBytes) : "well";
   const active = isInUse(model);
-  const installed = isPresent(model);
   const nameId = useId();
   const detailsId = useId();
   const row = useRef<HTMLLIElement>(null);
@@ -38,9 +37,9 @@ export function ModelRow({ model, main, recommended, blocked, open, onToggle }: 
 
   return (
     <li ref={row} className="py-3">
-      <div className="group relative flex items-center gap-3.5">
+      <div className="group relative flex flex-wrap items-center gap-x-3 gap-y-2">
         <ProviderIcon descriptor={descriptor} unverified={unverified} />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-48">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <h3 className="min-w-0 text-body font-medium break-words">
               <button
@@ -59,7 +58,6 @@ export function ModelRow({ model, main, recommended, blocked, open, onToggle }: 
               <span className="text-caption text-muted">{descriptor.maker}</span>
             )}
             {recommended && <Badge tone="accent">Recommended</Badge>}
-            {installed && !active && !recommended && <Badge tone="neutral">Installed</Badge>}
             {fits !== "well" && <Badge tone="warn">{fits === "no" ? "Too large" : "Heavy"}</Badge>}
           </div>
           <div className="mt-1">
@@ -69,14 +67,14 @@ export function ModelRow({ model, main, recommended, blocked, open, onToggle }: 
             <p className="sr-only">{FIT_LABEL[fits]}</p>
           )}
         </div>
-        <div className="relative z-10 flex shrink-0 items-center gap-1.5">
+        <div className="relative z-10 flex shrink-0 items-center gap-1">
           <ModelAction
             model={model}
             blocked={blocked}
             describedBy={nameId}
             variant={main && !active ? "primary" : "secondary"}
           />
-          <ModelMenu model={model} open={open} onToggle={onToggle} />
+          <ModelMenu model={model} />
           <button
             type="button"
             tabIndex={-1}

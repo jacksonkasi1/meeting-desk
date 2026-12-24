@@ -1,4 +1,4 @@
 /** Shared by tabs and by links to the parts of one screen. */
 export const TAB_LIST = "flex gap-5 border-b border-line";
 export const TAB =
-  "-mb-px h-9 border-b-2 border-transparent text-label font-medium text-muted transition-colors hover:text-ink";
+  "-mb-px h-9 border-b-2 border-transparent rounded-t-sm text-label font-medium whitespace-nowrap text-muted transition-colors hover:text-ink";

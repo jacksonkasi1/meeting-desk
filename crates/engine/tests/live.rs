@@ -3,7 +3,8 @@
 #[allow(dead_code)]
 mod support;
 
-use md_engine::live::Live;
+use md_engine::live::{Live, Track};
+use md_engine::speakers::Side;
 use md_engine::Event;
 use md_types::*;
 use std::sync::atomic::Ordering;
@@ -27,15 +28,22 @@ struct Room {
     at_ms: i64,
 }
 
+fn track(side: Side) -> Track {
+    (side, Box::new(Discard))
+}
+
 impl Room {
     fn open() -> Self {
-        let bench = Bench::new();
+        Self::with(Bench::new())
+    }
+
+    fn with(bench: Bench) -> Self {
         let events: Arc<Mutex<Vec<LiveTranscript>>> = Arc::default();
         let seen = events.clone();
         let (live, mut writers) = Live::start(
             "m1",
             None,
-            vec![Box::new(Discard)],
+            vec![track(Side::Room)],
             Arc::new(FakeProviders(bench.fakes.clone())),
             Settings::default(),
             Arc::new(move |e| {
@@ -64,7 +72,8 @@ impl Room {
     }
 
     fn wait(&self, what: &str, done: impl Fn(&LiveTranscript) -> bool) -> LiveTranscript {
-        let end = Instant::now() + Duration::from_secs(5);
+        // Reached only when something is wrong, however busy the machine is.
+        let end = Instant::now() + Duration::from_secs(60);
         loop {
             let text = self.live.text();
             if done(&text) {
@@ -209,7 +218,7 @@ fn other_microphones_can_take_over() {
     room.wait("first line", |t| t.lines.iter().any(|l| l.settled));
     let mut new = room
         .live
-        .replace_tracks(vec![Box::new(Discard), Box::new(Discard)]);
+        .replace_tracks(vec![track(Side::Room), track(Side::Room)]);
     for i in 0..40 {
         let level = if i < 30 { 5_000 } else { 0 };
         for writer in &mut new {
@@ -247,4 +256,158 @@ fn a_model_that_follows_speech_gets_every_sound_once() {
     room.wait("a line of its own", |t| {
         t.lines.len() == 2 && t.lines[1].text == "heard 2000"
     });
+}
+
+fn voice(number: u32) -> Option<LiveSpeaker> {
+    Some(LiveSpeaker::Voice { number })
+}
+
+#[test]
+fn voices_in_a_room_are_numbered_after_their_words() {
+    let mut room = Room::open();
+    // One after another: nobody asks who spoke while much is waiting.
+    for (i, level) in [20_000, 5_000, 20_000].into_iter().enumerate() {
+        room.hear(3000, level);
+        room.hear(1000, 0);
+        // By time, not by count: a machine that stands still for a second
+        // makes a pause, which ends a line.
+        let from = i as i64 * 4000;
+        room.wait("a voice", |t| {
+            t.lines
+                .iter()
+                .any(|l| l.start_ms >= from && l.speaker.is_some())
+        });
+    }
+    for line in room.live.text().lines {
+        let number = if line.text.starts_with("voice0") {
+            1
+        } else {
+            2
+        };
+        assert!(
+            line.speaker.is_none() || line.speaker == voice(number),
+            "{line:?}"
+        );
+    }
+    let events = room.events.lock().unwrap();
+    let mut lines = events.iter().flat_map(|e| &e.lines);
+    let first = lines.find(|l| l.settled).unwrap();
+    assert_eq!(first.speaker, None, "the words do not wait for the voice");
+}
+
+#[test]
+fn a_quick_answer_in_a_room_gets_a_line_of_its_own_afterwards() {
+    let mut room = Room::open();
+    room.hear(3000, 20_000);
+    room.hear(200, 0);
+    room.hear(3000, 5_000);
+    room.hear(1000, 0);
+    room.wait("two lines", |t| {
+        t.lines.len() == 2 && t.lines.iter().all(|l| l.speaker.is_some())
+    });
+    room.hear(3000, 20_000);
+    room.hear(1000, 0);
+    let text = room.wait("the next line", |t| {
+        t.lines.len() == 3 && t.lines.iter().all(|l| l.speaker.is_some())
+    });
+    let lines: Vec<_> = text
+        .lines
+        .iter()
+        .map(|l| (l.start_ms, l.text.as_str(), l.speaker))
+        .collect();
+    let expected = [
+        (0, "voice0 speaks.", voice(1)),
+        (3200, "voice1 speaks.", voice(2)),
+        (7200, "voice0 speaks.", voice(1)),
+    ];
+    assert_eq!(lines, expected);
+    assert!(text.lines.is_sorted_by_key(|l| l.id), "{text:?}");
+}
+
+#[test]
+fn without_the_speaker_model_words_still_appear() {
+    let bench = Bench::new();
+    bench.fakes.no_speaker_model.store(true, Ordering::SeqCst);
+    let mut room = Room::with(bench);
+    for level in [20_000, 5_000] {
+        room.hear(3000, level);
+        room.hear(1000, 0);
+    }
+    let text = room.wait("lines", |t| {
+        t.lines.len() == 2 && t.lines.iter().all(|l| l.settled)
+    });
+    assert!(text.lines.iter().all(|l| l.speaker.is_none()));
+    assert_eq!(text.state, LiveState::On);
+}
+
+#[test]
+fn each_side_of_a_call_has_lines_of_its_own() {
+    let room = Room::open();
+    let mut call = room
+        .live
+        .replace_tracks(vec![track(Side::Room), track(Side::Call)]);
+    let mut at = 0;
+    // Quick answers, without a pause that would end a line by itself.
+    let mut hear = |ms: i64, me: i16, others: i16| {
+        for _ in 0..ms / 100 {
+            // Every other sample, so that there is sound in every band.
+            let sound = |level: i16| -> Vec<i16> {
+                (0..1600)
+                    .map(|i| if i % 7 < 3 { level } else { -level })
+                    .collect()
+            };
+            call[0].preview(at * 1000, &sound(me));
+            call[1].preview(at * 1000, &sound(others));
+            at += 100;
+        }
+    };
+    hear(3000, 20_000, 0);
+    hear(200, 0, 0);
+    hear(3000, 0, 5_000);
+    hear(200, 0, 0);
+    hear(3000, 20_000, 0);
+    hear(1500, 0, 0);
+    let text = room.wait("three lines", |t| {
+        t.lines.len() == 3
+            && t.lines.iter().all(|l| l.settled)
+            && matches!(t.lines[1].speaker, Some(LiveSpeaker::Voice { .. }))
+    });
+    let speakers: Vec<_> = text.lines.iter().map(|l| l.speaker).collect();
+    let you = Some(LiveSpeaker::You);
+    assert_eq!(speakers, [you, voice(1), you], "{text:?}");
+    let words: Vec<_> = text.lines.iter().map(|l| l.text.as_str()).collect();
+    assert_eq!(
+        words,
+        ["voice0 speaks.", "voice1 speaks.", "voice0 speaks."]
+    );
+}
+
+#[test]
+fn a_computer_that_plays_nothing_does_not_make_it_a_call() {
+    let room = Room::open();
+    let mut tracks = room
+        .live
+        .replace_tracks(vec![track(Side::Room), track(Side::Call)]);
+    let mut hear = |from: i64, to: i64, me: i16, others: i16| {
+        for at in from / 100..to / 100 {
+            for (writer, level) in tracks.iter_mut().zip([me, others]) {
+                let sound: Vec<i16> = (0..1600)
+                    .map(|i| if i % 7 < 3 { level } else { -level })
+                    .collect();
+                writer.preview(at * 100_000, &sound);
+            }
+        }
+    };
+    hear(0, 3000, 20_000, 0);
+    hear(3000, 4000, 0, 0);
+    room.wait("a voice in the room", |t| {
+        t.lines.len() == 1 && t.lines[0].speaker == voice(1)
+    });
+    // Then somebody on the other side speaks.
+    hear(4000, 7000, 0, 5_000);
+    hear(7000, 8000, 0, 0);
+    let text = room.wait("both sides", |t| {
+        t.lines.len() == 2 && t.lines[1].speaker == voice(1)
+    });
+    assert_eq!(text.lines[0].speaker, Some(LiveSpeaker::You), "{text:?}");
 }

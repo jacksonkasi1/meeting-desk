@@ -17,7 +17,7 @@ export function SearchInput({ label, value, onChange, className, ref, ...props }
     <div className={cn("relative min-w-0", className)}>
       <Search
         aria-hidden
-        className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted"
+        className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted"
       />
       <Input
         ref={input}
@@ -26,7 +26,7 @@ export function SearchInput({ label, value, onChange, className, ref, ...props }
         aria-label={label}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="pr-9 pl-9"
+        className="pr-8 pl-8 text-label"
         {...props}
       />
       {value && (
@@ -37,9 +37,9 @@ export function SearchInput({ label, value, onChange, className, ref, ...props }
             onChange("");
             input.current?.focus();
           }}
-          className="absolute top-1/2 right-1.5 flex size-6 -translate-y-1/2 items-center justify-center rounded-control text-muted hover:bg-hover"
+          className="absolute top-1/2 right-1 flex size-6 -translate-y-1/2 items-center justify-center rounded-control text-muted transition-colors hover:bg-hover hover:text-ink"
         >
-          <X aria-hidden className="size-4" />
+          <X aria-hidden className="size-3.5" />
         </button>
       )}
     </div>

@@ -19,12 +19,12 @@ export function Note({ tone = "info", children, action, className, role }: NoteP
     <div
       role={role}
       className={cn(
-        "flex items-center justify-between gap-4 rounded-card px-3 py-2.5 text-label",
+        "flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-card px-3 py-2.5 text-label",
         tone === "warn" ? "bg-warn-soft text-warn-text" : "bg-subtle text-muted",
         className,
       )}
     >
-      <div className="flex min-w-0 items-start gap-2.5">
+      <div className="flex min-w-0 flex-1 basis-56 items-start gap-2.5">
         <Icon aria-hidden className="mt-px size-4 shrink-0" />
         <div className="min-w-0 break-words">{children}</div>
       </div>

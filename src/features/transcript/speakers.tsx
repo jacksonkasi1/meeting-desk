@@ -1,13 +1,11 @@
 import { cn } from "@/lib/cn";
+import { speakerInk } from "@/lib/speaker-colors";
 import type { Speaker } from "@/types";
-
-const PALETTE_SIZE = 10;
 
 export const UNKNOWN = "unknown";
 export const UNKNOWN_LABEL = "Unknown speaker";
 
-export const speakerColor = (speaker: Speaker): string =>
-  `var(--speaker-${speaker.color % PALETTE_SIZE})`;
+export const speakerColor = (speaker: Speaker): string => speakerInk(speaker.color);
 
 /** A filled dot, or a hollow one when nobody could be identified. */
 export function SpeakerDot({ speaker, className }: { speaker: Speaker | null; className?: string }) {

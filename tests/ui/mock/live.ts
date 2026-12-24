@@ -1,4 +1,4 @@
-import type { LiveLine, LiveTranscript } from "@/types";
+import type { LiveLine, LiveSpeaker, LiveTranscript } from "@/types";
 import { bus } from "./bus";
 
 const SENTENCES = [
@@ -10,7 +10,18 @@ const SENTENCES = [
   "Thank you. Next is the branch opening in March.",
 ];
 
+const SPEAKERS: (LiveSpeaker | null)[] = [
+  { kind: "you" },
+  { kind: "you" },
+  { kind: "voice", number: 1 },
+  { kind: "voice", number: 1 },
+  { kind: "voice", number: 2 },
+  { kind: "others" },
+  null,
+];
+
 const sentence = (id: number) => SENTENCES[id % SENTENCES.length] as string;
+const speakerFor = (id: number): LiveSpeaker | null => SPEAKERS[id % SPEAKERS.length] ?? null;
 const START_MS = 1500;
 const WORD_MS = 300;
 
@@ -21,6 +32,7 @@ export const saidBefore = (count: number, elapsedMs: number): LiveLine[] =>
     startMs: Math.round((elapsedMs * id) / count),
     text: sentence(id),
     settled: true,
+    speaker: speakerFor(id),
   }));
 
 /** Sends the change, and keeps the whole, as the backend does. */
@@ -47,7 +59,9 @@ export function hear(live: LiveTranscript, elapsedMs: number): void {
   if (!last || last.settled) {
     const id = last ? last.id + 1 : 0;
     const text = sentence(id).split(" ")[0] ?? "";
-    update(live, { lines: [{ id, startMs: elapsedMs, text, settled: false }] });
+    update(live, {
+      lines: [{ id, startMs: elapsedMs, text, settled: false, speaker: speakerFor(id) }],
+    });
     return;
   }
   const words = sentence(last.id).split(" ");

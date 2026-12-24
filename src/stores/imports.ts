@@ -3,7 +3,7 @@ import { isOpen } from "@/lib/labels";
 import { api, on, toAppError } from "@/services/api";
 import { useJobs } from "@/stores/jobs";
 import { useSettings } from "@/stores/settings";
-import type { AppError, Job } from "@/types";
+import type { AppError, DroppedKind, Job } from "@/types";
 
 /**
  * A file from the drop until its meeting is ready:
@@ -27,18 +27,35 @@ export interface ImportOptions {
   separate: boolean;
 }
 
+export interface Box {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export interface Drag {
+  kinds: DroppedKind[];
+  /** The notes under it, another place in a meeting, or anywhere else. */
+  place: "notes" | "meeting" | "window";
+  /** The visible part of the notes, when over them. */
+  area?: Box;
+  /** Between which lines it would be put. */
+  line?: Box;
+}
+
 interface ImportsState {
   files: ImportFile[];
   options: ImportOptions;
   /** The files not added yet stay so until a person continues. */
   stopped: boolean;
-  /** Files are being dragged over the window. */
-  over: boolean;
+  /** What is being dragged over the window, and where it would go. */
+  drag: Drag | null;
 }
 
 const NONE = { files: [], stopped: false, options: { language: undefined, separate: false } };
 
-export const useImports = create<ImportsState>(() => ({ ...NONE, over: false }));
+export const useImports = create<ImportsState>(() => ({ ...NONE, drag: null }));
 
 const files = () => useImports.getState().files;
 
@@ -114,7 +131,7 @@ async function takeBack(wanted: (file: ImportFile) => boolean): Promise<void> {
     const now = meetings.find((item) => item.meeting.id === meeting?.id)?.meeting;
     const waits = jobs.some((job) => job.meetingId === now?.id && job.state === "queued");
     if (!now || !waits || now.title !== meeting?.title || now.folderId !== null) continue;
-    if ((await api.getNotes(now.id)).blocks.length > 0) continue;
+    if ((await api.getNotesDocument(now.id)).doc !== null) continue;
     await api.deleteMeeting(now.id);
     keep(files().map((file) => (file.path === path ? waitingAgain(path) : file)));
   }

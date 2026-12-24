@@ -4,7 +4,8 @@ import type { AppError } from "@/types";
 
 export interface Toast {
   id: number;
-  tone: "info" | "error";
+  /** `info` says that something was done, `hint` what to do instead. */
+  tone: "info" | "hint" | "error";
   message: string;
   /** What a person can do about it, in words. */
   action: string | null;
@@ -39,6 +40,8 @@ function push(toast: Omit<Toast, "id">) {
 
 export const notify = (message: string, button?: ToastButton) =>
   push({ tone: "info", message, action: null, button });
+
+export const notifyHint = (message: string) => push({ tone: "hint", message, action: null });
 
 export const notifyError = (error: AppError) =>
   push({ tone: "error", message: error.message, action: error.action });

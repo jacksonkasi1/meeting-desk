@@ -17,6 +17,8 @@ export function useReturnFocus(open: boolean): (event: Event) => void {
   if (open !== last.open) setLast({ open, from: open ? opener() : last.from });
   return (event) => {
     event.preventDefault();
-    last.from?.focus();
+    // What was deleted took its button with it; the page goes on from there.
+    if (last.from?.isConnected) last.from.focus();
+    else document.querySelector("main")?.focus({ preventScroll: true });
   };
 }

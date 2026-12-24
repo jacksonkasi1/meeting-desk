@@ -38,7 +38,7 @@ pub(crate) fn clean(name: &str) -> Result<(String, String)> {
     Ok((name, key))
 }
 
-fn check_unused(db: &Connection, key: &str, except: &str) -> R<()> {
+pub(crate) fn check_unused(db: &Connection, key: &str, except: &str) -> R<()> {
     let sql = "SELECT 1 FROM folders WHERE name_key = ?1 AND id <> ?2";
     let taken = db
         .query_row(sql, (key, except), |_| Ok(()))
@@ -58,6 +58,23 @@ pub(crate) fn insert(db: &Connection, name: &str, key: &str) -> R<String> {
         (&id, name, key, now_ms()),
     )?;
     Ok(id)
+}
+
+pub(crate) fn exists(db: &Connection, id: &str) -> R<bool> {
+    let sql = "SELECT EXISTS (SELECT 1 FROM folders WHERE id = ?1)";
+    Ok(db.query_row(sql, [id], |r| r.get(0))?)
+}
+
+pub(crate) fn rename(db: &Connection, id: &str, name: &str) -> R<()> {
+    let (name, key) = clean(name)?;
+    check_unused(db, &key, id)?;
+    let sql = "UPDATE folders SET name = ?2, name_key = ?3 WHERE id = ?1";
+    found(db.execute(sql, (id, name, key))?)
+}
+
+/// Its meetings stay, without a folder.
+pub(crate) fn delete(db: &Connection, id: &str) -> R<()> {
+    found(db.execute("DELETE FROM folders WHERE id = ?1", [id])?)
 }
 
 impl Store {
@@ -85,18 +102,12 @@ impl Store {
     }
 
     pub fn rename_folder(&self, id: &str, name: &str) -> Result<()> {
-        let (name, key) = clean(name)?;
-        self.0.write(|tx| {
-            check_unused(tx, &key, id)?;
-            let sql = "UPDATE folders SET name = ?2, name_key = ?3 WHERE id = ?1";
-            found(tx.execute(sql, (id, name, key))?)
-        })
+        self.0.write(|tx| rename(tx, id, name))
     }
 
     /// Its meetings stay, without a folder.
     pub fn delete_folder(&self, id: &str) -> Result<()> {
-        self.0
-            .write(|tx| found(tx.execute("DELETE FROM folders WHERE id = ?1", [id])?))
+        self.0.write(|tx| delete(tx, id))
     }
 
     pub fn set_meeting_folder(&self, meeting_id: &str, folder_id: Option<&str>) -> Result<Meeting> {

@@ -41,12 +41,14 @@ const recorded = (sources: TrackSource[]) =>
   waitFor(() => expect(backend.state.recording?.sources).toEqual(sources));
 
 it("records the call beside the microphone and names both", async () => {
-  await record();
+  const user = await record();
   expect(started()).toEqual([builtin, computer]);
-  const tracks = within(screen.getByRole("list", { name: "Sound being recorded" }));
-  expect(tracks.getByText("MacBook Pro Microphone")).toBeVisible();
-  expect(tracks.getByText("Call and computer sound")).toBeVisible();
-  expect(button("Microphone and language: MacBook Pro Microphone, Auto-detect")).toBeEnabled();
+  const control = button("Microphone and language: MacBook Pro Microphone, Auto-detect");
+  expect(control).toBeEnabled();
+  expect(control).toHaveAccessibleDescription(/Call and computer sound is recorded too/);
+  const panel = await openSetup(user);
+  expect(panel.getByRole("meter", { name: /MacBook Pro Microphone/ })).toBeVisible();
+  expect(panel.getByRole("meter", { name: "Call and computer sound level" })).toBeVisible();
   expect(screen.queryByText(MISSING)).toBeNull();
 });
 
@@ -141,7 +143,7 @@ async function show(heard: string[]) {
 
 it("does not warn when the computer is silent", async () => {
   await show(["MacBook Pro Microphone"]);
-  expect(screen.getByText("Call and computer sound")).toBeVisible();
+  expect(button(/^Microphone and language/)).toHaveAccessibleDescription(/Call and computer sound/);
   expect(screen.queryByText(/No sound/)).toBeNull();
 });
 

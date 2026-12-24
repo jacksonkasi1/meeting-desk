@@ -2,6 +2,8 @@
 
 use crate::chat::{plain, Chat, Tokens};
 use crate::context::{self, STEP};
+use crate::live::Live;
+use crate::loops;
 use crate::sampling::Sampler;
 use crate::thinking;
 use llama_cpp_2::context::LlamaContext;
@@ -16,7 +18,7 @@ use llama_cpp_2::{
 };
 use md_types::{AppError, ErrorCode, ModelPurpose, Result};
 use md_worker_core::protocol::{LoadSpec, Response, Task, Writing};
-use md_worker_core::{cancelled, gguf, wiped, Engine};
+use md_worker_core::{cancelled, gguf, wiped, Engine, Send};
 use zeroize::Zeroizing;
 
 struct Writer {
@@ -95,9 +97,16 @@ fn unfinished() -> AppError {
 }
 
 impl Engine for Writer {
-    fn run(&mut self, task: Task, _pcm: &[i16]) -> Result<Response> {
+    fn run(&mut self, task: Task, pcm: &[i16]) -> Result<Response> {
+        self.run_live(task, pcm, &mut |_| Ok(()))
+    }
+
+    fn run_live(&mut self, task: Task, _pcm: &[i16], send: &mut Send<'_>) -> Result<Response> {
         match task {
-            Task::Write(request) => Ok(Response::Text(self.write(&request)?)),
+            Task::Write(request) => {
+                let mut live = request.live.then(|| Live::new(send));
+                Ok(Response::Text(self.write(&request, live.as_mut())?))
+            }
             Task::CountTokens(text) => {
                 let count = plain(&self.model.vocab(), &text).0.len();
                 Ok(Response::Tokens(count as u32))
@@ -120,7 +129,11 @@ impl Engine for Writer {
 }
 
 impl Writer {
-    fn write(&mut self, request: &Writing) -> Result<Zeroizing<String>> {
+    fn write(
+        &mut self,
+        request: &Writing,
+        live: Option<&mut Live<'_>>,
+    ) -> Result<Zeroizing<String>> {
         let prompt = self.chat.tokens(&self.model.vocab(), request);
         let room = self.context.n_ctx() as usize;
         let needed = prompt.0.len() + request.max_tokens as usize;
@@ -134,7 +147,8 @@ impl Writer {
         let mut sampler = Sampler::new(self.model, request.grammar.as_deref())?;
         let mut batch = LlamaBatch::new(STEP, 1);
         let answer = self.read(&prompt, &mut batch).and_then(|()| {
-            self.answer(prompt.0.len(), request.max_tokens, &mut sampler, &mut batch)
+            let most = request.max_tokens;
+            self.answer(prompt.0.len(), most, &mut sampler, &mut batch, live)
         });
         // What was read is still in the model's memory and in the batch.
         self.context.synchronize();
@@ -174,6 +188,7 @@ impl Writer {
         max_tokens: u32,
         sampler: &mut Sampler,
         batch: &mut LlamaBatch,
+        mut live: Option<&mut Live<'_>>,
     ) -> Result<Zeroizing<Vec<u8>>> {
         let vocab = self.model.vocab();
         let mut text = Zeroizing::new(Vec::new());
@@ -183,6 +198,16 @@ impl Writer {
                 return Ok(text);
             };
             wiped::append(&mut text, &self.piece(token));
+            // In a fixed form the end would be missing.
+            if position % 16 == 0 && !sampler.has_grammar() {
+                if let Some(end) = loops::begins(&text) {
+                    text.truncate(end);
+                    return Ok(text);
+                }
+            }
+            if let Some(live) = &mut live {
+                live.written(&text)?;
+            }
             batch.clear();
             self.add(batch, token, position, true)?;
             self.decode(batch)?;

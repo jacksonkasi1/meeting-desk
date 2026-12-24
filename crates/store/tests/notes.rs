@@ -1,13 +1,10 @@
-//! What a person writes about a meeting.
+//! What a person writes about a meeting, and the files kept with it.
 
 mod common;
 
 use common::*;
 use md_types::*;
-
-fn text(text: &str) -> NoteBlock {
-    NoteBlock::Text { text: text.into() }
-}
+use serde_json::{json, Value};
 
 /// The start of a PNG, followed by bytes that tell pictures apart.
 fn png(width: u32, height: u32, rest: &[u8]) -> Vec<u8> {
@@ -18,104 +15,130 @@ fn png(width: u32, height: u32, rest: &[u8]) -> Vec<u8> {
     data
 }
 
-fn id_of(block: &NoteBlock) -> &str {
-    match block {
-        NoteBlock::Picture { id, .. } => id,
-        NoteBlock::Text { .. } => panic!("expected a picture"),
+fn node(file: &NoteFile) -> Value {
+    match file {
+        NoteFile::Picture { id, width, height } => json!({
+            "type": "picture", "attrs": { "id": id, "width": width, "height": height },
+        }),
+        NoteFile::Document { id, name, bytes } => json!({
+            "type": "file", "attrs": { "id": id, "name": name, "bytes": bytes },
+        }),
     }
+}
+
+fn id_of(file: &NoteFile) -> &str {
+    match file {
+        NoteFile::Picture { id, .. } | NoteFile::Document { id, .. } => id,
+    }
+}
+
+fn save(f: &Fixture, meeting: &str, content: &[Value]) -> Result<()> {
+    f.store.save_notes_document(meeting, &document(content))
+}
+
+fn saved(f: &Fixture, meeting: &str) -> Option<Value> {
+    f.store.notes_document(meeting).unwrap().doc
 }
 
 #[test]
 fn notes_come_back_as_written() {
     let f = Fixture::new();
     let (m, _) = f.meeting(1);
-    assert_eq!(
-        f.store.notes(&m.id).unwrap(),
-        MeetingNotes {
-            meeting_id: m.id.clone(),
-            blocks: vec![]
-        }
-    );
+    assert_eq!(saved(&f, &m.id), None);
 
     let data = png(300, 200, b"one");
     let picture = f.store.add_note_picture(&m.id, &data).unwrap();
-    assert!(matches!(
-        picture,
-        NoteBlock::Picture {
-            width: 300,
-            height: 200,
-            ..
-        }
-    ));
-    assert!(f.store.notes(&m.id).unwrap().blocks.is_empty(), "not saved");
-
-    let first = text("  Ask வணக்கம்\n\nhttps://example.com/a?b=c ");
-    // The size is taken from the picture, whatever the page says.
-    let wrong_size = NoteBlock::Picture {
-        id: id_of(&picture).into(),
-        width: 9,
-        height: 0,
+    let NoteFile::Picture { width, height, .. } = picture else {
+        panic!("expected a picture");
     };
-    let blocks = [first.clone(), wrong_size, text(" \n"), text("Then")];
-    f.store.save_notes(&m.id, &blocks).unwrap();
+    assert_eq!((width, height), (300, 200));
+    assert_eq!(saved(&f, &m.id), None, "not saved");
+
+    let content = [
+        paragraph("  Ask வணக்கம் 👩‍👩‍👧  "),
+        node(&picture),
+        json!({ "type": "paragraph" }),
+        json!({ "type": "heading", "attrs": { "level": 3 }, "content": [{ "type": "text", "text": "Then",
+            "marks": [{ "type": "bold" }, { "type": "link", "attrs": { "href": "https://a.example" } }] }] }),
+    ];
+    save(&f, &m.id, &content).unwrap();
     let f = f.reopen();
-    let expected = [first, picture.clone(), text("Then")];
-    assert_eq!(f.store.notes(&m.id).unwrap().blocks, expected);
+    assert_eq!(saved(&f, &m.id), Some(document(&content)));
+    assert_eq!(
+        f.store.notes_blocks(&m.id).unwrap(),
+        ["  Ask வணக்கம் 👩‍👩‍👧  ", "", "### [**Then**](https://a.example)"]
+    );
     let kept = f.store.note_picture(&m.id, id_of(&picture)).unwrap();
     assert_eq!((kept.media_type.as_str(), kept.data), ("image/png", data));
 
-    f.store.save_notes(&m.id, &[text("Only this")]).unwrap();
-    assert_eq!(f.store.notes(&m.id).unwrap().blocks, [text("Only this")]);
-    f.store.save_notes(&m.id, &[]).unwrap();
-    assert!(f.store.notes(&m.id).unwrap().blocks.is_empty());
+    // What an editor shows before anything is written.
+    save(&f, &m.id, &[json!({ "type": "paragraph" })]).unwrap();
+    assert_eq!(saved(&f, &m.id), None);
+    assert!(f.store.notes_blocks(&m.id).unwrap().is_empty());
 }
 
+/// The window sends null once everything was taken out.
 #[test]
-fn unused_pictures_stay_until_the_next_start() {
+fn notes_can_be_emptied() {
     let f = Fixture::new();
     let (m, _) = f.meeting(1);
-    let add = |rest: &[u8]| f.store.add_note_picture(&m.id, &png(2, 2, rest)).unwrap();
-    let (kept, removed) = (add(b"kept"), add(b"removed"));
-    let both = [kept.clone(), removed.clone()];
-    f.store.save_notes(&m.id, &both).unwrap();
-    f.store
-        .save_notes(&m.id, std::slice::from_ref(&kept))
-        .unwrap();
-    // Undo in the editor.
-    f.store.save_notes(&m.id, &both).unwrap();
-    assert_eq!(f.store.notes(&m.id).unwrap().blocks, both);
-
-    f.store
-        .save_notes(&m.id, std::slice::from_ref(&kept))
-        .unwrap();
-    let f = f.reopen();
-    assert!(f.store.note_picture(&m.id, id_of(&kept)).is_ok());
-    let gone = f.store.note_picture(&m.id, id_of(&removed));
+    save(&f, &m.id, &[paragraph("secret")]).unwrap();
+    f.store.save_notes_document(&m.id, &Value::Null).unwrap();
+    assert_eq!(saved(&f, &m.id), None);
+    assert_eq!(f.count("SELECT count(*) FROM note_texts"), 0);
+    let gone = f.store.save_notes_document("gone", &Value::Null);
     assert_eq!(code(gone), ErrorCode::NotFound);
 }
 
 #[test]
-fn only_pictures_of_the_same_meeting_can_be_used() {
+fn unused_pictures_and_files_stay_until_the_next_start() {
+    let f = Fixture::new();
+    let (m, _) = f.meeting(1);
+    let picture = |rest: &[u8]| f.store.add_note_picture(&m.id, &png(2, 2, rest)).unwrap();
+    let file = |name| f.store.add_note_file(&m.id, name, b"x".to_vec()).unwrap();
+    let kept = [node(&picture(b"kept")), node(&file("kept.txt"))];
+    let removed = [picture(b"removed"), file("removed.txt")];
+    let mut all = kept.to_vec();
+    all.extend(removed.iter().map(node));
+    save(&f, &m.id, &all).unwrap();
+    save(&f, &m.id, &kept).unwrap();
+    // Undo in the editor.
+    save(&f, &m.id, &all).unwrap();
+    assert_eq!(saved(&f, &m.id), Some(document(&all)));
+
+    save(&f, &m.id, &kept).unwrap();
+    let f = f.reopen();
+    save(&f, &m.id, &kept).unwrap();
+    let gone = f.store.note_picture(&m.id, id_of(&removed[0]));
+    assert_eq!(code(gone), ErrorCode::NotFound);
+    let gone = f.store.note_file(&m.id, id_of(&removed[1]));
+    assert_eq!(code(gone), ErrorCode::NotFound);
+}
+
+#[test]
+fn only_pictures_and_files_of_the_same_meeting_can_be_used() {
     let f = Fixture::new();
     let (mine, _) = f.meeting(1);
     let (other, _) = f.meeting(1);
-    let foreign = f
+    let picture = f
         .store
         .add_note_picture(&other.id, &png(2, 2, b""))
         .unwrap();
-    f.store.save_notes(&mine.id, &[text("Before")]).unwrap();
+    let file = f
+        .store
+        .add_note_file(&other.id, "a.txt", b"theirs".to_vec())
+        .unwrap();
+    save(&f, &mine.id, &[paragraph("Before")]).unwrap();
 
-    let unknown = NoteBlock::Picture {
-        id: "nope".into(),
-        width: 1,
-        height: 1,
-    };
-    for bad in [foreign.clone(), unknown] {
-        let saved = f.store.save_notes(&mine.id, &[text("After"), bad]);
-        assert_eq!(code(saved), ErrorCode::InvalidInput);
-        assert_eq!(f.store.notes(&mine.id).unwrap().blocks, [text("Before")]);
+    let unknown = json!({ "type": "picture", "attrs": { "id": "nope", "width": 1, "height": 1 } });
+    for bad in [node(&picture), node(&file), unknown] {
+        let result = save(&f, &mine.id, &[paragraph("After"), bad]);
+        assert_eq!(code(result), ErrorCode::InvalidInput);
+        assert_eq!(saved(&f, &mine.id), Some(document(&[paragraph("Before")])));
     }
-    let read = f.store.note_picture(&mine.id, id_of(&foreign));
+    let read = f.store.note_picture(&mine.id, id_of(&picture));
+    assert_eq!(code(read), ErrorCode::NotFound);
+    let read = f.store.note_file(&mine.id, id_of(&file));
     assert_eq!(code(read), ErrorCode::NotFound);
 }
 
@@ -123,18 +146,19 @@ fn only_pictures_of_the_same_meeting_can_be_used() {
 fn notes_have_bounds() {
     let f = Fixture::new();
     let (m, _) = f.meeting(1);
-    let save = |blocks: &[NoteBlock]| f.store.save_notes(&m.id, blocks);
 
     // Characters, not bytes, and of all blocks together.
-    let half = text(&"க".repeat(100_000));
-    save(&[half.clone(), half.clone()]).unwrap();
-    let error = save(&[half.clone(), half, text("secret")]).unwrap_err();
+    let half = paragraph(&"க".repeat(100_000));
+    save(&f, &m.id, &[half.clone(), half.clone()]).unwrap();
+    let error = save(&f, &m.id, &[half.clone(), half, paragraph("secret")]).unwrap_err();
     assert_eq!(error.code, ErrorCode::InvalidInput);
     assert!(!format!("{error:?}").contains("secret"));
 
-    save(&vec![text("a"); 1000]).unwrap();
-    assert_eq!(code(save(&vec![text("a"); 1001])), ErrorCode::InvalidInput);
-    assert_eq!(f.store.notes(&m.id).unwrap().blocks.len(), 1000);
+    // Two nodes each.
+    save(&f, &m.id, &vec![paragraph("a"); 2500]).unwrap();
+    let more = save(&f, &m.id, &vec![paragraph("a"); 2501]);
+    assert_eq!(code(more), ErrorCode::InvalidInput);
+    assert_eq!(f.store.notes_blocks(&m.id).unwrap().len(), 2500);
 
     let add = |data: &[u8]| f.store.add_note_picture(&m.id, data);
     let mut large = png(2, 2, b"");
@@ -154,6 +178,61 @@ fn notes_have_bounds() {
 }
 
 #[test]
+fn files_are_kept_with_their_text() {
+    let f = Fixture::new();
+    let (m, _) = f.meeting(1);
+    let add = |name: &str, data: &[u8]| f.store.add_note_file(&m.id, name, data.to_vec());
+    let plan = add("/Users/me/Plan.md", "# பட்ஜெட்\n\n\n\nTwo".as_bytes()).unwrap();
+    let NoteFile::Document { id, name, bytes } = &plan else {
+        panic!("expected a file");
+    };
+    assert_eq!((name.as_str(), *bytes), ("Plan.md", 30));
+    // Attached all the same, without text.
+    let damaged = add("Damaged.pdf", b"%PDF-1.7 nothing more").unwrap();
+    // What it is, not what it is called.
+    let picture = add("picture.txt", &png(2, 3, b"")).unwrap();
+    assert!(matches!(picture, NoteFile::Picture { height: 3, .. }));
+
+    assert!(
+        f.store.attached_text(&m.id).unwrap().is_empty(),
+        "not saved"
+    );
+    save(&f, &m.id, &[node(&plan), node(&damaged), node(&picture)]).unwrap();
+    let f = f.reopen();
+    assert_eq!(
+        f.store.attached_text(&m.id).unwrap(),
+        [("Plan.md".to_owned(), "# பட்ஜெட்\n\nTwo".to_owned())]
+    );
+    let kept = f.store.note_file(&m.id, id).unwrap();
+    assert_eq!(kept.media_type, "text/markdown");
+    assert_eq!(kept.data, "# பட்ஜெட்\n\n\n\nTwo".as_bytes());
+    assert_eq!(f.store.note_file_name(&m.id, id).unwrap(), "Plan.md");
+}
+
+#[test]
+fn files_have_bounds() {
+    let f = Fixture::new();
+    let (m, _) = f.meeting(1);
+    let add = |name: &str, size: usize| f.store.add_note_file(&m.id, name, vec![b'a'; size]);
+    let most = 25 * 1024 * 1024;
+    for (name, size) in [
+        ("a.txt", most + 1),
+        ("a.txt", 0),
+        ("a.exe", 5),
+        ("a.html", 5),
+        ("a", 5),
+        ("pdf", 5),
+    ] {
+        assert_eq!(code(add(name, size)), ErrorCode::InvalidInput, "{name}");
+    }
+    add("a.pdf", most).unwrap();
+    for _ in 1..20 {
+        add("a.txt", 1).unwrap();
+    }
+    assert_eq!(code(add("a.txt", 1)), ErrorCode::InvalidInput);
+}
+
+#[test]
 fn notes_are_deleted_with_their_meeting_and_only_then() {
     let f = Fixture::new();
     let (m, tracks) = f.meeting(1);
@@ -162,9 +241,13 @@ fn notes_are_deleted_with_their_meeting_and_only_then() {
     write_blocks(&f.store, &m.id, &tracks[0], 2);
     for id in [&m.id, &kept.id] {
         let picture = f.store.add_note_picture(id, &png(2, 2, b"")).unwrap();
-        f.store.save_notes(id, &[text("Mine"), picture]).unwrap();
+        let file = f
+            .store
+            .add_note_file(id, "a.txt", b"words".to_vec())
+            .unwrap();
+        save(&f, id, &[paragraph("Mine"), node(&picture), node(&file)]).unwrap();
     }
-    let before = f.store.notes(&m.id).unwrap();
+    let before = saved(&f, &m.id);
 
     f.store.finish_audio(&m.id).unwrap();
     f.store.enqueue(&m.id).unwrap();
@@ -179,19 +262,20 @@ fn notes_are_deleted_with_their_meeting_and_only_then() {
             .unwrap();
     }
     f.store.dispose_audio(&m.id).unwrap();
-    assert_eq!(f.store.notes(&m.id).unwrap(), before);
+    assert_eq!(saved(&f, &m.id), before);
 
     f.store.delete_meeting(&m.id).unwrap();
-    for table in ["note_blocks", "note_pictures"] {
+    for table in ["notes", "note_texts", "note_pictures", "note_files"] {
         let rows = |filter: &str| f.count(&format!("SELECT count(*) FROM {table} {filter}"));
         assert_eq!(rows(&format!("WHERE meeting_id = '{}'", m.id)), 0);
         assert!(rows("") > 0, "the other meeting keeps its own");
     }
-    let picture = png(2, 2, b"");
     for gone in [
-        code(f.store.notes(&m.id)),
-        code(f.store.save_notes(&m.id, &[])),
-        code(f.store.add_note_picture(&m.id, &picture)),
+        code(f.store.notes_document(&m.id)),
+        code(f.store.notes_blocks(&m.id)),
+        code(save(&f, &m.id, &[])),
+        code(f.store.add_note_picture(&m.id, &png(2, 2, b""))),
+        code(f.store.add_note_file(&m.id, "a.txt", b"x".to_vec())),
     ] {
         assert_eq!(gone, ErrorCode::NotFound);
     }
@@ -210,12 +294,17 @@ fn the_meeting_search_finds_notes() {
         )
         .unwrap();
     let picture = f.store.add_note_picture(&m.id, &png(2, 2, b"")).unwrap();
-    let blocks = [
-        text("Growth looks odd"),
-        picture,
-        text("Ask Ravi:\n\n  क\u{93c}र्ज की समीक्षा, 100%"),
+    let list = json!({ "type": "bulletList", "content": [
+        { "type": "listItem", "content": [paragraph("  क\u{93c}र्ज की समीक्षा, 100%")] },
+    ]});
+    let content = [
+        paragraph("Growth looks odd"),
+        node(&picture),
+        paragraph("Ask Ravi:"),
+        json!({ "type": "paragraph" }),
+        list,
     ];
-    f.store.save_notes(&m.id, &blocks).unwrap();
+    save(&f, &m.id, &content).unwrap();
     let find = |words: &str| {
         let query = MeetingQuery {
             text: Some(words.into()),
@@ -233,7 +322,8 @@ fn the_meeting_search_finds_notes() {
     assert_eq!(find("100%"), Some((1, excerpt(ravi))));
     assert_eq!(find("quarterly"), Some((0, None)), "the title alone");
     assert_eq!(find("picture"), None);
+    assert_eq!(find("bulletList"), None);
 
-    f.store.save_notes(&m.id, &[]).unwrap();
+    save(&f, &m.id, &[]).unwrap();
     assert_eq!(find("odd"), None);
 }

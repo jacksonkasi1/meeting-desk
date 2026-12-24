@@ -1,47 +1,56 @@
 import { ListFilter, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Menu, MenuChoice, MenuSeparator } from "@/components/ui/menu";
-import { cn } from "@/lib/cn";
-import { activeLabels, DATE_OPTIONS, STATUS_OPTIONS, useFilters } from "./filters";
+import { activeFilters, DATE_OPTIONS, STATUS_OPTIONS, useFilters } from "./filters";
 
-/** The date and status filters behind one button that says what is set. */
+/** The date and status filters behind one icon. `FilterChips` says what is set. */
 export function FilterMenu() {
   const { date, status, set } = useFilters();
-  const active = activeLabels({ date, status });
-  const on = active.length > 0;
+  const on = activeFilters({ date, status }).length > 0;
   return (
-    <>
-      <Menu
-        trigger={
-          <Button
-            variant="ghost"
-            aria-label={on ? `Filter: ${active.join(", ")}` : "Filter"}
-            className={cn(on && "bg-accent-soft text-accent-text hover:bg-accent-soft hover:text-accent-text")}
-          >
-            <ListFilter /> {on ? active.join(", ") : "Filter"}
-          </Button>
-        }
-      >
-        <MenuChoice
-          label="Date"
-          value={date}
-          options={DATE_OPTIONS}
-          onChange={(next) => set({ date: next })}
-        />
-        <MenuSeparator />
-        <MenuChoice
-          label="Status"
-          value={status}
-          options={STATUS_OPTIONS}
-          onChange={(next) => set({ status: next })}
-        />
-      </Menu>
-      {on && (
-        <IconButton label="Reset filter" onClick={() => set({ date: "any", status: "any" })}>
-          <X />
+    <Menu
+      trigger={
+        <IconButton label="Filter" className={on ? "bg-accent-soft text-accent-text" : undefined}>
+          <ListFilter />
         </IconButton>
-      )}
-    </>
+      }
+    >
+      <MenuChoice
+        label="Date"
+        value={date}
+        options={DATE_OPTIONS}
+        onChange={(next) => set({ date: next })}
+      />
+      <MenuSeparator />
+      <MenuChoice
+        label="Status"
+        value={status}
+        options={STATUS_OPTIONS}
+        onChange={(next) => set({ status: next })}
+      />
+    </Menu>
+  );
+}
+
+/** Every filter that is set, each with its way off. Nothing otherwise. */
+export function FilterChips() {
+  const { date, status, set } = useFilters();
+  const active = activeFilters({ date, status });
+  if (active.length === 0) return null;
+  return (
+    <ul aria-label="Filters that are on" className="mb-3 flex flex-wrap gap-1.5">
+      {active.map(({ label, clear }) => (
+        <li key={label}>
+          <button
+            type="button"
+            aria-label={`Remove filter: ${label}`}
+            onClick={() => set(clear)}
+            className="flex h-7 items-center gap-1.5 rounded-full bg-accent-soft pr-2 pl-3 text-label text-accent-text transition-opacity hover:opacity-80"
+          >
+            {label} <X aria-hidden className="size-3.5" />
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -1,0 +1,216 @@
+//! Answers a question and proposes changes. See docs/assistant.md.
+//!
+//! The smallest model on offer has to manage this, so it is asked one small
+//! thing at a time, its answer has a fixed form wherever that is possible, and
+//! what it says is checked against what there is. Nothing here changes
+//! anything.
+
+mod chat;
+mod each;
+mod kind;
+mod language;
+mod library;
+mod material;
+mod meeting;
+mod mind;
+mod notes;
+mod passages;
+mod people;
+mod places;
+mod request;
+mod restyle;
+mod rework;
+mod rewrite;
+mod running;
+mod say;
+mod scope;
+mod sources;
+mod summary;
+mod swap;
+mod tidy;
+mod translate;
+
+#[cfg(test)]
+mod tests;
+
+pub(crate) use mind::{Mind, Step};
+pub(crate) use running::LiveWords;
+
+use self::kind::Kind;
+use self::request::Request;
+use self::scope::Reach;
+use md_store::LibraryEntry;
+use md_types::*;
+
+/// Questions and answers of the conversation a model hears about. More would
+/// only confuse a small one.
+const TURNS: usize = 4;
+
+/// A question, and what was said before it, oldest first.
+pub(crate) struct Asked {
+    pub ask: AssistantAsk,
+    pub earlier: Vec<AssistantMessage>,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Reply {
+    pub text: String,
+    pub sources: Vec<AssistantSource>,
+    pub changes: Vec<ProposedChange>,
+}
+
+impl Reply {
+    fn text(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            ..Self::default()
+        }
+    }
+
+    fn change(text: impl Into<String>, change: ProposedChange) -> Self {
+        Self::changes(text, vec![change])
+    }
+
+    fn changes(text: impl Into<String>, changes: Vec<ProposedChange>) -> Self {
+        Self {
+            text: text.into(),
+            changes,
+            ..Self::default()
+        }
+    }
+}
+
+/// One question and one answer from earlier in the conversation.
+struct Turn {
+    request: String,
+    answer: AssistantMessage,
+}
+
+fn turns(earlier: Vec<AssistantMessage>) -> Vec<Turn> {
+    let mut turns = vec![];
+    let mut request = None;
+    for message in earlier {
+        match message.role {
+            MessageRole::Person => request = Some(message.text),
+            // One that failed says nothing about what "it" is.
+            MessageRole::Assistant if message.text.is_empty() => request = None,
+            MessageRole::Assistant => {
+                if let Some(request) = request.take() {
+                    turns.push(Turn {
+                        request,
+                        answer: message,
+                    });
+                }
+            }
+        }
+    }
+    let old = turns.len().saturating_sub(TURNS);
+    turns.split_off(old)
+}
+
+/// Everything known about a question before a model is asked.
+struct Question {
+    request: Request,
+    turns: Vec<Turn>,
+    focus: Option<AssistantFocus>,
+    reach: Reach,
+    /// The meeting being recorded now.
+    running: Option<LibraryEntry>,
+    /// What a person reads: names of languages in English, for the model.
+    language: &'static str,
+}
+
+impl Question {
+    fn selection(&self) -> Option<&AssistantSelection> {
+        let selection = self.focus.as_ref()?.selection.as_ref();
+        selection.filter(|s| !s.text.trim().is_empty())
+    }
+
+    fn part(&self) -> Option<MeetingPart> {
+        self.focus.as_ref().map(|f| f.part)
+    }
+
+    /// Whether something should happen to the meeting being recorded.
+    fn targets_running(&self) -> bool {
+        let target = self.reach.target(&self.request);
+        let running = self.running.as_ref();
+        running.is_some_and(|r| target.is_some_and(|t| t.meeting_id == r.meeting_id))
+    }
+
+    fn last(&self) -> Option<&Turn> {
+        self.turns.last()
+    }
+}
+
+/// Fails only when nothing can be asked: cancelled, or trouble with the model
+/// or the disk. A request it cannot deal with gets an answer that says so.
+pub(crate) fn answer(mind: &mut Mind, asked: Asked) -> Result<Reply> {
+    let request = Request::new(&asked.ask.text);
+    let turns = turns(asked.earlier);
+    let live = mind.live.filter(|l| l.running);
+    let running = live.map(|l| l.words.meeting_id.as_str());
+    let reach = Reach::new(mind.store, &asked.ask, &request, running)?;
+    let running = match running {
+        Some(id) => scope::one(mind.store, id)?,
+        None => None,
+    };
+    let language = request.language();
+    let question = Question {
+        language,
+        request,
+        turns,
+        focus: asked.ask.focus,
+        reach,
+        running,
+    };
+    let mut kind = kind::of(mind, &question)?;
+    if question.targets_running() {
+        kind = match kind {
+            // The summary comes after the recording, but the words are here.
+            Kind::Meeting if kind::asks_to_summarise(&question.request) => {
+                if question.request.has(kind::EVERY) {
+                    Kind::Meeting
+                } else {
+                    Kind::Answer
+                }
+            }
+            Kind::Summary | Kind::Speakers | Kind::Transcript | Kind::Meeting => {
+                return Ok(Reply::text(say::still_recording(language)));
+            }
+            other => other,
+        };
+    }
+    // Only these read a meeting without gathering material.
+    if matches!(
+        kind,
+        Kind::Summary | Kind::Notes | Kind::Speakers | Kind::Transcript
+    ) {
+        let target = question.reach.target(&question.request);
+        mind.reads(target.map(|t| t.meeting_id.as_str()));
+    }
+    let selected = question.selection().and(question.focus.as_ref());
+    mind.reads(selected.map(|f| f.meeting_id.as_str()));
+    let reply = match kind {
+        Kind::Answer => chat::answer(mind, &question),
+        Kind::Rework => rework::rework(mind, &question),
+        Kind::Summary => summary::change(mind, &question),
+        Kind::Notes => notes::write(mind, &question),
+        Kind::Library => library::organise(mind, &question),
+        Kind::Speakers => people::name(mind, &question),
+        Kind::Transcript => passages::correct(mind, &question),
+        Kind::Meeting => meeting::act(mind, &question),
+        Kind::Open => places::open(mind, &question),
+    };
+    match reply {
+        // A worker says this of a text beyond its context.
+        Err(e) if e.code == ErrorCode::InvalidInput => Ok(Reply::text(say::too_long(language))),
+        other => other,
+    }
+}
+
+fn reference(entry: &LibraryEntry) -> MeetingRef {
+    MeetingRef {
+        meeting_id: entry.meeting_id.clone(),
+        title: entry.title.clone(),
+    }
+}

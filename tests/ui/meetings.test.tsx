@@ -56,10 +56,9 @@ it("filters by date, says so, and resets", async () => {
   await user.click(await screen.findByRole("button", { name: "Filter" }));
   await user.click(await screen.findByRole("menuitemradio", { name: "Today" }));
   await waitFor(() => expect(groups()).toEqual(["Today"]));
-  expect(button("Filter: Today")).toBeVisible();
-  await user.click(button("Reset filter"));
+  await user.click(button("Remove filter: Today"));
   expect(await screen.findByRole("button", { name: "Design critique" })).toBeVisible();
-  expect(button("Filter")).toBeVisible();
+  expect(screen.queryByRole("button", { name: /Remove filter/ })).toBeNull();
 });
 
 it("shows a status only while a meeting is under way or needs attention", async () => {
@@ -96,9 +95,9 @@ it("deletes only after confirmation and keeps the dialog open on failure", async
 
   await remove();
   backend.failNext("delete_meeting", { code: "storage_unavailable", message: "The disk is missing.", action: "Reconnect it." });
-  await user.click(button("Delete"));
+  await user.click(button("Delete Meeting"));
   expect(await screen.findByRole("alert")).toHaveTextContent("The disk is missing. Reconnect it.");
-  await user.click(button("Delete"));
+  await user.click(button("Delete Meeting"));
   await waitFor(() => expect(screen.queryByRole("button", { name: "Incident review" })).toBeNull());
 });
 
@@ -106,7 +105,7 @@ it("renames a meeting", async () => {
   const user = await renderApp();
   await user.click(await screen.findByRole("button", { name: /More actions for Incident/ }));
   await user.click(await screen.findByRole("menuitem", { name: /Rename/ }));
-  await user.clear(await screen.findByLabelText("Title"));
-  await user.type(screen.getByLabelText("Title"), "Outage review{Enter}");
+  await user.clear(await screen.findByLabelText("Meeting title"));
+  await user.type(screen.getByLabelText("Meeting title"), "Outage review{Enter}");
   expect(await screen.findByRole("button", { name: "Outage review" })).toBeVisible();
 });

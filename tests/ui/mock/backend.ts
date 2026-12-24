@@ -1,5 +1,6 @@
 import type { AppError } from "@/types";
 import { bus } from "./bus";
+import { assistantCommands, haltAssistant } from "./commands-assistant";
 import { folderCommands } from "./commands-folders";
 import { meetingCommands } from "./commands-meetings";
 import { notesCommands } from "./commands-notes";
@@ -22,6 +23,7 @@ const COMMANDS: Commands = {
   ...settingsCommands,
   ...summaryCommands,
   ...notesCommands,
+  ...assistantCommands,
 };
 
 const fromUrl = new URLSearchParams(window.location.search).get("scenario") as Scenario | null;
@@ -33,6 +35,7 @@ export const backend = {
 
   reset(scenario: Scenario = "default"): void {
     halt();
+    haltAssistant();
     this.state = makeState(scenario);
     this.calls = [];
     this.failures.clear();

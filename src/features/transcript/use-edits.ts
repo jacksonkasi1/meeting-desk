@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 import { api } from "@/services/api";
 import { copyText } from "@/services/clipboard";
-import { attempt, notify } from "@/stores/toasts";
+import { notifyDone } from "@/stores/brief";
+import { attempt } from "@/stores/toasts";
 import type { Segment, Transcript } from "@/types";
 
 export interface Edits {
@@ -27,9 +28,9 @@ export function useEdits(meetingId: string, set: (transcript: Transcript) => voi
       flag: async ({ id, review }) =>
         void (await apply(() => api.setSegmentFlag(id, review.length === 0))),
       undo: async () => {
-        if (await apply(() => api.undoEdit(meetingId))) notify("Change undone");
+        if (await apply(() => api.undoEdit(meetingId))) notifyDone("Undone");
       },
-      copy: (text) => copyText(text, "Text copied"),
+      copy: (text) => copyText(text),
     };
   }, [meetingId, set]);
 }

@@ -82,7 +82,7 @@ Speakers are compared more strictly between tracks, so one person can appear as 
 
 ## Files
 
-`decode_file` reads WAV, MP3, M4A (AAC-LC, ALAC) and FLAC one packet at a time with symphonia, opened read-only. It resamples with rubato, removes the filter's delay, and gives each track the source's exact duration.
+`decode_file` reads WAV, MP3, M4A (AAC-LC, ALAC), AIFF and FLAC, and the sound of MP4, M4V and MOV videos, one packet at a time with symphonia, opened read-only. It resamples with rubato, removes the filter's delay, and gives each track the source's exact duration.
 
 - An undecodable packet, or a jump in the container's timestamps, becomes a gap of the same length.
 - A file cut short is imported up to the cut. The missing end is not marked, because the container does not reliably say where it was.

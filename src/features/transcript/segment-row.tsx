@@ -1,13 +1,15 @@
 import { memo } from "react";
 import { Highlight } from "@/components/highlight";
+import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
 import type { Range } from "@/lib/find";
 import { clock } from "@/lib/format";
+import { speakerTint } from "@/lib/speaker-colors";
 import type { Segment, Speaker } from "@/types";
 import { PlayButton } from "./play-button";
-import type { SegmentHandlers } from "./segment-actions";
+import type { SegmentHandlers } from "./segment-menu";
 import { SegmentEditor } from "./segment-editor";
-import { SegmentSide } from "./segment-side";
+import { reasonsOf, SegmentSide } from "./segment-side";
 import { speakerColor, UNKNOWN_LABEL } from "./speakers";
 
 const NO_RANGES: Range[] = [];
@@ -25,6 +27,7 @@ interface SegmentRowProps {
   active: boolean;
   editing: boolean;
   playing: boolean;
+  marked: boolean;
   onSave: (id: string, text: string) => void;
   onCancel: (id: string) => void;
 }
@@ -38,31 +41,34 @@ export const SegmentRow = memo(function SegmentRow(props: SegmentRowProps) {
   return (
     <div className={first ? "pt-5" : "pt-1.5"}>
       {first ? (
-        <div className="mb-1 flex h-7 items-center gap-2">
+        <div className="mb-1 flex h-7 items-center gap-2 pl-11 @2xl:pl-14">
           {name && (
-            <span
-              title={name}
-              className={cn("truncate font-semibold", !speaker && "text-muted")}
-              style={speaker ? { color: speakerColor(speaker) } : undefined}
-            >
-              {name}
-            </span>
+            <Tooltip content={name}>
+              <span
+                className={cn("truncate font-semibold", !speaker && "text-muted")}
+                style={speaker ? { color: speakerColor(speaker) } : undefined}
+              >
+                {name}
+              </span>
+            </Tooltip>
           )}
           <PlayButton segment={segment} play={handlers.play} playing={playing} tabIndex={tabIndex} />
         </div>
       ) : (
         <span className="sr-only">{name}</span>
       )}
-      <div className="flex items-start gap-2">
-        <time className="w-12 shrink-0 pt-3 text-caption text-muted tabular-nums">
+      <div className="relative flex items-start gap-2">
+        <time className="w-9 shrink-0 pt-3 @2xl:w-12 text-caption text-muted tabular-nums opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
           {clock(segment.startMs)}
         </time>
         <div
           className={cn(
-            "min-w-0 rounded-card border border-transparent px-4 py-2.5 text-reading outline-focus transition-colors group-focus-visible:outline-2",
-            playing ? "bg-accent-soft" : "bg-subtle",
-            editing && "flex-1 border-focus bg-raised ring-2 ring-focus/20",
+            "min-w-0 rounded-card border border-transparent text-reading outline-focus transition-colors group-focus-visible:outline-2",
+            speaker ? "px-4 py-2.5" : "px-0 py-2.5",
+            (playing || props.marked) && "bg-accent-soft px-4",
+            editing && "flex-1 border-focus bg-raised px-4 ring-2 ring-focus/20",
           )}
+          style={speaker && !playing && !props.marked && !editing ? speakerTint(speaker.color) : undefined}
         >
           {editing ? (
             <SegmentEditor
@@ -85,7 +91,7 @@ export const SegmentRow = memo(function SegmentRow(props: SegmentRowProps) {
           )}
         </div>
         {editing ? (
-          <p className="w-48 shrink-0 py-3 pl-1.5 text-caption text-muted">
+          <p className="hidden w-48 shrink-0 py-3 pl-1.5 text-caption text-muted @3xl:block">
             Return to save, Esc to cancel
           </p>
         ) : (
@@ -100,6 +106,9 @@ export const SegmentRow = memo(function SegmentRow(props: SegmentRowProps) {
           />
         )}
       </div>
+      {showReasons && segment.review.length > 0 && (
+        <p className="pt-1 pl-15 text-caption text-warn-text @2xl:pl-18 @3xl:hidden">{reasonsOf(segment)}</p>
+      )}
     </div>
   );
 });

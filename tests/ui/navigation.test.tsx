@@ -20,7 +20,7 @@ const setJobs = (change: () => void) =>
 it("lists the few places there are, and marks the current one", async () => {
   const user = await renderApp("empty");
   const names = sidebar().getAllByRole("button").map((b) => b.textContent);
-  expect(names).toEqual(["Meetings", "AI Models", "Settings", "Help"]);
+  expect(names).toEqual(["Meetings", "Assistant", "AI Models", "Settings", "Help"]);
   expect(entry("Meetings")).toHaveAttribute("aria-current", "page");
   await user.click(entry("AI Models"));
   expect(entry("AI Models")).toHaveAttribute("aria-current", "page");
@@ -55,7 +55,7 @@ it("says how many meetings wait when none is running, and goes when all are done
   expect(await sidebar().findByRole("button", { name: "2 meetings waiting" })).toBeVisible();
   await setJobs(() => backend.state.jobs.forEach((job) => Object.assign(job, { state: "completed" })));
   await waitFor(() => expect(sidebar().queryByText(/waiting/)).toBeNull());
-  expect(sidebar().getAllByRole("button")).toHaveLength(4);
+  expect(sidebar().getAllByRole("button")).toHaveLength(5);
 });
 
 it("points to the models when there is none to transcribe with", async () => {
@@ -112,7 +112,7 @@ it("keeps a running recording one click away", async () => {
 
 it.each<[string, Scenario, () => void]>([
   ["the menu bar", "recording", () => bus.emit("navigate", "record")],
-  ["the keyboard", "recording", () => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "n", metaKey: true }))],
+  ["the keyboard", "recording", () => void document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "n", metaKey: true, bubbles: true }))],
 ])("goes to the running recording instead of starting another, from %s", async (_, scenario, start) => {
   await renderApp(scenario);
   await sidebar().findByRole("button", { name: /Board preparation/ });
@@ -124,6 +124,7 @@ it.each<[string, Scenario, () => void]>([
 it.each([
   ["/queue", { name: "queue" }],
   ["#/models", { name: "models" }],
+  ["/assistant", { name: "assistant" }],
   ["settings/privacy", { name: "settings", tab: "privacy" }],
   ["settings/unknown", { name: "settings" }],
   ["meeting/m-ready", { name: "transcript", id: "m-ready" }],
@@ -187,4 +188,16 @@ it("does not open a search long after it was asked for", async () => {
   const search = await screen.findByRole("searchbox");
   clock.mockRestore();
   expect(search).not.toHaveFocus();
+});
+
+it("keeps the keyboard on the page, and on the meeting a person comes back from", async () => {
+  const user = await renderApp();
+  (await screen.findByRole("button", { name: "Incident review" })).focus();
+  await user.keyboard("{Enter}");
+  await screen.findByRole("tab", { name: "Transcript" });
+  expect(screen.getByRole("main")).toHaveFocus();
+  await user.tab();
+  expect(button("Back to meetings")).toHaveFocus();
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(button("Incident review")).toHaveFocus());
 });

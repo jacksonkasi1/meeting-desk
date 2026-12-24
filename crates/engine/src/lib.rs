@@ -2,6 +2,8 @@
 //! docs/architecture.md.
 
 pub mod align;
+mod ask;
+mod assistant;
 pub mod duplicates;
 mod echo;
 mod engine;
@@ -94,21 +96,27 @@ impl Providers for md_inference::ModelManager {
 }
 
 pub fn total_memory() -> u64 {
-    let mut value = 0u64;
-    let mut size = std::mem::size_of::<u64>();
+    system_value(c"hw.memsize").unwrap_or(0)
+}
+
+/// 1 is normal. At 2 macOS asks for memory back, at 4 it is in distress.
+pub(crate) fn memory_pressure() -> u32 {
+    system_value(c"kern.memorystatus_vm_pressure_level").unwrap_or(1)
+}
+
+/// `T` must be an integer of the size the system uses for this name.
+fn system_value<T: Default>(name: &std::ffi::CStr) -> Option<T> {
+    let mut value = T::default();
+    let mut size = std::mem::size_of::<T>();
     // SAFETY: the name is NUL-terminated and `value` is as large as `size`.
     let status = unsafe {
         libc::sysctlbyname(
-            c"hw.memsize".as_ptr(),
+            name.as_ptr(),
             (&raw mut value).cast(),
             &mut size,
             std::ptr::null_mut(),
             0,
         )
     };
-    if status == 0 {
-        value
-    } else {
-        0
-    }
+    (status == 0).then_some(value)
 }

@@ -1,4 +1,5 @@
 import { chooseAudio } from "@/features/import/receive";
+import { expandAssistant } from "@/stores/assistant";
 import { go, type SettingsTab, startRecording, useNav } from "@/stores/nav";
 
 const SETTINGS_TABS: string[] = ["general", "recording", "privacy"];
@@ -23,6 +24,9 @@ export function openRoute(path: string): void {
     case "meeting":
     case "transcript":
       if (detail) go({ name: "transcript", id: detail });
+      break;
+    case "assistant":
+      expandAssistant();
       break;
     case "record":
       startRecording();

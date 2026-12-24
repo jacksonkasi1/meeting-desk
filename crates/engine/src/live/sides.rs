@@ -1,0 +1,422 @@
+//! Which side of a call speaks while it is recorded: the microphones or the
+//! computer.
+//!
+//! Loudspeakers are heard by the microphones too. As in the full pass, the
+//! loudness of both sides is compared in a few bands, which shows how the
+//! loudspeakers reach the microphones. What that explains is the other side.
+//! Until it is known, the computer's sound is taken to explain everything.
+
+use super::mix::Mix;
+use crate::echo::{
+    self, Ear, Loudness, Path, BANDS, FLOOR, FRAME, LATEST, PAUSE, SECTION, SHORTEST,
+};
+use crate::speakers::Side;
+use std::ops::Range;
+
+/// Loud moments of the other side after which a missing echo means that there
+/// is none, as with headphones.
+const NO_ECHO: usize = 150;
+/// How often the echo is measured again, in frames.
+const MEASURE_EVERY: usize = 50;
+/// A known echo is forgotten after so many measurements without it. It cannot
+/// be measured while both sides talk.
+const FORGET: usize = 30;
+/// Speech is this much above the usual background, in dB.
+const ABOVE_DB: f32 = 10.0;
+const QUIETEST_DB: f32 = -60.0;
+/// A background is never taken to be louder than this, or steady speech would
+/// become one.
+const LOUDEST_BACKGROUND_DB: f32 = -42.0;
+/// Bands in which a voice must be heard.
+const LEAST_BANDS: usize = 2;
+
+/// Frames of one side alone. Less is a noise, or a word under the other voice.
+const A_WORD: usize = 12;
+/// Enough to end the line of the side that spoke before.
+const A_REPLY: usize = 25;
+/// Silence after which one word is enough too.
+const AFTER_A_WORD: usize = 20;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Turn {
+    /// None when nothing tells.
+    pub side: Option<Side>,
+    /// Where the other side took over, in samples from the start of the range.
+    pub change: Option<usize>,
+}
+
+/// Who is heard in one frame.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Moment {
+    room: bool,
+    call: bool,
+}
+
+pub struct Sides {
+    ears: [Ear; 2],
+    /// Loudness of the microphones and of the computer, frame by frame.
+    heard: Vec<Loudness>,
+    played: Vec<Loudness>,
+    /// Meeting position of the first frame, in samples.
+    from: i64,
+    path: Option<Path>,
+    missed: usize,
+    /// Measured, and there is no echo.
+    no_echo: bool,
+    unmeasured: usize,
+    background: [Loudness; 2],
+}
+
+impl Sides {
+    pub fn new() -> Self {
+        Self {
+            ears: [Ear::new(), Ear::new()],
+            heard: vec![],
+            played: vec![],
+            from: 0,
+            path: None,
+            missed: 0,
+            no_echo: false,
+            unmeasured: 0,
+            background: [[FLOOR; BANDS.len()]; 2],
+        }
+    }
+
+    /// Carries on after a gap. The room is most likely the same.
+    pub fn restart(&mut self) {
+        self.heard.clear();
+        self.played.clear();
+    }
+
+    /// Listens to what is new among the first `ready` samples.
+    pub fn listen(&mut self, mix: &Mix, ready: usize) {
+        if self.heard.is_empty() {
+            self.from = mix.base();
+        }
+        // The preview may have moved on by a part of a frame.
+        let known = (self.heard.len() * FRAME) as i64;
+        self.from = self.from.max(mix.base() - known);
+        let start = (self.from + known - mix.base()) as usize;
+        let frames = ready.saturating_sub(start) / FRAME;
+        if frames == 0 {
+            return;
+        }
+        let range = start..start + frames * FRAME;
+        let [room, call] = [Side::Room, Side::Call].map(|s| mix.side(s, range.clone()));
+        for (room, call) in room.chunks(FRAME).zip(call.chunks(FRAME)) {
+            self.heard.push(self.ears[0].hear(room));
+            self.played.push(self.ears[1].hear(call));
+        }
+        self.unmeasured += frames;
+        if self.unmeasured >= MEASURE_EVERY {
+            self.unmeasured = 0;
+            self.measure();
+        }
+        // A section for measuring, and all that is still to be shown.
+        let shown = ((mix.base() - self.from).max(0) as usize / FRAME).min(self.heard.len());
+        let old = shown.min(self.heard.len().saturating_sub(SECTION));
+        self.heard.drain(..old);
+        self.played.drain(..old);
+        self.from += (old * FRAME) as i64;
+    }
+
+    fn measure(&mut self) {
+        let last = self.heard.len().saturating_sub(SECTION);
+        let (heard, played) = (&self.heard[last..], &self.played[last..]);
+        self.background = [background(heard), background(played)];
+        let loud = played.iter().filter(|l| echo::is_loud(l)).count();
+        if let Some(path) = echo::measure(heard, played, 0) {
+            self.path = Some(path);
+            self.missed = 0;
+            self.no_echo = false;
+        } else if loud >= NO_ECHO {
+            self.missed += 1;
+            if self.path.is_none() || self.missed >= FORGET {
+                self.path = None;
+                self.no_echo = true;
+            }
+        }
+    }
+
+    /// Who speaks first in these samples of `mix`, and until when.
+    pub fn turn(&self, mix: &Mix, samples: Range<usize>) -> Turn {
+        let at = |sample: usize| {
+            let frame = (mix.base() + sample as i64 - self.from) / FRAME as i64;
+            (frame.max(0) as usize).min(self.heard.len())
+        };
+        let range = at(samples.start)..at(samples.end);
+        let moments = self.moments(range.clone());
+        let (side, change) = follow(&moments);
+        let side = side.or_else(|| self.louder(range.clone()));
+        let change = change.map(|between| {
+            let frame = range.start + between.start + self.quietest(range.start, between);
+            let position = self.from + (frame * FRAME + FRAME / 2) as i64 - mix.base();
+            (position.max(0) as usize).clamp(samples.start, samples.end) - samples.start
+        });
+        Turn { side, change }
+    }
+
+    fn moments(&self, range: Range<usize>) -> Vec<Moment> {
+        // What came before decides how a sound at the start is read.
+        let first = range.start.saturating_sub(SECTION / 10);
+        let played = &self.played[first..range.end];
+        let fading = echo::fading(played);
+        let mut call: Vec<bool> = played
+            .iter()
+            .map(|l| is_voice(l, &self.background[1]))
+            .collect();
+        let mut room: Vec<bool> = self.heard[first..range.end]
+            .iter()
+            .enumerate()
+            .map(|(i, heard)| {
+                is_voice(heard, &self.background[0])
+                    && match &self.path {
+                        Some(path) => path
+                            .echo(&fading, i)
+                            .is_some_and(|echo| echo::is_own(heard, &echo)),
+                        None if self.no_echo => true,
+                        None => {
+                            let echo_ends = i.saturating_sub(LATEST as usize + PAUSE);
+                            !call[echo_ends..=i].contains(&true)
+                        }
+                    }
+            })
+            .collect();
+        for flags in [&mut room, &mut call] {
+            echo::fill(flags, false, SHORTEST);
+            echo::fill(flags, true, PAUSE);
+        }
+        room.into_iter()
+            .zip(call)
+            .skip(range.start - first)
+            .map(|(room, call)| Moment { room, call })
+            .collect()
+    }
+
+    /// For speech too quiet or too short to follow.
+    fn louder(&self, range: Range<usize>) -> Option<Side> {
+        let loudest = |side: &[Loudness]| {
+            let all = side[range.clone()].iter().flatten().copied();
+            all.fold(FLOOR, f32::max)
+        };
+        let (room, call) = (loudest(&self.heard), loudest(&self.played));
+        if call > QUIETEST_DB {
+            Some(Side::Call)
+        } else {
+            (room > FLOOR).then_some(Side::Room)
+        }
+    }
+
+    /// The best frame to cut in, counted from the start of `between`.
+    fn quietest(&self, first: usize, between: Range<usize>) -> usize {
+        let power = |db: &Loudness| db.iter().map(|b| 10f32.powf(b / 10.0)).sum::<f32>();
+        let loudness: Vec<f32> = between
+            .map(|i| power(&self.heard[first + i]) + power(&self.played[first + i]))
+            .collect();
+        let least = loudness.iter().copied().fold(f32::MAX, f32::min);
+        // In the middle of the silence rather than at a word.
+        let quiet: Vec<usize> = (0..loudness.len())
+            .filter(|&i| loudness[i] <= 2.0 * least)
+            .collect();
+        quiet.get(quiet.len() / 2).copied().unwrap_or(0)
+    }
+}
+
+fn is_voice(sound: &Loudness, background: &Loudness) -> bool {
+    let bands = sound.iter().zip(background);
+    let above = bands.filter(|(s, b)| **s > (**b + ABOVE_DB).max(QUIETEST_DB));
+    above.count() >= LEAST_BANDS
+}
+
+/// What is heard when nobody speaks: the loudness of the quietest tenth.
+fn background(sound: &[Loudness]) -> Loudness {
+    // Nothing at all is a pause or a device that delivers nothing.
+    let real: Vec<&Loudness> = sound
+        .iter()
+        .filter(|l| l.iter().any(|b| *b > FLOOR))
+        .collect();
+    if real.is_empty() {
+        return [FLOOR; BANDS.len()];
+    }
+    std::array::from_fn(|b| {
+        let mut band: Vec<f32> = real.iter().map(|l| l[b]).collect();
+        let tenth = band.len() / 10;
+        let (_, value, _) = band.select_nth_unstable_by(tenth, f32::total_cmp);
+        value.min(LOUDEST_BACKGROUND_DB)
+    })
+}
+
+/// The side that speaks first, and the frames between it and the other side
+/// if that one takes over. While both speak nothing changes, and neither does
+/// a word thrown in by the other side.
+fn follow(moments: &[Moment]) -> (Option<Side>, Option<Range<usize>>) {
+    let mut now: Option<Side> = None;
+    let (mut spoken, mut last) = (0, 0);
+    let (mut reply, mut reply_from, mut quiet) = (0, 0, 0);
+    let between = |last: usize, reply: usize| {
+        // Without a moment of silence, a little of both sides to choose from.
+        let from = (last + 1).min(reply.saturating_sub(3));
+        from..(reply + 1).min(moments.len())
+    };
+    for (i, m) in moments.iter().enumerate() {
+        let side = match (m.room, m.call) {
+            (false, false) => {
+                quiet += 1;
+                if reply >= A_WORD && quiet >= AFTER_A_WORD {
+                    return (now, Some(between(last, reply_from)));
+                }
+                continue;
+            }
+            (true, true) => {
+                quiet = 0;
+                continue;
+            }
+            (true, false) => Side::Room,
+            (false, true) => Side::Call,
+        };
+        quiet = 0;
+        if now.is_none_or(|n| n == side) {
+            now = Some(side);
+            spoken += 1;
+            reply = 0;
+            last = i;
+            continue;
+        }
+        if reply == 0 {
+            reply_from = i;
+        }
+        reply += 1;
+        if spoken < A_WORD && reply >= A_WORD {
+            // What came before was a noise, or the end of the last line.
+            now = Some(side);
+            (spoken, reply, last) = (reply, 0, i);
+        } else if reply >= A_REPLY {
+            return (now, Some(between(last, reply_from)));
+        }
+    }
+    (now, None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::echo::tests::{in_a_room, pcm, voice};
+    use crate::reader::ms_to_samples;
+
+    const BOTH: [Side; 2] = [Side::Room, Side::Call];
+    const YOU: Option<Side> = Some(Side::Room);
+    const OTHERS: Option<Side> = Some(Side::Call);
+
+    /// Lines as the preview would end them, as (side, start, end) in tenths of
+    /// a second. Audio arrives in pieces, as it does from a microphone.
+    fn lines(room: &[i16], call: &[i16]) -> Vec<(Option<Side>, usize, usize)> {
+        let (mut mix, mut sides) = (Mix::new(), Sides::new());
+        let mut out = vec![];
+        for (i, (r, c)) in room.chunks(1600).zip(call.chunks(1600)).enumerate() {
+            mix.add(0, &BOTH, i as i64 * 100_000, r);
+            mix.add(1, &BOTH, i as i64 * 100_000, c);
+            let ready = ms_to_samples(mix.ready_ms());
+            sides.listen(&mix, ready);
+            let turn = sides.turn(&mix, 0..ready);
+            if let Some(change) = turn.change {
+                let start = mix.base() as usize / 1600;
+                mix.consume((change / 16) as i64);
+                out.push((turn.side, start, mix.base() as usize / 1600));
+            }
+        }
+        let ready = ms_to_samples(mix.ready_ms());
+        let last = sides.turn(&mix, 0..ready).side;
+        out.push((last, mix.base() as usize / 1600, room.len() / 1600));
+        out
+    }
+
+    fn sides_of(lines: &[(Option<Side>, usize, usize)]) -> Vec<Option<Side>> {
+        lines.iter().map(|l| l.0).collect()
+    }
+
+    fn assert_near(at: usize, tenths: usize) {
+        assert!(at.abs_diff(tenths) <= 4, "{at} is not near {tenths}");
+    }
+
+    #[test]
+    fn sides_that_take_turns_get_lines_of_their_own() {
+        let friend = voice(7, 24, |s| s % 8 < 4);
+        let me = voice(99, 24, |s| s % 8 >= 4);
+        let found = lines(&pcm(&[&me]), &pcm(&[&friend]));
+        assert_eq!(
+            sides_of(&found),
+            [OTHERS, YOU, OTHERS, YOU, OTHERS, YOU],
+            "{found:?}"
+        );
+        for (i, line) in found.iter().enumerate() {
+            assert_near(line.1, i * 40);
+        }
+    }
+
+    #[test]
+    fn the_call_heard_through_loudspeakers_is_not_the_person_at_the_mac() {
+        for (delay, gain) in [(60, 0.25), (120, 0.6), (250, 0.1)] {
+            let friend = voice(7, 32, |s| s % 16 < 10);
+            let me = voice(99, 32, |s| s % 16 >= 10);
+            let room = pcm(&[&me, &in_a_room(&friend, delay, gain)]);
+            let found = lines(&room, &pcm(&[&friend]));
+            assert_eq!(
+                sides_of(&found),
+                [OTHERS, YOU, OTHERS, YOU],
+                "{delay} ms, {gain}: {found:?}"
+            );
+            for (line, at) in found.iter().zip([0, 100, 160, 260]) {
+                assert_near(line.1, at);
+            }
+        }
+    }
+
+    #[test]
+    fn a_word_thrown_in_does_not_end_a_line_and_neither_does_talking_at_once() {
+        let friend = voice(7, 16, |_| true);
+        // Over the friend, and in a short pause of theirs.
+        let mut me = voice(99, 16, |s| (6..9).contains(&s));
+        let mut call = pcm(&[&friend]);
+        call[ms_to_samples(12_000)..ms_to_samples(12_350)].fill(0);
+        let word = voice(5, 1, |_| true);
+        me[ms_to_samples(12_050)..ms_to_samples(12_300)]
+            .copy_from_slice(&word[..ms_to_samples(250)]);
+        let found = lines(&pcm(&[&me]), &call);
+        assert_eq!(sides_of(&found), [OTHERS], "{found:?}");
+    }
+
+    #[test]
+    fn a_one_word_reply_has_a_line_of_its_own() {
+        let friend = voice(7, 6, |s| s < 3);
+        let mut me = vec![0.0; friend.len()];
+        let word = voice(5, 1, |_| true);
+        let at = ms_to_samples(3_300);
+        me[at..at + ms_to_samples(350)].copy_from_slice(&word[..ms_to_samples(350)]);
+        let found = lines(&pcm(&[&me]), &pcm(&[&friend]));
+        assert_eq!(sides_of(&found), [OTHERS, YOU], "{found:?}");
+        assert_near(found[1].1, 31);
+    }
+
+    #[test]
+    fn a_noisy_or_silent_microphone_says_nothing() {
+        let friend = voice(7, 20, |s| s % 5 < 4);
+        let call = pcm(&[&friend]);
+        assert_eq!(sides_of(&lines(&vec![0; call.len()], &call)), [OTHERS]);
+        // A steady fan.
+        let mut state = 1u32;
+        let fan: Vec<i16> = (0..call.len())
+            .map(|_| {
+                state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+                (state >> 16) as i16 / 64
+            })
+            .collect();
+        let found = lines(&fan, &call);
+        assert_eq!(sides_of(&found), [OTHERS], "{found:?}");
+    }
+
+    #[test]
+    fn a_silent_call_leaves_everything_to_the_microphone() {
+        let me = pcm(&[&voice(3, 10, |s| s % 3 < 2)]);
+        assert_eq!(sides_of(&lines(&me, &vec![0; me.len()])), [YOU]);
+    }
+}

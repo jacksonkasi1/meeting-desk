@@ -6,12 +6,24 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::fmt::Write;
 use std::path::Path;
+use std::sync::Once;
 use std::time::Duration;
 use zeroize::Zeroizing;
+
+/// SQLite lets other threads go on before SQLCipher has prepared itself, and
+/// until then every key is refused. So nobody goes on before the first is done.
+fn prepare() {
+    static PREPARED: Once = Once::new();
+    PREPARED.call_once(|| {
+        // SAFETY: may be called at any time. A failure shows when opening.
+        unsafe { ffi::sqlite3_initialize() };
+    });
+}
 
 /// Opens and unlocks the database. The file must already exist so that it
 /// carries our permissions, which SQLite copies to the WAL and shm files.
 pub(crate) fn open(path: &Path, key: &Key) -> R<Connection> {
+    prepare();
     let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let db = Connection::open_with_flags(path, flags)?;
     db.busy_timeout(Duration::from_secs(10))?;

@@ -1,21 +1,30 @@
-import { Ellipsis, Pencil, RotateCw, Trash2 } from "lucide-react";
+import { Ellipsis } from "lucide-react";
 import { useState } from "react";
 import { DeleteMeeting } from "@/components/delete-meeting";
-import { NameDialog } from "@/components/name-dialog";
-import { Button } from "@/components/ui/button";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { Confirm } from "@/components/ui/confirm";
-import { Menu, MenuItem, MenuSeparator } from "@/components/ui/menu";
-import { canDelete, isOpen } from "@/lib/labels";
+import { IconButton } from "@/components/ui/icon-button";
+import { NewFolder } from "@/features/folders/new-folder";
+import { meetingActions } from "@/features/meetings/meeting-actions";
+import { isOpen } from "@/lib/labels";
 import { api } from "@/services/api";
 import { useMeetingJob } from "@/stores/jobs";
 import { go } from "@/stores/nav";
 import type { Meeting } from "@/types";
+import type { HeaderTools } from "./header-tools";
 
-type Asking = "again" | "rename" | "delete" | null;
+type Asking = "again" | "folder" | "delete" | null;
 
 const HAS_TRANSCRIPT = ["ready", "needs_review", "completed"];
 
-export function TranscriptMenu({ meeting }: { meeting: Meeting }) {
+interface TranscriptMenuProps {
+  meeting: Meeting;
+  tools: Pick<HeaderTools, "onHistory" | "onEditSpeakers"> | null;
+  /** The title itself becomes the field. */
+  onRename: () => void;
+}
+
+export function TranscriptMenu({ meeting, tools, onRename }: TranscriptMenuProps) {
   const [asking, setAsking] = useState<Asking>(null);
   const job = useMeetingJob(meeting.id);
   const close = () => setAsking(null);
@@ -23,28 +32,25 @@ export function TranscriptMenu({ meeting }: { meeting: Meeting }) {
     meeting.audioState === "available" &&
     HAS_TRANSCRIPT.includes(meeting.status) &&
     !(job && isOpen(job));
+  const groups = () =>
+    meetingActions(meeting, {
+      rename: onRename,
+      editSpeakers: tools?.onEditSpeakers,
+      history: tools?.onHistory,
+      transcribeAgain: canRepeat ? () => setAsking("again") : undefined,
+      newFolder: () => setAsking("folder"),
+      remove: () => setAsking("delete"),
+    });
   return (
     <>
-      <Menu
+      <ActionMenu
+        groups={groups}
         trigger={
-          <Button variant="ghost" aria-label="More actions" className="size-8 px-0">
+          <IconButton label="More actions">
             <Ellipsis />
-          </Button>
+          </IconButton>
         }
-      >
-        {canRepeat && (
-          <MenuItem onSelect={() => setAsking("again")}>
-            <RotateCw /> Transcribe again…
-          </MenuItem>
-        )}
-        <MenuItem onSelect={() => setAsking("rename")}>
-          <Pencil /> Rename…
-        </MenuItem>
-        <MenuSeparator />
-        <MenuItem danger disabled={!canDelete(meeting)} onSelect={() => setAsking("delete")}>
-          <Trash2 /> Delete…
-        </MenuItem>
-      </Menu>
+      />
       {asking === "again" && (
         <Confirm
           title="Transcribe this meeting again?"
@@ -59,16 +65,7 @@ export function TranscriptMenu({ meeting }: { meeting: Meeting }) {
           </p>
         </Confirm>
       )}
-      {asking === "rename" && (
-        <NameDialog
-          title="Rename meeting"
-          label="Title"
-          initial={meeting.title}
-          submitLabel="Rename"
-          onSubmit={(title) => api.renameMeeting(meeting.id, title)}
-          onClose={close}
-        />
-      )}
+      {asking === "folder" && <NewFolder meetings={[meeting]} onClose={close} />}
       {asking === "delete" && (
         <DeleteMeeting meeting={meeting} onDeleted={() => go({ name: "meetings" })} onClose={close} />
       )}

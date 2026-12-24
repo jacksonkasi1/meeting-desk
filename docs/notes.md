@@ -1,6 +1,6 @@
-# My notes
+# My thoughts and the summary
 
-One rich text per meeting, edited with Tiptap and saved as its JSON document. The store checks every document against this list and refuses anything else, so a document can never hold script, styles or remote content.
+**My thoughts** is what people read; the code calls it notes. One rich text per meeting, edited with Tiptap and saved as its JSON document. The store checks every document against this list and refuses anything else, so a document can never hold script, styles or remote content.
 
 | Node | Attributes |
 |---|---|
@@ -21,6 +21,20 @@ A **block** in the sense of `NotesSpot` is a text block: `paragraph`, `heading` 
 Limits: 200,000 characters, 5,000 nodes, 32 levels, 50 pictures of 10 MB and 20 files of 25 MB per meeting.
 
 Files that can be attached: PDF, Word (`docx`), PowerPoint (`pptx`), Excel (`xlsx`), `rtf`, `txt`, `md`, `csv`. The Assistant can read those that text can be taken from.
+
+## The summary
+
+A summary is written by a model as `Summary` and shown as a document of the same kind, without `picture` and `file`: the overview, then `heading` 2 "Key points", "Decisions" and "To-dos" (a `taskList`, with the owner in brackets). Once a person edits it, the document is what counts, and `Summary` is worked out from it for titles, search, exports and the Assistant.
+
+- `summaries.revision` goes up with every change. A save names the revision that was on the screen. If there is a newer one, the save becomes an earlier version and answers `replaced`; nothing is overwritten.
+- `summary_versions` keeps the last 50: the summary as written before the first edit, and each one that was replaced. Bringing one back puts the present one there.
+- A change by the Assistant touches only the lines that differ. Undo restores the exact document.
+
+## Writing tools
+
+`TextPage` (`features/notes/text-page.tsx`) shows any text of `stores/texts.ts` with its editor and its tools; Quick Notes uses it too, with a key of its own. The tools stand below the last line and float over the lower edge: Transforms, Formatting, history where there is one, Copy. Which bar is open is remembered on this Mac.
+
+Transforms ask the one Assistant, in the same conversation. Its proposal is shown in the text as decorations, never as content, until a person chooses Apply. "As a checklist" is done by the editor itself. There are no tables, because the list above has none.
 
 ## Dropped things
 

@@ -148,4 +148,17 @@ pub trait TextProvider: ModelProvider {
     fn count_tokens(&mut self, text: &str, cancel: &CancelToken) -> Result<u32>;
     /// Fails rather than cutting off a prompt that is too long.
     fn generate(&mut self, prompt: &Prompt, cancel: &CancelToken) -> Result<String>;
+
+    /// Like `generate`, and hands over the whole text so far a few times a
+    /// second while it is written. Models that cannot do that call it once.
+    fn generate_live(
+        &mut self,
+        prompt: &Prompt,
+        so_far: &mut dyn FnMut(&str),
+        cancel: &CancelToken,
+    ) -> Result<String> {
+        let text = self.generate(prompt, cancel)?;
+        so_far(&text);
+        Ok(text)
+    }
 }

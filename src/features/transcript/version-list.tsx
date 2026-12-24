@@ -14,7 +14,7 @@ interface VersionListProps {
 export function VersionList({ versions, activeId, onSelect }: VersionListProps) {
   if (!versions?.length) {
     return (
-      <p className="px-2 py-4 text-label text-muted">
+      <p className={cn("px-2 py-4 text-label text-muted", !versions && "animate-late-in")}>
         {versions ? "No saved versions yet." : "Loading versions…"}
       </p>
     );

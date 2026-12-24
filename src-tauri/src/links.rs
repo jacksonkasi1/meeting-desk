@@ -1,4 +1,5 @@
-//! Which addresses in a person's notes may be handed to the browser.
+//! Which addresses in a person's notes may be handed to the browser, or to the
+//! app for mail.
 
 use md_types::{AppError, ErrorCode, Result};
 use tauri::Url;
@@ -34,9 +35,35 @@ impl WebLink {
             })
     }
 
+    /// What a click on a link in the notes may open: also a mail address.
+    pub fn in_notes(address: &str) -> Result<Self> {
+        mail(address).map_or_else(|| Self::parse(address), |url| Ok(Self(url)))
+    }
+
     pub fn as_str(&self) -> &str {
         self.0.as_str()
     }
+}
+
+/// A new mail to one plain address and nothing else. What follows a "?" could
+/// fill in words, further recipients and even attached files, so it is left
+/// out. No "%", which could hide the same.
+fn mail(address: &str) -> Option<Url> {
+    let scheme = address.get(..7)?;
+    if address.len() > MAX_LENGTH || !scheme.eq_ignore_ascii_case("mailto:") {
+        return None;
+    }
+    let to = address[7..].split('?').next()?;
+    let (name, host) = to.split_once('@')?;
+    let plain = |text: &str, more: &str| {
+        text.starts_with(|c: char| c.is_ascii_alphanumeric())
+            && text
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || more.contains(c))
+    };
+    (plain(name, "._+-") && plain(host, ".-"))
+        .then(|| Url::parse(&format!("mailto:{to}")).ok())
+        .flatten()
 }
 
 #[cfg(test)]
@@ -65,6 +92,40 @@ mod tests {
         let longest = format!("https://example.com/{}", "a".repeat(MAX_LENGTH - 20));
         assert!(WebLink::parse(&longest).is_ok());
         assert!(WebLink::parse(&format!("{longest}a")).is_err());
+    }
+
+    #[test]
+    fn mail_goes_to_one_address_and_brings_nothing_along() {
+        for (address, opened) in [
+            (
+                "mailto:asha.r+x@bank.example",
+                "mailto:asha.r+x@bank.example",
+            ),
+            ("MAILTO:a@b.example", "mailto:a@b.example"),
+            (
+                "mailto:a@b.example?subject=Hi&attach=/etc/passwd&bcc=c@d.example",
+                "mailto:a@b.example",
+            ),
+        ] {
+            assert_eq!(WebLink::in_notes(address).unwrap().as_str(), opened);
+        }
+        for address in [
+            "mailto:",
+            "mailto:?to=a@b.example",
+            "mailto:a@b.example,c@d.example",
+            "mailto:a%0Abcc:c@d.example",
+            "mailto:a@b.example\n",
+            "mailto://a@b.example",
+            "mailto:a@b@c.example",
+            "mailto:-a@b.example",
+            "mailto:\u{430}@b.example",
+            "file:///etc/passwd",
+            "ம",
+        ] {
+            assert!(WebLink::in_notes(address).is_err(), "{address}");
+        }
+        assert!(WebLink::in_notes("https://example.com").is_ok());
+        assert!(WebLink::parse("mailto:a@b.example").is_err());
     }
 
     #[test]

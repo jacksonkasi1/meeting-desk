@@ -1,3 +1,4 @@
+use crate::assistant::LiveWords;
 use crate::live::{self, Live};
 use crate::pipeline::ImportSource;
 use crate::queue::Queue;
@@ -15,6 +16,10 @@ pub enum Event {
     MeetingsChanged,
     JobsChanged,
     SummariesChanged,
+    /// The conversation in which a question, an answer or a change is new or
+    /// has another state.
+    AssistantChanged(String),
+    AssistantWriting(AssistantWriting),
     Recording(Option<RecordingStatus>),
     Live(LiveTranscript),
     Notice(AppError),
@@ -28,12 +33,15 @@ pub struct Engine {
     pub store: Store,
     events: Events,
     queue: Queue,
-    writer: Writer,
+    pub(crate) writer: Writer,
     session: Arc<Mutex<Option<Session>>>,
     /// Held while a recording starts or stops, so that the two never overlap.
     changing: Arc<Mutex<()>>,
     providers: Arc<dyn Providers>,
     live: Arc<Mutex<Preview>>,
+    /// Held from the check of a proposal until it is made, so that two clicks
+    /// make it once.
+    pub(crate) applying: Arc<Mutex<()>>,
     /// Dropping it ends the retention thread, which holds the store open.
     retention: Arc<Mutex<Option<std::sync::mpsc::Sender<()>>>>,
 }
@@ -45,15 +53,56 @@ struct Preview {
     last: Option<LiveTranscript>,
 }
 
+/// Deletes a meeting with all that is held of it, in the same way whether a
+/// person wants it or its time has come.
+pub(crate) struct Eraser {
+    store: Store,
+    events: Events,
+    queue: Queue,
+    writer: Writer,
+    live: Arc<Mutex<Preview>>,
+}
+
+impl Eraser {
+    pub fn erase(&self, id: &str) -> Result<()> {
+        self.queue.cancel_meeting(id)?;
+        self.writer.cancel(id)?;
+        let mut live = self.live.lock().unwrap_or_else(PoisonError::into_inner);
+        live.last.take_if(|t| t.meeting_id == id);
+        drop(live);
+        self.store.delete_meeting(id)?;
+        // What was read of it must not get into an answer.
+        self.writer.read_again();
+        // Any conversation may have lost something with it.
+        for conversation in self.store.conversations().unwrap_or_default() {
+            (self.events)(Event::AssistantChanged(conversation.id));
+        }
+        Ok(())
+    }
+}
+
+impl Preview {
+    fn words(&self) -> Option<LiveWords> {
+        let running = self.running.as_ref().map(Live::text);
+        Some(LiveWords {
+            running: running.is_some(),
+            words: running.or_else(|| self.last.clone())?,
+        })
+    }
+}
+
 impl Engine {
     /// Recovers interrupted work, then starts the background queue.
     pub fn start(store: Store, providers: Arc<dyn Providers>, events: Events) -> Result<Self> {
         let queue = Queue::new(store.clone(), providers.clone(), events.clone());
+        let live: Arc<Mutex<Preview>> = Arc::default();
+        let seen = live.clone();
         let writer = Writer::new(
             store.clone(),
             providers.clone(),
             events.clone(),
             queue.clone(),
+            Arc::new(move || seen.lock().unwrap_or_else(PoisonError::into_inner).words()),
         );
         let engine = Self {
             store,
@@ -63,7 +112,8 @@ impl Engine {
             session: Arc::default(),
             changing: Arc::default(),
             providers,
-            live: Arc::default(),
+            live,
+            applying: Arc::default(),
             retention: Arc::default(),
         };
         engine.recover()?;
@@ -75,6 +125,7 @@ impl Engine {
             .unwrap_or_else(PoisonError::into_inner) = Some(retention::spawn(
             engine.store.clone(),
             engine.events.clone(),
+            engine.eraser(),
         ));
         Ok(engine)
     }
@@ -119,15 +170,15 @@ impl Engine {
             language.clone(),
             self.events.clone(),
             ended,
-            |id, writers| {
+            |id, tracks| {
                 if !wanted {
-                    return writers;
+                    return tracks.into_iter().map(|t| t.1).collect();
                 }
                 let room = self.queue.reserve_for_live();
                 let (live, writers) = Live::start(
                     id,
                     language,
-                    writers,
+                    tracks,
                     self.providers.clone(),
                     settings,
                     self.events.clone(),
@@ -200,10 +251,10 @@ impl Engine {
             .as_ref()
             .map(Session::microphones)
             .ok_or_else(not_recording)?;
-        microphones.switch(&self.store, sources, |writers| {
+        microphones.switch(&self.store, sources, |tracks| {
             match &self.preview().running {
-                Some(live) => live.replace_tracks(writers),
-                None => writers,
+                Some(live) => live.replace_tracks(tracks),
+                None => tracks.into_iter().map(|t| t.1).collect(),
             }
         })?;
         self.emit(Event::MeetingsChanged);
@@ -383,29 +434,22 @@ impl Engine {
         self.writer.cancel_all()
     }
 
-    /// What a request in a person's own words would change. Blocks until the
-    /// model has answered.
-    pub fn plan_library(&self, request: &str) -> Result<LibraryPlan> {
-        self.writer.plan(request)
-    }
-
-    pub fn cancel_library_plan(&self) {
-        self.writer.cancel_plan();
-    }
-
-    /// Makes the changes of a plan that a person has agreed to.
-    pub fn apply_library_plan(&self, plan: LibraryPlan) -> Result<()> {
-        self.store.apply_library_plan(&plan)?;
-        if let Some(recording) = self.recording_status() {
-            let title = self.store.meeting(&recording.meeting_id)?.title;
-            self.rename_recording(&title);
-        }
-        self.emit(Event::MeetingsChanged);
-        self.emit(Event::JobsChanged);
-        Ok(())
-    }
-
     // Meetings
+
+    fn eraser(&self) -> Eraser {
+        Eraser {
+            store: self.store.clone(),
+            events: self.events.clone(),
+            queue: self.queue.clone(),
+            writer: self.writer.clone(),
+            live: self.live.clone(),
+        }
+    }
+
+    /// Applies the retention periods as if it were this time.
+    pub fn sweep(&self, now_ms: i64) -> Result<bool> {
+        retention::sweep(&self.store, now_ms, &|id| self.eraser().erase(id))
+    }
 
     pub fn delete_meeting(&self, id: &str) -> Result<()> {
         if self
@@ -418,14 +462,7 @@ impl Engine {
                 "Stop the recording before deleting it.",
             ));
         }
-        self.queue.cancel_meeting(id)?;
-        self.writer.cancel(id)?;
-        let mut preview = self.preview();
-        if preview.last.as_ref().is_some_and(|t| t.meeting_id == id) {
-            preview.last = None;
-        }
-        drop(preview);
-        self.store.delete_meeting(id)?;
+        self.eraser().erase(id)?;
         self.emit(Event::MeetingsChanged);
         self.emit(Event::JobsChanged);
         Ok(())
@@ -581,7 +618,7 @@ impl Engine {
         self.session.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn emit(&self, event: Event) {
+    pub(crate) fn emit(&self, event: Event) {
         (self.events)(event)
     }
 }

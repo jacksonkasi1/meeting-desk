@@ -1,7 +1,7 @@
 import { Moon, PanelLeft, Sun } from "lucide-react";
 import { IconButton } from "@/components/ui/icon-button";
+import { toggleSidebar, useRail } from "@/features/assistant/use-panel-space";
 import { useIsDark } from "@/hooks/use-theme";
-import { useLayout } from "@/stores/layout";
 import { useSettings } from "@/stores/settings";
 import type { Appearance } from "@/types";
 
@@ -19,12 +19,11 @@ export function TopBar({ appearance }: { appearance: Appearance }) {
 }
 
 function SidebarButton() {
-  const { collapsed, toggleSidebar } = useLayout();
-  const label = collapsed ? "Show sidebar" : "Hide sidebar";
+  const label = useRail() ? "Show sidebar" : "Hide sidebar";
   return (
     <IconButton
       label={label}
-      hint={`${label} (⌘B)`}
+      shortcut="⌘B"
       onClick={toggleSidebar}
       className="size-titlebar text-muted hover:text-ink"
     >

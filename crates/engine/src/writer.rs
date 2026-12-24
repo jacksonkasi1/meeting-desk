@@ -1,9 +1,14 @@
-//! Writes summaries and library plans, one at a time, when no recording, live
-//! words or transcription needs the memory. The summaries still to be written
-//! are in the database; a library plan has someone waiting for it.
+//! Writes summaries and answers of the Assistant, one at a time, when no
+//! recording, live words or transcription needs the memory. The summaries
+//! still to be written are in the database; a question has someone waiting for
+//! it, goes first and is answered during a recording too.
 
+mod beside;
+mod questions;
 mod rest;
 
+pub(crate) use self::beside::LiveView;
+use self::questions::Questions;
 use self::rest::{Choice, Rest, Trouble, FIRST_DELAY};
 use crate::queue::Queue;
 use crate::text;
@@ -12,13 +17,8 @@ use crate::{Event, Events, Providers};
 use md_store::{SavedSummary, Store, WaitingSummary};
 use md_types::*;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{sync_channel, SyncSender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
-
-/// Meetings a request about the library can reach, newest first.
-const MAX_LISTED: usize = 500;
 
 #[derive(Clone)]
 pub(crate) struct Writer(Arc<Inner>);
@@ -28,10 +28,9 @@ struct Inner {
     providers: Arc<dyn Providers>,
     events: Events,
     queue: Queue,
+    live: LiveView,
     writing: Mutex<Option<Writing>>,
-    /// At most one: the window shows one request at a time.
-    plan: Mutex<Option<PlanRequest>>,
-    plans: AtomicU64,
+    questions: Mutex<Questions>,
     /// Since something failed that is not about one meeting.
     rest: Mutex<Option<Rest>>,
     first_delay: Duration,
@@ -44,23 +43,17 @@ struct Writing {
     cancel: CancelToken,
 }
 
-#[derive(Clone)]
-struct PlanRequest {
-    id: u64,
-    request: String,
-    /// Of the present attempt; one that gave way starts again with another.
-    cancel: CancelToken,
-    answer: SyncSender<Result<LibraryPlan>>,
-}
-
 /// The model and the right to have it loaded. The model goes first.
 struct Desk {
     model: Option<(Choice, Box<dyn TextProvider>)>,
     room: TextRoom,
+    /// Taken during a recording, for as long as that lasts.
+    beside: bool,
 }
 
 enum Task {
-    Plan(PlanRequest),
+    /// The answer to write.
+    Answer(String),
     Summary(WaitingSummary),
 }
 
@@ -137,28 +130,26 @@ fn too_short() -> AppError {
     )
 }
 
-fn recording() -> AppError {
-    AppError::new(
-        ErrorCode::InvalidState,
-        "Meetings cannot be organised during a recording.",
-    )
-    .with_action("Try again when the recording has ended.")
-}
-
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl Writer {
-    pub fn new(store: Store, providers: Arc<dyn Providers>, events: Events, queue: Queue) -> Self {
+    pub fn new(
+        store: Store,
+        providers: Arc<dyn Providers>,
+        events: Events,
+        queue: Queue,
+        live: LiveView,
+    ) -> Self {
         Self(Arc::new(Inner {
             store,
             providers,
             events,
             queue,
+            live,
             writing: Mutex::default(),
-            plan: Mutex::default(),
-            plans: AtomicU64::new(0),
+            questions: Mutex::default(),
             rest: Mutex::default(),
             first_delay: FIRST_DELAY,
         }))
@@ -265,50 +256,6 @@ impl Writer {
         Ok(())
     }
 
-    /// Waits for the answer, ahead of every waiting summary.
-    pub fn plan(&self, request: &str) -> Result<LibraryPlan> {
-        let inner = &self.0;
-        let request = request.trim();
-        if request.is_empty() || request.chars().count() > text::MAX_REQUEST {
-            return Err(AppError::new(
-                ErrorCode::InvalidInput,
-                "Describe what to change in up to 2,000 characters.",
-            ));
-        }
-        if inner.queue.is_recording() {
-            return Err(recording());
-        }
-        text_model(&*inner.providers, &inner.store.settings()?)?;
-        let (answer, answered) = sync_channel(1);
-        {
-            let mut plan = lock(&inner.plan);
-            if plan.is_some() {
-                return Err(AppError::new(
-                    ErrorCode::InvalidState,
-                    "Another request is still being worked on.",
-                ));
-            }
-            *plan = Some(PlanRequest {
-                id: inner.plans.fetch_add(1, Ordering::Relaxed),
-                request: request.to_owned(),
-                cancel: CancelToken::default(),
-                answer,
-            });
-        }
-        inner.queue.wake();
-        // The sender is dropped when the application quits.
-        answered
-            .recv()
-            .unwrap_or_else(|_| Err(AppError::cancelled()))
-    }
-
-    pub fn cancel_plan(&self) {
-        if let Some(plan) = lock(&self.0.plan).take() {
-            plan.cancel.cancel();
-            let _ = plan.answer.try_send(Err(AppError::cancelled()));
-        }
-    }
-
     /// Loads a model once to see whether it works, instead of the one in use.
     /// Skipped while something more urgent needs the memory: the first
     /// summary finds out then. Unless it failed, `choose` runs before anything
@@ -341,7 +288,7 @@ impl Writer {
     }
 
     pub fn is_writing(&self) -> bool {
-        lock(&self.0.writing).is_some() || lock(&self.0.plan).is_some()
+        lock(&self.0.writing).is_some() || !lock(&self.0.questions).is_empty()
     }
 }
 
@@ -354,19 +301,28 @@ impl Inner {
         let mut desk: Option<Desk> = None;
         let mut idle_since = Instant::now();
         while !self.queue.is_stopping() {
-            let busy = self.queue.is_recording();
-            if desk.take_if(|d| busy || d.room.is_recalled()).is_some() {
+            let recording = self.queue.is_recording();
+            let over = |d: &mut Desk| d.beside != recording || d.room.is_recalled();
+            if desk.take_if(over).is_some() {
                 self.changed();
             }
-            if busy {
-                self.answer_plan(None, Err(recording()));
+            if recording && !lock(&self.questions).is_empty() {
+                // Nobody should wait for the end of a recording.
+                if let Err(e) = self.has_room_beside() {
+                    self.refuse_questions(&e);
+                }
             }
-            if let Some(task) = self.next() {
+            if let Some(task) = self.next(recording) {
                 if desk.is_none() {
-                    desk = self
-                        .queue
-                        .text_room()
-                        .map(|room| Desk { model: None, room });
+                    desk = if recording {
+                        self.desk_beside()
+                    } else {
+                        self.queue.text_room().map(|room| Desk {
+                            model: None,
+                            room,
+                            beside: false,
+                        })
+                    };
                 }
                 if let Some(present) = &mut desk {
                     if !self.run(task, present) {
@@ -379,20 +335,26 @@ impl Inner {
             } else {
                 self.queue.text_turn().want(false);
                 let keep = self.store.settings().map_or(0, |s| s.idle_unload_seconds);
-                let idle = idle_since.elapsed() >= Duration::from_secs(keep.into());
-                if idle && desk.take().is_some() {
+                let idle = idle_since.elapsed();
+                let leaves = match &desk {
+                    Some(d) if d.beside => self.leaves_early(idle),
+                    _ => idle >= Duration::from_secs(keep.into()),
+                };
+                if leaves && desk.take().is_some() {
                     self.changed();
                 }
             }
             self.queue.pause();
         }
-        // Whoever still waits is told that nothing will come.
-        self.answer_plan(None, Err(AppError::cancelled()));
+        self.keep_unfinished();
     }
 
-    fn next(&self) -> Option<Task> {
-        if let Some(plan) = lock(&self.plan).clone() {
-            return Some(Task::Plan(plan));
+    fn next(&self, recording: bool) -> Option<Task> {
+        if let Some(answer) = lock(&self.questions).next() {
+            return Some(Task::Answer(answer));
+        }
+        if recording {
+            return None;
         }
         let next = self.store.next_summary().and_then(|waiting| {
             let chosen = choice(&self.store.settings()?);
@@ -415,18 +377,7 @@ impl Inner {
     /// Returns whether to go on with this desk.
     fn run(&self, task: Task, desk: &mut Desk) -> bool {
         match task {
-            Task::Plan(plan) => {
-                let result = guarded(|| self.write_plan(&plan, desk));
-                // Interrupted for something more urgent: it runs again, unless
-                // that is a recording, which `work` answers.
-                let cancelled =
-                    matches!(&result, Err(Failure::Other(e)) if e.code == ErrorCode::Cancelled);
-                let loaded = !matches!(result, Err(Failure::Model(_)));
-                if !(cancelled && desk.room.is_recalled()) {
-                    self.answer_plan(Some(plan.id), result.map_err(Into::into));
-                }
-                loaded
-            }
+            Task::Answer(id) => self.run_question(&id, desk),
             Task::Summary(waiting) => {
                 let result = guarded(|| self.write_summary(&waiting, desk));
                 let used = desk.model.as_ref().map(|(choice, _)| choice.clone());
@@ -444,15 +395,6 @@ impl Inner {
                 self.changed();
                 go_on
             }
-        }
-    }
-
-    /// Ends this request, or whichever there is. One that a person cancelled
-    /// is gone already and may have been followed by another.
-    fn answer_plan(&self, only: Option<u64>, answer: Result<LibraryPlan>) {
-        let mut plan = lock(&self.plan);
-        if let Some(plan) = plan.take_if(|p| only.is_none_or(|id| p.id == id)) {
-            let _ = plan.answer.try_send(answer);
         }
     }
 
@@ -541,7 +483,12 @@ impl Inner {
             progress: None,
             cancel: cancel.clone(),
         });
-        // Given up between being chosen and being noted above.
+        // Asked between being chosen and being noted above, where the question
+        // could not have interrupted this.
+        if !lock(&self.questions).is_empty() {
+            return Err(AppError::cancelled().into());
+        }
+        // Given up in the same moment.
         let Some(waiting) = self.store.waiting_summary(id)? else {
             return Err(AppError::cancelled().into());
         };
@@ -556,10 +503,7 @@ impl Inner {
             return Err(too_short().into());
         }
         let model = self.model(desk, &settings, &cancel)?;
-        let used = UsedModel {
-            id: model.descriptor().id.clone(),
-            name: Some(model.descriptor().name.clone()),
-        };
+        let used = used_model(model);
         let mut progress = |done: f32| {
             if let Some(w) = lock(&self.writing).as_mut() {
                 w.progress = Some(done);
@@ -589,20 +533,6 @@ impl Inner {
         Ok(saved == SavedSummary::Kept { titled: true })
     }
 
-    fn write_plan(&self, plan: &PlanRequest, desk: &mut Desk) -> Result<LibraryPlan, Failure> {
-        let cancel = desk.room.begin().ok_or_else(AppError::cancelled)?;
-        match lock(&self.plan).as_mut().filter(|p| p.id == plan.id) {
-            Some(waiting) => waiting.cancel = cancel.clone(),
-            None => return Err(AppError::cancelled().into()),
-        }
-        let settings = self.store.settings()?;
-        let entries = self.store.library_entries(MAX_LISTED)?;
-        let folders = self.store.folders()?;
-        let model = self.model(desk, &settings, &cancel)?;
-        let found = text::plan(model, &plan.request, &entries, &folders, &cancel)?;
-        Ok(self.store.trim_plan(found)?)
-    }
-
     /// The chosen model, loaded, so that a failure to load it is not taken for
     /// one of the meeting.
     fn model<'a>(
@@ -627,6 +557,13 @@ impl Inner {
     }
 }
 
+fn used_model(model: &dyn TextProvider) -> UsedModel {
+    UsedModel {
+        id: model.descriptor().id.clone(),
+        name: Some(model.descriptor().name.clone()),
+    }
+}
+
 fn not_loaded(error: AppError) -> Failure {
     match error.code {
         // Without a model nothing is waited for.
@@ -647,5 +584,7 @@ fn guarded<T, E: From<AppError>>(work: impl FnOnce() -> Result<T, E>) -> Result<
     })
 }
 
+#[cfg(test)]
+mod live_test;
 #[cfg(test)]
 mod tests;

@@ -17,9 +17,17 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver};
 use std::sync::OnceLock;
 
+/// Sends a response ahead of the reply to the same request.
+pub type Send<'a> = dyn FnMut(Response) -> Result<()> + 'a;
+
 /// A loaded model.
 pub trait Engine {
     fn run(&mut self, task: Task, pcm: &[i16]) -> Result<Response>;
+    /// For runtimes that can send something before they are done. An error of
+    /// `send` means that nobody listens any more.
+    fn run_live(&mut self, task: Task, pcm: &[i16], _send: &mut Send<'_>) -> Result<Response> {
+        self.run(task, pcm)
+    }
     /// Whether the model really runs on the GPU.
     fn gpu(&self) -> bool {
         false
@@ -85,7 +93,17 @@ pub fn serve(hooks: Hooks) -> ! {
     while let Ok(frame) = requests.recv() {
         let id = frame.envelope.id;
         CURRENT.store(id, Ordering::Release);
-        let body = answer(&hooks, &mut engine, frame).unwrap_or_else(Response::Failed);
+        let mut send = |body| {
+            let early = Envelope {
+                id,
+                body,
+                peak_bytes: 0,
+            };
+            let sent = write_frame(&mut out, &early, &[]);
+            wipe(early.body);
+            sent.map_err(|_| AppError::internal("The application has gone"))
+        };
+        let body = answer(&hooks, &mut engine, frame, &mut send).unwrap_or_else(Response::Failed);
         CURRENT.store(0, Ordering::Release);
         let reply = Envelope {
             id,
@@ -104,6 +122,7 @@ fn answer(
     hooks: &Hooks,
     engine: &mut Option<Box<dyn Engine>>,
     frame: Frame<Request>,
+    send: &mut Send<'_>,
 ) -> Result<Response> {
     match (frame.envelope.body, engine) {
         (Request::Load(spec), slot @ None) => {
@@ -126,7 +145,7 @@ fn answer(
             Ok(Response::Warmed)
         }
         (Request::Run(task), Some(engine)) => {
-            let result = engine.run(task, &frame.pcm);
+            let result = engine.run_live(task, &frame.pcm, send);
             // A native abort surfaces as some other failure.
             if cancelled() {
                 return Err(AppError::cancelled());

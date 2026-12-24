@@ -139,6 +139,43 @@ fn cancelling_stops_the_answer_and_keeps_the_model() {
 }
 
 #[test]
+fn the_text_so_far_arrives_while_it_is_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let (manager, id) = installed(&dir);
+    let mut text = manager.text(&id, true).unwrap();
+    // Letters of three bytes, each byte a token of its own.
+    let tamil = "root ::= part part part\npart ::= [க-ஹ]{1000}";
+    let request = prompt("a", Some(tamil), 20_000);
+    let mut seen: Vec<String> = vec![];
+    let started = Instant::now();
+    let answer = text
+        .generate_live(&request, &mut |t| seen.push(t.into()), &never())
+        .unwrap();
+    let most = started.elapsed().as_millis() / 60 + 2;
+    println!("{} times, at most {most}", seen.len());
+    assert!(seen.len() > 1 && seen.len() as u128 <= most);
+    assert!(seen.iter().all(|t| answer.starts_with(t.as_str())));
+    assert!(seen.windows(2).all(|w| w[0].len() < w[1].len()));
+    assert_eq!(text.generate(&request, &never()).unwrap(), answer);
+
+    // Stopped by whoever reads along.
+    let cancel = never();
+    let stop = cancel.clone();
+    let started = Instant::now();
+    let mut calls = 0;
+    let read = &mut |_: &str| {
+        calls += 1;
+        stop.cancel();
+    };
+    let error = text.generate_live(&request, read, &cancel).unwrap_err();
+    assert_eq!(error.code, ErrorCode::Cancelled);
+    assert!(started.elapsed() < Duration::from_millis(1500));
+    assert_eq!(calls, 1);
+    assert_eq!(manager.workers().len(), 1);
+    assert_eq!(text.generate(&request, &never()).unwrap(), answer);
+}
+
+#[test]
 fn a_wrong_file_is_refused_by_the_worker() {
     let dir = tempfile::tempdir().unwrap();
     let mut data = std::fs::read(tiny_model(dir.path())).unwrap();

@@ -402,6 +402,8 @@ impl Providers for FakeProviders {
         Ok(self.make(id, ModelPurpose::SpeakerDiarization))
     }
     fn embedder(&self, id: &str) -> Result<Box<dyn SpeakerEmbeddingProvider>> {
+        // One model does both.
+        self.diarizer(id)?;
         Ok(self.make(id, ModelPurpose::SpeakerDiarization))
     }
     fn vad(&self) -> Result<Box<dyn VoiceActivityProvider>> {

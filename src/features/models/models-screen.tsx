@@ -2,6 +2,7 @@ import { ScanSearch } from "lucide-react";
 import { useRef, useState } from "react";
 import { Page } from "@/components/page";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { ErrorNote, Note } from "@/components/ui/note";
 import { SectionNav } from "@/components/ui/section-nav";
 import { useSections } from "@/hooks/use-sections";
@@ -34,9 +35,14 @@ export function ModelsScreen({ show }: { show?: "summaries" }) {
       title="AI Models"
       actions={
         <>
-          <Button variant="ghost" disabled={scanning} onClick={() => void scan()}>
-            <ScanSearch /> {scanning ? "Scanning…" : "Scan This Mac"}
-          </Button>
+          <IconButton
+            label="Scan This Mac"
+            hint={scanning ? "Looking for models…" : "Find models that are already on this Mac"}
+            disabled={scanning}
+            onClick={() => void scan()}
+          >
+            <ScanSearch className={scanning ? "animate-pulse" : undefined} />
+          </IconButton>
           <ImportModel onImported={setOpenId} />
         </>
       }

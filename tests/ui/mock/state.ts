@@ -1,5 +1,7 @@
-import type { Folder, InputDevice, LiveTranscript, LocalModels, MeetingSummary, MicPermission, NoteBlock, RecordingStatus, SummaryBacklog, TrackLevel, TrackSource, Transcript } from "@/types";
+import type { Folder, InputDevice, LiveTranscript, LocalModels, MeetingSummary, MicPermission, RecordingStatus, SummaryBacklog, TrackLevel, TrackSource, Transcript } from "@/types";
+import type { NoteNode } from "@/lib/note-blocks";
 import { computerSource, isComputer } from "@/lib/sources";
+import { makeAssistant } from "./assistant";
 import type { SavedVersion } from "./commands-transcript";
 import { saidBefore } from "./live";
 import { makeJobs, makeMeetings } from "./meetings";
@@ -40,8 +42,11 @@ export type Scenario =
   | "summaries-missing"
   | "summaries-running"
   | "notes"
-  | "organise-slow"
-  | "organise-nothing";
+  | "assistant"
+  | "assistant-empty"
+  | "assistant-writing"
+  | "assistant-failed"
+  | "assistant-changes";
 
 const DEVICES: InputDevice[] = [
   { id: "builtin", name: "MacBook Pro Microphone", channels: 1, isDefault: true },
@@ -100,9 +105,9 @@ export function makeState(scenario: Scenario) {
       missing: scenario === "summaries-missing" ? 12 : 0,
       waiting: scenario === "summaries-running" ? 9 : 0,
     } as SummaryBacklog,
-    notes: new Map<string, NoteBlock[]>(scenario === "notes" ? [["m-review", makeNotes()], ["m-live", makeNotes()]] : []),
+    notes: new Map<string, NoteNode>(scenario === "notes" ? [["m-review", makeNotes()], ["m-live", makeNotes()]] : []),
     pictures: new Map<string, string>([[PICTURE.id, PICTURE_URL]]),
-    stopPlanning: null as (() => void) | null,
+    assistant: makeAssistant(scenario),
   };
   const summary = SUMMARIES[scenario]?.();
   if (summary) state.summaries.set(summary.meetingId, summary);

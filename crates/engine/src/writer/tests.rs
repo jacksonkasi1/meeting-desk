@@ -1,19 +1,25 @@
 use super::*;
+use crate::assistant::LiveWords;
 use md_store::{MemorySecretStore, NewMeeting, NewSegment};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 #[derive(Default)]
 struct Model {
     loaded: AtomicBool,
     asked: AtomicU64,
     endless: AtomicBool,
+    /// What it says before it goes on endlessly.
+    begins: Mutex<String>,
     /// Loading fails with this.
     broken: Mutex<Option<ErrorCode>>,
+    /// What its description says it needs.
+    memory: AtomicU64,
     /// Every model that was loaded or could not be.
     tried: Mutex<Vec<String>>,
 }
 
-struct Fake(Arc<Model>, ModelDescriptor);
+/// The last says whether this one is in memory.
+struct Fake(Arc<Model>, ModelDescriptor, bool);
 
 impl ModelProvider for Fake {
     fn descriptor(&self) -> &ModelDescriptor {
@@ -30,7 +36,9 @@ impl ModelProvider for Fake {
 
 impl Drop for Fake {
     fn drop(&mut self) {
-        self.0.loaded.store(false, Ordering::SeqCst);
+        if self.2 {
+            self.0.loaded.store(false, Ordering::SeqCst);
+        }
     }
 }
 
@@ -46,7 +54,22 @@ impl TextProvider for Fake {
             }
         }
         self.0.loaded.store(true, Ordering::SeqCst);
+        self.2 = true;
         Ok(text.len() as u32 / 4)
+    }
+    fn generate_live(
+        &mut self,
+        prompt: &Prompt,
+        so_far: &mut dyn FnMut(&str),
+        cancel: &CancelToken,
+    ) -> Result<String> {
+        let begins = lock(&self.0.begins).clone();
+        if !begins.is_empty() {
+            so_far(&begins);
+        }
+        let text = self.generate(prompt, cancel)?;
+        so_far(&text);
+        Ok(text)
     }
     fn generate(&mut self, _: &Prompt, cancel: &CancelToken) -> Result<String> {
         self.0.asked.fetch_add(1, Ordering::SeqCst);
@@ -85,9 +108,10 @@ impl Providers for OnlyText {
         );
         let descriptor = ModelDescriptor {
             id: id.into(),
+            memory_bytes: self.0.memory.load(Ordering::SeqCst),
             ..descriptor.unwrap()
         };
-        Ok(Box::new(Fake(self.0.clone(), descriptor)))
+        Ok(Box::new(Fake(self.0.clone(), descriptor, false)))
     }
 }
 
@@ -97,7 +121,10 @@ struct Bench {
     writer: Writer,
     meeting: String,
     notices: Arc<Mutex<Vec<AppError>>>,
+    /// Answers while they were written.
+    texts: Arc<Mutex<Vec<String>>>,
     secrets: Arc<MemorySecretStore>,
+    live: Arc<Mutex<Option<LiveWords>>>,
     dir: tempfile::TempDir,
 }
 
@@ -143,13 +170,23 @@ fn bench_with(first_delay: Duration) -> Bench {
     let providers = Arc::new(OnlyText(model.clone()));
     let notices: Arc<Mutex<Vec<AppError>>> = Arc::default();
     let seen = notices.clone();
-    let events: Events = Arc::new(move |e| {
-        if let Event::Notice(n) = e {
-            lock(&seen).push(n);
-        }
+    let texts: Arc<Mutex<Vec<String>>> = Arc::default();
+    let read = texts.clone();
+    let events: Events = Arc::new(move |e| match e {
+        Event::Notice(n) => lock(&seen).push(n),
+        Event::AssistantWriting(w) => lock(&read).push(w.text),
+        _ => {}
     });
     let queue = Queue::new(store.clone(), providers.clone(), events.clone());
-    let mut writer = Writer::new(store, providers, events, queue.clone());
+    let live: Arc<Mutex<Option<LiveWords>>> = Arc::default();
+    let heard = live.clone();
+    let mut writer = Writer::new(
+        store,
+        providers,
+        events,
+        queue.clone(),
+        Arc::new(move || lock(&heard).clone()),
+    );
     Arc::get_mut(&mut writer.0).unwrap().first_delay = first_delay;
     queue.spawn();
     writer.spawn();
@@ -159,7 +196,9 @@ fn bench_with(first_delay: Duration) -> Bench {
         writer,
         meeting,
         notices,
+        texts,
         secrets,
+        live,
         dir,
     }
 }
@@ -217,6 +256,22 @@ impl Bench {
         }
     }
 
+    /// The word "who" makes it a plain question without asking the model.
+    fn question(&self, text: &str) -> Conversation {
+        let ask = AssistantAsk {
+            conversation_id: None,
+            text: text.into(),
+            scope: AssistantScope::All,
+            focus: None,
+        };
+        self.writer.ask_assistant(&ask).unwrap()
+    }
+
+    fn answer(&self, conversation: &str) -> AssistantMessage {
+        let messages = self.store().conversation(conversation).unwrap().messages;
+        messages.into_iter().next_back().unwrap()
+    }
+
     fn state(&self) -> SummaryState {
         self.writer.summary(&self.meeting).unwrap().state
     }
@@ -254,8 +309,14 @@ fn a_recording_interrupts_writing_and_keeps_it_waiting() {
     std::thread::sleep(Duration::from_millis(100));
     assert!(matches!(b.state(), SummaryState::Waiting));
     assert_eq!(b.asked(), 1);
-    let error = b.writer.plan("sort").unwrap_err();
-    assert_eq!(error.code, ErrorCode::InvalidState);
+    // A question is answered beside it, and the summary waits on.
+    let id = b.question("Who starts?").info.id;
+    b.wait("the question", || b.asked() == 2);
+    b.model.endless.store(false, Ordering::SeqCst);
+    b.wait("the answer", || b.answer(&id).state == MessageState::Done);
+    std::thread::sleep(Duration::from_millis(100));
+    assert!(matches!(b.state(), SummaryState::Waiting));
+    assert!(b.is_loaded(), "kept for the next question");
 
     b.queue.set_recording(false);
     b.finishes();
@@ -274,16 +335,190 @@ fn live_words_begin_once_the_model_has_left() {
 }
 
 #[test]
-fn a_recording_ends_the_wait_for_a_plan() {
+fn a_recording_that_starts_only_delays_an_answer() {
     let b = bench();
     b.model.endless.store(true, Ordering::SeqCst);
-    let writer = b.writer.clone();
-    let plan = std::thread::spawn(move || writer.plan("sort"));
+    let id = b.question("Who starts?").info.id;
     b.wait("the question", || b.asked() > 0);
     b.queue.set_recording(true);
-    let error = plan.join().unwrap().unwrap_err();
-    assert_eq!(error.code, ErrorCode::InvalidState);
-    assert!(!b.writer.is_writing());
+    b.wait("the second attempt", || b.asked() > 1);
+    b.model.endless.store(false, Ordering::SeqCst);
+    b.wait("the answer", || b.answer(&id).state == MessageState::Done);
+    assert_eq!(b.tried().len(), 2, "the memory was given back");
+}
+
+fn live(state: LiveState, meeting_id: &str) -> LiveWords {
+    let line = LiveLine {
+        id: 1,
+        start_ms: 0,
+        text: "The keys are with Asha.".into(),
+        settled: true,
+        speaker: None,
+    };
+    LiveWords {
+        running: true,
+        words: LiveTranscript {
+            meeting_id: meeting_id.into(),
+            state,
+            message: None,
+            lines: vec![line],
+        },
+    }
+}
+
+#[test]
+fn the_live_words_have_their_model_before_a_question_gets_one() {
+    let b = bench();
+    b.queue.set_recording(true);
+    let room = b.queue.reserve_for_live();
+    let id = b.question("Who has the keys?").info.id;
+    std::thread::sleep(Duration::from_millis(150));
+    assert!(b.tried().is_empty(), "nothing before the live words");
+    *lock(&b.live) = Some(live(LiveState::Starting, &b.meeting));
+    b.queue.wake();
+    std::thread::sleep(Duration::from_millis(150));
+    assert!(b.tried().is_empty());
+    *lock(&b.live) = Some(live(LiveState::On, &b.meeting));
+    b.queue.wake();
+    b.wait("the answer", || b.answer(&id).state == MessageState::Done);
+    // Another language may need another speech model.
+    *lock(&b.live) = Some(live(LiveState::Starting, &b.meeting));
+    b.queue.wake();
+    b.wait("the model to leave", || !b.is_loaded());
+    drop(room);
+}
+
+#[test]
+fn too_little_memory_beside_a_recording_is_said_at_once() {
+    let b = bench();
+    b.model.memory.store(u64::MAX / 2, Ordering::SeqCst);
+    b.queue.set_recording(true);
+    let _room = b.queue.reserve_for_live();
+    let refused = |id: &str| match b.answer(id).state {
+        MessageState::Failed { error } => {
+            assert_eq!(error.code, ErrorCode::InsufficientMemory);
+            assert!(error.action.unwrap().contains("smaller summary model"));
+            true
+        }
+        _ => false,
+    };
+    let id = b.question("Who starts?").info.id;
+    b.wait("the reason", || refused(&id));
+    assert!(b.tried().is_empty(), "not even tried");
+
+    // It could fit, but other apps have taken the memory.
+    b.model.memory.store(0, Ordering::SeqCst);
+    *lock(&b.model.broken) = Some(ErrorCode::InsufficientMemory);
+    *lock(&b.live) = Some(live(LiveState::On, &b.meeting));
+    let id = b.question("Who starts?").info.id;
+    b.wait("the reason", || refused(&id));
+}
+
+#[test]
+fn the_model_leaves_when_the_recording_ends() {
+    let b = bench();
+    b.queue.set_recording(true);
+    let id = b.question("Who starts?").info.id;
+    b.wait("the answer", || b.answer(&id).state == MessageState::Done);
+    assert!(b.is_loaded());
+    b.queue.set_recording(false);
+    b.wait("the model to leave", || !b.is_loaded());
+}
+
+#[test]
+fn a_transcription_only_delays_an_answer() {
+    let b = bench();
+    b.model.endless.store(true, Ordering::SeqCst);
+    let id = b.question("Who starts?").info.id;
+    b.wait("the question", || b.asked() > 0);
+    b.queue.text_turn().recall();
+    b.wait("the second attempt", || b.asked() > 1);
+    assert_eq!(b.tried().len(), 2, "the memory was given back");
+    b.model.endless.store(false, Ordering::SeqCst);
+    b.wait("the answer", || b.answer(&id).state == MessageState::Done);
+}
+
+#[test]
+fn a_question_interrupts_a_summary_which_starts_again() {
+    let b = bench();
+    b.write_endlessly();
+    let id = b.question("Who starts?").info.id;
+    b.wait("the question", || b.asked() == 2);
+    assert!(matches!(b.state(), SummaryState::Waiting));
+    assert_eq!(b.answer(&id).state, MessageState::Writing);
+    assert!(!b.has_summary(&b.meeting));
+    b.finishes();
+    assert_eq!(b.answer(&id).state, MessageState::Done);
+    assert_eq!(b.asked(), 3, "the summary from its beginning");
+    assert_eq!(b.tried().len(), 1, "with the model loaded once");
+}
+
+#[test]
+fn questions_are_answered_in_order_with_the_model_loaded_once() {
+    let b = bench();
+    let ids: Vec<_> = (0..4).map(|_| b.question("Who starts?").info.id).collect();
+    for id in &ids {
+        b.wait("the answer", || b.answer(id).state == MessageState::Done);
+    }
+    let answer = b.answer(&ids[0]);
+    assert_eq!(answer.model.unwrap().name.as_deref(), Some("W"));
+    assert_eq!(b.tried().len(), 1);
+}
+
+#[test]
+fn a_stopped_answer_keeps_its_text_and_can_be_asked_for_again() {
+    let b = bench();
+    b.model.endless.store(true, Ordering::SeqCst);
+    *lock(&b.model.begins) = "We start in".into();
+    let first = b.question("Who starts?").info.id;
+    let second = b.question("And when?").info.id;
+    b.wait("some text", || !lock(&b.texts).is_empty());
+    b.writer.stop_assistant(&second).unwrap();
+    b.writer.stop_assistant(&first).unwrap();
+    let answer = b.answer(&first);
+    assert_eq!(answer.state, MessageState::Stopped);
+    assert_eq!(answer.text, "We start in");
+    assert_eq!(b.answer(&second).text, "");
+    b.wait("the end", || !b.writer.is_writing());
+    assert_eq!(b.answer(&first).state, MessageState::Stopped);
+    assert_eq!(b.asked(), 1, "the second was never begun");
+    b.writer.stop_assistant(&first).unwrap();
+
+    b.model.endless.store(false, Ordering::SeqCst);
+    let again = b.writer.retry_assistant(&answer.id).unwrap();
+    assert_eq!(again.messages.len(), 2);
+    b.wait("the answer", || {
+        b.answer(&first).state == MessageState::Done
+    });
+    assert!(b.answer(&first).text.contains("Fine."));
+}
+
+#[test]
+fn a_question_fails_with_the_reason_when_the_model_cannot_be_loaded() {
+    let b = bench();
+    *lock(&b.model.broken) = Some(ErrorCode::InsufficientMemory);
+    let id = b.question("Who starts?").info.id;
+    b.wait("the reason", || {
+        matches!(b.answer(&id).state, MessageState::Failed { error } if error.code == ErrorCode::InsufficientMemory)
+    });
+    assert!(lock(&b.notices).is_empty());
+    *lock(&b.model.broken) = None;
+    b.writer.retry_assistant(&b.answer(&id).id).unwrap();
+    b.wait("the answer", || b.answer(&id).state == MessageState::Done);
+}
+
+#[test]
+fn quitting_keeps_what_was_written() {
+    let b = bench();
+    b.model.endless.store(true, Ordering::SeqCst);
+    *lock(&b.model.begins) = "We start in".into();
+    let id = b.question("Who starts?").info.id;
+    b.wait("some text", || !lock(&b.texts).is_empty());
+    b.queue.shutdown();
+    b.wait("the end", || !b.writer.is_writing());
+    let answer = b.answer(&id);
+    assert_eq!(answer.state, MessageState::Stopped);
+    assert_eq!(answer.text, "We start in");
 }
 
 #[test]

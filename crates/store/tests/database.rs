@@ -45,13 +45,18 @@ fn no_file_holds_plaintext() {
         .edit_segment(&id, &format!("{MARKER} edited"))
         .unwrap();
     f.store
-        .save_notes(
-            &m.id,
-            &[NoteBlock::Text {
-                text: MARKER.into(),
-            }],
-        )
+        .save_notes_document(&m.id, &document(&[paragraph(MARKER)]))
         .unwrap();
+    f.store
+        .add_note_file(&m.id, &format!("{MARKER}.txt"), MARKER.into())
+        .unwrap();
+    let ask = AssistantAsk {
+        conversation_id: None,
+        text: MARKER.into(),
+        scope: AssistantScope::All,
+        focus: None,
+    };
+    f.store.ask_question(&ask).unwrap();
     let job = f.store.enqueue(&m.id).unwrap();
     f.store
         .save_checkpoint(&job.id, "stt", "0", MARKER.as_bytes())

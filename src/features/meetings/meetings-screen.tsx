@@ -1,4 +1,4 @@
-import { FileUp, Folder, Mic, SearchX } from "lucide-react";
+import { Folder, Mic, SearchX } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { Page } from "@/components/page";
@@ -8,18 +8,20 @@ import { TabList, TabPanel, TabsRoot } from "@/components/ui/tabs";
 import { FolderHeading } from "@/features/folders/folder-heading";
 import { FolderList } from "@/features/folders/folder-list";
 import { ImportGroup } from "@/features/import/import-group";
-import { chooseAudio } from "@/features/import/receive";
 import { SummariseAll } from "@/features/summary/summarise-all";
 import { useDebounced } from "@/hooks/use-debounced";
 import { useFolder } from "@/stores/folders";
 import { useImports } from "@/stores/imports";
-import { startRecording } from "@/stores/nav";
-import { useRecording } from "@/stores/recording";
+import { newestFirst } from "./by-day";
 import { FilterBar } from "./filter-bar";
+import { FilterChips } from "./filter-menu";
 import { isFiltered, type MeetingsTab, useFilters } from "./filters";
-import { MeetingGroups } from "./meeting-groups";
+import { MeetingList } from "./meeting-list";
 import { OverviewPanel } from "./overview-panel";
+import { StartButtons } from "./start-buttons";
 import { useMeetings } from "./use-meetings";
+import { usePreview, useRoomForPreview } from "./use-preview";
+import { useReturnToRow } from "./use-return-to-row";
 
 /** Long enough that crossing the list does not flicker through every meeting. */
 const POINT_MS = 120;
@@ -38,21 +40,26 @@ export function MeetingsScreen() {
   const settled = useDebounced(pointed, POINT_MS);
 
   const files = useImports((s) => s.files);
-  const found = data?.items ?? [];
+  const found = newestFirst(data?.items ?? []);
   // A file on its way is shown above. A search or a folder shows all it finds.
   const items = data?.everything
     ? found.filter(({ meeting }) => !files.some((f) => f.state === "added" && f.meeting?.id === meeting.id))
     : found;
   const empty = data?.everything === true && found.length === 0 && files.length === 0;
+  useReturnToRow(items.length > 0);
   const shown = items.find((item) => item.meeting.id === settled) ?? items[0];
-  const selectedId = choosing ? null : (shown?.meeting.id ?? null);
+  const preview = usePreview((s) => !s.hidden);
+  const room = useRoomForPreview();
+  const previewId = preview && room ? (shown?.meeting.id ?? null) : null;
 
   const list =
     items.length > 0 ? (
-      <MeetingGroups
+      <MeetingList
+        // What is selected in one folder is not selected in another.
+        key={`${tab}:${folderId}`}
         items={items}
         query={text}
-        selectedId={selectedId}
+        previewId={previewId}
         onPoint={setPointed}
       />
     ) : (
@@ -73,7 +80,7 @@ export function MeetingsScreen() {
       <div className="@container flex h-full">
         <div className="min-w-0 flex-1">
           <Page title="Meetings">
-            <EmptyState icon={Mic} title="Record your first meeting" actions={<Actions />}>
+            <EmptyState icon={Mic} title="Record your first meeting" actions={<StartButtons named />}>
               You get a written transcript that never leaves this Mac.
             </EmptyState>
           </Page>
@@ -83,7 +90,7 @@ export function MeetingsScreen() {
   }
 
   return (
-    <div className="@container flex h-full">
+    <div className="@container/meetings flex h-full">
       <TabsRoot
         value={tab}
         onValueChange={(next) => show(next as MeetingsTab)}
@@ -91,12 +98,12 @@ export function MeetingsScreen() {
       >
         <Page
           title="Meetings"
-          actions={<Actions />}
+          actions={<StartButtons />}
           header={
-            <>
+            <div className="flex items-end gap-4 border-b border-line">
+              <TabList label="Meetings" tabs={TABS} className="shrink-0 border-none" />
               <FilterBar />
-              <TabList label="Meetings" tabs={TABS} />
-            </>
+            </div>
           }
         >
           {error && (
@@ -106,19 +113,18 @@ export function MeetingsScreen() {
               action={<Button size="sm" onClick={reload}>Try again</Button>}
             />
           )}
-          <div className="pt-4">
-            <ImportGroup />
-            <TabPanel value="all" className="outline-none">
-              {data?.everything && <SummariseAll />}
-              {list}
-            </TabPanel>
-            <TabPanel value="folders" className="outline-none">
-              {foldersContent}
-            </TabPanel>
-          </div>
+          <ImportGroup />
+          <FilterChips />
+          <TabPanel value="all" className="outline-none">
+            {data?.everything && <SummariseAll />}
+            {list}
+          </TabPanel>
+          <TabPanel value="folders" className="outline-none">
+            {foldersContent}
+          </TabPanel>
         </Page>
       </TabsRoot>
-      <OverviewPanel meeting={choosing ? undefined : shown?.meeting} />
+      {preview && room && <OverviewPanel meeting={choosing ? undefined : shown?.meeting} />}
     </div>
   );
 }
@@ -129,7 +135,7 @@ function NothingHere() {
   if (!filtered) {
     return (
       <EmptyState icon={Folder} title="This folder is empty">
-        Under All meetings, point at a meeting and choose Add to Folder.
+        Right-click any meeting and choose Move to folder.
       </EmptyState>
     );
   }
@@ -141,19 +147,5 @@ function NothingHere() {
     >
       Try another word, or show every meeting again.
     </EmptyState>
-  );
-}
-
-function Actions() {
-  const recording = useRecording((s) => s.status !== null);
-  return (
-    <>
-      <Button size="sm" onClick={() => void chooseAudio()}>
-        <FileUp /> Import Audio
-      </Button>
-      <Button size="sm" variant="primary" onClick={startRecording}>
-        <Mic /> {recording ? "Go to Recording" : "Start Recording"}
-      </Button>
-    </>
   );
 }

@@ -1,95 +1,87 @@
-import type { NoteBlock } from "@/types";
-
-/**
- * The notes as they are edited: text and pictures in turn, with text at both
- * ends, so there is always a place to write. Keys stay while a block does.
- */
-export type EditedBlock =
-  | { key: string; kind: "text"; text: string }
-  | { key: string; kind: "picture" };
-
-export type Picture = Extract<NoteBlock, { kind: "picture" }>;
-
-/** Null while a picture is being added. */
-export type Pictures = Readonly<Record<string, Picture | null>>;
-
-export interface Edited {
-  blocks: EditedBlock[];
-  pictures: Pictures;
+/** The notes as docs/notes.md lists them: nodes of the editor, as plain data. */
+export interface NoteMark {
+  type: string;
+  attrs?: Record<string, unknown>;
 }
 
-let made = 0;
-export const newKey = () => `note-${++made}`;
-export const textBlock = (text = ""): EditedBlock => ({ key: newKey(), kind: "text", text });
-
-export function toEdited(saved: NoteBlock[]): Edited {
-  const pictures: Record<string, Picture> = {};
-  const blocks: EditedBlock[] = [];
-  for (const block of saved) {
-    const last = blocks.at(-1);
-    if (block.kind === "picture") {
-      if (last?.kind !== "text") blocks.push(textBlock());
-      const key = newKey();
-      pictures[key] = block;
-      blocks.push({ key, kind: "picture" });
-    } else if (last?.kind === "text") last.text += `\n${block.text}`;
-    else blocks.push(textBlock(block.text));
-  }
-  if (blocks.at(-1)?.kind !== "text") blocks.push(textBlock());
-  return { blocks, pictures };
+export interface NoteNode {
+  type: string;
+  attrs?: Record<string, unknown>;
+  content?: NoteNode[];
+  marks?: NoteMark[];
+  text?: string;
 }
 
-/** What to save: pictures still being added follow later, with the next save. */
-export const toSaved = ({ blocks, pictures }: Edited): NoteBlock[] =>
-  blocks.flatMap((block): NoteBlock[] => {
-    if (block.kind === "text") return block.text.trim() ? [{ kind: "text", text: block.text }] : [];
-    const picture = pictures[block.key];
-    return picture ? [picture] : [];
-  });
-
-export const isEmpty = (blocks: EditedBlock[]) =>
-  blocks.every((block) => block.kind === "text" && !block.text.trim());
-
-export const notesText = (blocks: EditedBlock[]): string =>
-  blocks
-    .flatMap((block) => (block.kind === "text" && block.text.trim() ? [block.text.trim()] : []))
-    .join("\n\n");
-
-/** Puts a picture in the place of the selected text. */
-export const withPicture = (
-  blocks: EditedBlock[],
-  at: { key: string; start: number; end: number },
-  picture: string,
-): { blocks: EditedBlock[]; after: string } => {
-  const after = textBlock();
-  return {
-    after: after.key,
-    blocks: blocks.flatMap((block): EditedBlock[] => {
-      if (block.key !== at.key || block.kind !== "text") return [block];
-      const { key, text } = block;
-      // The picture is on a line of its own, so the breaks around it go.
-      return [
-        { key, kind: "text", text: text.slice(0, at.start).replace(/\n$/, "") },
-        { key: picture, kind: "picture" },
-        { ...after, text: text.slice(at.end).replace(/^\n/, "") } as EditedBlock,
-      ];
-    }),
-  };
+/** What is kept of each kind. The editor knows more than the store takes. */
+const KEPT: Record<string, string[]> = {
+  heading: ["level"],
+  orderedList: ["start"],
+  taskItem: ["checked"],
+  picture: ["id", "width", "height"],
+  file: ["id", "name", "bytes"],
+  link: ["href"],
 };
 
-/** Joins the text around a picture. `caret` is where the picture was. */
-export function withoutPicture(blocks: EditedBlock[], picture: string) {
-  const index = blocks.findIndex((block) => block.key === picture);
-  const before = blocks[index - 1];
-  const after = blocks[index + 1];
-  if (before?.kind !== "text" || after?.kind !== "text") return null;
-  const between = before.text && after.text ? "\n" : "";
-  return {
-    blocks: [
-      ...blocks.slice(0, index - 1),
-      { ...before, text: before.text + between + after.text },
-      ...blocks.slice(index + 2),
-    ],
-    caret: { key: before.key, start: before.text.length, end: before.text.length },
-  };
+function cleaned<T extends NoteNode | NoteMark>({ attrs, ...rest }: T): T {
+  const kept = (KEPT[rest.type] ?? []).flatMap((name) =>
+    attrs && name in attrs ? [[name, attrs[name]] as const] : [],
+  );
+  return (kept.length > 0 ? { ...rest, attrs: Object.fromEntries(kept) } : rest) as T;
 }
+
+function cleanNode(node: NoteNode): NoteNode {
+  const next = cleaned(node);
+  if (next.marks) next.marks = next.marks.map(cleaned);
+  if (next.content) next.content = next.content.map(cleanNode);
+  return next;
+}
+
+/** The blocks of a saved document. */
+export const toBlocks = (doc: unknown): NoteNode[] => (doc as NoteNode | null | undefined)?.content ?? [];
+
+const isBlank = ({ type, content }: NoteNode) => type === "paragraph" && !content?.length;
+
+/** Shows nothing at all: neither words nor a picture, a list or a line. */
+export const isEmpty = (blocks: NoteNode[]) => blocks.every(isBlank);
+
+/** What to save. Null when nothing was written. Empty lines at the end are only there to write on. */
+export function toDoc(blocks: NoteNode[]): NoteNode | null {
+  const written = blocks.slice(0, blocks.findLastIndex((block) => !isBlank(block)) + 1);
+  return written.length > 0 ? { type: "doc", content: written.map(cleanNode) } : null;
+}
+
+const words = (node: NoteNode): string =>
+  node.type === "hardBreak" ? "\n" : (node.text ?? node.content?.map(words).join("") ?? "");
+
+const indented = (text: string, by: string) => text.replaceAll("\n", `\n${by}`);
+
+function itemMark(list: NoteNode, item: NoteNode, index: number): string {
+  if (list.type === "orderedList") return `${Number(list.attrs?.start ?? 1) + index}. `;
+  if (item.type === "taskItem") return item.attrs?.checked ? "[x] " : "[ ] ";
+  return "- ";
+}
+
+function blockText(node: NoteNode): string {
+  const inner = node.content ?? [];
+  switch (node.type) {
+    case "bulletList":
+    case "orderedList":
+    case "taskList":
+      return inner
+        .map((item, index) => {
+          const mark = itemMark(node, item, index);
+          return mark + indented((item.content ?? []).map(blockText).filter(Boolean).join("\n"), "  ");
+        })
+        .join("\n");
+    case "blockquote":
+      return notesText(inner);
+    case "file":
+      return String(node.attrs?.name ?? "");
+    default:
+      return words(node).trim();
+  }
+}
+
+/** The notes as plain text, for copying. */
+export const notesText = (blocks: NoteNode[]): string =>
+  blocks.map(blockText).filter(Boolean).join("\n\n");

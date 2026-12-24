@@ -36,7 +36,7 @@ const ASKING: Record<Access, string> = {
 
 function Starting({ asks }: { asks: Access | null }) {
   return (
-    <div role="status" className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
+    <div role="status" className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center animate-late-in">
       <LoaderCircle aria-hidden className="size-6 animate-spin text-muted" />
       <p className="text-reading text-muted">
         {asks ? ASKING[asks] : "Starting…"}

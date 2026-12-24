@@ -170,7 +170,7 @@ try:
     d.click("Board review")
     d.wait(lambda: "Speaker 1" in d.text(), 5)
     shot(d, "transcript")
-    d.click("Edit Speakers")
+    d.more("Edit Speakers")
     d.type("Name of Speaker 1", "Asha Rao")
     d.key("Enter")
     d.wait(lambda: any(s["name"] == "Asha Rao" for s in transcript(d, "Board review")["speakers"]), 5, "rename was not saved")

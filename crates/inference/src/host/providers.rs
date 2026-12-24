@@ -1,6 +1,6 @@
 //! The provider interfaces, implemented on top of a shared worker.
 
-use super::process::crashed;
+use super::process::{crashed, Partial};
 use super::shared::Shared;
 use crate::protocol::{Response, Task, Writing, MAX_TEXT};
 use md_types::*;
@@ -153,11 +153,33 @@ impl TextProvider for Provider {
     }
 
     fn generate(&mut self, prompt: &Prompt, cancel: &CancelToken) -> Result<String> {
+        self.write(prompt, None, cancel)
+    }
+
+    fn generate_live(
+        &mut self,
+        prompt: &Prompt,
+        so_far: &mut dyn FnMut(&str),
+        cancel: &CancelToken,
+    ) -> Result<String> {
+        self.write(prompt, Some(so_far), cancel)
+    }
+}
+
+impl Provider {
+    fn write(
+        &mut self,
+        prompt: &Prompt,
+        so_far: Option<&mut Partial<'_>>,
+        cancel: &CancelToken,
+    ) -> Result<String> {
         let grammar = prompt.grammar.as_ref().map_or(0, String::len);
         if prompt.instructions.len() + prompt.material.len() + grammar > MAX_TEXT {
             return Err(too_long());
         }
-        match self.run(Task::Write(Writing::from(prompt)), &[], cancel)? {
+        self.hold();
+        let task = Task::Write(Writing::new(prompt, so_far.is_some()));
+        match self.worker.run_live(task, &[], cancel, so_far)? {
             Response::Text(mut text) => Ok(std::mem::take(&mut *text)),
             _ => Err(crashed()),
         }

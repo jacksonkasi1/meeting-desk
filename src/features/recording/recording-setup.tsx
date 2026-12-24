@@ -15,7 +15,7 @@ import { MicrophoneList } from "./microphone-list";
 import { useDevices } from "./use-devices";
 import { useRecordingChanges } from "./use-recording-changes";
 
-const LABEL = "Microphone and language";
+export const SETUP_LABEL = "Microphone and language";
 
 interface RecordingSetupProps {
   status: RecordingStatus;
@@ -29,7 +29,7 @@ export function RecordingSetup({ status, open, onOpenChange }: RecordingSetupPro
   const language = status.language ? languageName(status.language) : "Auto-detect";
   return (
     <Popover
-      label={LABEL}
+      label={SETUP_LABEL}
       align="end"
       open={open}
       onOpenChange={onOpenChange}
@@ -39,7 +39,7 @@ export function RecordingSetup({ status, open, onOpenChange }: RecordingSetupPro
           variant="ghost"
           size="sm"
           disabled={status.phase === "stopping"}
-          aria-label={`${LABEL}: ${microphone}, ${language}`}
+          aria-label={`${SETUP_LABEL}: ${microphone}, ${language}`}
           className="-mr-3"
         >
           <Mic />
@@ -55,7 +55,7 @@ export function RecordingSetup({ status, open, onOpenChange }: RecordingSetupPro
   );
 }
 
-function Setup({ status }: { status: RecordingStatus }) {
+export function Setup({ status }: { status: RecordingStatus }) {
   const id = useId();
   const { devices, error: deviceError } = useDevices();
   const changes = useRecordingChanges();

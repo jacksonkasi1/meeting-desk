@@ -2,6 +2,7 @@
 
 use md_store::*;
 use md_types::*;
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tempfile::TempDir;
@@ -169,4 +170,12 @@ pub fn used(id: &str) -> UsedModel {
         id: id.into(),
         name: Some(format!("The {id} model")),
     }
+}
+
+pub fn paragraph(text: &str) -> Value {
+    json!({ "type": "paragraph", "content": [{ "type": "text", "text": text }] })
+}
+
+pub fn document(content: &[Value]) -> Value {
+    json!({ "type": "doc", "content": content })
 }

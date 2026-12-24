@@ -1,6 +1,7 @@
 //! The complete surface the window can call. Commands that touch disks,
 //! devices or models are async so they never block the interface.
 
+mod assistant;
 mod folders;
 mod meetings;
 mod models;
@@ -15,6 +16,18 @@ use tauri::ipc::Invoke;
 
 pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
+        assistant::list_conversations,
+        assistant::get_conversation,
+        assistant::ask_assistant,
+        assistant::retry_assistant,
+        assistant::stop_assistant,
+        assistant::rename_conversation,
+        assistant::delete_conversation,
+        assistant::apply_assistant_change,
+        assistant::undo_assistant_change,
+        assistant::reject_assistant_change,
+        assistant::settle_assistant_change,
+        assistant::notes_change_undo,
         folders::list_folders,
         folders::create_folder,
         folders::rename_folder,
@@ -69,11 +82,15 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         summaries::summary_backlog,
         summaries::summarize_all,
         summaries::cancel_summarize_all,
-        summaries::plan_library,
-        summaries::cancel_library_plan,
-        summaries::apply_library_plan,
-        notes::get_notes,
-        notes::save_notes,
+        summaries::get_summary_document,
+        summaries::save_summary_document,
+        summaries::restore_summary_version,
+        summaries::preview_summary,
+        notes::get_notes_document,
+        notes::save_notes_document,
+        notes::add_note_file,
+        notes::pick_note_files,
+        notes::save_note_file,
         notes::add_note_picture,
         notes::note_picture,
         notes::open_link,

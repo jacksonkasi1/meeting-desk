@@ -32,7 +32,7 @@ Rust-side key buffers are wiped when dropped. The database key is passed to SQLC
 
 ## Database
 
-SQLCipher through `rusqlite`, using CommonCrypto on macOS. Opening fails if `cipher_version` is empty, because plain SQLite would silently ignore the key. Settings: WAL, foreign keys, `secure_delete`, in-memory temporary storage, `cipher_memory_security`, full flush on commit. The WAL is encrypted; the shm file holds only page indexes. Transcripts, titles, names, search text, checkpoints, undo history, notes and their pictures are all in this database.
+SQLCipher through `rusqlite`, using CommonCrypto on macOS. Opening fails if `cipher_version` is empty, because plain SQLite would silently ignore the key. Settings: WAL, foreign keys, `secure_delete`, in-memory temporary storage, `cipher_memory_security`, full flush on commit. The WAL is encrypted; the shm file holds only page indexes. Transcripts, titles, names, search text, checkpoints, undo history, notes with their pictures and attached files, the text taken from those files, and conversations with the Assistant are all in this database.
 
 A file lock allows one open store per data folder.
 
@@ -106,13 +106,25 @@ Honest limits:
 
 ## Live words
 
-While recording, a copy of the audio goes to the speech model so that words can be shown. The copy and the words stay in memory, are never logged, and are gone when the app quits. The words are replaced by the final transcript. The preview never delays the encrypted recording: if it cannot keep up, it drops audio.
+While recording, a copy of the audio goes to the speech model so that words can be shown. The copy and the words stay in memory, are never logged, and are gone when the app quits. The voice prints that tell live speakers apart also stay in memory, and are gone when the recording stops. The words are replaced by the final transcript. The preview never delays the encrypted recording: if it cannot keep up, it drops audio.
 
 ## Notes
 
 Pictures in notes are recognised by their content, never by a name: PNG, JPEG, GIF or WebP. SVG is refused, because it can hold scripts. Rust reads only the size from the header (`crates/store/src/picture.rs`); macOS decodes the picture when the window shows it. A picture is kept as it was added, including any place or time a camera wrote into it. One taken out of the notes stays in the encrypted database until the next start.
 
-Notes are never logged and never given to a model.
+A notes document is checked against the list in [My thoughts](notes.md) before it is saved. Unknown kinds, marks and attributes are refused, and links may only be `http:`, `https:` or `mailto:`.
+
+**Attached files** are never written to disk by the app, except where a person puts them with Save a Copy. That copy is not encrypted. Their text is taken out once, when they are added. Office files are read by bounded Rust code (`crates/store/src/attachment/office.rs`), which limits what a small file can unpack to. PDF and RTF are read by macOS, PDFKit and AppKit, **inside the app's own process and outside the sandbox of the workers**. A fault in those parsers would be a fault in the app. After 20 seconds the app stops waiting, but cannot end the reader. No remote content is asked for.
+
+Notes and files are never logged. Only the Assistant gives them to a model, in the sandbox below.
+
+## Conversations
+
+Questions, answers, their sources and what is needed to undo a change are kept in the encrypted database until the conversation is deleted. Deleting a meeting clears every message that names it as a source, as its subject, in a change or in undo data, and every answer whose model was given words of it, named or not, with the answers that followed in the same conversation. A database trigger does this (`meeting_forgotten`), so no way of deleting can leave it out.
+
+The limit: an answer that repeats something from an earlier answer without naming the meeting again is not found this way. Delete the conversation to be sure.
+
+A model can only propose a change. It is made when a person clicks Apply, and Rust checks then that what it changes is still as it was proposed.
 
 ## AI workers
 
@@ -130,7 +142,7 @@ The language model worker needs no exception. Its extra risk is the transcript i
 
 The only network use is downloading a model when the user presses Download, over HTTPS from an address fixed in the catalogue. "Block network" refuses new downloads and stops running ones.
 
-A click on a link in the notes opens the person's browser, which then uses the network by itself, also with "Block network" on. The app fetches nothing, not even a preview. Only http and https addresses without a user name or password are passed on, as one argument and without a shell (`src-tauri/src/links.rs`).
+A click on a link in the notes opens the person's browser, which then uses the network by itself, also with "Block network" on. The app fetches nothing, not even a preview. Only http and https addresses without a user name or password are passed on, as one argument and without a shell (`src-tauri/src/links.rs`). A click on a mail address opens a new mail to that one address. Anything else such a link holds, such as a text, further recipients or attached files, is left out.
 
 ## Supply chain
 
@@ -155,6 +167,10 @@ Run with `cargo test -p md-store -p md-engine`. They use temporary folders and a
 | Disposal removes unfinished work; an empty transcript keeps the audio; age limits | `crates/engine/tests/retention.rs` |
 | Only real pictures are accepted, and damaged ones do no harm | `cut_off_and_damaged_pictures_are_refused_without_a_panic`, `other_files_are_refused` |
 | Notes stay when audio is removed and go with their meeting | `notes_are_deleted_with_their_meeting_and_only_then`, `notes_outlive_the_audio_and_go_only_with_the_whole_meeting` |
+| Notes hold nothing but the listed kinds; older notes are kept | `crates/store/src/notes/document_tests.rs`, `notes_from_before_become_documents` |
+| Damaged and hostile files are attached without text and do no harm | `crates/store/src/attachment/tests.rs` |
+| Deleting a meeting clears it from conversations | `crates/store/tests/assistant.rs` |
+| Only files a person dropped may be read | `only_dropped_files_that_can_be_used_may_be_read` |
 | Only web addresses are opened | `web_pages_are_accepted`, `everything_else_is_refused_without_repeating_it` |
 | No fallback to another location | `a_missing_drive_is_reported_and_never_replaced`, `does_not_create_missing_parents` |
 | Permissions | `only_the_user_can_open_the_files` |

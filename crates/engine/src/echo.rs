@@ -12,17 +12,17 @@ use crate::reader::{ms_to_samples, TrackReader};
 use md_types::{Result, SAMPLE_RATE};
 
 /// 20 ms.
-const FRAME: usize = SAMPLE_RATE as usize / 50;
-const BANDS: [f32; 8] = [250.0, 400.0, 630.0, 1000.0, 1600.0, 2500.0, 4000.0, 6000.0];
-type Loudness = [f32; BANDS.len()];
+pub(crate) const FRAME: usize = SAMPLE_RATE as usize / 50;
+pub(crate) const BANDS: [f32; 8] = [250.0, 400.0, 630.0, 1000.0, 1600.0, 2500.0, 4000.0, 6000.0];
+pub(crate) type Loudness = [f32; BANDS.len()];
 /// In dB. Quieter is silence.
-const FLOOR: f32 = -75.0;
+pub(crate) const FLOOR: f32 = -75.0;
 /// The room and the volume may change, so they are measured this often.
-const SECTION: usize = 30 * 50;
+pub(crate) const SECTION: usize = 30 * 50;
 /// How early or late the echo may arrive, in frames: clocks differ a little,
 /// and wireless speakers play later.
 const EARLIEST: i64 = -4;
-const LATEST: i64 = 30;
+pub(crate) const LATEST: i64 = 30;
 /// Loud moments needed to measure an echo.
 const LEAST_LOUD: usize = 60;
 /// How closely the microphone must follow the loudspeakers, and how much
@@ -35,8 +35,8 @@ const FADES_DB: f32 = 1.2;
 const LOUDER_DB: f32 = 7.0;
 const OWN_SHARE: f32 = 0.35;
 /// Speech is kept whole: short pauses in it, and a little around it.
-const PAUSE: usize = 15;
-const SHORTEST: usize = 7;
+pub(crate) const PAUSE: usize = 15;
+pub(crate) const SHORTEST: usize = 7;
 const AROUND: usize = 6;
 
 /// What the Mac played during a meeting.
@@ -84,10 +84,20 @@ impl<'a> Playback<'a> {
 
 /// How the loudspeakers reach the microphone.
 #[derive(Clone, Copy)]
-struct Path {
+pub(crate) struct Path {
     delay: i64,
     /// Per band, in dB.
     gain: Loudness,
+}
+
+impl Path {
+    /// What the microphone should hear of the loudspeakers in frame `i`, given
+    /// the [`fading`] sound. None where that sound is not known.
+    pub(crate) fn echo(&self, fading: &[Loudness], i: usize) -> Option<Loudness> {
+        let source = usize::try_from(i as i64 - self.delay).ok()?;
+        let source = fading.get(source)?;
+        Some(std::array::from_fn(|b| source[b] + self.gain[b]))
+    }
 }
 
 fn silence(pcm: &mut [i16], played: &[i16]) {
@@ -113,16 +123,13 @@ fn silence(pcm: &mut [i16], played: &[i16]) {
     };
 
     let fading = fading(&sound);
-    let expected = |i: usize| -> Option<Loudness> {
-        let path = &paths[i / SECTION];
-        let source = usize::try_from(i as i64 - path.delay).ok()?;
-        let source = fading.get(source)?;
-        Some(std::array::from_fn(|b| source[b] + path.gain[b]))
-    };
     let own: Vec<bool> = heard
         .iter()
         .enumerate()
-        .map(|(i, h)| expected(i).is_none_or(|e| is_own(h, &e)))
+        .map(|(i, h)| {
+            let echo = paths[i / SECTION].echo(&fading, i);
+            echo.is_none_or(|e| is_own(h, &e))
+        })
         .collect();
     for (i, keep) in whole(own).into_iter().enumerate() {
         if !keep {
@@ -133,7 +140,7 @@ fn silence(pcm: &mut [i16], played: &[i16]) {
 }
 
 /// Whether somebody in the room made a good part of this sound.
-fn is_own(heard: &Loudness, echo: &Loudness) -> bool {
+pub(crate) fn is_own(heard: &Loudness, echo: &Loudness) -> bool {
     let power = |db: f32| 10f32.powf(db / 10.0);
     let all: f32 = heard.iter().map(|h| power(*h)).sum();
     let own: f32 = heard
@@ -157,7 +164,7 @@ fn whole(mut own: Vec<bool>) -> Vec<bool> {
 }
 
 /// Turns runs of the opposite shorter than `least` into `value`.
-fn fill(flags: &mut [bool], value: bool, least: usize) {
+pub(crate) fn fill(flags: &mut [bool], value: bool, least: usize) {
     let mut from = 0;
     while from < flags.len() {
         let run = flags[from..]
@@ -173,7 +180,7 @@ fn fill(flags: &mut [bool], value: bool, least: usize) {
 }
 
 /// None if the microphone does not follow the loudspeakers in this section.
-fn measure(heard: &[Loudness], sound: &[Loudness], from: usize) -> Option<Path> {
+pub(crate) fn measure(heard: &[Loudness], sound: &[Loudness], from: usize) -> Option<Path> {
     let to = (from + SECTION).min(sound.len());
     let loud: Vec<usize> = (from..to).filter(|&i| is_loud(&sound[i])).collect();
     if loud.len() < LEAST_LOUD {
@@ -218,12 +225,12 @@ fn likeness(pairs: &[(Loudness, Loudness)]) -> f32 {
     (0..BANDS.len()).map(band).sum::<f32>() / BANDS.len() as f32
 }
 
-fn is_loud(l: &Loudness) -> bool {
+pub(crate) fn is_loud(l: &Loudness) -> bool {
     l.iter().any(|db| *db > -50.0)
 }
 
 /// How the sound lingers in a room.
-fn fading(sound: &[Loudness]) -> Vec<Loudness> {
+pub(crate) fn fading(sound: &[Loudness]) -> Vec<Loudness> {
     let mut last = [FLOOR; BANDS.len()];
     sound
         .iter()
@@ -236,18 +243,27 @@ fn fading(sound: &[Loudness]) -> Vec<Loudness> {
 
 /// The loudness of every frame in each band.
 fn loudness(pcm: &[i16]) -> Vec<Loudness> {
-    let mut out = vec![[FLOOR; BANDS.len()]; pcm.len().div_ceil(FRAME)];
-    for (b, &centre) in BANDS.iter().enumerate() {
-        let mut filter = BandPass::new(centre);
-        for (frame, samples) in out.iter_mut().zip(pcm.chunks(FRAME)) {
-            let power: f32 = samples
-                .iter()
-                .map(|s| filter.next(f32::from(*s) / 32_768.0).powi(2))
-                .sum();
-            frame[b] = (10.0 * (power / samples.len() as f32).max(1e-12).log10()).max(FLOOR);
-        }
+    let mut ear = Ear::new();
+    pcm.chunks(FRAME).map(|frame| ear.hear(frame)).collect()
+}
+
+/// Measures one frame after another.
+pub(crate) struct Ear([BandPass; BANDS.len()]);
+
+impl Ear {
+    pub(crate) fn new() -> Self {
+        Self(BANDS.map(BandPass::new))
     }
-    out
+
+    pub(crate) fn hear(&mut self, frame: &[i16]) -> Loudness {
+        std::array::from_fn(|b| {
+            let power: f32 = frame
+                .iter()
+                .map(|s| self.0[b].next(f32::from(*s) / 32_768.0).powi(2))
+                .sum();
+            (10.0 * (power / frame.len() as f32).max(1e-12).log10()).max(FLOOR)
+        })
+    }
 }
 
 /// A second-order band-pass filter, about half an octave wide.
@@ -283,13 +299,13 @@ impl BandPass {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     const SECOND: usize = SAMPLE_RATE as usize;
 
     /// Noise whose loudness and colour change like speech.
-    fn voice(seed: u64, seconds: usize, talks: impl Fn(usize) -> bool) -> Vec<f32> {
+    pub(crate) fn voice(seed: u64, seconds: usize, talks: impl Fn(usize) -> bool) -> Vec<f32> {
         let mut state = seed;
         let mut random = move || {
             state = state
@@ -315,7 +331,7 @@ mod tests {
     }
 
     /// What a microphone hears of a loudspeaker: later, quieter and blurred.
-    fn in_a_room(sound: &[f32], delay_ms: i64, gain: f32) -> Vec<f32> {
+    pub(crate) fn in_a_room(sound: &[f32], delay_ms: i64, gain: f32) -> Vec<f32> {
         let mut out = vec![0.0; sound.len()];
         for (extra, share) in [(0, 1.0), (11, 0.5), (23, 0.35), (47, 0.2), (90, 0.1)] {
             let delay = ms_to_samples(delay_ms + extra);
@@ -326,7 +342,7 @@ mod tests {
         out
     }
 
-    fn pcm(parts: &[&[f32]]) -> Vec<i16> {
+    pub(crate) fn pcm(parts: &[&[f32]]) -> Vec<i16> {
         (0..parts[0].len())
             .map(|i| (parts.iter().map(|p| p[i]).sum::<f32>() * 32_767.0) as i16)
             .collect()

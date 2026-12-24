@@ -3,7 +3,7 @@
 #[allow(dead_code)]
 mod support;
 
-use md_engine::{retention::sweep, Engine};
+use md_engine::Engine;
 use md_store::*;
 use md_types::*;
 use std::sync::atomic::Ordering;
@@ -90,7 +90,7 @@ fn an_empty_transcript_does_not_cost_the_audio() {
     let m = engine.import(&source, None, false).unwrap();
     let m = wait_for(&engine, &m.id, finished);
     assert_eq!(m.status, MeetingStatus::NeedsReview);
-    sweep(&engine.store, m.created_at_ms + DAY_MS).unwrap();
+    engine.sweep(m.created_at_ms + DAY_MS).unwrap();
     assert!(engine.store.audio_available(&m.id).unwrap());
     // The user decides.
     engine.finish_review(&m.id).unwrap();
@@ -106,9 +106,9 @@ fn a_failed_meeting_is_deleted_at_the_age_limit() {
     let source = b.wav("a.wav", &talk());
     let m = engine.import(&source, None, false).unwrap();
     let m = wait_for(&engine, &m.id, |m| m.status == MeetingStatus::Failed);
-    sweep(&engine.store, m.created_at_ms + 29 * DAY_MS).unwrap();
+    engine.sweep(m.created_at_ms + 29 * DAY_MS).unwrap();
     assert!(engine.store.meeting(&m.id).is_ok());
-    sweep(&engine.store, m.created_at_ms + 30 * DAY_MS).unwrap();
+    engine.sweep(m.created_at_ms + 30 * DAY_MS).unwrap();
     assert!(engine.store.meeting(&m.id).is_err());
 }
 
@@ -122,23 +122,30 @@ fn notes_outlive_the_audio_and_go_only_with_the_whole_meeting() {
     let engine = b.start(store);
     let source = b.wav("a.wav", &talk());
     let m = engine.import(&source, None, false).unwrap();
-    let notes = [NoteBlock::Text {
-        text: "Call Ravi".into(),
-    }];
+    let text = serde_json::json!([{ "type": "text", "text": "Call Ravi" }]);
+    let notes = serde_json::json!({ "type": "doc", "content": [
+        { "type": "paragraph", "content": text },
+    ]});
     // At once, while it is being transcribed.
-    engine.store.save_notes(&m.id, &notes).unwrap();
+    engine.store.save_notes_document(&m.id, &notes).unwrap();
     wait_for(&engine, &m.id, finished);
     engine.enqueue(&m.id).unwrap();
     let m = wait_for(&engine, &m.id, finished);
     engine.finish_review(&m.id).unwrap();
-    assert_eq!(engine.store.notes(&m.id).unwrap().blocks, notes);
+    assert_eq!(
+        engine.store.notes_document(&m.id).unwrap().doc,
+        Some(notes.clone())
+    );
 
-    sweep(&engine.store, m.created_at_ms + 29 * DAY_MS).unwrap();
+    engine.sweep(m.created_at_ms + 29 * DAY_MS).unwrap();
     assert!(!engine.store.audio_available(&m.id).unwrap());
-    assert_eq!(engine.store.notes(&m.id).unwrap().blocks, notes);
-    sweep(&engine.store, m.created_at_ms + 30 * DAY_MS).unwrap();
+    assert_eq!(
+        engine.store.notes_document(&m.id).unwrap().doc,
+        Some(notes.clone())
+    );
+    engine.sweep(m.created_at_ms + 30 * DAY_MS).unwrap();
     assert!(engine.store.meeting(&m.id).is_err());
-    assert!(engine.store.notes(&m.id).is_err());
+    assert!(engine.store.notes_document(&m.id).is_err());
 }
 
 #[test]

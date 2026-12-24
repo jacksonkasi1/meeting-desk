@@ -22,3 +22,9 @@ export async function openTranscript(title = "Vendor onboarding review") {
 }
 
 export const button = (name: string | RegExp) => screen.getByRole("button", { name });
+
+/** Chooses something from the "…" menu of the page. */
+export async function chooseMore(user: ReturnType<typeof userEvent.setup>, name: string | RegExp) {
+  await user.click(button("More actions"));
+  await user.click(await screen.findByRole("menuitem", { name }));
+}

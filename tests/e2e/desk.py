@@ -131,6 +131,11 @@ class Desk:
         self.wait(named, 5, "the recording was not renamed")
         return self.call("recording_status")[1]
 
+    def more(self, action):
+        """An action in the "…" menu of the open meeting."""
+        self.click("More actions", "main header button")
+        self.click(action, "[role=menuitem]")
+
     def open_setup(self):
         """Opens what can be changed while recording."""
         self.click("Microphone and language: ", "main button")

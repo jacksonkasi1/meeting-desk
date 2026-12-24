@@ -79,10 +79,17 @@ export function toQuery(
   };
 }
 
-/** What the date and status filters are set to, in words. */
-export function activeLabels({ date, status }: Pick<Filters, "date" | "status">): string[] {
+export interface ActiveFilter {
+  label: string;
+  clear: Partial<Filters>;
+}
+
+/** What the date and status filters are set to, in words, and how to undo each. */
+export function activeFilters({ date, status }: Pick<Filters, "date" | "status">): ActiveFilter[] {
+  const label = <T extends string>(options: { value: T; label: string }[], value: T) =>
+    options.find((o) => o.value === value)?.label ?? value;
   return [
-    ...DATE_OPTIONS.filter((o) => date !== "any" && o.value === date),
-    ...STATUS_OPTIONS.filter((o) => status !== "any" && o.value === status),
-  ].map((o) => o.label);
+    ...(date === "any" ? [] : [{ label: label(DATE_OPTIONS, date), clear: { date: "any" as const } }]),
+    ...(status === "any" ? [] : [{ label: label(STATUS_OPTIONS, status), clear: { status: "any" as const } }]),
+  ];
 }

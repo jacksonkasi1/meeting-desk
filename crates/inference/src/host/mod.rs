@@ -278,7 +278,8 @@ impl ModelManager {
                 scope.spawn(|| {
                     if let Ok(mut worker) = Process::spawn(exe) {
                         let wait = Duration::from_secs(120);
-                        let _ = worker.call(Request::Warm, &[], wait, &CancelToken::default());
+                        let _ =
+                            worker.call(Request::Warm, &[], wait, &CancelToken::default(), None);
                     }
                 });
             }

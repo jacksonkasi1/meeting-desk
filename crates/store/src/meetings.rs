@@ -3,7 +3,7 @@ use crate::db::{name_of, named};
 use crate::error::{self, invalid, not_found, R};
 use crate::search::{excerpt, fold, needle};
 use crate::store::now_ms;
-use crate::{jobs, notes, os, Store};
+use crate::{jobs, notes, os, summaries, Store};
 use md_types::{
     Meeting, MeetingListItem, MeetingOrigin, MeetingQuery, MeetingStatus, RecoveryPolicy, Result,
     Track,
@@ -180,8 +180,10 @@ impl Store {
                  CASE WHEN ?1 IS NULL THEN 0 ELSE
                      (SELECT count(*) FROM transcript_segments g
                       WHERE g.meeting_id = m.id AND instr(g.text_search, ?1) > 0)
-                     + (SELECT count(*) FROM note_blocks b
-                        WHERE b.meeting_id = m.id AND instr(b.text_search, ?1) > 0) END,
+                     + (SELECT count(*) FROM note_texts b
+                        WHERE b.meeting_id = m.id AND instr(b.text_search, ?1) > 0)
+                     + (SELECT count(*) FROM summaries s
+                        WHERE s.meeting_id = m.id AND instr(s.doc_search, ?1) > 0) END,
                  ?1 IS NULL OR instr(m.title_search, ?1) > 0
              FROM meetings m
              WHERE (?2 = '[]' OR m.status IN (SELECT value FROM json_each(?2)))
@@ -210,10 +212,13 @@ impl Store {
                 }
                 let match_excerpt = match &needle {
                     Some(needle) if match_count > 0 => {
-                        match first_match(db, &meeting.id, needle)? {
-                            None => notes::first_match(db, &meeting.id, needle)?,
-                            found => found,
+                        let mut found = first_match(db, &meeting.id, needle)?;
+                        for find in [notes::first_match, summaries::first_match] {
+                            if found.is_none() {
+                                found = find(db, &meeting.id, needle)?;
+                            }
                         }
+                        found
                     }
                     _ => None,
                 };

@@ -1,13 +1,15 @@
 import { useEffect } from "react";
+import { toggleSidebar } from "@/features/assistant/use-panel-space";
 import { chooseAudio } from "@/features/import/receive";
-import { useLayout } from "@/stores/layout";
+import { toggleAssistant } from "@/stores/assistant";
 import { go, startRecording, useNav } from "@/stores/nav";
 
 const ACTIONS: Record<string, () => void> = {
   n: startRecording,
   o: () => void chooseAudio(),
   f: () => useNav.getState().requestSearch(),
-  b: () => useLayout.getState().toggleSidebar(),
+  j: toggleAssistant,
+  b: toggleSidebar,
   ",": () => go({ name: "settings" }),
 };
 

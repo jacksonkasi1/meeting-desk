@@ -1,23 +1,24 @@
 import { useCallback, useEffect, useState } from "react";
 import { toAppError } from "@/services/api";
 import { holdNotes, openNotes, saveNotes, useNotesStore } from "@/stores/notes";
+import type { TextKey } from "@/stores/texts";
 import type { AppError } from "@/types";
 
-/** The notes of a meeting, saved whenever they might be left. */
-export function useNotes(meetingId: string) {
-  const draft = useNotesStore((s) => s.drafts[meetingId]);
+/** A text and its editor's needs: loaded, and saved whenever they might be left. */
+export function useNotes(key: TextKey) {
+  const ready = useNotesStore((s) => key in s.drafts);
   const [error, setError] = useState<AppError | null>(null);
   const load = useCallback(() => {
-    openNotes(meetingId).then(
+    openNotes(key).then(
       () => setError(null),
       (cause: unknown) => setError(toAppError(cause)),
     );
-  }, [meetingId]);
+  }, [key]);
 
   useEffect(() => {
-    const release = holdNotes(meetingId);
+    const release = holdNotes(key);
     load();
-    const save = () => void saveNotes(meetingId);
+    const save = () => void saveNotes(key);
     // The Command key comes before ⌘Q and ⌘W, which leave no time to save.
     const onKeyDown = (event: KeyboardEvent) => event.key === "Meta" && save();
     window.addEventListener("keydown", onKeyDown);
@@ -29,7 +30,7 @@ export function useNotes(meetingId: string) {
       window.removeEventListener("pagehide", save);
       release();
     };
-  }, [meetingId, load]);
+  }, [key, load]);
 
-  return { draft, error, reload: load };
+  return { ready, error, reload: load };
 }

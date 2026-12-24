@@ -67,7 +67,7 @@ The "Computer sound" track holds the people on the other side of a call.
 
 `python3 tests/fixtures/make.py <folder> calls` makes test calls, which the `speakers` example then counts.
 
-## Live preview (`live.rs`)
+## Live preview (`live.rs`, `live/`)
 
 **Following speech.** Models that can stream (Nemotron, Parakeet Unified) get only the new sound, ten times a second, and answer with the line so far (`SpeechToTextProvider::listen`). They look 0.24 s ahead; without that wish they wait for about a second. At a pause the line is read once more for punctuation. Other models are given the unfinished sentence again each time.
 
@@ -82,8 +82,8 @@ The live preview shows words during a recording. It is a draft. The full pass af
 - `BlockWriter::preview` receives a copy of the audio before it is stored. A small wrapper around the store's writer passes that copy to the preview through a bounded channel. If the channel is full, the copy is dropped. The recording never waits.
 - All microphones are mixed on one timeline, so one voice does not appear twice.
 - The text and its audio stay in memory. They are never written to disk.
-- There are no speakers.
-- One line at a time is unsettled and may still change. It settles after a pause of 600 ms or after 15 seconds.
+- Who seems to speak is a guess, see below.
+- One line at a time is unsettled and may still change. It settles after a pause of 600 ms, after 15 seconds, or when the other side of a call takes over.
 - A line sent again with the same id replaces the old one. A line with empty text is removed.
 - Both models are loaded before the state becomes `on`.
 - The language is worked out once per line. An unclear line takes the language heard before it.
@@ -94,11 +94,20 @@ The live preview shows words during a recording. It is a draft. The full pass af
 
 It needs at least 16 GB of memory and can be switched off in Settings. After the recording stops, the last text stays available until the final transcript exists.
 
+**Who speaks, while recording.** `LiveLine::speaker` is a guess, and the full pass decides.
+
+- *Sides* (`live/sides.rs`). With the computer's sound recorded, the loudness of both sides is compared every 20 ms, with the echo measurement of `echo.rs` over the last half minute. What the loudspeakers explain is the other side. Until an echo could be measured (about a second of the other side), everything heard while the computer plays counts as the other side. No model is needed, and the label comes with the first words.
+- *A change of side ends the line.* It takes 0.5 s of the other side alone, or a word of 0.24 s followed by silence. The cut is made at the quietest moment between the two. While both speak, and for a word thrown in, the line goes on. So a reply that lies completely under the other voice gets no line of its own.
+- *You.* The computer's sound is also recorded in meetings where it plays nothing. So the microphones become "You" when the other side has said its first line; lines from before are then sent again. Everybody at the microphones of a call is "You".
+- *Voices* (`live/speakers.rs`, `live/voices.rs`). Settled lines of the other side, or of a room, get a voice print from the speaker model and are numbered. A new number needs one sentence of 2.5 s or several lines adding up to 6 s that resemble nobody. Two voices that become alike are joined and their lines sent again. With less than 1 s of speech a line stays without a number, unless it goes on from the line before without a pause.
+- *Several voices in one line* (`live/parts.rs`). People answer faster than the 600 ms that end a line. So a settled line is compared piece by piece between its short pauses, and divided where the voice changes, if the speech model gives word times. The words were shown before; the first part keeps the id, and the others get the free ids behind it, so ids stay in order. A line that cannot be divided is left without a number.
+- *Never in the way.* This has its own thread and starts after the words were shown. At most three lines wait; more are left out, and none are handed over while more than 15 s of audio waits to be written. Voice prints are in the memory of that thread only. The model is released with the preview. Without it, sides still work.
+
 **Queue and preview.** The two do not run together. While a live preview runs, no job starts, and a running job is put back in the queue with its checkpoints. `LiveRoom` in `queue.rs` stands for this: the queue carries on when it is dropped, which also happens when the preview stops by itself.
 
 **Starting and stopping.** `Engine::changing` is held while a recording starts or stops, so that the two never overlap. Code on the main thread asks `is_recording`, which never waits.
 
-## Summaries, titles and library plans
+## Summaries, titles and the Assistant
 
 A model on this Mac writes them (`Settings.summary_model`). `crates/engine/src/writer.rs` decides when, `text/` what is asked and how the answer is read, `turns.rs` who may use the memory.
 
@@ -106,7 +115,7 @@ A model on this Mac writes them (`Settings.summary_model`). `crates/engine/src/w
 
 **Trouble.** A model that cannot be loaded is no fault of the meeting: automatic summaries stay waiting, the memory is given back, one notice is sent, and it is tried again after 30 seconds, then after twice as long each time, up to 15 minutes (`writer/rest.rs`). Another model is tried at once. A summary a person asked for by itself fails with the reason; those asked for all together wait like automatic ones. When nothing can be saved, everything waits in the same way.
 
-**Taking turns.** One text is written at a time, and never during a recording, live words, or while a transcription waits or runs. The text model and a speech model are never loaded together. The writer holds a `TextRoom` for as long as its model may be loaded; `text_room` first has idle speech models unloaded. Whoever is more urgent calls `TextTurn::recall`: writing stops, the model is unloaded, and the summary starts again later from the beginning. So a bulk import is transcribed first and then summarised with the model loaded once. `text_room`, `set_recording` and `reserve_for_live` decide under the queue's `running` lock, so a recording either is seen or recalls the writer.
+**Taking turns.** One text is written at a time. Summaries are never written during a recording, live words, or while a transcription waits or runs. The text model and a speech model are loaded together only to answer a question during a recording (`room_beside`, `writer/beside.rs`). The writer holds a `TextRoom` for as long as its model may be loaded; `text_room` first has idle speech models unloaded. Whoever is more urgent calls `TextTurn::recall`: writing stops, the model is unloaded, and the summary starts again later from the beginning. So a bulk import is transcribed first and then summarised with the model loaded once. `text_room`, `set_recording` and `reserve_for_live` decide under the queue's `running` lock, so a recording either is seen or recalls the writer.
 
 **Choosing a model.** Its files are checked, then it is loaded once on trial, in the writer's place: the summary being written starts again with the new model. During a recording or a transcription there is no trial, and the first summary finds out.
 
@@ -114,21 +123,23 @@ A model on this Mac writes them (`Settings.summary_model`). `crates/engine/src/w
 
 **Untrusted text.** What was said, titles and folder names reach the model only as material, without angle brackets, so they cannot imitate the marks that structure a prompt. A GBNF grammar fixes the form and length of every answer (`shape.rs`), and Rust checks it again: an action's owner must appear in the text, and a title needs 3 to 8 words. An unusable answer is asked for once more and then reported. A model has no way to act.
 
-**Titles.** `meetings.title_source` says who gave a title: `default` (the app or a file name), `automatic` or `person`. Only `rename_meeting` and an applied plan make it a person's, and no automatic title replaces that one.
+**Titles.** `meetings.title_source` says who gave a title: `default` (the app or a file name), `automatic` or `person`. Only `rename_meeting` and an applied proposal of the Assistant make it a person's, and no automatic title replaces that one.
 
 **Outdated.** Database triggers mark a summary when the words, speakers or names of its transcript change. Undoing the change does not take the mark away.
 
-**Library plans.** A request in a person's own words, the folders and the 500 newest meetings (number, date, folder, title, one line about it) go to the model, at most 25 meetings at a time. It can only propose titles and folders for the numbers listed. A person sees the plan first. `apply_library_plan` checks it again and makes all changes in one transaction. A plan goes ahead of waiting summaries, waits for running transcriptions, and is refused during a recording.
+**The Assistant.** [The Assistant](assistant.md) says what it can do and how it thinks (`crates/engine/src/assistant/`). Questions wait in memory (`writer/questions.rs`) and go ahead of all summaries: one being written is interrupted, keeps its place and starts again afterwards. A transcription only delays an answer. During a recording questions are answered beside the live words if the Mac has room for both models. `stop_assistant` keeps what was written so far. The text travels through `TextProvider::generate_live` while it is written, at most fifteen times a second. An answer is only ever text and proposals; `Engine::apply_assistant_change` is called for a person's click and by nothing else.
 
 ## Notes
 
-What a person writes about a meeting: text, links and pasted pictures (`NoteBlock`), saved whole with `save_notes`. They can be written at any time, also during the recording.
+What a person writes about a meeting: one rich text with links, pictures and attached files, kept as a document of the editor. [My thoughts](notes.md) lists what may be in it, and `save_notes_document` refuses anything else. Notes can be written at any time, also during the recording.
 
 - **Lifetime.** Notes belong to the meeting, not to its audio or transcript. Finishing a review, removing audio and transcribing again leave them alone. They are deleted with the meeting. "Delete transcripts after" deletes whole meetings, so it deletes their notes too.
-- **Pictures.** `add_note_picture` stores one and returns its block. It is part of the notes once they are saved with that block. Pictures no notes name are removed when the store next opens, so that Undo in the editor always works.
-- **Limits per meeting** (`crates/store/src/notes.rs`): 200,000 characters, 1,000 blocks, 50 pictures of up to 10 MB, 20,000 pixels a side and 50 megapixels.
-- **Search.** The meeting search counts matching blocks with the matching passages. The excerpt comes from the transcript, or from the notes when only they match.
-- **Models.** Notes are never given to a model.
+- **Pictures and files.** `add_note_file` and `add_note_picture` store one and return what the document needs to name it. It is part of the notes once they are saved with that name. What neither the notes nor the Undo of an Assistant's change name is removed when the store next opens, so that Undo in the editor always works.
+- **Text of files** (`crates/store/src/attachment/`) is taken out when a file is added, for the Assistant: plain text, Word, PowerPoint and Excel in Rust, PDF and RTF through macOS. Time and size are bounded. A file that cannot be read is attached all the same.
+- **Limits per meeting** are in [My thoughts](notes.md). A picture has at most 20,000 pixels a side and 50 megapixels.
+- **Older notes** became documents in migration 009 (`crates/store/src/schema/note_blocks.rs`).
+- **Search.** The meeting search counts matching lines with the matching passages. The excerpt comes from the transcript, or from the notes when only they match.
+- **Models.** Notes and the text of attached files are given only to the Assistant, on this Mac. Summaries are made without them.
 
 ## Worker processes
 
@@ -192,9 +203,11 @@ edit_segment(id,text); reassign_segment(id, Option<speaker_id>); reassign_to_new
 summary(meeting_id)->MeetingSummary; queue_summary(meeting_id, asked:bool); next_summary()->Option<WaitingSummary{meeting_id,asked,backlog}>; waiting_summary(meeting_id)->Option<WaitingSummary>; title_is_free(meeting_id)->bool; drop_summary_request(meeting_id); fail_summary(meeting_id, &AppError)
 queue_backlog(letters:usize)->u32; drop_backlog(); summary_backlog(letters:usize)->SummaryBacklog
 save_summary(read:&Transcript, &Summary, title:Option<&str>, automatic:bool)->SavedSummary   // nothing once it is no longer waiting; outdated when `read` is
-// notes: text and pictures, deleted with the meeting
-notes(meeting_id)->MeetingNotes; save_notes(meeting_id, &[NoteBlock])   // replaces all; blank text is left out
-add_note_picture(meeting_id, &[u8])->NoteBlock; note_picture(meeting_id, id)->NotePicture{media_type,data}
+// notes: a document, pictures and files, deleted with the meeting. The Assistant's calls are in assistant.md
+notes_document(meeting_id)->NotesDocument; save_notes_document(meeting_id, &Value)   // replaces all; refuses what notes.md does not list
+add_note_picture(meeting_id, &[u8])->NoteFile; note_picture(meeting_id, id)->NotePicture{media_type,data}
+add_note_file(meeting_id, name, Vec<u8>)->NoteFile   // a picture is known by its content
+note_file(meeting_id, id)->SavedNoteFile{name,media_type,data}; note_file_name(meeting_id, id)
 // many meetings at once
 library_entries(limit)->Vec<LibraryEntry{meeting_id,title,folder,created_at_ms,about}>; trim_plan(LibraryPlan)->LibraryPlan; apply_library_plan(&LibraryPlan)   // one transaction
 // maintenance
@@ -237,8 +250,8 @@ Arguments are in camelCase. Every command can fail with an `AppError`, except `m
 | Folders | `list_folders()`: Folder[], `create_folder(name)`: Folder, `rename_folder(id,name)`, `delete_folder(id)` (its meetings stay), `set_meeting_folder(meetingId,folderId)`: Meeting |
 | Recording | `list_input_devices()`, `mic_permission()`, `request_mic_permission()`, `open_mic_settings()`, the same three for the sound of the Mac (`computer_sound_permission()`, `request_computer_sound_permission()`, `open_computer_sound_settings()`), `start_mic_test(sources)`, `mic_test_levels()`: TrackLevel[], `stop_mic_test()`, `start_recording(title,sources,language)`: RecordingStatus, `set_recording_language(language)`: RecordingStatus, `set_recording_sources(sources)`: RecordingStatus (the same recording goes on; each new microphone gets its own track), `pause_recording()`, `resume_recording()`, `stop_recording()`: Meeting, `recording_status()`: RecordingStatus or null, `live_transcript(meetingId)`: LiveTranscript or null, `early_notices()`: AppError[] from before the window was ready |
 | Summaries | `get_summary(meetingId)`: MeetingSummary, `summarize_meeting(meetingId)` (queues it, also to write it again), `cancel_summary(meetingId)`, `summary_backlog()`: SummaryBacklog, `summarize_all()`, `cancel_summarize_all()` |
-| Notes | `get_notes(meetingId)`: MeetingNotes, `save_notes(meetingId,blocks)`, `add_note_picture(meetingId,data)`: NoteBlock (data is base64), `note_picture(meetingId,id)`: string (a `data:` URL), `open_link(url)` (in the browser) |
-| Library | `plan_library(request)`: LibraryPlan (returns when the model has answered), `cancel_library_plan()`, `apply_library_plan(plan)` |
+| Notes | `get_notes_document(meetingId)`: NotesDocument, `save_notes_document(meetingId,doc)`, `pick_note_files()`: string[], `add_note_file(meetingId,path)`: NoteFile (only a file that was picked or dropped), `add_note_picture(meetingId,data)`: NoteFile (data is base64, for pasted pictures), `note_picture(meetingId,id)`: string (a `data:` URL), `save_note_file(meetingId,id)` (asks where), `open_link(url)` (in the browser) |
+| Assistant | `list_conversations()`: ConversationInfo[], `get_conversation(id)`, `ask_assistant(ask)` and `retry_assistant(messageId)`: Conversation (at once; the answer follows in events), `stop_assistant(conversationId)`, `rename_conversation(id,title)`, `delete_conversation(id)`, `apply_assistant_change(messageId,changeId,skip)`, `undo_assistant_change(messageId,changeId)`, `reject_assistant_change(messageId,changeId)` and `settle_assistant_change(messageId,changeId,state,notes)`: AssistantChange, `notes_change_undo(messageId,changeId)`: NotesUndo |
 | Import | `pick_audio_files()`: string[], `import_audio(path,language,separateChannels)`: Meeting |
 | Transcript | `get_transcript(meetingId)`, `edit_segment(id,text)`, `reassign_segment(id,speakerId)`, `reassign_to_new_speaker(id,name)`, `set_segment_flag(id,flagged)`, `rename_speaker(id,name)`, `merge_speakers(fromId,intoId)`, `undo_edit(meetingId)`; each edit returns the updated Transcript. `play_segment(id)`, `stop_playback()` |
 | Queue | `list_jobs()`: Job[], `cancel_job(id)`, `retry_job(id)`, `transcribe_again(meetingId)` |
@@ -254,15 +267,17 @@ Arguments are in camelCase. Every command can fail with an `AppError`, except `m
 | `live-transcript` | LiveTranscript with only the lines that changed. Match them by `id`. `live_transcript` returns all lines |
 | `summaries-changed` | None. A summary, its state or its progress changed, or it may be outdated |
 | `notes-changed` | None. Notes were saved |
-| `audio-drag` | true while files are held over the window, then false |
-| `audio-dropped` | string[]: the supported files that were dropped, or directly in a dropped folder |
+| `assistant-changed` | The id of a conversation. Fetch it again |
+| `assistant-writing` | AssistantWriting: the answer so far |
+| `files-drag` | Dragged: the kinds of what is held over the window and where, about 30 per second. Null once it has left or was dropped |
+| `files-dropped` | Dropped: each thing with its kind and path or address, and where. A folder stands for the sound and videos directly in it. At most 500 |
 | `notice` | AppError |
 | `navigate` | Route from the menu bar |
 
-`import_audio` accepts only files from the open panel or a drop that macOS reported to Rust (`Picked` in `state.rs`, `drops.rs`). Nothing the page says adds to them.
+`import_audio` and `add_note_file` accept only files from the open panel or a drop that macOS reported to Rust (`Picked` in `state.rs`, `drops.rs`). Nothing the page says adds to them. Positions are CSS pixels: macOS gives points of the window. A link dragged from a browser comes without files, so its address is read from the drag pasteboard (`platform.rs`).
 
 Only `src/services/api.ts` may import from Tauri. ESLint enforces this.
 
 ## Test driver
 
-`src-tauri/src/driver.rs` lets the end-to-end tests operate the real window. It runs any script placed in the data folder. A script that starts with `//drop`, followed by one path per line, takes the same way as files dropped onto the window. It is compiled only with the `dev-harness` feature, and a release build with that feature does not compile. See [testing](testing.md).
+`src-tauri/src/driver.rs` lets the end-to-end tests operate the real window. It runs any script placed in the data folder. A script that starts with `//drop`, followed by one path or web address per line, takes the same way as files dropped onto the window. A first line such as `@120,300` says where, in CSS pixels. It is compiled only with the `dev-harness` feature, and a release build with that feature does not compile. See [testing](testing.md).

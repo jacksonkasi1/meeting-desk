@@ -5,13 +5,12 @@ const KEY = "sidebar-collapsed";
 interface LayoutState {
   /** Shows only the icons of the sidebar. Remembered on this Mac. */
   collapsed: boolean;
-  toggleSidebar: () => void;
+  setCollapsed: (collapsed: boolean) => void;
 }
 
-export const useLayout = create<LayoutState>((set, get) => ({
+export const useLayout = create<LayoutState>((set) => ({
   collapsed: localStorage.getItem(KEY) === "true",
-  toggleSidebar: () => {
-    const collapsed = !get().collapsed;
+  setCollapsed: (collapsed) => {
     localStorage.setItem(KEY, String(collapsed));
     set({ collapsed });
   },

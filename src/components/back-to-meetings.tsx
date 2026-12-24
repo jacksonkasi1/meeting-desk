@@ -9,9 +9,9 @@ export function BackToMeetings() {
       variant="ghost"
       aria-label="Back to meetings"
       onClick={() => go({ name: "meetings" })}
-      className="-ml-2.5 gap-1 pr-3 pl-2"
+      className="-ml-2.5 gap-1 px-2"
     >
-      <ChevronLeft /> Meetings
+      <ChevronLeft /> <span className="hidden @xl:inline">Meetings</span>
     </Button>
   );
 }

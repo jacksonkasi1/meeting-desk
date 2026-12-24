@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { expect, it } from "vitest";
+import { afterEach, expect, it } from "vitest";
 import { App } from "@/app/app";
 import { backend } from "./mock/backend";
 import { bus } from "./mock/bus";
@@ -65,8 +65,9 @@ it("opens screens and dialogs with the keyboard", async () => {
   await user.click(button("Help"));
   const dialog = await screen.findByRole("dialog", { name: "Help" });
   // The open dialog keeps the keyboard.
-  await user.keyboard("{Meta>}o{/Meta}");
+  await user.keyboard("{Meta>}oj{/Meta}");
   expect(backend.called("pick_audio_files")).toHaveLength(0);
+  expect(screen.queryByRole("complementary", { name: "Assistant" })).toBeNull();
   for (let i = 0; i < 12; i += 1) {
     await user.tab();
     expect(dialog).toContainElement(document.activeElement as HTMLElement);
@@ -118,11 +119,16 @@ const SCREENS: [string, Scenario, (string | RegExp)[]][] = [
   ["recording", "warnings", [/Board preparation/]],
   ["live recording", "live-behind", [/Board preparation/]],
   ["transcript", "default", ["Vendor onboarding review"]],
-  ["edit speakers", "default", ["Vendor onboarding review", "Edit Speakers"]],
+  ["edit speakers", "default", ["Vendor onboarding review", "More actions", "Edit speakers"]],
   ["summary", "summary", ["Vendor onboarding review"]],
   ["summary being rewritten", "summary-rewriting", ["Vendor onboarding review"]],
-  ["organise", "default", ["Organise"]],
-  ["planned changes", "default", ["Organise", "Put all client calls in one folder", "Show Changes"]],
+  ["assistant", "assistant", ["Assistant", "What was decided?", "3 sources"]],
+  ["assistant beside a page", "assistant", ["Assistant", "Show beside the page", "Conversations"]],
+  ["meetings to ask about", "assistant-empty", ["Assistant", /^Asking about/]],
+  ["assistant without a model", "no-summary-model", ["Assistant"]],
+  ["answer that failed", "assistant-failed", ["Assistant", "What was decided?"]],
+  ["proposed titles and folders", "assistant-changes", ["Assistant", "Change: library"]],
+  ["several proposed changes", "assistant-changes", ["Assistant", "Tidy this meeting"]],
   ["notes", "notes", ["Vendor onboarding review"]],
   ["notes beside a recording", "notes", [/Board preparation/]],
   ["queue", "default", [/^Transcribing/, "Finished"]],
@@ -132,11 +138,20 @@ const SCREENS: [string, Scenario, (string | RegExp)[]][] = [
 ];
 
 // jsdom cannot measure contrast. Check that in a real browser when colours change.
+const { elementFromPoint } = document;
+afterEach(() => void Object.assign(document, { elementFromPoint }));
+
 it.each(SCREENS)("has no accessibility violations: %s", async (_, scenario, clicks) => {
   const user = await renderApp(scenario);
-  for (const name of clicks) await user.click(await screen.findByRole("button", { name }));
-  if (_ === "notes") await user.click(screen.getByRole("tab", { name: "My notes" }));
+  for (const name of clicks) {
+    const item = screen.queryByRole("menuitem", { name });
+    await user.click(item ?? (await screen.findByRole("button", { name })));
+  }
+  if (_ === "notes") await user.click(screen.getByRole("tab", { name: "My thoughts" }));
   await act(async () => new Promise((resolve) => setTimeout(resolve, 60)));
+  // setup.ts gives the editor an answer of its own here, from which axe
+  // concludes that no dialog is open.
+  Reflect.deleteProperty(document, "elementFromPoint");
   const { violations } = await axe.run(document.body, {
     rules: { "color-contrast": { enabled: false }, region: { enabled: false } },
   });

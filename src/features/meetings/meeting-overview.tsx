@@ -1,5 +1,5 @@
 import { FolderOpen, Lock } from "lucide-react";
-import { type ReactNode, useCallback } from "react";
+import { useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { ErrorNote } from "@/components/ui/note";
@@ -21,52 +21,34 @@ export function MeetingOverview({ meeting }: { meeting: Meeting }) {
   const { opening, speakers } = overview;
 
   return (
-    <div className="space-y-6">
-      <Part title="Overview">
-        {opening ? (
-          <p data-selectable className="text-label leading-relaxed text-ink/90 break-words">
-            {opening}
-          </p>
-        ) : (
-          <p className="text-label text-muted">No transcript yet.</p>
-        )}
-      </Part>
+    <div className="space-y-4">
+      {opening ? (
+        <p data-selectable className="text-label leading-relaxed text-ink/90 break-words">
+          {opening}
+        </p>
+      ) : (
+        <p className="text-label text-muted">No transcript yet.</p>
+      )}
       {speakers.length > 0 && (
-        <Part title="Speakers">
-          <ul className="flex flex-wrap gap-1.5">
-            {speakers.map((name, index) => (
-              <li
-                key={name}
-                className="inline-flex items-center gap-1.5 rounded-control bg-hover px-2 py-1 text-caption text-ink"
-              >
-                <span
-                  aria-hidden
-                  className="size-1.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: `var(--speaker-${index % 10})` }}
-                />
-                <span className="max-w-44 truncate">{name}</span>
-              </li>
-            ))}
-          </ul>
-        </Part>
+        <ul aria-label="Speakers" className="flex flex-wrap gap-x-3 gap-y-1.5">
+          {speakers.map((name, index) => (
+            <li key={name} className="inline-flex min-w-0 items-center gap-1.5 text-caption">
+              <span
+                aria-hidden
+                className="size-1.5 shrink-0 rounded-full"
+                style={{ backgroundColor: `var(--speaker-${index % 10})` }}
+              />
+              <span className="max-w-44 truncate">{name}</span>
+            </li>
+          ))}
+        </ul>
       )}
       {status !== "recording" && (
-        <div className="border-t border-line pt-3">
-          <Disclosure label="Recording details" panelClassName="bg-canvas p-3">
-            <RecordingDetails meeting={meeting} overview={overview} />
-          </Disclosure>
-        </div>
+        <Disclosure label="Recording details" panelClassName="p-3">
+          <RecordingDetails meeting={meeting} overview={overview} />
+        </Disclosure>
       )}
     </div>
-  );
-}
-
-function Part({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section>
-      <h3 className="mb-2 text-micro font-medium tracking-wider text-muted uppercase">{title}</h3>
-      {children}
-    </section>
   );
 }
 

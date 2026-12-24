@@ -20,7 +20,7 @@ export function SummaryStatus({ meetingId, state, outdated }: SummaryStatusProps
       <Card className="mb-6 flex items-center gap-5 px-5 py-4">
         <div className="min-w-0 flex-1">
           <SummaryProgress state={state} />
-          <p className="mt-2 text-caption text-muted">The new summary replaces this one when it is ready.</p>
+          <p className="mt-2 text-caption text-muted">The new summary replaces this one when it is ready. This one can be brought back.</p>
         </div>
         <CancelSummary meetingId={meetingId} />
       </Card>

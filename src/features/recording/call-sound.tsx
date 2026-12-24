@@ -1,7 +1,9 @@
+import { LevelMeter } from "@/components/level-meter";
 import { Button } from "@/components/ui/button";
 import { ErrorNote, Note } from "@/components/ui/note";
 import { SwitchField } from "@/components/ui/switch-field";
 import { useAction } from "@/hooks/use-action";
+import { isComputerLevel } from "@/lib/sources";
 import type { RecordingStatus } from "@/types";
 import { OpenSystemSettings, PermissionNote } from "./permission-note";
 import { useCallSound } from "./use-call-sound";
@@ -16,6 +18,7 @@ interface CallSoundSwitchProps {
 export function CallSoundSwitch({ status, changes }: CallSoundSwitchProps) {
   const { on, missing, permission, turnOn, turnOff } = useCallSound(status, changes);
   const { busy, run } = useAction();
+  const level = status.levels.find(isComputerLevel);
   return (
     <div className="space-y-2">
       <SwitchField
@@ -25,6 +28,7 @@ export function CallSoundSwitch({ status, changes }: CallSoundSwitchProps) {
         disabled={busy}
         onChange={(checked) => void run(checked ? turnOn : turnOff)}
       />
+      {level && <LevelMeter label="Call and computer sound" level={level} className="w-32" />}
       {missing && permission && permission !== "granted" && (
         <PermissionNote access="computer" permission={permission} onRequest={() => void run(turnOn)} />
       )}

@@ -4,13 +4,18 @@ import { Screen } from "@/app/screen";
 import { Sidebar } from "@/app/sidebar";
 import { TopBar } from "@/app/top-bar";
 import { useShortcuts } from "@/app/use-shortcuts";
+import { ScreenGuard } from "@/components/screen-guard";
+import { Brief } from "@/components/ui/brief";
 import { Button } from "@/components/ui/button";
 import { ErrorNote } from "@/components/ui/note";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { Assistant } from "@/features/assistant/assistant";
+import { SelectionPop } from "@/features/assistant/selection-pop";
 import { HelpDialog } from "@/features/help/help-dialog";
 import { DropCover } from "@/features/import/drop-cover";
 import { useAudioDrop } from "@/features/import/use-audio-drop";
+import { usePageFocus } from "@/hooks/use-page-focus";
 import { useTheme } from "@/hooks/use-theme";
 import { useNav } from "@/stores/nav";
 import { useSettings } from "@/stores/settings";
@@ -19,6 +24,9 @@ export function App() {
   const settings = useSettings((s) => s.settings);
   const error = useSettings((s) => s.error);
   const load = useSettings((s) => s.load);
+  const alone = useNav((s) => s.route.name === "assistant");
+  const page = useNav((s) => ("id" in s.route ? s.route.id : s.route.name));
+  const main = usePageFocus(page);
   useEffect(connect, []);
   useShortcuts();
   useAudioDrop();
@@ -43,14 +51,27 @@ export function App() {
         <TopBar appearance={settings.appearance} />
         <div className="flex min-h-0 flex-1 pr-2 pb-2">
           <Sidebar />
-          <main className="relative min-w-0 flex-1 overflow-hidden rounded-panel border border-line bg-canvas">
-            <Screen />
-          </main>
+          {!alone && (
+            <main
+              ref={main}
+              tabIndex={-1}
+              className="relative min-w-0 flex-1 overflow-hidden rounded-panel border border-line bg-canvas outline-none"
+            >
+              <ScreenGuard key={page}>
+                <Screen />
+              </ScreenGuard>
+            </main>
+          )}
+          <ScreenGuard>
+            <Assistant />
+          </ScreenGuard>
         </div>
       </div>
+      <SelectionPop />
       <Dialogs />
       <DropCover />
       <Toaster />
+      <Brief />
     </TooltipProvider>
   );
 }

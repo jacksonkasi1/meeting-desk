@@ -1,5 +1,12 @@
 //! Summaries, and which of them still have to be written.
 
+mod document;
+mod edits;
+mod patch;
+
+pub(crate) use document::content;
+pub(crate) use edits::{about, first_match, load, save, Kept};
+
 use crate::db::{json, to_json};
 use crate::error::R;
 use crate::meetings::{self, clean_name, set_title, TitleSource};
@@ -8,7 +15,6 @@ use crate::Store;
 use md_types::{
     AppError, MeetingSummary, Result, Summary, SummaryBacklog, SummaryState, Transcript,
 };
-use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OptionalExtension};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,6 +43,10 @@ fn settle(db: &Connection, meeting_id: &str, error: Option<&AppError>) -> R<()> 
         (meeting_id, state, error.map(to_json).transpose()?),
     )?;
     Ok(())
+}
+
+fn is_edited(db: &Connection, meeting_id: &str) -> R<bool> {
+    Ok(load(db, meeting_id)?.is_some_and(|s| s.doc.is_some()))
 }
 
 /// Whether the words and names are still those that were summarised.
@@ -91,30 +101,21 @@ impl Store {
     pub fn summary(&self, meeting_id: &str) -> Result<MeetingSummary> {
         self.0.read(|db| {
             meetings::load(db, meeting_id)?;
-            let row = db
-                .prepare_cached(
-                    "SELECT state, error, content, outdated FROM summaries WHERE meeting_id = ?1",
-                )?
+            let state = db
+                .prepare_cached("SELECT state, error FROM summaries WHERE meeting_id = ?1")?
                 .query_row([meeting_id], |r| {
-                    let state = match r.get_ref(0)?.as_str()? {
+                    Ok(match r.get_ref(0)?.as_str()? {
                         "waiting" => SummaryState::Waiting,
                         "failed" => SummaryState::Failed { error: json(r, 1)? },
                         _ => SummaryState::Idle,
-                    };
-                    let summary = match r.get_ref(2)? {
-                        ValueRef::Null => None,
-                        _ => Some(Summary {
-                            outdated: r.get(3)?,
-                            ..json(r, 2)?
-                        }),
-                    };
-                    Ok((state, summary))
+                    })
                 })
                 .optional()?;
-            let (state, summary) = row.unwrap_or((SummaryState::Idle, None));
+            let summary = load(db, meeting_id)?;
+            let summary = summary.map(|s| s.summary(db, meeting_id)).transpose()?;
             Ok(MeetingSummary {
                 meeting_id: meeting_id.to_owned(),
-                state,
+                state: state.unwrap_or(SummaryState::Idle),
                 summary,
             })
         })
@@ -232,7 +233,9 @@ impl Store {
 
     /// Saves what was written from `read`, unless it is no longer wanted. The
     /// title is used only where no person has chosen one. Without `automatic`
-    /// the summary itself is kept only if a person asked for it.
+    /// the summary itself is kept only if a person asked for it. The one it
+    /// replaces can be brought back, and one that a person changed is replaced
+    /// only when they asked.
     pub fn save_summary(
         &self,
         read: &Transcript,
@@ -243,15 +246,19 @@ impl Store {
         let id = &read.meeting.id;
         let title = title.map(clean_name).transpose()?;
         self.0.write(|tx| {
-            let saved = tx.execute(
-                "UPDATE summaries SET state = 'idle', error = NULL,
-                     content = iif(asked OR ?4, ?2, content),
-                     outdated = iif(asked OR ?4, ?3, outdated)
-                 WHERE meeting_id = ?1 AND state = 'waiting'",
-                (id, to_json(summary)?, !unchanged(tx, read)?, automatic),
-            )?;
-            if saved == 0 {
+            let asked: Option<bool> = tx
+                .query_row(
+                    "SELECT asked FROM summaries WHERE meeting_id = ?1 AND state = 'waiting'",
+                    [id],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let Some(asked) = asked else {
                 return Ok(SavedSummary::Dropped);
+            };
+            settle(tx, id, None)?;
+            if asked || automatic && !is_edited(tx, id)? {
+                edits::replace(tx, id, summary, !unchanged(tx, read)?)?;
             }
             let titled = match title {
                 Some(title) => set_title(tx, id, title, TitleSource::Automatic)?,

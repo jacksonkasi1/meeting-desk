@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { backend } from "./mock/backend";
-import { button, openTranscript, renderApp } from "./render-app";
+import { button, chooseMore, openTranscript, renderApp } from "./render-app";
 
 const rows = () => within(screen.getByRole("list", { name: "Transcript" })).getAllByRole("listitem");
 const row = (index: number) => {
@@ -112,7 +112,7 @@ it("finds text with Cmd+F and steps through the matches", async () => {
 
 it("renames a speaker everywhere and merges after confirmation", async () => {
   const user = await openTranscript();
-  await user.click(button("Edit Speakers"));
+  await chooseMore(user, "Edit speakers");
   const field = await screen.findByRole("textbox", { name: "Name of Speaker 2" });
   await user.clear(field);
   await user.type(field, "Anita{Enter}");
@@ -121,7 +121,7 @@ it("renames a speaker everywhere and merges after confirmation", async () => {
   await user.click(button("Merge Anita"));
   await user.click(await screen.findByRole("menuitem", { name: "Priya Raman" }));
   expect(await screen.findByRole("alertdialog")).toHaveTextContent("Merge Anita into Priya Raman?");
-  await user.click(button("Merge"));
+  await user.click(button("Merge Speakers"));
   await waitFor(() => expect(screen.queryByRole("textbox", { name: "Name of Anita" })).toBeNull());
   expect(backend.called("merge_speakers")).toEqual([{ fromId: "m-review-s1", intoId: "m-review-s0" }]);
 });
@@ -190,7 +190,7 @@ it("copies the full transcript with speaker names and timestamps", async () => {
   await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
   const copied = String(spy.mock.calls[0]?.[0] ?? "");
   expect(copied).toMatch(/\[\d+:\d{2}\] Priya Raman: Good morning, everyone\./);
-  expect(await screen.findByText("Transcript copied")).toBeVisible();
+  expect(await screen.findByText("Copied")).toBeVisible();
   spy.mockRestore();
 });
 
@@ -210,7 +210,7 @@ it("opens version history, highlights changes, and restores without breaking und
   await user.type(field, "Good afternoon, everyone.{Enter}");
   expect(await screen.findByText("Good afternoon, everyone.")).toBeVisible();
 
-  await user.click(button("Version history"));
+  await chooseMore(user, "Version history");
   const sheet = await screen.findByRole("dialog", { name: "Version history" });
   const versions = within(sheet).getByRole("complementary", { name: "Versions" });
   expect(await within(versions).findByText("Edited text")).toBeVisible();
@@ -228,7 +228,7 @@ it("opens version history, highlights changes, and restores without breaking und
   // Select original and restore it.
   await user.click(within(versions).getByRole("button", { name: /Original transcript/ }));
   await user.click(await within(sheet).findByRole("button", { name: "Restore this version" }));
-  expect(await screen.findByText("Version restored")).toBeVisible();
+  expect(await screen.findAllByText("Version restored")).not.toHaveLength(0);
   await waitFor(() => expect(row(0)).toHaveTextContent("Good morning, everyone."));
 
   // Undo still works independently after restoring.
@@ -247,7 +247,7 @@ it("edits the meeting title inline cleanly", async () => {
 
 it("shows which models made each version and what changed between them", async () => {
   const user = await openTranscript();
-  await user.click(button("Version history"));
+  await chooseMore(user, "Version history");
   await user.click(await screen.findByRole("button", { name: "Close" }));
   const [first] = [...backend.state.versions.entries()].filter(([, v]) => v.length > 0);
   if (!first) throw new Error("No version was saved");
@@ -262,7 +262,7 @@ it("shows which models made each version and what changed between them", async (
   again.models = { speech: { id: "sravaani-1.5", name: "SraVaani 1.5" }, speaker: { id: "gone", name: null } };
   backend.state.versions.set(meetingId, [again, original]);
 
-  await user.click(button("Version history"));
+  await chooseMore(user, "Version history");
   const sheet = await screen.findByRole("dialog", { name: "Version history" });
   const versions = within(sheet).getByRole("complementary", { name: "Versions" });
   expect(await within(versions).findByText("SraVaani 1.5")).toBeVisible();

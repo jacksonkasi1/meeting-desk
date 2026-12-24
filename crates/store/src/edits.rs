@@ -115,22 +115,154 @@ fn load_speaker(db: &Connection, id: &str) -> R<(String, String, bool)> {
     )?)
 }
 
+pub(crate) fn edit_text(db: &Connection, id: &str, text: &str) -> R<String> {
+    if text.len() > MAX_TEXT {
+        return Err(invalid("That passage is too long.").into());
+    }
+    change_segment(db, id, None, Some("Edited text"), |s| {
+        if s.text != text {
+            s.text = text.into();
+            s.edited = true;
+            s.review.retain(|r| *r != ReviewReason::LowConfidence);
+        }
+    })
+}
+
+/// Gives a passage back the words of `earlier`, as one more edit. Of the
+/// review reasons only the one that new words settle comes back with them:
+/// flags and speakers may have been changed since.
+pub(crate) fn restore_text(db: &Connection, earlier: &Segment) -> R<String> {
+    change_segment(db, &earlier.id, None, Some("Edited text"), |s| {
+        s.text.clone_from(&earlier.text);
+        s.edited = earlier.edited;
+        let unsure = ReviewReason::LowConfidence;
+        if earlier.review.contains(&unsure) && !s.review.contains(&unsure) {
+            s.review.push(unsure);
+        }
+    })
+}
+
+pub(crate) fn name_speaker(db: &Connection, id: &str, name: &str, by_person: bool) -> R<String> {
+    let name = clean_name(name)?;
+    let (meeting_id, old, renamed) = load_speaker(db, id)?;
+    if old != name {
+        ensure_original(db, &meeting_id)?;
+        db.execute(
+            "UPDATE speakers SET name = ?2, renamed = ?3 WHERE id = ?1",
+            (id, name, by_person),
+        )?;
+        remember(
+            db,
+            &meeting_id,
+            &Before::Rename {
+                speaker: id.into(),
+                name: old,
+                renamed,
+            },
+        )?;
+        record_version(db, &meeting_id, "Renamed speaker")?;
+    }
+    Ok(meeting_id)
+}
+
+pub(crate) fn merge(db: &Connection, from: &str, into: &str) -> R<String> {
+    if from == into {
+        return Err(invalid("Choose two different speakers.").into());
+    }
+    let meeting_id = load_speaker(db, from)?.0;
+    if load_speaker(db, into)?.0 != meeting_id {
+        return Err(invalid("Those speakers belong to different meetings.").into());
+    }
+    ensure_original(db, &meeting_id)?;
+    let segments = db
+        .prepare(
+            "UPDATE transcript_segments SET speaker_id = ?2 WHERE speaker_id = ?1 RETURNING id",
+        )?
+        .query_map([from, into], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    db.execute(
+        "UPDATE speakers SET merged_into = ?2 WHERE id = ?1",
+        [from, into],
+    )?;
+    remember(
+        db,
+        &meeting_id,
+        &Before::Merge {
+            from: from.into(),
+            segments,
+        },
+    )?;
+    record_version(db, &meeting_id, "Merged speakers")?;
+    Ok(meeting_id)
+}
+
+/// The number of the edit that `undo_latest` would reverse.
+pub(crate) fn latest_edit(db: &Connection, meeting_id: &str) -> R<Option<i64>> {
+    Ok(db.query_row(
+        "SELECT max(id) FROM transcript_revisions WHERE meeting_id = ?1",
+        [meeting_id],
+        |r| r.get(0),
+    )?)
+}
+
+pub(crate) fn undo_latest(tx: &Connection, meeting_id: &str) -> R<bool> {
+    let last = tx
+        .query_row(
+            "SELECT id, before FROM transcript_revisions WHERE meeting_id = ?1
+             ORDER BY id DESC LIMIT 1",
+            [meeting_id],
+            |r| Ok((r.get::<_, i64>(0)?, json::<Before>(r, 1)?)),
+        )
+        .optional()?;
+    let Some((revision, before)) = last else {
+        crate::meetings::load(tx, meeting_id).map_err(|_| not_found())?;
+        return Ok(false);
+    };
+    match before {
+        Before::Segment {
+            segment,
+            created_speaker,
+        } => {
+            save_segment(tx, &segment)?;
+            if let Some(speaker) = created_speaker {
+                tx.execute("DELETE FROM speakers WHERE id = ?1", [speaker])?;
+            }
+        }
+        Before::Rename {
+            speaker,
+            name,
+            renamed,
+        } => {
+            found(tx.execute(
+                "UPDATE speakers SET name = ?2, renamed = ?3 WHERE id = ?1",
+                (speaker, name, renamed),
+            )?)?;
+        }
+        Before::Merge { from, segments } => {
+            found(tx.execute(
+                "UPDATE speakers SET merged_into = NULL WHERE id = ?1",
+                [&from],
+            )?)?;
+            for segment in segments {
+                tx.execute(
+                    "UPDATE transcript_segments SET speaker_id = ?2 WHERE id = ?1",
+                    [&segment, &from],
+                )?;
+            }
+        }
+        Before::Restore { snapshot } => {
+            apply_snapshot(tx, meeting_id, &snapshot)?;
+        }
+    }
+    tx.execute("DELETE FROM transcript_revisions WHERE id = ?1", [revision])?;
+    Ok(true)
+}
+
 /// Every edit returns the id of the meeting it changed.
 impl Store {
     /// Replaces a passage's text, which also settles low confidence.
     pub fn edit_segment(&self, id: &str, text: &str) -> Result<String> {
-        if text.len() > MAX_TEXT {
-            return Err(invalid("That passage is too long."));
-        }
-        self.0.write(|tx| {
-            change_segment(tx, id, None, Some("Edited text"), |s| {
-                if s.text != text {
-                    s.text = text.into();
-                    s.edited = true;
-                    s.review.retain(|r| *r != ReviewReason::LowConfidence);
-                }
-            })
-        })
+        self.0.write(|tx| edit_text(tx, id, text))
     }
 
     /// Gives a passage to another speaker of the same meeting, or to nobody.
@@ -179,105 +311,16 @@ impl Store {
     }
 
     pub fn rename_speaker(&self, id: &str, name: &str) -> Result<String> {
-        let name = clean_name(name)?;
-        self.0.write(|tx| {
-            let (meeting_id, old, renamed) = load_speaker(tx, id)?;
-            if old != name {
-                ensure_original(tx, &meeting_id)?;
-                tx.execute(
-                    "UPDATE speakers SET name = ?2, renamed = 1 WHERE id = ?1",
-                    (id, name),
-                )?;
-                remember(
-                    tx,
-                    &meeting_id,
-                    &Before::Rename {
-                        speaker: id.into(),
-                        name: old,
-                        renamed,
-                    },
-                )?;
-                record_version(tx, &meeting_id, "Renamed speaker")?;
-            }
-            Ok(meeting_id)
-        })
+        self.0.write(|tx| name_speaker(tx, id, name, true))
     }
 
     /// Moves every passage of `from` to `into`, which keeps its name.
     pub fn merge_speakers(&self, from: &str, into: &str) -> Result<String> {
-        if from == into {
-            return Err(invalid("Choose two different speakers."));
-        }
-        self.0.write(|tx| {
-            let meeting_id = load_speaker(tx, from)?.0;
-            if load_speaker(tx, into)?.0 != meeting_id {
-                return Err(invalid("Those speakers belong to different meetings.").into());
-            }
-            ensure_original(tx, &meeting_id)?;
-            let segments = tx
-                .prepare("UPDATE transcript_segments SET speaker_id = ?2 WHERE speaker_id = ?1 RETURNING id")?
-                .query_map([from, into], |r| r.get(0))?
-                .collect::<rusqlite::Result<_>>()?;
-            tx.execute("UPDATE speakers SET merged_into = ?2 WHERE id = ?1", [from, into])?;
-            remember(tx, &meeting_id, &Before::Merge { from: from.into(), segments })?;
-            record_version(tx, &meeting_id, "Merged speakers")?;
-            Ok(meeting_id)
-        })
+        self.0.write(|tx| merge(tx, from, into))
     }
 
     /// Reverses the latest edit. Returns false when there is none.
     pub fn undo(&self, meeting_id: &str) -> Result<bool> {
-        self.0.write(|tx| {
-            let last = tx
-                .query_row(
-                    "SELECT id, before FROM transcript_revisions WHERE meeting_id = ?1
-                     ORDER BY id DESC LIMIT 1",
-                    [meeting_id],
-                    |r| Ok((r.get::<_, i64>(0)?, json::<Before>(r, 1)?)),
-                )
-                .optional()?;
-            let Some((revision, before)) = last else {
-                crate::meetings::load(tx, meeting_id).map_err(|_| not_found())?;
-                return Ok(false);
-            };
-            match before {
-                Before::Segment {
-                    segment,
-                    created_speaker,
-                } => {
-                    save_segment(tx, &segment)?;
-                    if let Some(speaker) = created_speaker {
-                        tx.execute("DELETE FROM speakers WHERE id = ?1", [speaker])?;
-                    }
-                }
-                Before::Rename {
-                    speaker,
-                    name,
-                    renamed,
-                } => {
-                    found(tx.execute(
-                        "UPDATE speakers SET name = ?2, renamed = ?3 WHERE id = ?1",
-                        (speaker, name, renamed),
-                    )?)?;
-                }
-                Before::Merge { from, segments } => {
-                    found(tx.execute(
-                        "UPDATE speakers SET merged_into = NULL WHERE id = ?1",
-                        [&from],
-                    )?)?;
-                    for segment in segments {
-                        tx.execute(
-                            "UPDATE transcript_segments SET speaker_id = ?2 WHERE id = ?1",
-                            [&segment, &from],
-                        )?;
-                    }
-                }
-                Before::Restore { snapshot } => {
-                    apply_snapshot(tx, meeting_id, &snapshot)?;
-                }
-            }
-            tx.execute("DELETE FROM transcript_revisions WHERE id = ?1", [revision])?;
-            Ok(true)
-        })
+        self.0.write(|tx| undo_latest(tx, meeting_id))
     }
 }

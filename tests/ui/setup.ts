@@ -1,30 +1,56 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
 import { useFilters } from "@/features/meetings/filters";
+import { useAssistant } from "@/stores/assistant";
+import { useAssistantFocus } from "@/stores/assistant-focus";
 import { useHiddenBacklog } from "@/stores/backlog";
 import { useFolders } from "@/stores/folders";
 import { useImports } from "@/stores/imports";
 import { useJobs } from "@/stores/jobs";
 import { useLayout } from "@/stores/layout";
+import { useLibrary } from "@/stores/library";
 import { useModels } from "@/stores/models";
 import { useNav } from "@/stores/nav";
 import { useNotesStore } from "@/stores/notes";
+import { useProposals } from "@/stores/proposals";
 import { useRecording } from "@/stores/recording";
 import { useSettings } from "@/stores/settings";
+import { useSummaryInfo } from "@/stores/text-sources";
 import { useToasts } from "@/stores/toasts";
+import { useWritingTools } from "@/stores/writing-tools";
 import { backend } from "./mock/backend";
 
+// Waiting ends as soon as it can. This only gives a busy Mac time.
+configure({ asyncUtilTimeout: 5000 });
+
 // jsdom has no layout, so the browser features that depend on it are stubbed.
+const observers = new Set<Observer>();
 class Observer {
+  constructor(private changed: () => void) {
+    observers.add(this);
+  }
+  tell() {
+    this.changed();
+  }
   observe() {}
   unobserve() {}
-  disconnect() {}
+  disconnect() {
+    observers.delete(this);
+  }
 }
+/** As if everything changed its size. Only for observers that read sizes themselves. */
+export const resizeAll = () => observers.forEach((observer) => observer.tell());
 vi.stubGlobal("ResizeObserver", Observer);
 Element.prototype.scrollIntoView = () => undefined;
 Element.prototype.hasPointerCapture = () => false;
 Element.prototype.releasePointerCapture = () => undefined;
+// The editor of the notes has other keys elsewhere, and asks where its words are.
+Object.defineProperty(navigator, "platform", { value: "MacIntel" });
+const nowhere = () => Object.assign([], { item: () => null }) as unknown as DOMRectList;
+Range.prototype.getClientRects = nowhere;
+Range.prototype.getBoundingClientRect = () => new DOMRect();
+document.elementFromPoint = () => null;
 HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
 Object.defineProperties(HTMLElement.prototype, {
   offsetHeight: { configurable: true, get(this: HTMLElement) { return this.dataset.index ? 72 : 720; } },
@@ -34,6 +60,8 @@ Object.defineProperties(HTMLElement.prototype, {
   scrollTo: { configurable: true, value(this: HTMLElement, to: ScrollToOptions) {
     this.scrollTop = to.top ?? 0;
     this.dispatchEvent(new Event("scroll"));
+    // As newer browsers do. An effect must not return it.
+    return Promise.resolve();
   } },
 });
 
@@ -51,18 +79,24 @@ interface Resettable {
   setState: (state: never, replace: true) => void;
 }
 const stores: Resettable[] = [
+  useAssistant,
+  useAssistantFocus,
   useFilters,
   useFolders,
   useHiddenBacklog,
   useImports,
   useJobs,
   useLayout,
+  useLibrary,
   useModels,
   useNav,
   useNotesStore,
+  useProposals,
   useRecording,
   useSettings,
+  useSummaryInfo,
   useToasts,
+  useWritingTools,
 ];
 
 beforeEach(() => {

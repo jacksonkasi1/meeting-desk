@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Confirm } from "@/components/ui/confirm";
 import { canFinishReview } from "@/lib/labels";
 import { api } from "@/services/api";
+import { notifyDone } from "@/stores/brief";
 import { useSettings } from "@/stores/settings";
 import { notify } from "@/stores/toasts";
 import type { Meeting, RetentionPolicy } from "@/types";
@@ -21,7 +22,7 @@ export function FinishReview({ meeting }: { meeting: Meeting }) {
   if (!canFinishReview(meeting)) return null;
   return (
     <>
-      <Button onClick={() => setAsking(true)}>Finish Review</Button>
+      <Button onClick={() => setAsking(true)} className="mx-1">Finish Review</Button>
       {asking && <ConfirmFinish meeting={meeting} onClose={() => setAsking(false)} />}
     </>
   );
@@ -33,7 +34,7 @@ function ConfirmFinish({ meeting, onClose }: { meeting: Meeting; onClose: () => 
   const finish = async () => {
     const { audioState } = await api.finishReview(meeting.id);
     if (audioState === "disposed" && removes) notify("Review finished and audio removed");
-    else if (audioState !== "disposal_failed") notify("Review finished");
+    else if (audioState !== "disposal_failed") notifyDone("Review finished");
   };
   return (
     <Confirm

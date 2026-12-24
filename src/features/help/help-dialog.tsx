@@ -7,12 +7,19 @@ import { attempt } from "@/stores/toasts";
 
 const SHORTCUTS: [string, string[]][] = [
   ["Start recording", ["⌘", "N"]],
+  ["Pause or resume it", ["⌥", "⌘", "P"]],
   ["Import audio", ["⌘", "O"]],
   ["Search", ["⌘", "F"]],
+  ["Ask the Assistant", ["⌘", "J"]],
+  ["Show my thoughts beside a meeting", ["⌥", "⌘", "S"]],
   ["Hide or show the sidebar", ["⌘", "B"]],
   ["Settings", ["⌘", ","]],
   ["Undo in a transcript", ["⌘", "Z"]],
   ["Move through a list", ["↑", "↓"]],
+  ["Select several meetings", ["⇧", "↓"]],
+  ["Select all meetings", ["⌘", "A"]],
+  ["Rename a meeting or folder", ["F2"]],
+  ["Delete it", ["Delete"]],
   ["Edit the selected passage", ["Return"]],
   ["Copy, flag or play it", ["C", "F", "P"]],
 ];
@@ -30,7 +37,7 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           They are added at once.
         </Topic>
         <Topic title="Write your own notes">
-          Use My notes, while you record or later in the meeting. You can paste pictures and links.
+          Use My thoughts, while you record or later in the meeting. You can paste pictures and links.
           It saves by itself.
         </Topic>
         <Topic title="Correct a transcript">
@@ -39,6 +46,10 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
         </Topic>
         <Topic title="Summarise a meeting">
           Open it and click Summary. AI Models lists the models that can write it.
+        </Topic>
+        <Topic title="Ask the Assistant">
+          Ask about one meeting or all of them, or say what to change, such as titles, folders, a
+          summary or your notes. Nothing changes until you apply it.
         </Topic>
         <Topic
           title="If no sound is picked up"

@@ -1,7 +1,8 @@
 use super::blocking;
 use crate::state::App;
 use md_types::*;
-use tauri::{AppHandle, Manager};
+use serde_json::Value;
+use tauri::{AppHandle, Emitter, Manager};
 
 #[tauri::command]
 pub async fn get_summary(app: AppHandle, meeting_id: String) -> Result<MeetingSummary> {
@@ -34,22 +35,60 @@ pub async fn cancel_summarize_all(app: AppHandle) -> Result<()> {
     blocking(move || app.state::<App>().engine.cancel_summarise_all()).await
 }
 
-/// Only proposes changes. The person sees them before anything happens.
+/// The summary as a text that a person can change.
 #[tauri::command]
-pub async fn plan_library(app: AppHandle, request: String) -> Result<LibraryPlan> {
-    blocking(move || app.state::<App>().engine.plan_library(&request)).await
+pub async fn get_summary_document(app: AppHandle, meeting_id: String) -> Result<SummaryDocument> {
+    blocking(move || {
+        app.state::<App>()
+            .engine
+            .store
+            .summary_document(&meeting_id)
+    })
+    .await
 }
 
+/// `revision` is that of the summary the person saw and changed.
 #[tauri::command]
-pub async fn cancel_library_plan(app: AppHandle) -> Result<()> {
+pub async fn save_summary_document(
+    app: AppHandle,
+    meeting_id: String,
+    doc: Value,
+    revision: i64,
+) -> Result<SummarySaved> {
     blocking(move || {
-        app.state::<App>().engine.cancel_library_plan();
-        Ok(())
+        let store = &app.state::<App>().engine.store;
+        let saved = store.save_summary_document(&meeting_id, &doc, revision)?;
+        let _ = app.emit("summaries-changed", ());
+        Ok(saved)
     })
     .await
 }
 
 #[tauri::command]
-pub async fn apply_library_plan(app: AppHandle, plan: LibraryPlan) -> Result<()> {
-    blocking(move || app.state::<App>().engine.apply_library_plan(plan)).await
+pub async fn restore_summary_version(
+    app: AppHandle,
+    meeting_id: String,
+    id: i64,
+) -> Result<SummaryDocument> {
+    blocking(move || {
+        let store = &app.state::<App>().engine.store;
+        let restored = store.restore_summary_version(&meeting_id, id)?;
+        let _ = app.emit("summaries-changed", ());
+        Ok(restored)
+    })
+    .await
+}
+
+/// The text that a proposed change would leave. Changes nothing.
+#[tauri::command]
+pub async fn preview_summary(
+    app: AppHandle,
+    meeting_id: String,
+    after: SummaryContent,
+) -> Result<Value> {
+    blocking(move || {
+        let store = &app.state::<App>().engine.store;
+        store.preview_summary(&meeting_id, &after)
+    })
+    .await
 }

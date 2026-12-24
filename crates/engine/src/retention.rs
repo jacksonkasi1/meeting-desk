@@ -1,5 +1,6 @@
 //! Applies the configured audio and transcript retention periods.
 
+use crate::engine::Eraser;
 use crate::{Event, Events};
 use md_store::Store;
 use md_types::*;
@@ -26,10 +27,10 @@ pub fn has_words(store: &Store, meeting_id: &str) -> Result<bool> {
 }
 
 /// Checks at launch and then hourly, until the returned guard is dropped.
-pub fn spawn(store: Store, events: Events) -> Sender<()> {
+pub(crate) fn spawn(store: Store, events: Events, eraser: Eraser) -> Sender<()> {
     let (guard, stopped) = channel();
     let run = move || loop {
-        match sweep(&store, now_ms()) {
+        match sweep(&store, now_ms(), &|id| eraser.erase(id)) {
             Ok(true) => events(Event::MeetingsChanged),
             Ok(false) => {}
             Err(e) => events(Event::Notice(e)),
@@ -48,8 +49,8 @@ pub fn spawn(store: Store, events: Events) -> Sender<()> {
     guard
 }
 
-/// Returns whether anything was removed.
-pub fn sweep(store: &Store, now: i64) -> Result<bool> {
+/// Returns whether anything was removed. `erase` deletes a whole meeting.
+pub(crate) fn sweep(store: &Store, now: i64, erase: &dyn Fn(&str) -> Result<()>) -> Result<bool> {
     let settings = store.settings()?;
     let audio_days = match settings.retention {
         RetentionPolicy::AfterSevenDays => Some(7),
@@ -69,7 +70,7 @@ pub fn sweep(store: &Store, now: i64) -> Result<bool> {
             .transcript_retention_days
             .is_some_and(|d| age >= i64::from(d.max(1)))
         {
-            store.delete_meeting(&m.id)?;
+            erase(&m.id)?;
             changed = true;
             continue;
         }

@@ -40,7 +40,7 @@ it("groups the others compactly: installed first, then available, speakers and s
     "Installed",
     "Available",
     "Speakers",
-    "Summaries",
+    "Summaries and Assistant",
   ]);
   expect(names("Installed")).toEqual(["Parakeet v3", "Tamil fine-tune"]);
 });
@@ -85,9 +85,9 @@ it("downloads, cancels and removes a model via the more menu", async () => {
   await user.click(menu.getByRole("menuitem", { name: /Remove \(640 MB\)/ }));
   expect(screen.getByRole("alertdialog")).toHaveTextContent("You can download it again later.");
   backend.failNext("remove_model", { code: "invalid_state", message: "This model is busy.", action: null });
-  await user.click(button("Remove"));
+  await user.click(button("Remove Model"));
   expect(await screen.findByText("This model is busy.")).toBeVisible();
-  await user.click(button("Remove"));
+  await user.click(button("Remove Model"));
   expect(await row("Parakeet v3").findByRole("button", { name: "Download" })).toBeEnabled();
 });
 
@@ -103,8 +103,8 @@ it("shows Remove in the more menu only for downloaded models", async () => {
   const largeMenu = await openModelMenu(user, "Whisper Large v3");
   expect(largeMenu.getByRole("menuitem", { name: "Remove (3.1 GB)…" })).toBeVisible();
   await user.keyboard("{Escape}");
-  const smallMenu = await openModelMenu(user, "Whisper Small");
-  expect(smallMenu.queryByRole("menuitem", { name: /^Remove/ })).toBeNull();
+  // Nothing of this one is on the Mac, so there is nothing to choose either.
+  expect(screen.queryByRole("button", { name: "More actions for Whisper Small" })).toBeNull();
 });
 
 it("removes what an interrupted download left behind", async () => {
@@ -116,11 +116,10 @@ it("removes what an interrupted download left behind", async () => {
   });
   const menu = await openModelMenu(user, "Whisper Small");
   await user.click(menu.getByRole("menuitem", { name: "Remove (200 MB)…" }));
-  await user.click(button("Remove"));
-  await waitFor(async () => {
-    const updated = await openModelMenu(user, "Whisper Small");
-    expect(updated.queryByRole("menuitem", { name: /^Remove/ })).toBeNull();
-  });
+  await user.click(button("Remove Model"));
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "More actions for Whisper Small" })).toBeNull(),
+  );
 });
 
 it("removes the one in use and carries on with another", async () => {
@@ -128,7 +127,7 @@ it("removes the one in use and carries on with another", async () => {
   const menu = await openModelMenu(user, "Whisper Large v3");
   await user.click(menu.getByRole("menuitem", { name: /^Remove/ }));
   expect(screen.getByRole("alertdialog")).toHaveTextContent("Meeting Desk will use Parakeet v3 instead.");
-  await user.click(button("Remove"));
+  await user.click(button("Remove Model"));
   expect(await group("Active model").findByRole("button", { name: "Parakeet v3" })).toBeVisible();
   expect(backend.called("activate_model")).toHaveLength(0);
   expect(backend.called("remove_model")).toEqual([{ id: "whisper-large-v3" }]);
@@ -140,7 +139,7 @@ it("removes the only model after saying what stops working", async () => {
   const menu = await openModelMenu(user, "Pyannote 3.0 with WeSpeaker");
   await user.click(menu.getByRole("menuitem", { name: /^Remove/ }));
   expect(screen.getByRole("alertdialog")).toHaveTextContent("new transcripts won't tell speakers apart");
-  await user.click(button("Remove"));
+  await user.click(button("Remove Model"));
   expect(await speakers().findByRole("button", { name: "Download" })).toBeVisible();
   expect(backend.called("activate_model")).toHaveLength(0);
 });
@@ -221,7 +220,7 @@ it("colours speed lightning icons for slow, fast and very fast models", async ()
 
 it("lists the models that write summaries by use and fit, with their size", async () => {
   await openModels();
-  expect(names("Summaries")).toEqual(["Gemma 4 12B", "Ministral 8B", "Gemma 4 4B", "Qwen 4 32B"]);
+  expect(names("Summaries and Assistant")).toEqual(["Gemma 4 12B", "Ministral 8B", "Gemma 4 4B", "Qwen 4 32B"]);
   expect(row("Gemma 4 12B").getByText("In Use")).toBeVisible();
   // The larger of two recommended models that both run well here.
   expect(row("Gemma 4 12B").getByText("Recommended")).toBeVisible();
@@ -252,7 +251,7 @@ it("downloads, switches and removes summary models like the others", async () =>
   expect(group("Active model").getByRole("heading", { name: "Whisper Large v3" })).toBeVisible();
 
   await user.click((await openModelMenu(user, "Gemma 4 12B")).getByRole("menuitem", { name: /^Remove/ }));
-  await user.click(button("Remove"));
+  await user.click(button("Remove Model"));
   await user.click((await openModelMenu(user, "Ministral 8B")).getByRole("menuitem", { name: /^Remove/ }));
   expect(screen.getByRole("alertdialog")).toHaveTextContent("meetings won't be summarised until you choose another");
 });
@@ -268,10 +267,10 @@ it("goes to a kind of model and shows which one is in view", async () => {
   const { user } = await openModels();
   const bar = within(screen.getByRole("navigation", { name: "Kinds of models" }));
   const names = bar.getAllByRole("button").map((b) => b.textContent);
-  expect(names).toEqual(["Speech", "Speakers", "Summaries"]);
+  expect(names).toEqual(["Speech", "Speakers", "Summaries and Assistant"]);
   expect(bar.getByRole("button", { name: "Speech" })).toHaveAttribute("aria-current", "location");
 
-  await user.click(bar.getByRole("button", { name: "Summaries" }));
-  expect(bar.getByRole("button", { name: "Summaries" })).toHaveAttribute("aria-current", "location");
+  await user.click(bar.getByRole("button", { name: "Summaries and Assistant" }));
+  expect(bar.getByRole("button", { name: "Summaries and Assistant" })).toHaveAttribute("aria-current", "location");
   expect(bar.getByRole("button", { name: "Speech" })).not.toHaveAttribute("aria-current");
 });

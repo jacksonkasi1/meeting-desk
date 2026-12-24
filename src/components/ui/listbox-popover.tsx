@@ -34,7 +34,7 @@ export function ListboxPopover(props: ListboxPopoverProps) {
           type="button"
           id={id}
           aria-label={`${label}: ${summary}`}
-          className={cn(FIELD, "flex h-9 items-center justify-between gap-2 px-3", className)}
+          className={cn(FIELD, "flex h-8 items-center justify-between gap-2 px-2.5 text-label", className)}
         >
           <span className="truncate">{summary}</span>
           <ChevronsUpDown aria-hidden className="size-3.5 shrink-0 text-muted" />
@@ -111,7 +111,7 @@ function FilterList(props: ListboxPopoverProps & { onDone: () => void }) {
             onPointerMove={() => setActive(index)}
             onClick={() => choose(index)}
             className={cn(
-              "flex h-8 items-center justify-between rounded-control px-2.5",
+              "flex h-7 items-center justify-between rounded-control px-2.5 text-label",
               index === active && "bg-hover",
               !wanted && pinned > 0 && index === pinned && "relative mt-2 before:absolute before:inset-x-1.5 before:-top-1 before:h-px before:bg-line",
             )}

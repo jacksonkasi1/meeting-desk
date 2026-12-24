@@ -2,16 +2,24 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { useImports } from "@/stores/imports";
 import { useNav } from "@/stores/nav";
-import type { Job, SummaryState } from "@/types";
+import { notesText, toBlocks } from "@/lib/note-blocks";
+import type { DroppedItem, DroppedKind, Job, SummaryState } from "@/types";
 import { backend } from "./mock/backend";
 import { bus } from "./mock/bus";
 import { setSummary } from "./mock/commands-summary";
+import { lines, openNotes, page } from "./notes-editor";
 import { button, openTranscript, renderApp } from "./render-app";
 
-const COVER = "Drop audio to add it";
-const drag = (over: boolean) => act(async () => bus.emit("audio-drag", over));
+const COVER = "Import audio";
+const over = (...kinds: DroppedKind[]) => act(async () => bus.emit("files-drag", { kinds, x: 10, y: 10 }));
+const leave = () => act(async () => bus.emit("files-drag", null));
+const KINDS: Record<string, DroppedKind> = { png: "picture", pdf: "document", zip: "unsupported" };
+const itemOf = (name: string): DroppedItem =>
+  name.startsWith("https:")
+    ? { kind: "link", name: "", path: name }
+    : { kind: KINDS[name.split(".").at(-1) ?? ""] ?? "audio", name, path: `/Users/me/${name}` };
 const drop = (...names: string[]) =>
-  act(async () => bus.emit("audio-dropped", names.map((name) => `/Users/me/${name}`)));
+  act(async () => bus.emit("files-dropped", { items: names.map(itemOf), x: 10, y: 10 }));
 const group = () => screen.getByRole("region", { name: "Files being added" });
 const rows = () => within(group()).getAllByRole("listitem").map((row) => row.textContent);
 const row = (name: string) => within(group()).getByText(name).closest("li") as HTMLElement;
@@ -51,15 +59,15 @@ function holdImports() {
 it.each(["Meetings", "AI Models", "Settings"])("tints the window while files are over it: %s", async (name) => {
   const user = await renderApp();
   await user.click(within(screen.getByRole("navigation")).getByRole("button", { name }));
-  await drag(true);
+  await over("audio");
   expect(screen.getByText(COVER)).toBeVisible();
-  await drag(false);
+  await leave();
   expect(screen.queryByText(COVER)).toBeNull();
 });
 
 it("adds dropped files at once, in order, each once, with the usual language", async () => {
   await renderApp("default", () => (backend.state.settings.defaultLanguage = "ta"));
-  await drag(true);
+  await over("audio");
   await drop("one.m4a", "two.wav", "one.m4a");
   expect(screen.queryByText(COVER)).toBeNull();
   expect(screen.queryByRole("dialog")).toBeNull();
@@ -153,7 +161,7 @@ it("applies another language at once to files that wait, but not to a meeting so
   const user = await renderApp();
   await drop("one.m4a", "two.wav", "three.mp3");
   await waitFor(() => expect(imported()).toHaveLength(3));
-  backend.state.notes.set(meetingOf("two.wav")?.id ?? "", [{ kind: "text", text: "Mine" }]);
+  backend.state.notes.set(meetingOf("two.wav")?.id ?? "", lines("Mine"));
   Object.assign(meetingOf("three.mp3") ?? {}, { folderId: "f-risk" });
   await user.click(button("Language and channels"));
   await user.click(button("Language: Auto-detect"));
@@ -249,10 +257,11 @@ it("stays on a recording", async () => {
 
 it("adds files behind an open dialog without losing what is in it", async () => {
   const user = await renderApp();
-  await user.click(await screen.findByRole("button", { name: "Organise" }));
-  await user.type(screen.getByRole("textbox"), "Tidy up");
+  await user.click(await screen.findByRole("button", { name: "Add Incident review to a folder" }));
+  await user.click(await screen.findByRole("button", { name: "Create new folder" }));
+  await user.type(await screen.findByLabelText("Name"), "Outages");
   await drop("one.m4a");
-  expect(screen.getByRole("textbox")).toHaveValue("Tidy up");
+  expect(screen.getByLabelText("Name")).toHaveValue("Outages");
   await waitFor(() => expect(imported()).toHaveLength(1));
   await user.keyboard("{Escape}");
   await waitFor(() => expect(rows()).toHaveLength(1));
@@ -260,7 +269,8 @@ it("adds files behind an open dialog without losing what is in it", async () => 
 
 it("offers no way out of a dialog elsewhere that would lose what is in it", async () => {
   const user = await openTranscript();
-  await user.click(button("Edit Speakers"));
+  await user.click(button("More actions"));
+  await user.click(await screen.findByRole("menuitem", { name: /Edit speakers/ }));
   await drop("one.m4a");
   expect(screen.getByRole("dialog", { name: "Edit speakers" })).toBeVisible();
   expect((await screen.findAllByText("Adding 1 file"))[0]).toBeVisible();
@@ -274,4 +284,67 @@ it("shows the files when there are no meetings yet", async () => {
   expect(rows()).toEqual(["one.m4aAdding"]);
   expect(screen.queryByText("Record your first meeting")).toBeNull();
   await release();
+});
+
+const notes = () => toBlocks(backend.state.notes.get("m-review"));
+const nothingThere = document.elementFromPoint;
+const pointAtNotes = () => (document.elementFromPoint = () => page());
+afterEach(() => {
+  document.elementFromPoint = nothingThere;
+});
+
+it("puts pictures, documents and links into the notes they are dropped on, and imports sound", async () => {
+  await openNotes();
+  pointAtNotes();
+  await over("picture", "audio");
+  expect(screen.getByText("Add to notes and import audio")).toBeVisible();
+  await drop("chart.png", "plan.pdf", "https://a.example/x", "call.m4a");
+  await waitFor(() => expect(notes().map(({ type }) => type).sort()).toEqual(["file", "paragraph", "picture"]));
+  expect(notesText(notes())).toContain("https://a.example/x");
+  expect(backend.called("add_note_file").map(({ path }) => path)).toEqual(["/Users/me/chart.png", "/Users/me/plan.pdf"]);
+  await waitFor(() => expect(imported()).toEqual(["call.m4a"]));
+  expect(useNav.getState().route.name).toBe("transcript");
+});
+
+it("only imports sound that is dropped on the notes", async () => {
+  await openNotes();
+  pointAtNotes();
+  await over("audio");
+  expect(screen.getByText(COVER)).toBeVisible();
+  await drop("call.m4a");
+  await waitFor(() => expect(imported()).toEqual(["call.m4a"]));
+  expect(backend.called("add_note_file")).toHaveLength(0);
+  expect(page()).toHaveTextContent(/^$/);
+});
+
+it("adds to the end of the notes from elsewhere in a meeting, and shows them", async () => {
+  backend.state.notes.set("m-review", lines("First"));
+  await renderApp("default", () => backend.state.notes.set("m-review", lines("First")));
+  await act(async () => useNav.getState().go({ name: "transcript", id: "m-review", part: "transcript" }));
+  await screen.findByRole("list", { name: "Transcript" });
+  await over("document");
+  expect(screen.getByText("Add to this meeting's notes")).toBeVisible();
+  await drop("plan.pdf");
+  expect(await screen.findByRole("group", { name: "plan.pdf" })).toBeVisible();
+  await waitFor(() => expect(notes().map(({ type }) => type)).toEqual(["paragraph", "file"]));
+});
+
+it("says to open a meeting first when there are no notes to add to", async () => {
+  await renderApp();
+  await over("picture");
+  expect(screen.getByText("Open a meeting first to add this to its notes")).toBeVisible();
+  await drop("chart.png");
+  expect((await screen.findAllByText(/^Open a meeting first, then drop it there/))[0]).toBeVisible();
+  expect(backend.called("add_note_file")).toHaveLength(0);
+});
+
+it("says once what can be used instead of files it cannot take", async () => {
+  await openNotes();
+  pointAtNotes();
+  await over("unsupported");
+  expect(screen.getByText("This can't be added")).toBeVisible();
+  await drop("a.zip", "b.zip");
+  expect((await screen.findAllByText("2 files can't be added."))[0]).toBeVisible();
+  expect(screen.getAllByText(/Use sound, video, pictures/)[0]).toBeVisible();
+  expect(imported()).toHaveLength(0);
 });

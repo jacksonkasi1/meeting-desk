@@ -196,7 +196,7 @@ impl Queue {
         !self.0.running().is_empty()
     }
 
-    /// During a recording or its live words nothing is written.
+    /// During a recording or its live words only questions are answered.
     pub(crate) fn is_recording(&self) -> bool {
         self.0.recording.load(Ordering::Acquire) || self.0.live.load(Ordering::Acquire)
     }
@@ -216,6 +216,35 @@ impl Queue {
         let busy = self.is_busy(&running);
         self.0.text.want(!busy);
         if busy || self.0.text.is_trying() {
+            return None;
+        }
+        if self.0.is_holding() {
+            self.wake();
+            return None;
+        }
+        self.0.text.take();
+        drop(running);
+        Some(TextRoom(self.clone()))
+    }
+
+    /// Live words are shown, or about to be.
+    pub(crate) fn is_live(&self) -> bool {
+        self.0.live.load(Ordering::Acquire)
+    }
+
+    /// Room for the text model while a meeting is recorded. Only a job, or a
+    /// speech model it left behind, is in the way; whether the live words
+    /// leave enough memory is for the caller to know.
+    pub(crate) fn room_beside(&self) -> Option<TextRoom> {
+        let running = self.0.running();
+        let settings = self.0.store.settings().ok()?;
+        let job = !running.is_empty()
+            || !self.is_live()
+                && settings.process_while_recording
+                && self.0.store.job_is_waiting().unwrap_or(true);
+        let busy = job || self.is_stopping() || self.0.text.is_trying();
+        self.0.text.want(!busy);
+        if busy || self.0.text.is_held() {
             return None;
         }
         if self.0.is_holding() {

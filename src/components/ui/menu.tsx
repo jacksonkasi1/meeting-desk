@@ -3,6 +3,7 @@ import { DropdownMenu as Radix } from "radix-ui";
 import type { ComponentProps, ReactNode } from "react";
 import type { Option } from "@/components/ui/select";
 import { cn } from "@/lib/cn";
+import { MENU, MENU_ITEM, MENU_LINE } from "./menu-styles";
 
 interface MenuProps {
   trigger: ReactNode;
@@ -19,7 +20,7 @@ export function Menu({ trigger, children, align = "end" }: MenuProps) {
           align={align}
           sideOffset={4}
           collisionPadding={8}
-          className="z-50 max-h-(--radix-dropdown-menu-content-available-height) max-w-72 min-w-44 overflow-y-auto rounded-card bg-raised p-1 shadow-pop animate-fade-in"
+          className={cn(MENU, "max-h-(--radix-dropdown-menu-content-available-height)")}
         >
           {children}
         </Radix.Content>
@@ -36,7 +37,7 @@ export function MenuItem({ danger, className, ...props }: MenuItemProps) {
   return (
     <Radix.Item
       className={cn(
-        "flex min-h-8 items-center gap-2.5 rounded-control px-2.5 py-1 outline-none data-disabled:opacity-45 data-highlighted:bg-hover [&_svg]:size-4 [&_svg]:shrink-0",
+        MENU_ITEM,
         danger ? "text-danger-text" : "[&_svg]:text-muted",
         className,
       )}
@@ -46,7 +47,7 @@ export function MenuItem({ danger, className, ...props }: MenuItemProps) {
 }
 
 export function MenuSeparator() {
-  return <Radix.Separator className="mx-2 my-1 h-px bg-line" />;
+  return <Radix.Separator className={MENU_LINE} />;
 }
 
 export function MenuLabel({ children }: { children: ReactNode }) {
@@ -69,7 +70,7 @@ export function MenuChoice<T extends string>({ label, value, options, onChange }
         <Radix.RadioItem
           key={option.value}
           value={option.value}
-          className="flex min-h-8 items-center gap-6 rounded-control px-2.5 outline-none data-highlighted:bg-hover"
+          className={cn(MENU_ITEM, "gap-6")}
         >
           {option.label}
           <Radix.ItemIndicator className="ml-auto">

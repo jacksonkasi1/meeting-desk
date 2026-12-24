@@ -1,10 +1,10 @@
-import { Copy, History, Search, Undo2 } from "lucide-react";
-import type { ReactNode, Ref } from "react";
+import { Search, Undo2 } from "lucide-react";
+import { type ReactNode, type Ref, useRef } from "react";
 import { BackToMeetings } from "@/components/back-to-meetings";
-import { EditableTitle } from "@/components/editable-title";
-import { Button } from "@/components/ui/button";
+import { EditableTitle, type TitleHandle } from "@/components/editable-title";
+import { CopyButton } from "@/components/ui/copy-button";
 import { IconButton } from "@/components/ui/icon-button";
-import { MoveToFolder } from "@/features/folders/move-to-folder";
+import { AssistantButton } from "@/features/assistant/assistant-button";
 import { dateTime, meetingFacts } from "@/lib/format";
 import { AUDIO_LABEL, STATUS_LABEL } from "@/lib/labels";
 import { api } from "@/services/api";
@@ -12,6 +12,7 @@ import { attempt } from "@/stores/toasts";
 import type { Meeting } from "@/types";
 import { FinishReview } from "./finish-review";
 import type { HeaderTools } from "./header-tools";
+import { MeetingFacts } from "./meeting-facts";
 import { SearchField } from "./search-field";
 import { TranscriptMenu } from "./transcript-menu";
 
@@ -25,63 +26,48 @@ interface TranscriptHeaderProps {
 }
 
 export function TranscriptHeader({ meeting, tools, searchRef, aside }: TranscriptHeaderProps) {
+  const title = useRef<TitleHandle>(null);
   return (
-    <header className="pt-8 pb-3">
+    <header className="pt-4 pb-1.5">
       <div className="flex h-9 items-center justify-between gap-3">
         <BackToMeetings />
         {tools?.search.open ? (
           <SearchField search={tools.search} ref={searchRef} />
         ) : (
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-0.5">
             {tools && <Tools {...tools} />}
             <FinishReview meeting={meeting} />
-            <TranscriptMenu meeting={meeting} />
+            <AssistantButton />
+            <TranscriptMenu meeting={meeting} tools={tools} onRename={() => title.current?.edit()} />
           </div>
         )}
       </div>
       <EditableTitle
+        ref={title}
         value={meeting.title}
-        onSave={(title) => attempt(() => api.renameMeeting(meeting.id, title))}
-        className="mt-3 mb-1.5"
+        onSave={(name) => attempt(() => api.renameMeeting(meeting.id, name))}
+        className="mt-1 mb-0.5"
       />
-      <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <p className="min-w-0 text-label text-muted">{facts(meeting, tools !== null).join(" · ")}</p>
-          <span aria-hidden className="text-muted/50">·</span>
-          <MoveToFolder meeting={meeting} openFolder={null} alwaysShow />
-        </div>
+      <div className="flex min-h-8 items-center justify-between gap-3">
+        <MeetingFacts meeting={meeting} facts={facts(meeting, tools !== null)} />
         {aside}
       </div>
     </header>
   );
 }
 
-function Tools({ onSearch, copy, onUndo, onHistory, onEditSpeakers }: HeaderTools) {
+function Tools({ onSearch, copy, onUndo }: HeaderTools) {
   return (
     <>
       {onUndo && (
-        <IconButton label="Undo" hint="Undo, ⌘Z" onClick={onUndo}>
+        <IconButton label="Undo" shortcut="⌘Z" onClick={onUndo}>
           <Undo2 />
         </IconButton>
       )}
-      {copy && (
-        <IconButton
-          label={`Copy ${copy.what}`}
-          hint={copy.what === "transcript" ? "Copy full transcript" : undefined}
-          onClick={copy.run}
-        >
-          <Copy />
-        </IconButton>
-      )}
-      {onHistory && (
-        <IconButton label="Version history" onClick={onHistory}>
-          <History />
-        </IconButton>
-      )}
-      <IconButton label="Search" hint="Search, ⌘F" onClick={onSearch}>
+      {copy && <CopyButton label="Copy transcript" text={copy} />}
+      <IconButton label="Search" shortcut="⌘F" onClick={onSearch}>
         <Search />
       </IconButton>
-      {onEditSpeakers && <Button onClick={onEditSpeakers}>Edit Speakers</Button>}
     </>
   );
 }

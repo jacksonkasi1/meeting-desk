@@ -1,6 +1,7 @@
 import { openRoute } from "@/app/open-route";
 import { coalesce } from "@/lib/coalesce";
 import { api, on } from "@/services/api";
+import { followAssistant } from "@/stores/assistant";
 import { useFolders } from "@/stores/folders";
 import { useJobs } from "@/stores/jobs";
 import { useModels } from "@/stores/models";
@@ -37,6 +38,7 @@ export function connect(): () => void {
     on("notice", notifyError),
     on("navigate", openRoute),
     followImports(),
+    followAssistant(),
   ];
   // Such as a recording recovered while the app was starting.
   void api.earlyNotices().then((notices) => notices.forEach(notifyError));

@@ -13,24 +13,24 @@ import type {
   Folder,
   InputDevice,
   Job,
-  LibraryPlan,
   LiveTranscript,
   LocalModels,
   Meeting,
   MeetingListItem,
-  MeetingNotes,
   MeetingOverview,
   MeetingQuery,
   MeetingSummary,
   MicPermission,
   ModelInfo,
-  NoteBlock,
   NoteFile,
   NotesDocument,
   NotesUndo,
   RecordingStatus,
   Settings,
   SummaryBacklog,
+  SummaryContent,
+  SummaryDocument,
+  SummarySaved,
   SystemInfo,
   TrackLevel,
   TrackSource,
@@ -137,18 +137,25 @@ export const api = {
   getSummary: (meetingId: string) => call<MeetingSummary>("get_summary", { meetingId }),
   summarizeMeeting: (meetingId: string) => call<unknown>("summarize_meeting", { meetingId }),
   cancelSummary: (meetingId: string) => call<unknown>("cancel_summary", { meetingId }),
+  /** The summary as a text that a person can change. */
+  getSummaryDocument: (meetingId: string) => call<SummaryDocument>("get_summary_document", { meetingId }),
+  /** `revision` is that of the text the person saw. */
+  saveSummaryDocument: (meetingId: string, doc: unknown, revision: number) =>
+    call<SummarySaved>("save_summary_document", { meetingId, doc, revision }),
+  restoreSummaryVersion: (meetingId: string, id: number) =>
+    call<SummaryDocument>("restore_summary_version", { meetingId, id }),
+  /** The document a proposed change would leave. Changes nothing. */
+  previewSummary: (meetingId: string, after: SummaryContent) =>
+    call<unknown>("preview_summary", { meetingId, after }),
   summaryBacklog: () => call<SummaryBacklog>("summary_backlog"),
   /** Those that never had one. They come after everything else. */
   summarizeAll: () => call<unknown>("summarize_all"),
   cancelSummarizeAll: () => call<unknown>("cancel_summarize_all"),
 
   // Notes
-  getNotes: (meetingId: string) => call<MeetingNotes>("get_notes", { meetingId }),
-  saveNotes: (meetingId: string, blocks: NoteBlock[]) =>
-    call<unknown>("save_notes", { meetingId, blocks }),
   /** `data` is base64. The picture is part of the notes once they are saved with it. */
   addNotePicture: (meetingId: string, data: string) =>
-    call<NoteBlock>("add_note_picture", { meetingId, data }),
+    call<NoteFile>("add_note_picture", { meetingId, data }),
   /** A data URL. */
   notePicture: (meetingId: string, id: string) =>
     call<string>("note_picture", { meetingId, id }),
@@ -193,12 +200,6 @@ export const api = {
   notesChangeUndo: (messageId: string, changeId: string) =>
     call<NotesUndo>("notes_change_undo", { messageId, changeId }),
 
-  // Organising the library
-  /** Only proposes. `applyLibraryPlan` makes the changes. */
-  planLibrary: (request: string) => call<LibraryPlan>("plan_library", { request }),
-  cancelLibraryPlan: () => call<unknown>("cancel_library_plan"),
-  applyLibraryPlan: (plan: LibraryPlan) => call<unknown>("apply_library_plan", { plan }),
-
   // Queue
   listJobs: () => call<Job[]>("list_jobs"),
   cancelJob: (id: string) => call<unknown>("cancel_job", { id }),
@@ -234,12 +235,9 @@ export interface AppEvents {
   /** The id of a conversation in which something other than text changed. */
   "assistant-changed": string;
   "assistant-writing": AssistantWriting;
+  /** Null once they have left the window. */
   "files-drag": Dragged | null;
   "files-dropped": Dropped;
-  /** Whether files are being dragged over the window. */
-  "audio-drag": boolean;
-  /** Paths the backend already allows `importAudio` to read. */
-  "audio-dropped": string[];
   "recording-status": RecordingStatus | null;
   /** `lines` holds only the changes; see `mergeLines`. */
   "live-transcript": LiveTranscript;

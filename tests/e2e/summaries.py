@@ -1,5 +1,5 @@
 """Drops several audio files on the window, waits for their transcripts,
-summaries and titles, and organises them with a typed request.
+summaries and titles.
 
 Usage: python3 tests/e2e/summaries.py <installed-models> <summary-model.gguf> <catalogue-id> <folder of audio> [pictures]
 
@@ -24,7 +24,6 @@ audio = pathlib.Path(sys.argv[4]).resolve()
 pictures = pathlib.Path(sys.argv[5]) if len(sys.argv) > 5 else None
 results = []
 NOTE = "Bring the umbrella. See https://example.com/plan"
-PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
 
 
 def check(name, passed, detail=""):
@@ -96,25 +95,13 @@ try:
     check("a meeting opens on its summary", True)
     shot("summary")
 
-    d.click("My notes", "[role=tab]")
-    d.press("document.querySelector('[role=tabpanel] textarea')", "for notes", 10)
-    d.js(f"__t.type(document.activeElement, {json.dumps(NOTE)}); 0")
-    d.click("Transcript", "[role=tab]")
-    noted = lambda: "".join(b.get("text", "") for b in d.call("get_notes", meetingId=first["id"])[1]["blocks"])
-    d.wait(lambda: noted() == NOTE, 5, "the notes were not saved")
-    check("notes save themselves on leaving", True)
-    ok, picture = d.call("add_note_picture", meetingId=first["id"], data=PIXEL)
-    blocks = [{"kind": "text", "text": NOTE}, picture]
-    saved = d.call("save_notes", meetingId=first["id"], blocks=blocks)[0]
-    shown_picture = d.call("note_picture", meetingId=first["id"], id=picture["id"])[1]
-    check("a picture is kept with the notes", ok and saved and shown_picture == "data:image/png;base64," + PIXEL)
+    note = {"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": NOTE}]}]}
+    noted = lambda: d.call("get_notes_document", meetingId=first["id"])[1]["doc"]
+    check("notes are saved", d.call("save_notes_document", meetingId=first["id"], doc=note)[0] and noted() == note)
     found_by_note = [m["meeting"]["id"] for m in d.call("list_meetings", query={"text": "umbrella"})[1]]
     check("search finds words in notes", found_by_note == [first["id"]], found_by_note)
     for bad in ("file:///etc/hosts", "javascript:alert(1)", "https://user:pass@example.com"):
         check(f"{bad.split(':')[0]} link is refused" if "@" not in bad else "a link with a password is refused", not d.call("open_link", url=bad)[0])
-    d.click("My notes", "[role=tab]")
-    d.wait(lambda: d.js("!!document.querySelector('[role=tabpanel] img')?.naturalWidth"), 5, "the picture does not show")
-    shot("notes")
 
     d.call("rename_meeting", id=first["id"], title="My own title")
     segment = d.call("get_transcript", meetingId=first["id"])[1]["segments"][0]["id"]
@@ -124,14 +111,6 @@ try:
     d.wait(lambda: (s := state(first["id"]))["state"]["kind"] == "idle" and not s["summary"]["outdated"], 120, "not rewritten")
     kept = next(m for m in meetings() if m["id"] == first["id"])
     check("a title a person typed stays", kept["title"] == "My own title", kept["title"])
-
-    ok, plan = d.call("plan_library", request="Put all meetings in one folder called Work")
-    check("a request makes a plan", ok and len(plan["changes"]) == len(files), plan)
-    check("a plan alone changes nothing", all(m["folderId"] is None for m in meetings()))
-    if ok:
-        d.call("apply_library_plan", plan=plan)
-        folders = d.call("list_folders")[1]
-        check("applying it moves the meetings", [(f["name"], f["meetingCount"]) for f in folders] == [("Work", len(files))], folders)
 
     d.click("AI Models")
     time.sleep(0.5)
@@ -143,7 +122,7 @@ try:
     d.start()
     d.wait(lambda: state(first["id"])["state"]["kind"] == "idle", 120, "the summary did not continue")
     check("a summary continues after quitting", bool(state(first["id"])["summary"]))
-    check("notes are still there after a restart", noted() == NOTE)
+    check("notes are still there after a restart", noted() == note)
     raw = b"".join(p.read_bytes() for p in (home / "data").rglob("*") if p.is_file() and p.suffix in (".db", ".sqlite", ".db-wal") or "wal" in p.name)
     check("notes are not readable on disk", raw and b"umbrella" not in raw, f"{len(raw)} bytes searched")
     log = pathlib.Path(home / "data.log").read_text(errors="replace")

@@ -20,7 +20,7 @@ it("follows the keyboard, and hides raw recording paths behind Recording details
   (await screen.findByRole("button", { name: "Vendor onboarding review" })).focus();
   await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}");
   expect(await panel().findByRole("heading", { name: "Weekly operations sync" })).toBeInTheDocument();
-  expect(await panel().findByText("Overview")).toBeInTheDocument();
+  expect(await panel().findByRole("list", { name: "Speakers" })).toBeInTheDocument();
   expect(panel().queryByText(/audio\/m-ready$/)).toBeNull();
   await user.click(panel().getByRole("button", { name: "Recording details" }));
   expect(await panel().findByText(/audio\/m-ready$/)).toBeInTheDocument();

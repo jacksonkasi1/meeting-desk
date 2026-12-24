@@ -20,6 +20,9 @@ pub struct Process {
     pub peak_bytes: u64,
 }
 
+/// Receives the text so far.
+pub type Partial<'a> = dyn FnMut(&str) + 'a;
+
 pub enum Failure {
     /// The worker answered with an error and is still usable.
     Answered(AppError),
@@ -78,7 +81,8 @@ impl Process {
         matches!(self.child.try_wait(), Ok(None))
     }
 
-    /// Sends one request and waits. After `Lost` or an unusable cancellation
+    /// Sends one request and waits. What comes before the reply goes to
+    /// `partial`; without that it is a fault. After `Lost` or an unusable cancellation
     /// the process has been killed.
     pub fn call(
         &mut self,
@@ -86,6 +90,7 @@ impl Process {
         pcm: &[i16],
         deadline: Duration,
         cancel: &CancelToken,
+        mut partial: Option<&mut Partial<'_>>,
     ) -> Result<Response, Failure> {
         self.next_id += 1;
         let id = self.next_id;
@@ -117,7 +122,17 @@ impl Process {
             }));
             loop {
                 match replies.recv_timeout(POLL) {
-                    Ok(frame) if frame.envelope.id == id => return Ok(frame.envelope),
+                    Ok(frame) if frame.envelope.id == id => {
+                        match (&frame.envelope.body, &mut partial) {
+                            (Response::Partial(text), Some(partial)) => {
+                                if !cancel.is_cancelled() {
+                                    partial(text);
+                                }
+                            }
+                            (Response::Partial(_), None) => break,
+                            _ => return Ok(frame.envelope),
+                        }
+                    }
                     Ok(_) | Err(RecvTimeoutError::Disconnected) => break,
                     Err(RecvTimeoutError::Timeout) => {}
                 }

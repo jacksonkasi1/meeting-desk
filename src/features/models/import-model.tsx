@@ -1,5 +1,5 @@
 import { FolderInput } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { useAction } from "@/hooks/use-action";
 import { api } from "@/services/api";
 import { notify } from "@/stores/toasts";
@@ -14,8 +14,13 @@ export function ImportModel({ onImported }: { onImported: (id: string) => void }
     onImported(imported.descriptor.id);
   };
   return (
-    <Button variant="ghost" disabled={busy} onClick={() => void run(add)}>
-      <FolderInput /> Import Local Model
-    </Button>
+    <IconButton
+      label="Import Local Model"
+      hint="Add a model from a file"
+      disabled={busy}
+      onClick={() => void run(add)}
+    >
+      <FolderInput />
+    </IconButton>
   );
 }

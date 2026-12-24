@@ -49,6 +49,7 @@
 
   --picture-height: 320px; /* tallest picture among the notes */
   --picture-height-large: 70vh; /* and on its own */
+  --note-indent: 24px; /* lists and quotes among the notes */
 
   --scrim: rgb(20 26 27 / 0.32);
   --shadow-card: 0 0 0 1px rgb(0 0 0 / 0.05), 0 1px 2px rgb(0 0 0 / 0.04);
@@ -65,6 +66,14 @@
   --speaker-7: #8a4b3a;
   --speaker-8: #0b6f8f;
   --speaker-9: #6b6a12;
+  /* How much of it colours what they said. */
+  --speaker-tint: 10%;
+
+  /* Meeting workspace tab accents. */
+  --tab-thoughts: #7a5c28;
+  --tab-transcript: #0f766e;
+  --tab-summary: #5b4b9e;
+
 
   /* Official provider icon colours (@lobehub/icons-static-svg, MIT). */
   --brand-tile-dark: #232325;
@@ -143,6 +152,12 @@
   --speaker-7: #dda392;
   --speaker-8: #72c4e0;
   --speaker-9: #c9c76c;
+  --speaker-tint: 16%;
+
+  --tab-thoughts: #d9b87a;
+  --tab-transcript: #5cc9bd;
+  --tab-summary: #b5a6f0;
+
 
   --brand-tile-dark: #18181a;
   --brand-tile-light: #f6f6f5;
@@ -207,6 +222,9 @@
   --color-brand-tile-light: var(--brand-tile-light);
   --color-brand-tile-ink: var(--brand-tile-ink);
   --color-scrim: var(--scrim);
+  --color-tab-thoughts: var(--tab-thoughts);
+  --color-tab-transcript: var(--tab-transcript);
+  --color-tab-summary: var(--tab-summary);
 
   --shadow-card: var(--shadow-card);
   --shadow-pop: var(--shadow-pop);
@@ -224,6 +242,8 @@
   --text-reading--line-height: 24px;
   --text-heading: 16px;
   --text-heading--line-height: 22px;
+  --text-section: 19px; /* a heading among the notes */
+  --text-section--line-height: 26px;
   --text-title: 24px;
   --text-title--line-height: 30px;
   --text-timer: 32px;
@@ -242,13 +262,37 @@
   --spacing-sheet: 380px;
   --spacing-history: 760px;
   --container-page: 860px; /* every screen shares one column */
+  --container-wide: 1200px; /* a meeting with the thoughts beside it */
   --container-dialog: 480px;
+  --spacing-notice: 108px; /* messages stay above the bars and the question field at the bottom */
   --spacing-list: 340px; /* tallest open list */
   --spacing-dialog-top: clamp(24px, 10vh, 96px); /* gap above a dialog */
   --spacing-dialog-fit: calc(100vw - 48px);
   --spacing-dialog-fit-height: calc(100vh - var(--spacing-dialog-top) - 24px);
 
+  /* Movement is quick and small, between 100 and 180 ms. */
+  --default-transition-duration: 120ms;
+  --spacing-conversations: 240px; /* earlier conversations beside the Assistant */
+  --container-talk: 720px; /* a conversation on the whole page */
+  --spacing-recording-bar: 52px; /* floating bar while recording */
+  --container-split: 900px; /* narrowest page width for side-by-side thoughts */
+
   --animate-fade-in: fade-in 120ms ease-out;
+  --animate-late-in: fade-in 120ms ease-out 150ms backwards; /* "Loading" that is over at once is never seen */
+  --animate-pop-in: pop-in 120ms ease-out; /* menus and other small panels */
+  --animate-dialog-in: dialog-in 160ms ease-out;
+  --animate-rise-in: rise-in 160ms ease-out; /* what appears at the bottom */
   --animate-sheet-in: sheet-in 180ms ease-out;
   --animate-indeterminate: indeterminate 1.4s ease-in-out infinite;
+  --animate-soft-pulse: soft-pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes soft-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
 }

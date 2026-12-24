@@ -1,19 +1,38 @@
+mod note_blocks;
+
 use crate::error::{state, R};
 use rusqlite::{Connection, TransactionBehavior};
 
+/// SQL, and then a function for what SQL alone cannot do. Both run in one
+/// transaction.
+pub(crate) struct Migration {
+    sql: &'static str,
+    then: Option<fn(&Connection) -> R<()>>,
+}
+
+const fn sql(sql: &'static str) -> Migration {
+    Migration { sql, then: None }
+}
+
 /// Applied in order; the database's `user_version` counts those done. Never
 /// edit a released entry, only append.
-pub(crate) const MIGRATIONS: &[&str] = &[
-    include_str!("schema/001_initial.sql"),
-    include_str!("schema/002_folders.sql"),
-    include_str!("schema/003_versions.sql"),
-    include_str!("schema/004_version_models.sql"),
-    include_str!("schema/005_summaries.sql"),
-    include_str!("schema/006_notes.sql"),
-    include_str!("schema/007_summary_backlog.sql"),
+pub(crate) const MIGRATIONS: &[Migration] = &[
+    sql(include_str!("schema/001_initial.sql")),
+    sql(include_str!("schema/002_folders.sql")),
+    sql(include_str!("schema/003_versions.sql")),
+    sql(include_str!("schema/004_version_models.sql")),
+    sql(include_str!("schema/005_summaries.sql")),
+    sql(include_str!("schema/006_notes.sql")),
+    sql(include_str!("schema/007_summary_backlog.sql")),
+    sql(include_str!("schema/008_assistant.sql")),
+    Migration {
+        sql: include_str!("schema/009_notes_document.sql"),
+        then: Some(note_blocks::to_documents),
+    },
+    sql(include_str!("schema/010_summary_document.sql")),
 ];
 
-pub(crate) fn migrate(db: &mut Connection, migrations: &[&str]) -> R<()> {
+pub(crate) fn migrate(db: &mut Connection, migrations: &[Migration]) -> R<()> {
     let done: usize = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
     if done > migrations.len() {
         return Err(
@@ -22,9 +41,12 @@ pub(crate) fn migrate(db: &mut Connection, migrations: &[&str]) -> R<()> {
                 .into(),
         );
     }
-    for (i, sql) in migrations.iter().enumerate().skip(done) {
+    for (i, migration) in migrations.iter().enumerate().skip(done) {
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        tx.execute_batch(sql)?;
+        tx.execute_batch(migration.sql)?;
+        if let Some(then) = migration.then {
+            then(&tx)?;
+        }
         tx.pragma_update(None, "user_version", i + 1)?;
         tx.commit()?;
     }
@@ -43,11 +65,11 @@ mod tests {
     #[test]
     fn upgrades_keep_data_and_failures_roll_back() {
         let mut db = Connection::open_in_memory().unwrap();
-        let one = "CREATE TABLE a(x); INSERT INTO a VALUES(7);";
-        let two = "ALTER TABLE a ADD COLUMN y DEFAULT 3;";
-        migrate(&mut db, &[one]).unwrap();
-        migrate(&mut db, &[one, two]).unwrap();
-        migrate(&mut db, &[one, two]).unwrap();
+        let one = || sql("CREATE TABLE a(x); INSERT INTO a VALUES(7);");
+        let two = || sql("ALTER TABLE a ADD COLUMN y DEFAULT 3;");
+        migrate(&mut db, &[one()]).unwrap();
+        migrate(&mut db, &[one(), two()]).unwrap();
+        migrate(&mut db, &[one(), two()]).unwrap();
         assert_eq!(version(&db), 2);
         assert_eq!(
             db.query_row("SELECT x + y FROM a", [], |r| r.get::<_, i64>(0))
@@ -55,11 +77,22 @@ mod tests {
             10
         );
 
-        assert!(migrate(&mut db, &[one, two, "CREATE TABLE b(x); nonsense;"]).is_err());
+        assert!(migrate(
+            &mut db,
+            &[one(), two(), sql("CREATE TABLE b(x); nonsense;")]
+        )
+        .is_err());
+        assert_eq!(version(&db), 2);
+        assert!(db.prepare("SELECT * FROM b").is_err());
+        let fails = Migration {
+            sql: "CREATE TABLE b(x);",
+            then: Some(|_| Err(state("No.").into())),
+        };
+        assert!(migrate(&mut db, &[one(), two(), fails]).is_err());
         assert_eq!(version(&db), 2);
         assert!(db.prepare("SELECT * FROM b").is_err());
         // Two steps applied but only one known: this is an older application.
-        assert!(migrate(&mut db, &[one]).is_err());
+        assert!(migrate(&mut db, &[one()]).is_err());
     }
 
     #[test]
@@ -148,25 +181,82 @@ mod tests {
     }
 
     #[test]
-    fn meetings_from_before_notes_can_have_some() {
+    fn notes_from_before_become_documents() {
         let mut db = Connection::open_in_memory().unwrap();
         db.pragma_update(None, "foreign_keys", true).unwrap();
-        migrate(&mut db, &MIGRATIONS[..5]).unwrap();
+        migrate(&mut db, &MIGRATIONS[..7]).unwrap();
         db.execute_batch(
             "INSERT INTO meetings (id, title, title_search, origin, created_at_ms, status, recovery)
-             VALUES ('m', 'Board', 'board', 'recorded', 5, 'ready', 'recoverable');",
+             VALUES ('m', 'Board', 'board', 'recorded', 5, 'ready', 'recoverable'),
+                    ('n', 'Other', 'other', 'recorded', 5, 'ready', 'recoverable');
+             INSERT INTO note_pictures VALUES ('p', 'm', 'image/png', 3, 2, x'00');
+             INSERT INTO note_blocks (meeting_id, position, text, text_search, picture_id) VALUES
+                 ('m', 0, 'Ask Ravi' || char(10) || '- one', 'ask ravi - one', NULL),
+                 ('m', 2, NULL, NULL, 'p'),
+                 ('m', 3, 'After', 'after', NULL);",
         )
         .unwrap();
         migrate(&mut db, MIGRATIONS).unwrap();
-        let add = "INSERT INTO note_blocks (meeting_id, position, text, text_search, picture_id)";
-        db.execute(&format!("{add} VALUES ('m', 0, 'Hi', 'hi', NULL)"), [])
+        let doc: String = db
+            .query_row("SELECT doc FROM notes WHERE meeting_id = 'm'", [], |r| {
+                r.get(0)
+            })
             .unwrap();
-        // Neither text nor picture, and a picture that does not exist.
-        for bad in ["NULL, NULL, NULL", "NULL, NULL, 'p'"] {
-            assert!(db
-                .execute(&format!("{add} VALUES ('m', 1, {bad})"), [])
-                .is_err());
-        }
+        let doc: serde_json::Value = serde_json::from_str(&doc).unwrap();
+        let kinds: Vec<&str> = doc["content"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| n["type"].as_str().unwrap())
+            .collect();
+        assert_eq!(kinds, ["paragraph", "bulletList", "picture", "paragraph"]);
+        assert_eq!(doc["content"][2]["attrs"]["width"], 3);
+        let texts: Vec<(String, String)> = db
+            .prepare("SELECT text, text_search FROM note_texts ORDER BY position")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        let texts: Vec<(&str, &str)> = texts.iter().map(|(a, b)| (&**a, &**b)).collect();
+        assert_eq!(
+            texts,
+            [("Ask Ravi\none", "ask ravi one"), ("After", "after")]
+        );
+        let count = |table: &str| {
+            let sql = format!("SELECT count(*) FROM {table}");
+            db.query_row(&sql, [], |r| r.get::<_, i64>(0))
+        };
+        assert_eq!(count("notes").unwrap(), 1);
+        assert_eq!(count("note_pictures").unwrap(), 1);
+        assert!(count("note_blocks").is_err());
+    }
+
+    #[test]
+    fn transcripts_and_summaries_from_before_stay_as_they_were() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.pragma_update(None, "foreign_keys", true).unwrap();
+        migrate(&mut db, &MIGRATIONS[..7]).unwrap();
+        db.execute_batch(
+            r#"INSERT INTO meetings (id, title, title_search, origin, created_at_ms, status, recovery)
+               VALUES ('m', 'Board', 'board', 'recorded', 5, 'ready', 'recoverable');
+               INSERT INTO transcript_segments
+                   (id, meeting_id, position, track_index, start_ms, end_ms, text, text_search, review)
+               VALUES ('s', 'm', 0, 0, 10, 20, 'வணக்கம் Ravi', 'வணக்கம் ravi', '[]');
+               INSERT INTO summaries (meeting_id, content) VALUES ('m', '{"overview":"Hello"}');"#,
+        )
+        .unwrap();
+        migrate(&mut db, MIGRATIONS).unwrap();
+        let words: String = db
+            .query_row("SELECT text FROM transcript_segments", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(words, "வணக்கம் Ravi");
+        let summary: (String, bool, Option<String>) = db
+            .query_row("SELECT content, outdated, doc FROM summaries", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .unwrap();
+        assert_eq!(summary, (r#"{"overview":"Hello"}"#.into(), false, None));
     }
 
     #[test]

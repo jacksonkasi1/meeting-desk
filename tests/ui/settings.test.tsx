@@ -229,5 +229,15 @@ it("says what automatic summaries wait for, and leads there", async () => {
   const user = await openSettings("Recording", "no-summary-model");
   expect(await screen.findByText("This starts once you choose a model for summaries.")).toBeVisible();
   await user.click(button("Open AI Models"));
-  expect(await screen.findByRole("region", { name: "Summaries" })).toBeVisible();
+  expect(await screen.findByRole("region", { name: "Summaries and Assistant" })).toBeVisible();
+});
+
+it("keeps the sections in place above what scrolls", async () => {
+  const user = await renderApp();
+  await user.click(button("Settings"));
+  const tab = await screen.findByRole("tab", { name: "General" });
+  expect(tab.closest("header")).toContainElement(screen.getByRole("heading", { name: "Settings" }));
+  tab.focus();
+  await user.keyboard("{ArrowRight}");
+  expect(screen.getByRole("tab", { name: "Recording" })).toHaveFocus();
 });

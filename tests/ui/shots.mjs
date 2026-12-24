@@ -2,6 +2,11 @@
 // reach the state.
 const nav = (page, name) => page.getByRole("navigation").getByRole("button", { name }).click();
 const button = (page, name) => page.getByRole("button", { name }).first().click();
+/** The "…" of a row appears when the row is pointed at. */
+const rowMenu = async (page, title) => {
+  await page.getByRole("main").getByRole("button", { name: title, exact: true }).first().hover();
+  await page.getByRole("button", { name: `More actions for ${title}` }).click();
+};
 const item = (page, name) => page.getByRole("menuitem", { name }).click();
 
 const meeting = (title) => (page) => page.getByRole("main").getByRole("button", { name: title, exact: true }).click();
@@ -10,17 +15,14 @@ const summary = async (page) => {
   await review(page);
   await page.getByRole("tab", { name: "Summary" }).click();
 };
-const organise = async (page) => {
-  await button(page, "Organise");
-  await button(page, "Put all client calls in one folder");
-  await button(page, "Show Changes");
-};
 const emit = (page, event, payload) => page.evaluate(async ([name, value]) => {
   const { bus } = await import("/tests/ui/mock/bus.ts");
   bus.emit(name, value);
 }, [event, payload]);
 const dropped = async (page, count) => {
-  await emit(page, "audio-dropped", Array.from({ length: count }, (_, i) => `/Users/me/Interview ${i + 1}.m4a`));
+  const names = Array.from({ length: count }, (_, i) => `Interview ${i + 1}.m4a`);
+  const items = names.map((name) => ({ kind: "audio", name, path: `/Users/me/${name}` }));
+  await emit(page, "files-dropped", { items, x: 600, y: 300 });
   await page.waitForTimeout(300);
 };
 /** The mock backend, as the page uses it. */
@@ -43,14 +45,16 @@ const failImports = (page) => mock(page, `
     if (command === "import_audio" && !args.path.includes("1.")) backend.failNext(command, { code: "audio_corrupted", message: "The file is damaged and can't be read.", action: null });
     return invoke(command, args);
   };`);
-const notes = (page) => page.getByRole("tab", { name: "My notes" }).click();
+const ask = (p) => p.keyboard.press("Meta+j");
+const notes = (page) => page.getByRole("tab", { name: "My thoughts" }).click();
 const live = async (page) => {
   await button(page, /Board preparation/);
   await page.waitForTimeout(800);
 };
 const unsaved = async (page) => {
-  await mock(page, `backend.failNext("save_notes", { code: "disk_full", message: "The disk is full.", action: null });`);
-  await page.getByRole("textbox", { name: "My notes", exact: true }).press("End");
+  await mock(page, `backend.failNext("save_notes_document", { code: "disk_full", message: "The disk is full.", action: null });`);
+  await page.getByRole("textbox", { name: "My thoughts", exact: true }).click();
+  await page.keyboard.press("Meta+ArrowDown");
   await page.keyboard.type(" and more");
   await page.waitForTimeout(700);
 };
@@ -75,6 +79,12 @@ const openQueue = (page) => page.evaluate(async () => {
   bus.emit("navigate", "/queue");
 });
 
+/** Opens the Assistant beside the page, which gets narrow. */
+const beside = async (page) => {
+  await page.keyboard.press("Meta+j");
+  await page.waitForTimeout(400);
+};
+
 export const SHOTS = {
   "01-meetings": {},
   "02-meetings-empty": { scenario: "empty" },
@@ -86,9 +96,9 @@ export const SHOTS = {
     await p.getByRole("searchbox").fill("zebra");
     await p.waitForTimeout(400);
   } },
-  "05-meetings-menu": { act: (p) => button(p, "More actions for Customer interview") },
-  "06-meetings-rename": { act: then((p) => button(p, "More actions for Incident"), (p) => item(p, "Rename")) },
-  "07-meetings-delete": { act: then((p) => button(p, "More actions for Incident"), (p) => item(p, "Delete")) },
+  "05-meetings-menu": { act: (p) => rowMenu(p, "Customer interview, Coimbatore branch") },
+  "06-meetings-rename": { act: then((p) => rowMenu(p, "Incident review"), (p) => item(p, "Rename")) },
+  "07-meetings-delete": { act: then((p) => rowMenu(p, "Incident review"), (p) => item(p, "Delete")) },
   "07b-meetings-filter": { act: (p) => button(p, "Filter") },
   "07c-meetings-filtered": { act: async (p) => {
     await button(p, "Filter");
@@ -108,8 +118,18 @@ export const SHOTS = {
     await p.getByRole("tab", { name: "Folders" }).click();
     await button(p, "Hiring");
   } },
-  "07i-details": { act: then((p) => button(p, "More actions for Weekly"), (p) => item(p, "Details")) },
+  "07i-details": { act: then((p) => rowMenu(p, "Weekly operations sync"), (p) => item(p, "Details")) },
   "07j-sidebar-small": { scenario: "live", act: (p) => button(p, "Hide sidebar") },
+  "07k-meetings-selected": { act: async (p) => {
+    for (const name of ["Weekly operations sync", "Incident review"]) await p.getByRole("checkbox", { name: `Select ${name}` }).click();
+  } },
+  "07l-meetings-context": { act: (p) => p.getByRole("button", { name: "Incident review", exact: true }).click({ button: "right" }) },
+  "07m-preview-hidden": { act: (p) => button(p, "Hide preview") },
+  "07n-folder-rename": { act: async (p) => {
+    await p.getByRole("tab", { name: "Folders" }).click();
+    await p.getByRole("button", { name: "Risk committee", exact: true }).focus();
+    await p.keyboard.press("F2");
+  } },
   "08-boot-error": { scenario: "boot-error" },
   "09-help": { act: (p) => button(p, "Help") },
   "10-start": { act: async (p) => {
@@ -173,6 +193,7 @@ export const SHOTS = {
   } },
   "30-transcript": { act: review },
   "31-transcript-hover": { act: then(review, (p) => row(p, 2).hover()) },
+  "31b-transcript-context": { act: then(review, (p) => row(p, 1).click({ button: "right" })) },
   "32-transcript-edit": { act: async (p) => {
     await review(p);
     await row(p, 6).hover();
@@ -194,10 +215,11 @@ export const SHOTS = {
     await button(p, "Next flagged");
   } },
   "36-transcript-filter": { act: then(review, (p) => button(p, "Priya Raman")) },
-  "37-edit-speakers": { act: then(review, (p) => button(p, "Edit Speakers")) },
+  "37-edit-speakers": { act: then(review, more, (p) => item(p, "Edit speakers")) },
   "38-merge": { act: async (p) => {
     await review(p);
-    await button(p, "Edit Speakers");
+    await more(p);
+    await item(p, "Edit speakers");
     await button(p, "Merge Speaker 2");
     await item(p, "Priya Raman");
   } },
@@ -235,15 +257,10 @@ export const SHOTS = {
   "54i-summary-end": { scenario: "summary", act: then(review, (p) => p.getByText(/It can contain mistakes/).scrollIntoViewIfNeeded()) },
   "55-summarise-all": { scenario: "summaries-missing" },
   "55b-summarise-all-running": { scenario: "summaries-running" },
-  "56-organise": { act: (p) => button(p, "Organise") },
-  "56b-organise-changes": { act: async (p) => {
-    await organise(p);
-    await p.getByRole("checkbox", { name: /^Incident review/ }).click();
-  } },
-  "56c-organise-thinking": { scenario: "organise-slow", act: organise },
-  "56d-organise-nothing": { scenario: "organise-nothing", act: organise },
-  "56e-organise-no-model": { scenario: "no-summary-model", act: (p) => button(p, "Organise") },
-  "58-drop": { act: (p) => emit(p, "audio-drag", true) },
+  "56-assistant": { scenario: "assistant-empty", act: then(review, ask) },
+  "56b-assistant-changes": { scenario: "assistant-changes", act: then(review, ask, (p) => button(p, "Conversations"), (p) => button(p, "Tidy this meeting")) },
+  "56c-assistant-page": { scenario: "assistant", act: then((p) => nav(p, "Assistant"), (p) => button(p, "What was decided?")) },
+  "58-drop": { act: (p) => emit(p, "files-drag", { kinds: ["audio"], x: 600, y: 300 }) },
   "58b-dropped": { act: then((p) => dropped(p, 14), importing) },
   "58c-dropped-all": { act: then((p) => dropped(p, 14), importing, (p) => button(p, "and 9 more")) },
   "58d-dropped-stopped": { act: then((p) => dropped(p, 6), importing, (p) => button(p, "Stop")) },
@@ -252,7 +269,7 @@ export const SHOTS = {
   "58g-dropped-empty": { scenario: "empty", act: (p) => dropped(p, 2) },
   "59-notes": { scenario: "notes", act: then(review, notes) },
   "59b-notes-empty": { act: then(review, notes) },
-  "59c-notes-picture": { scenario: "notes", act: then(review, notes, (p) => button(p, "Show picture 1 larger")) },
+  "59c-notes-picture": { scenario: "notes", act: then(review, notes, (p) => p.locator(".tiptap img").first().dblclick()) },
   "59d-notes-unsaved": { scenario: "notes", act: then(review, notes, unsaved) },
   "59e-notes-damaged": { scenario: "notes", act: then(review, damage, notes) },
   "59f-notes-pending": { act: then(meeting("Quarterly risk committee"), notes) },
@@ -294,5 +311,13 @@ export const SHOTS = {
     await p.getByRole("combobox", { name: "Delete transcripts" }).click();
     await p.getByRole("option", { name: "After 90 days" }).click();
   } },
+  "91-beside-meetings": { act: beside },
+  "91b-beside-transcript": { act: then(review, beside) },
+  "91c-beside-summary": { scenario: "summary", act: then(summary, beside) },
+  "91d-beside-recording": { scenario: "live", act: then((p) => button(p, /Board preparation/), beside) },
+  "91e-beside-models": { act: then((p) => nav(p, "AI Models"), beside) },
+  "91f-beside-settings": { act: then(settings("Recording"), beside) },
+  "91g-beside-queue": { act: then(openQueue, beside) },
+  "91h-beside-selected": { act: then(beside, (p) => p.getByRole("checkbox", { name: "Select Incident review" }).click()) },
   "90-toast": { act: then(model(/^Parakeet v3$/), (p) => button(p, "Use Model")) },
 };

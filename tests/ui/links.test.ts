@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { splitLinks } from "@/lib/links";
+import { onlyAddress, safeAddress, splitLinks, toAddress } from "@/lib/links";
 
 const links = (text: string) => splitLinks(text).flatMap((p) => (p.url ? [p.url] : []));
 
@@ -28,4 +28,27 @@ it.each([
 it("keeps every character of the text", () => {
   const text = "a https://a.example, b\n\nhttp://b.example (c) ";
   expect(splitLinks(text).map((p) => p.text).join("")).toBe(text);
+});
+
+it.each([
+  ["a.example/policy", "https://a.example/policy"],
+  [" https://a.example ", "https://a.example"],
+  ["priya@a.example", "mailto:priya@a.example"],
+  ["two words", null],
+  ["javascript:alert(1)", null],
+  ["", null],
+])("completes %s as a person types it", (typed, address) => {
+  expect(toAddress(typed)).toBe(address);
+});
+
+it.each(["javascript:alert(1)", "file:///etc/passwd", "data:text/html,x", "mailto:", "/policy", null])(
+  "lets no link lead to %s",
+  (href) => {
+    expect(safeAddress(href)).toBeNull();
+  },
+);
+
+it("tells an address alone from one in a sentence", () => {
+  expect(onlyAddress(" https://a.example/x\n")).toBe("https://a.example/x");
+  expect(onlyAddress("see https://a.example/x")).toBeNull();
 });

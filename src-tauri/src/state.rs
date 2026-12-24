@@ -1,3 +1,4 @@
+use crate::drops::Drag;
 use crate::{platform, tray};
 use md_audio::{Capture, Player};
 use md_engine::{Engine, Event};
@@ -19,6 +20,7 @@ pub struct App {
     pub player: Player,
     mic_test: Mutex<Option<Capture>>,
     picked: Mutex<Picked>,
+    drag: Mutex<Drag>,
     _only_copy: File,
     early_notices: EarlyNotices,
 }
@@ -76,6 +78,8 @@ impl App {
                     send(&handle, "summaries-changed", ());
                     send(&handle, "models-changed", ());
                 }
+                Event::AssistantChanged(id) => send(&handle, "assistant-changed", id),
+                Event::AssistantWriting(text) => send(&handle, "assistant-writing", text),
                 Event::Recording(status) => {
                     let mut awake = awake.lock().unwrap_or_else(PoisonError::into_inner);
                     match &status {
@@ -105,6 +109,7 @@ impl App {
             player: Player::new(),
             mic_test: Mutex::default(),
             picked: Mutex::default(),
+            drag: Mutex::default(),
             _only_copy: only_copy,
             early_notices,
         })
@@ -124,6 +129,10 @@ impl App {
 
     pub fn picked(&self) -> MutexGuard<'_, Picked> {
         self.picked.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn drag(&self) -> MutexGuard<'_, Drag> {
+        self.drag.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Whether closing the window should leave the app in the menu bar.

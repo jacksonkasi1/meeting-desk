@@ -1,7 +1,7 @@
+import { useRail } from "@/features/assistant/use-panel-space";
 import { cn } from "@/lib/cn";
 import { clock } from "@/lib/format";
 import { PHASE_LABEL } from "@/lib/labels";
-import { useLayout } from "@/stores/layout";
 import { useNav } from "@/stores/nav";
 import { useRecording } from "@/stores/recording";
 
@@ -13,7 +13,7 @@ export function ActiveRecordingLink() {
   const elapsed = useRecording((s) => s.status && clock(s.status.elapsedMs));
   const current = useNav((s) => s.route.name === "recording");
   const go = useNav((s) => s.go);
-  const collapsed = useLayout((s) => s.collapsed);
+  const collapsed = useRail();
   if (!phase) return null;
   return (
     <button

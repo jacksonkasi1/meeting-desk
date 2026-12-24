@@ -46,7 +46,7 @@ export function EditSpeakers({ speakers, open, onOpenChange, onEdited }: EditSpe
       {merge && (
         <Confirm
           title={`Merge ${merge.from.name} into ${merge.into.name}?`}
-          confirmLabel="Merge"
+          confirmLabel="Merge Speakers"
           tone="primary"
           onConfirm={async () => onEdited(await api.mergeSpeakers(merge.from.id, merge.into.id))}
           onClose={() => setMerge(null)}

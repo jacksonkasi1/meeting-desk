@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useReturnFocus } from "@/hooks/use-return-focus";
 import { api } from "@/services/api";
-import { attempt, notify } from "@/stores/toasts";
+import { notifyDone } from "@/stores/brief";
+import { attempt } from "@/stores/toasts";
 import type { Transcript, TranscriptVersion, TranscriptVersionInfo } from "@/types";
 import { compareVersions } from "./compare-versions";
 import { VersionList } from "./version-list";
@@ -93,7 +94,7 @@ export function VersionHistory({ transcript, open, onOpenChange, onRestored }: V
     setRestoring(false);
     if (!updated) return;
     onRestored(updated);
-    notify("Version restored");
+    notifyDone("Version restored");
     onOpenChange(false);
   };
 
@@ -160,7 +161,7 @@ export function VersionHistory({ transcript, open, onOpenChange, onRestored }: V
 
               <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
                 {!preview ? (
-                  <p className="text-label text-muted">
+                  <p className="text-label text-muted animate-late-in">
                     {versions?.length === 0 ? "Make an edit to create your first version." : "Loading preview…"}
                   </p>
                 ) : (

@@ -7,7 +7,11 @@ const dist = new URL("../../dist/", import.meta.url).pathname;
 const files = readdirSync(dist, { recursive: true }).filter((name) => /\.(js|css|html)$/.test(name));
 
 /** Text that libraries carry but never request. */
-const HARMLESS = [/^https?:\/\/(www\.)?w3\.org\//, /^https:\/\/(react\.dev|radix-ui\.com)\//, /^http:\/\/tauri\.localhost/, /^https:\/\/tailwindcss\.com$/];
+const HARMLESS = [/^https?:\/\/(www\.)?w3\.org\//, /^https:\/\/(react\.dev|radix-ui\.com)\//, /^http:\/\/tauri\.localhost/, /^https:\/\/tailwindcss\.com$/,
+  // An error message of ProseMirror and the licence of marked, both in the notes editor.
+  /^https:\/\/prosemirror\.net\/docs\/guide\/#generatable$/, /^https:\/\/github\.com\/markedjs\/marked\.$/,
+  // An address without any host of its own: it completes what a person typed (src/lib/links.ts).
+  /^https:\/\/\$\{\w+\}$/];
 const MOCK = ["meeting-desk-mock-backend", "m-keylost", "Vendor onboarding review"];
 
 const problems = [];

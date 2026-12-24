@@ -1,5 +1,7 @@
+import { RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button, type ButtonProps } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { useAction } from "@/hooks/use-action";
 import { api } from "@/services/api";
 import { go } from "@/stores/nav";
@@ -15,6 +17,21 @@ export function SummariseButton({ meetingId, children, ...look }: SummariseButto
     <Button {...look} disabled={busy} onClick={() => void run(() => api.summarizeMeeting(meetingId))}>
       {children}
     </Button>
+  );
+}
+
+/** For a summary that is there, where it is seldom needed. */
+export function SummariseAgain({ meetingId, edited }: { meetingId: string; edited: boolean }) {
+  const { busy, run } = useAction();
+  return (
+    <IconButton
+      label="Summarise again"
+      hint={edited ? "Summarise again. Your version is kept in the history." : undefined}
+      disabled={busy}
+      onClick={() => void run(() => api.summarizeMeeting(meetingId))}
+    >
+      <RefreshCw />
+    </IconButton>
   );
 }
 

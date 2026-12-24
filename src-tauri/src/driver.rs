@@ -4,13 +4,14 @@
 //! A test writes `drive/in.js` in the data folder and reads `drive/out.json`.
 //! A first line of `//size W H` resizes the window, and a file starting with
 //! `//shot` saves `drive/shot.png` instead. `//terminate` acts like Cmd+Q.
-//! `//drop` acts as if the files and folders named on the following lines were
-//! dropped onto the window.
+//! `//drop` acts as if the files, folders and web addresses named on the
+//! following lines were dropped onto the window. A first of them such as
+//! `@120,300` says where, in CSS pixels.
 
 use crate::drops;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-use tauri::{AppHandle, DragDropEvent, LogicalSize, Manager};
+use tauri::{AppHandle, DragDropEvent, LogicalSize, Manager, PhysicalPosition};
 
 pub fn start(app: &AppHandle) {
     let Some(data) = std::env::var_os("MEETING_DESK_DATA_DIR") else {
@@ -57,15 +58,27 @@ fn picture(window: &tauri::WebviewWindow, folder: PathBuf) {
 }
 
 /// The same events macOS sends for a real drag.
-fn drop_files(app: &AppHandle, paths: impl Iterator<Item = PathBuf>) {
-    let paths: Vec<_> = paths.collect();
-    let position = tauri::PhysicalPosition::new(0.0, 0.0);
-    let enter = DragDropEvent::Enter {
-        paths: paths.clone(),
-        position,
-    };
-    drops::handle(app, &enter);
-    drops::handle(app, &DragDropEvent::Drop { paths, position });
+fn drop_things(app: &AppHandle, lines: &str) {
+    let mut lines = lines.lines().filter(|l| !l.is_empty()).peekable();
+    let place = lines
+        .next_if(|l| l.starts_with('@'))
+        .and_then(|l| l[1..].split_once(','))
+        .and_then(|(x, y)| Some((x.trim().parse().ok()?, y.trim().parse().ok()?)));
+    let (x, y) = place.unwrap_or_default();
+    let position = PhysicalPosition::new(x, y);
+    let mut link = None;
+    let mut paths: Vec<PathBuf> = vec![];
+    for line in lines {
+        match drops::web_link(line, None) {
+            Some(found) => link = Some(found),
+            None => paths.push(line.into()),
+        }
+    }
+    if !paths.is_empty() {
+        let paths = paths.clone();
+        drops::handle(app, &DragDropEvent::Enter { paths, position });
+    }
+    drops::dropped(app, paths, link, position);
 }
 
 fn serve(app: &AppHandle, folder: &Path) {
@@ -87,8 +100,8 @@ fn serve(app: &AppHandle, folder: &Path) {
             let _ = app.run_on_main_thread(crate::platform::terminate);
             continue;
         }
-        if let Some(paths) = script.strip_prefix("//drop") {
-            drop_files(app, paths.lines().filter(|l| !l.is_empty()).map(Into::into));
+        if let Some(lines) = script.strip_prefix("//drop") {
+            drop_things(app, lines);
             continue;
         }
         let size = script

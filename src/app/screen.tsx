@@ -15,6 +15,8 @@ export function Screen() {
       return <RecordingScreen />;
     case "transcript":
       return <TranscriptScreen key={route.id} meetingId={route.id} find={route.find} />;
+    case "assistant":
+      return null; // It has a place of its own beside the screens.
     case "queue":
       return <QueueScreen />;
     case "models":

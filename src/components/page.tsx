@@ -1,8 +1,11 @@
 import type { ReactNode, Ref } from "react";
 import { cn } from "@/lib/cn";
 
-/** The column every screen shares, so nothing jumps when the screen changes. */
-export const COLUMN = "mx-auto w-full max-w-page px-8";
+/**
+ * The column every screen shares, so nothing jumps when the screen changes. The
+ * screen is a `@container`: beside the Assistant it can be narrow.
+ */
+export const COLUMN = "mx-auto w-full max-w-page px-5 @xl:px-8";
 
 interface PageProps {
   title: string;
@@ -19,19 +22,19 @@ interface PageProps {
 /** A scrolling screen under a fixed title row (and optional fixed header controls). */
 export function Page({ title, back, actions, header, bodyRef, children }: PageProps) {
   return (
-    <div className="flex h-full flex-col">
+    <div className="@container flex h-full flex-col">
       <header className="gutter shrink-0 overflow-hidden">
         <div className={cn(COLUMN, back && "pt-5")}>
           {back}
           <div
             className={cn(
-              "flex items-center justify-between gap-4",
+              "flex items-center justify-between gap-x-4",
               header ? "pb-4" : "pb-5",
               back ? "pt-3" : "min-h-18 pt-5",
             )}
           >
             <h1 className="text-title font-semibold tracking-tight">{title}</h1>
-            {actions && <div className="flex items-center gap-2">{actions}</div>}
+            {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
           </div>
           {header}
         </div>

@@ -46,3 +46,26 @@ export function splitLinks(text: string): TextPart[] {
   if (end < text.length) parts.push({ text: text.slice(end) });
   return parts;
 }
+
+const EMAIL = /^[^\s@:/]+@[^\s@:/]+\.[^\s@:/]+$/u;
+const DOMAIN = /^[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+([/?#:]\S*)?$/u;
+
+/** The address if notes may lead to it, else null. */
+export function safeAddress(href: string | null | undefined): string | null {
+  const address = href?.trim() ?? "";
+  if (/^mailto:[^\s]+@[^\s]+$/i.test(address)) return address;
+  return /\s/.test(address) ? null : (webAddress(address) ?? null);
+}
+
+/** What a person typed as an address, completed. Null when it is none. */
+export function toAddress(typed: string): string | null {
+  const text = typed.trim();
+  if (EMAIL.test(text)) return `mailto:${text}`;
+  return safeAddress(DOMAIN.test(text) ? `https://${text}` : text);
+}
+
+/** The address, if a text is nothing else. */
+export function onlyAddress(text: string): string | null {
+  const parts = splitLinks(text.trim());
+  return parts.length === 1 ? (parts[0]?.url ?? null) : null;
+}

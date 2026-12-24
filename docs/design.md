@@ -13,9 +13,34 @@ For people who want to record a meeting and read it, and who know nothing about 
 
 Every colour, size, radius and shadow comes from `src/styles/tokens.css` or Tailwind's own scale (`p-4`, `size-4.5`). Values such as `w-[340px]`, `#0d9488` or `style={{...}}` are not allowed. The exception is a value computed from data, such as a progress width. `tests/ui/styles.test.ts` checks this. A new size needed by two screens becomes a token.
 
+## Small actions
+
+- A secondary action is a familiar icon: `IconButton` with a `label`, and a `shortcut` if it has one. The tooltip shows both. Keep the words where an icon would be guessed wrong (Finish Review), and on an empty screen.
+- What can be done with a thing is defined once, as `MenuGroups` in a plain function (`meetingActions`, `folderActions`, `segmentActions`). `ActionMenu` (the "…") and `ContextMenu` (right-click) both show it. A row's own buttons appear when it is pointed at or has the keyboard.
+- Names are changed where they stand (`InlineName`, `EditableTitle`), not in a dialog. A dialog asks only for a name that does not exist yet.
+- An active filter shows as a chip that removes it.
+- Several meetings are chosen as in Finder (`useSelection`, `useListKeys`), and `SelectionBar` holds what can be done with them. One question before deleting, however many there are. Moving several can be undone.
+- Buttons, fields and menus are 32 px high, menu rows and buttons inside a row 28 px. Only the recording buttons are larger.
+
+## Movement and width
+
+- Movement takes 100 to 180 ms and uses the `animate-…` tokens. With reduced motion there is none.
+- Every screen is a `@container` and works from 420 px, because the Assistant can stand beside it. The Assistant never lies over the page: in a small window the sidebar shrinks to icons to make room (`panelSpace`). Use container queries (`@xl:`), never those of the window.
+- A panel at the side uses `useResizable` with `ResizeHandle`: pointer, arrows, double-click to reset, remembered. The preview of the meetings can be hidden, and gives way to the Assistant.
+
+## Small answers
+
+- What can be seen to have worked needs no words. What cannot, such as copying, says so with `notifyDone`: one small word at the bottom for 1.5 seconds. The next takes its place.
+- A button that copies is a `CopyButton`; its icon turns into a check for a moment. A menu item or shortcut uses `copyText`.
+- `notify` is for a sentence or a button such as Undo, `notifyHint` for what to do instead, `notifyError` for trouble. A bar at the bottom of a screen carries `data-bottom-bar`, and messages stay above it.
+- Whatever cannot be undone is asked with `Confirm`: a short question, one line on what is lost, Cancel first, and a red button that names the action ("Delete Meeting").
+- "Loading" uses `animate-late-in`, so that it does not flash.
+
+## Screens
+
 - The top bar holds the sidebar button and the light/dark switch. A hidden sidebar shrinks to icons.
 - Meetings are grouped under day headings. Their rows use `IconTile` and the shared styles in `lib/row-styles.ts`.
-- A meeting has three views: Summary, Transcript and My notes. It opens on the summary if there is one. Searching in it always goes to the transcript; a search of all meetings that only matches the notes opens the notes.
+- A meeting has three views: Summary, Transcript and My thoughts. It opens on the summary if there is one. Searching in it always goes to the transcript; a search of all meetings that only matches the notes opens the notes.
 - The buttons in a meeting's header are those of the view that is showing.
 
 ## Summaries and models
@@ -25,7 +50,7 @@ Every colour, size, radius and shadow comes from `src/styles/tokens.css` or Tail
 - Nobody has to have a model for summaries. Mention a missing one only where a person asked for a summary, never as a general notice.
 - Show the download size and the memory of a summary model. Do not rate what has not been measured.
 - Older meetings without a summary are offered in one slim row above all meetings, which can be hidden for good; the same button stays in Settings. This row is the one place that offers summaries unasked. While they are written it says how many are left.
-- What a model suggests (Organise) is shown as a list to tick first. Nothing changes before Apply.
+- The model for summaries also runs the Assistant. AI Models says so once, says that small models make more mistakes, and marks the one to choose.
 
 ## Adding files
 
@@ -36,7 +61,7 @@ Every colour, size, radius and shadow comes from `src/styles/tokens.css` or Tail
 
 ## Notes
 
-- My notes is a blank page: one line of placeholder, no toolbar, no Save button. It never takes the keyboard by itself.
+- My thoughts is a blank page: one line of placeholder, no Save button, and no toolbar until a person opens one with the round buttons at its lower edge. The summary is written in the same way. It never takes the keyboard by itself.
 - The words on the screen are always the newest. A save, a slow answer or a change event never replaces them. A failed save is one quiet line, and is tried again.
 - `stores/notes.ts` is the only place that saves. Notes that are not saved yet stay there after the page closes.
 - Web addresses open through `openLink`; they are never real links in the page.
@@ -48,7 +73,7 @@ Every colour, size, radius and shadow comes from `src/styles/tokens.css` or Tail
 
 | Folder | Holds |
 |---|---|
-| `components/ui` | Controls without knowledge of meetings: `Button`, `Card`, `RowGroup` and `Row`, `Tabs`, `Popover`, `DraftInput`, `SearchInput`, `Select`, `Switch`, `Dialog`, `Sheet`, `Menu`, `Note`, `Disclosure` |
+| `components/ui` | Controls without knowledge of meetings: `Button`, `IconButton`, `ActionMenu`, `ContextMenu`, `ResizeHandle`, `Card`, `RowGroup` and `Row`, `Tabs`, `Popover`, `DraftInput`, `SearchInput`, `Select`, `Switch`, `Dialog`, `Sheet`, `Menu`, `Note`, `Disclosure` |
 | `components` | Parts used by several features: `Page`, `StatusLabel`, `EmptyState`, `StageProgress` (what is being done, how far) |
 | `features/<name>` | One screen or flow. Imports from another feature only if there is no sensible shared home |
 | `hooks`, `stores`, `lib`, `services` | Logic without markup |

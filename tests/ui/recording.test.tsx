@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { go, startRecording } from "@/stores/nav";
+import { useRecording } from "@/stores/recording";
 import { useStarting } from "@/stores/starting";
 import { backend } from "./mock/backend";
 import { button, renderApp } from "./render-app";
@@ -141,11 +142,21 @@ it("keeps the old choice and says why when a change fails", async () => {
 it("says when no sound arrives and offers another microphone", async () => {
   const user = await start("mic-silent");
   await screen.findByRole("timer");
+  const status = useRecording.getState().status;
+  if (!status) throw new Error("Nothing is being recorded");
+  // Its clock is moved by hand, so that a busy Mac makes no difference.
+  const at = (elapsedMs: number) =>
+    act(() => {
+      backend.state.recording = null;
+      useRecording.getState().apply({ ...status, elapsedMs });
+    });
+  at(status.elapsedMs + 1000);
   expect(screen.queryByText(/No sound is coming/)).toBeNull();
-  expect(await screen.findByText(/No sound is coming from MacBook Pro Microphone/, undefined, { timeout: 8000 })).toBeVisible();
+  at(status.elapsedMs + 9000);
+  expect(screen.getByText(/No sound is coming from MacBook Pro Microphone/)).toBeVisible();
   await user.click(button("Change Microphone"));
   expect(await screen.findByRole("dialog", { name: "Microphone and language" })).toBeVisible();
-}, 12000);
+});
 
 it("pauses, resumes and stops, then opens the meeting", async () => {
   const user = await renderApp("recording");
@@ -168,14 +179,48 @@ it("stays reachable from every screen and leaves when stopped elsewhere", async 
   expect(await screen.findByText("Waiting to transcribe")).toBeVisible();
 });
 
-it("shows every track's state and the warnings", async () => {
+it("shows the three meeting tabs in order, opens on Transcript, and preserves the tab on stop", async () => {
+  const user = await renderApp("recording");
+  await user.click(await screen.findByRole("button", { name: /Board preparation/ }));
+  expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+    "My thoughts",
+    "Transcript",
+    "Summary",
+  ]);
+  expect(screen.getByRole("tab", { name: "Transcript" })).toHaveAttribute("aria-selected", "true");
+  await user.click(screen.getByRole("tab", { name: "Summary" }));
+  expect(screen.getByText("Your summary is written after you stop")).toBeVisible();
+  expect(button("Summarise so far")).toBeVisible();
+  await user.click(await screen.findByRole("button", { name: "Stop Recording" }));
+  expect(await screen.findByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true");
+});
+
+it("shows the inline ask field in the floating bar and hides it while the Assistant is open", async () => {
+  const user = await renderApp("recording");
+  await user.click(await screen.findByRole("button", { name: /Board preparation/ }));
+  expect(screen.getByRole("textbox", { name: "Ask anything" })).toBeVisible();
+  expect(button("What did I miss?")).toBeVisible();
+  await user.click(button("What did I miss?"));
+  expect(await screen.findByRole("complementary", { name: "Assistant" })).toBeVisible();
+  expect(screen.queryByRole("textbox", { name: "Ask anything" })).toBeNull();
+});
+
+it("turns the mic control to warning colour and shows warnings", async () => {
   const user = await renderApp("warnings");
   await user.click(await screen.findByRole("button", { name: /Board preparation/ }));
-  const tracks = within(screen.getByRole("list", { name: "Sound being recorded" }));
-  expect(tracks.getAllByRole("meter")).toHaveLength(4);
-  expect(tracks.getByText("Disconnected")).toBeVisible();
-  expect(tracks.getByText("No sound")).toBeVisible();
+  expect(button(setup)).toHaveClass("bg-warn-soft");
   expect(screen.getByText(/less than 2 GB free/)).toBeVisible();
+  expect(screen.getByText(/USB audio interface was disconnected/)).toBeVisible();
+});
+
+it("toggles side-by-side thoughts with the button on wide pages", async () => {
+  const user = await renderApp("live");
+  await user.click(await screen.findByRole("button", { name: /Board preparation/ }));
+  const toggle = button("Show side by side");
+  expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await user.click(toggle);
+  expect(toggle).toHaveAttribute("aria-pressed", "true");
+  expect(await screen.findByRole("region", { name: "My thoughts" })).toBeVisible();
 });
 
 it("renames the recording in place", async () => {
@@ -195,6 +240,5 @@ it("says when it is paused or saving, and locks the buttons while saving", async
   const status = backend.state.recording;
   if (!status) throw new Error("Nothing is recording");
   status.phase = "stopping";
-  expect(await within(screen.getByRole("main")).findByText("Saving")).toBeVisible();
-  expect(button("Saving…")).toBeDisabled();
+  expect(await screen.findByRole("button", { name: "Saving…" })).toBeDisabled();
 });

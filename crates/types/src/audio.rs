@@ -113,6 +113,21 @@ pub enum LiveState {
     Off,
 }
 
+/// Who seems to be speaking, worked out while recording. It may be wrong and
+/// can change later, so it is never shown as certain. The full pass afterwards
+/// decides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+#[ts(export)]
+pub enum LiveSpeaker {
+    /// Heard by the microphone while the other side of a call is recorded too.
+    You,
+    /// On the other side of the call. Which of the people is not known.
+    Others,
+    /// A voice that differs from the others, numbered from 1 as they appear.
+    Voice { number: u32 },
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -123,10 +138,12 @@ pub struct LiveLine {
     pub text: String,
     /// False while the sentence is still being spoken and may change.
     pub settled: bool,
+    /// None when it cannot be told apart. A settled line can still get
+    /// another speaker once more was heard; it is then sent again.
+    pub speaker: Option<LiveSpeaker>,
 }
 
-/// A preview of what is being said. Held in memory only, never saved, and
-/// without speakers: those need the full pass after the recording.
+/// A preview of what is being said. Held in memory only and never saved.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]

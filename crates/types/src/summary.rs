@@ -56,6 +56,51 @@ pub struct MeetingSummary {
     pub summary: Option<Summary>,
 }
 
+/// The summary as one rich text, which a person can change. The same kinds of
+/// blocks as the notes, without pictures and files; see docs/notes.md.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SummaryDocument {
+    pub meeting_id: String,
+    /// Null when there is no summary.
+    #[ts(type = "unknown")]
+    pub doc: Option<serde_json::Value>,
+    /// Changed since a model wrote it.
+    pub edited: bool,
+    /// Names what was read, for saving over exactly that.
+    #[ts(type = "number")]
+    pub revision: i64,
+    /// Earlier ones that can be brought back, newest first.
+    pub versions: Vec<SummaryVersion>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SummaryVersion {
+    #[ts(type = "number")]
+    pub id: i64,
+    /// When it was written, or last changed by a person.
+    #[ts(type = "number")]
+    pub at_ms: i64,
+    pub edited: bool,
+    /// Its first words.
+    pub opening: String,
+}
+
+/// What became of a summary that a person changed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SummarySaved {
+    #[ts(type = "number")]
+    pub revision: i64,
+    /// The summary had been replaced meanwhile. That one stays, and what was
+    /// sent is among the versions.
+    pub replaced: bool,
+}
+
 /// Meetings that were never summarised, such as those from before there were
 /// summaries.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, TS)]

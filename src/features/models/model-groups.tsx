@@ -19,6 +19,9 @@ interface ModelGroupsProps {
   showSummaries?: boolean;
 }
 
+const SUMMARY_HINT =
+  "One model writes the summaries and answers in the Assistant. The recommended one gives the best answers this Mac can run well. Small ones make more mistakes.";
+
 const toTop = (element: HTMLElement | null) => element?.scrollIntoView({ block: "start" });
 
 /** Compact groups: active/recommended model first, installed next, then available, speakers and summaries. */
@@ -46,9 +49,9 @@ export function ModelGroups({ models, blocked, openId, onOpen, showSummaries }: 
       />
     );
   };
-  const group = (section: ModelSection, title: string, members: ModelInfo[]) => (
+  const group = (section: ModelSection, title: string, members: ModelInfo[], hint?: string) => (
     <div key={title} {...sectionMark(section)} className="scroll-mt-4">
-      <RowGroup title={title}>
+      <RowGroup title={title} hint={hint}>
         <ul className="@container divide-y divide-line">{members.map(row)}</ul>
       </RowGroup>
     </div>
@@ -70,7 +73,9 @@ export function ModelGroups({ models, blocked, openId, onOpen, showSummaries }: 
       {groups.map(({ title, models: members }) => group("speech", title, members))}
       {!addSpeakers && speakerGroup}
       {summaries.models.length > 0 && (
-        <div ref={showSummaries ? toTop : undefined}>{group("summaries", "Summaries", summaries.models)}</div>
+        <div ref={showSummaries ? toTop : undefined}>
+          {group("summaries", "Summaries and Assistant", summaries.models, SUMMARY_HINT)}
+        </div>
       )}
     </div>
   );

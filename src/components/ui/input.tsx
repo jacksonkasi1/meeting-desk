@@ -13,7 +13,7 @@ export function Input({ className, ...props }: InputProps) {
     <input
       spellCheck={false}
       autoComplete="off"
-      className={cn(FIELD, "h-9 w-full min-w-0 px-3", className)}
+      className={cn(FIELD, "h-8 w-full min-w-0 px-2.5", className)}
       {...props}
     />
   );

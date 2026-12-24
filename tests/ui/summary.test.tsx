@@ -1,6 +1,7 @@
+import "@/features/notes/editor/notes-editor";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { useNav } from "@/stores/nav";
+import { go, useNav } from "@/stores/nav";
 import { backend } from "./mock/backend";
 import { setSummary } from "./mock/commands-summary";
 import type { Scenario } from "./mock/state";
@@ -9,6 +10,7 @@ import { button, openTranscript, renderApp } from "./render-app";
 
 const TITLE = "Vendor onboarding review";
 const tab = (name: string) => screen.getByRole("tab", { name });
+const text = () => screen.findByRole("textbox", { name: "Summary" });
 const note = () => within(screen.getByRole("article", { name: "Summary" }));
 const change = (next: Parameters<typeof setSummary>[2]) =>
   act(async () => setSummary(backend.state, "m-review", next));
@@ -25,9 +27,15 @@ async function openSummary(scenario: Scenario) {
   await user.click(tab("Summary"));
   return user;
 }
+/** Opens it where it is written already, and waits for its text. */
+async function openWritten(scenario: Scenario) {
+  const user = await open(scenario);
+  await text();
+  return user;
+}
 
 it("opens on the summary when there is one, and shows all of it", async () => {
-  await open("summary");
+  const user = await openWritten("summary");
   expect(tab("Summary")).toHaveAttribute("aria-selected", "true");
   expect(note().getByText(/^The team went through the vendor list/)).toBeVisible();
   expect(note().getAllByRole("heading").map((h) => h.textContent)).toEqual(["Key points", "Decisions", "To-dos"]);
@@ -36,19 +44,22 @@ it("opens on the summary when there is one, and shows all of it", async () => {
   expect(note().getByText(/Written by Gemma 4 12B on .* It can contain mistakes/)).toBeVisible();
   expect(screen.queryByRole("list", { name: "Transcript" })).toBeNull();
   // These change the transcript, which is not showing.
-  for (const name of ["Edit Speakers", "Version history", "Copy transcript"]) {
-    expect(screen.queryByRole("button", { name })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Copy transcript" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "More actions" }));
+  expect(await screen.findByRole("menuitem", { name: "Rename" })).toBeVisible();
+  for (const name of ["Edit speakers", "Version history"]) {
+    expect(screen.queryByRole("menuitem", { name })).toBeNull();
   }
 });
 
 it("leaves out sections with nothing in them", async () => {
-  await open("summary-short");
+  await openWritten("summary-short");
   expect(note().queryAllByRole("heading")).toHaveLength(0);
 });
 
 it("shows text from a meeting as plain text", async () => {
   const markup = '<img src="x" onerror="alert(1)"> **bold**';
-  await open("summary");
+  await openWritten("summary");
   await change({ summary: makeSummary({ overview: markup }) });
   expect(await note().findByText(markup)).toBeVisible();
   expect(document.querySelector("article img")).toBeNull();
@@ -100,7 +111,7 @@ it("reports it when a summary cannot be started", async () => {
 });
 
 it("offers to update an outdated summary, which stays readable meanwhile", async () => {
-  const user = await open("summary-outdated");
+  const user = await openWritten("summary-outdated");
   expect(screen.getByText(/The transcript has changed since/)).toBeVisible();
   await user.click(button("Update"));
   expect(await screen.findByText("Waiting to start")).toBeVisible();
@@ -124,7 +135,7 @@ it("leads to the models when none can write summaries", async () => {
   expect(screen.queryByRole("button", { name: "Summarise" })).toBeNull();
   await user.click(button("Open AI Models"));
   expect(useNav.getState().route).toEqual({ name: "models", show: "summaries" });
-  expect(await screen.findByRole("region", { name: "Summaries" })).toBeVisible();
+  expect(await screen.findByRole("region", { name: "Summaries and Assistant" })).toBeVisible();
 });
 
 it("still opens the transcript when the summary cannot be read", async () => {
@@ -138,16 +149,26 @@ it("still opens the transcript when the summary cannot be read", async () => {
   expect(await screen.findByRole("article", { name: "Summary" })).toBeVisible();
 });
 
+it("leads from a search to the summary when only that has the words", async () => {
+  await renderApp("summary");
+  await change({ summary: makeSummary({ overview: "A new addendum is needed." }) });
+  act(() => go({ name: "transcript", id: "m-review", find: "Addendum" }));
+  expect(await screen.findByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true");
+  act(() => go({ name: "meetings" }));
+  act(() => go({ name: "transcript", id: "m-review", find: "vendor list and close" }));
+  expect(await screen.findByRole("tab", { name: "Transcript" })).toHaveAttribute("aria-selected", "true");
+});
+
 it("copies the summary as plain text", async () => {
   const user = await open("summary");
   const spy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
-  await user.click(button("Copy summary"));
+  await user.click(await screen.findByRole("button", { name: "Copy" }));
   await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
   const copied = String(spy.mock.calls[0]?.[0]);
-  expect(copied).toMatch(/^Vendor onboarding review\n\nThe team went through/);
-  expect(copied).toContain("To-dos\n- Send the draft to the legal team this afternoon. (Speaker 4)");
-  expect(copied).toContain("- Check the numbers for March again.");
-  expect(await screen.findByText("Summary copied")).toBeVisible();
+  expect(copied).toMatch(/^The team went through/);
+  expect(copied).toContain("To-dos\n\n[ ] Send the draft to the legal team this afternoon. (Speaker 4)");
+  expect(copied).toContain("[ ] Check the numbers for March again.");
+  expect(await screen.findByText("Copied")).toBeVisible();
   spy.mockRestore();
 });
 
@@ -176,7 +197,7 @@ it("does not undo a transcript edit that is out of sight", async () => {
 it("switches with the arrow keys", async () => {
   const user = await open("summary");
   act(() => tab("Summary").focus());
-  await user.keyboard("{ArrowRight}");
+  await user.keyboard("{ArrowLeft}");
   expect(tab("Transcript")).toHaveAttribute("aria-selected", "true");
 });
 

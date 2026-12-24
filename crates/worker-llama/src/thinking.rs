@@ -22,6 +22,18 @@ pub fn without(text: &str) -> Option<&str> {
     Some(text)
 }
 
+/// What can be shown of an answer that is still being written. `None` while
+/// it is, or may still turn out to be, thoughts.
+pub fn visible(text: &str) -> Option<&str> {
+    let text = text.trim();
+    let undecided = MARKS.iter().any(|(start, _)| start.starts_with(text));
+    if undecided {
+        None
+    } else {
+        without(text).filter(|answer| !answer.is_empty())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -33,5 +45,24 @@ mod tests {
         assert_eq!(without("<|channel>thought\n<channel|>yes"), Some("yes"));
         assert_eq!(without("they said <think>"), Some("they said <think>"));
         assert_eq!(without("<think>still going"), None);
+    }
+
+    #[test]
+    fn thoughts_are_never_visible() {
+        for hidden in [
+            "",
+            " \n",
+            "<",
+            "<thi",
+            "<think>",
+            "<think>hm",
+            "<think>hm</think>",
+            "[THI",
+        ] {
+            assert_eq!(visible(hidden), None, "{hidden}");
+        }
+        assert_eq!(visible("<think>hm</think>\nyes"), Some("yes"));
+        assert_eq!(visible("<b> is"), Some("<b> is"));
+        assert_eq!(visible("[1] says "), Some("[1] says"));
     }
 }

@@ -1,5 +1,5 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { useLayout } from "@/stores/layout";
 import { backend } from "./mock/backend";
 import { button, renderApp } from "./render-app";
@@ -34,4 +34,22 @@ it("switches between light and dark with one click, from what is showing", async
   await user.click(await screen.findByRole("button", { name: "Switch to dark" }));
   await waitFor(() => expect(backend.state.settings.appearance).toBe("dark"));
   expect(document.documentElement).toHaveClass("dark");
+});
+
+it("makes room for the Assistant in a small window, and Stop Recording stays in reach", async () => {
+  vi.stubGlobal("innerWidth", 900);
+  const user = await renderApp("recording");
+  await user.click(await sidebar().findByRole("button", { name: /Board preparation/ }));
+  await user.keyboard("{Meta>}j{/Meta}");
+  const panel = await screen.findByRole("complementary", { name: "Assistant" });
+  expect(panel).not.toHaveClass("absolute");
+  expect(button("Stop Recording")).toBeVisible();
+  expect(screen.queryByText("Meeting Desk")).toBeNull();
+  expect(localStorage.getItem("sidebar-collapsed")).toBeNull();
+
+  // Asking for the names in the sidebar takes the room back.
+  await user.click(button("Show sidebar"));
+  expect(screen.getByText("Meeting Desk")).toBeVisible();
+  expect(screen.queryByRole("complementary", { name: "Assistant" })).toBeNull();
+  vi.stubGlobal("innerWidth", 1024);
 });

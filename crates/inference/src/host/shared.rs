@@ -1,7 +1,7 @@
 //! A worker shared by every provider of the same model, so a model is in
 //! memory at most once. Requests to it are served one at a time.
 
-use super::process::{crashed, Failure, Process};
+use super::process::{crashed, Failure, Partial, Process};
 use crate::protocol::{LoadSpec, Request, Response, Task};
 use md_types::{AppError, CancelToken, ErrorCode, Health, Result, SAMPLE_RATE};
 use std::path::PathBuf;
@@ -114,10 +114,22 @@ impl Shared {
     }
 
     pub fn run(&self, task: Task, pcm: &[i16], cancel: &CancelToken) -> Result<Response> {
+        self.run_live(task, pcm, cancel, None)
+    }
+
+    /// `partial` receives the text so far, on this thread.
+    pub fn run_live(
+        &self,
+        task: Task,
+        pcm: &[i16],
+        cancel: &CancelToken,
+        partial: Option<&mut Partial<'_>>,
+    ) -> Result<Response> {
         let mut process = self.wait(cancel)?;
         self.ensure_loaded(&mut process, cancel)?;
         let deadline = deadline(&task, pcm.len());
-        self.call(&mut process, Request::Run(task), pcm, deadline, cancel)
+        let request = Request::Run(task);
+        self.call(&mut process, request, pcm, deadline, cancel, partial)
     }
 
     fn ensure_loaded(&self, slot: &mut Option<Process>, cancel: &CancelToken) -> Result<()> {
@@ -128,7 +140,7 @@ impl Shared {
         let spec = (self.prepare)()?;
         let wants_gpu = spec.gpu;
         *slot = Some(Process::spawn(&self.exe)?);
-        match self.call(slot, Request::Load(spec), &[], LOAD_DEADLINE, cancel) {
+        match self.call(slot, Request::Load(spec), &[], LOAD_DEADLINE, cancel, None) {
             Ok(Response::Loaded {
                 gpu,
                 context_tokens,
@@ -161,9 +173,10 @@ impl Shared {
         pcm: &[i16],
         deadline: Duration,
         cancel: &CancelToken,
+        partial: Option<&mut Partial<'_>>,
     ) -> Result<Response> {
         let process = slot.as_mut().ok_or_else(crashed)?;
-        let result = process.call(request, pcm, deadline, cancel);
+        let result = process.call(request, pcm, deadline, cancel, partial);
         self.peak_bytes.store(process.peak_bytes, Ordering::Release);
         result.map_err(|failure| match failure {
             Failure::Answered(error) => error,
@@ -323,10 +336,12 @@ pub(super) mod tests {
         // Starting the program takes longer on a busy Mac; that is not tested.
         let start = Duration::from_secs(10);
         assert!(
-            process.call(Request::Cancel, &pcm, start, &cancel).is_ok(),
+            process
+                .call(Request::Cancel, &pcm, start, &cancel, None)
+                .is_ok(),
             "canned reply"
         );
-        let late = process.call(Request::Run(Task::Embed), &pcm, limit, &cancel);
+        let late = process.call(Request::Run(Task::Embed), &pcm, limit, &cancel, None);
         assert!(matches!(late, Err(Failure::Lost)));
         assert!(!process.is_running());
     }

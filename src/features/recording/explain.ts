@@ -12,7 +12,7 @@ export function explain(
   if (live?.state === "off") {
     return live.message ?? "The live transcript has stopped. Your recording is not affected.";
   }
-  return speakersFollow ? "Speakers are added after you stop." : "";
+  return speakersFollow ? live?.lines.some((line) => line.speaker) ? "Speakers are checked after you stop." : "Speakers are added after you stop." : "";
 }
 
 /** Shown in place of the words until there are some. */

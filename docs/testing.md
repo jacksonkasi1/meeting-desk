@@ -23,17 +23,17 @@ Run one crate with `cargo test -p <crate>`. Run one file with `cargo test -p <cr
 | `md-store`, in `src` | Block format, nonces, tampering, key handling, schema, search folding, system errors | Real encryption |
 | `crates/store/tests` | `audio.rs`: recovery, damage, missing drive, key loss, disposal. `database.rs`: no plaintext in files, wrong key, job claims, checkpoints, search. `transcript.rs`: edits, undo, speakers | Real store in a temporary folder, keys in memory |
 | `md-audio`, in `src` | Levels, resampling, clock drift, dropouts, pauses, lost and returning devices, slow or stuck storage | Fake microphones. One test uses the real recorder library with a fake device |
-| `crates/audio/tests/decode.rs` | WAV, MP3, AAC, HE-AAC, ALAC and FLAC files, damaged and cut files, cancelling | Real decoder, generated files |
+| `crates/audio/tests/decode.rs` | WAV, MP3, AAC, HE-AAC, ALAC, FLAC and AIFF files, MOV and M4V videos, damaged and cut files, cancelling | Real decoder, generated files |
 | `md-worker-llama` | Summary model runner: prompts, grammars, cancelling, damaged files | A tiny generated model |
 | `md-worker-core`, `md-worker-gguf` | Message protocol, audio preparation, language choice, word joining | No model |
 | `md-inference`, in `src` | Catalogue, downloads and resume, import, memory, a worker that crashes or hangs | Local test server, fake worker |
 | `crates/inference/tests/worker.rs` | A real worker process: sandbox, crash, cancel, closed input | Real process with the bundled speech detector |
 | `crates/inference/tests/real_models.rs` | Speech, languages, speakers and their settings | Real models, computer voices. By hand |
-| `md-engine`, in `src` | Windows, languages, alignment, speaker joining, voice check, duplicates, microphone mixing, choice of the live model | No model |
+| `md-engine`, in `src` | Windows, languages, alignment, speaker joining, voice check, duplicates, microphone mixing, choice of the live model, sides of a call and voices while recording | No model |
 | `crates/engine/tests/workflow.rs` | Import to reviewed transcript, restart, retry, cancel, languages, speakers, audio removal | Real store and queue, fake models |
 | `crates/engine/tests/failures.rs` | Missing models, damaged audio, unplugged drive, destroyed key, cancel and quit in every stage | Real store and queue, fake models |
 | `crates/engine/tests/retention.rs` | When audio, unfinished work and old meetings are removed, and when they must not be | Real store and queue, fake models |
-| `crates/engine/tests/live.rs` | Live preview: lines settle, long speech, a failing model, stopping | Fake models |
+| `crates/engine/tests/live.rs` | Live preview: lines settle, long speech, a failing model, stopping, sides and voices | Fake models |
 | `crates/engine/tests/long.rs` | Meetings of 1 to 8 hours: nothing lost, bounded memory | Generated tones, fake models, faster than real time |
 
 A fake model recognises a tone as speech. Passing tests with fake models say nothing about accuracy.
@@ -67,7 +67,7 @@ PLAYWRIGHT_CORE=<path to playwright-core> CHROMIUM=<browser executable> \
 
 ## End-to-end tests
 
-`tests/e2e/desk.py` starts a `dev-harness` build and operates its real window. It can click, type, call commands, take pictures, and end the app abruptly. `tests/e2e/run.py` uses it for one workflow with real models: live words, import, transcription, recording, pause, speakers, editing, search, quitting and a crash while recording, audio removal and a restart. `tests/e2e/first_day.py` does the same for a new user with one small speech model and no speaker model. `tests/e2e/while_recording.py` starts a recording, uses the rest of the app meanwhile and comes back. `tests/e2e/local_models.py` uses every model other apps downloaded, or those of one app. `tests/e2e/mixed_languages.py` transcribes a meeting that mixes languages, with the languages chosen and not; `MD_MODELS=<folder>` picks another speech model. `tests/e2e/two_models.py` checks that a quick model writes the live words while a large one writes the final transcript. `tests/e2e/version_history.py` transcribes a meeting with two models, checks what the history keeps and says, and starts the app without its keys. `tests/e2e/summaries.py` drops a folder of audio, then checks the summaries, titles, notes, a library plan and a restart with a real summary model. `crates/inference/tests/fluidvoice.rs` times each of FluidVoice's models through the confined worker. `tests/e2e/screens.py` takes pictures of every screen in four sizes, light and dark, and reports content that is cut off or a page that ignores the theme. A person still has to look at the pictures. During the run it also looks for network connections, readable text on disk and transcript text in the log.
+`tests/e2e/desk.py` starts a `dev-harness` build and operates its real window. It can click, type, call commands, take pictures, and end the app abruptly. `tests/e2e/run.py` uses it for one workflow with real models: live words, import, transcription, recording, pause, speakers, editing, search, quitting and a crash while recording, audio removal and a restart. `tests/e2e/first_day.py` does the same for a new user with one small speech model and no speaker model. `tests/e2e/while_recording.py` starts a recording, uses the rest of the app meanwhile and comes back. `tests/e2e/local_models.py` uses every model other apps downloaded, or those of one app. `tests/e2e/mixed_languages.py` transcribes a meeting that mixes languages, with the languages chosen and not; `MD_MODELS=<folder>` picks another speech model. `tests/e2e/two_models.py` checks that a quick model writes the live words while a large one writes the final transcript. `tests/e2e/version_history.py` transcribes a meeting with two models, checks what the history keeps and says, and starts the app without its keys. `tests/e2e/summaries.py` drops a folder of audio, then checks the summaries, titles, notes and a restart with a real summary model. `tests/e2e/assistant.py` asks the Assistant, applies and undoes changes, and drops pictures, files and links on the notes. `tests/e2e/thoughts.py` writes during a recording, stops and restarts; like `while_recording.py` it needs no models. `crates/inference/tests/fluidvoice.rs` times each of FluidVoice's models through the confined worker. `tests/e2e/screens.py` takes pictures of every screen in four sizes, light and dark, and reports content that is cut off or a page that ignores the theme. A person still has to look at the pictures. During the run it also looks for network connections, readable text on disk and transcript text in the log.
 
 ```sh
 python3 tests/fixtures/make.py <fixtures>      # board.wav, board.ref and others
@@ -75,6 +75,8 @@ pnpm build:test-app
 python3 tests/e2e/run.py <installed models> <meeting.wav> <script.ref> [screenshot folder]
 python3 tests/e2e/first_day.py <one speech model and silero-vad> <meeting.wav>
 python3 tests/e2e/while_recording.py
+python3 tests/e2e/thoughts.py [pictures]
+python3 tests/e2e/assistant.py <installed models> <summary model file> <its id> <folder of audio> [pictures]
 python3 tests/e2e/local_models.py <meeting.wav with its .ref> [pictures] [Handy or FluidVoice]
 python3 tests/e2e/mixed_languages.py <meeting.wav> <language>...
 python3 tests/e2e/two_models.py <Whisper Large v3, SraVaani 1.5 and silero-vad> <meeting.wav>
@@ -97,11 +99,18 @@ All use real models and temporary data. They need a worker: `cargo build --relea
 # The whole pipeline on audio files: time, memory and, with --text, the transcript
 cargo run --release -p md-engine --example bench -- <models> <worker> <speech model id> <language|auto> <audio>... [--text] [--import=<model file>]
 
-# The live preview at real speed: how long after each sentence its words appear
-cargo run --release -p md-engine --example live -- <models> <worker> <speech model id> <language|auto> <wav>
+# The live preview at real speed: how long after each sentence its words appear. With NAME.ref and
+# NAME.computer.wav from tests/fixtures/make.py also who was shown as the speaker. `plain` leaves speakers out
+cargo run --release -p md-engine --example live -- <models> <worker> <speech model id> <language|auto> <wav> [plain]
 
-# Summaries, titles and a library plan with the application's own prompts
-cargo run --release -p md-engine --example summaries -- <worker> <summary model.gguf> <request> <talk.txt>...
+# Summaries and titles with the application's own prompts
+cargo run --release -p md-engine --example summaries -- <worker> <summary model.gguf> <talk.txt>...
+
+# Real requests to the Assistant, about invented meetings: prints each request and what came of it
+MD_MODELS=<models> MD_WORKER=<worker> cargo test -p md-engine --test assistant_real -- --ignored --nocapture
+
+# Questions while live words are shown at real speed: how long an answer takes, and how late the words are
+MD_MODELS=<models> MD_WORKER=<worker> MD_SPEECH=<two minutes.wav> cargo test -p md-engine --lib live_test -- --ignored --nocapture
 ```
 
 To compare a transcript with its script, add `--text` and pipe the output into `python3 tests/fixtures/score.py <name.ref>`.
@@ -147,6 +156,17 @@ These need a person and real equipment:
 ## Results
 
 23 December 2026, Mac mini M6, 24 GB, macOS 27.2. The long meetings, disk tests, audits and the quality table are from the day before.
+
+Version 0.3.0, 24 December 2026, the same Mac. Tests with real models were stopped early, because this Mac was needed for other work:
+
+| Check | Result |
+|---|---|
+| Rust workspace | 621 passed, 25 ignored; most of those need real models |
+| `tests/e2e/while_recording.py` and `thoughts.py`, the real app without models | 7 of 7 and 7 of 7 passed |
+| `tests/e2e/assistant.py` with SraVaani 1.5 and Qwen 3.5 2B, on an earlier build | **Not completed.** Questions, sources, translation, Apply and Undo, notes, dropped files and links passed. Folders for all meetings failed; that is fixed, with an interface test. A question during a recording, stopping, a restart and deleting were not reached |
+| Questions to Qwen 3.5 2B and Gemma 4 12B | See [Benchmarks](benchmark-results.md) and [Assistant](assistant.md) |
+| `run.py`, `summaries.py`, `older_meetings.py`, `first_day.py`, `version_history.py`, `call_sound.py`, `two_models.py`, `screens.py` | **Not run** for this version |
+| Live speakers in the real app, or with real people | **Not tested** |
 
 Version 0.2.1, 24 December 2026, the same Mac:
 

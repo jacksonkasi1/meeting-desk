@@ -16,7 +16,9 @@ export function ToCheck({ filter, onStep }: ToCheckProps) {
     <div className="flex shrink-0 items-center gap-0.5">
       <Chip pressed={flaggedOnly} onClick={() => setFlaggedOnly(!flaggedOnly)}>
         <Flag aria-hidden className="size-3.5 text-warn-text" />
-        <span className="tabular-nums">{flaggedCount.toLocaleString()} to check</span>
+        <span className="tabular-nums">
+          {flaggedCount.toLocaleString()} <span className="sr-only @xl:not-sr-only">to check</span>
+        </span>
       </Chip>
       <IconButton label="Previous flagged passage" onClick={() => onStep(-1)}>
         <ChevronUp />

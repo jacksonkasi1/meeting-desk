@@ -53,8 +53,8 @@ it("renames a folder, and keeps its meetings when it is deleted", async () => {
   const user = await openFolders();
   await user.click(await screen.findByRole("button", { name: "More actions for folder Risk committee" }));
   await user.click(await screen.findByRole("menuitem", { name: /Rename/ }));
-  await user.clear(await screen.findByLabelText("Name"));
-  await user.type(screen.getByLabelText("Name"), "Risk 2026{Enter}");
+  await user.clear(await screen.findByLabelText("Folder name"));
+  await user.type(screen.getByLabelText("Folder name"), "Risk 2026{Enter}");
   await user.click(await screen.findByRole("button", { name: "Risk 2026" }));
   await user.click(await screen.findByRole("button", { name: "More actions for folder Risk 2026" }));
   await user.click(await screen.findByRole("menuitem", { name: /Delete/ }));

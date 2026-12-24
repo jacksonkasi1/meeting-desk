@@ -128,7 +128,7 @@ pub fn reveal_in_finder(path: &Path) -> Result<()> {
         .ok_or_else(|| AppError::internal("Finder could not be opened."))
 }
 
-/// Opens a web page in the person's browser. `-u` keeps macOS from taking the
+/// Opens a web page in the person's browser, or a new mail. `-u` keeps macOS from taking the
 /// address for a file.
 pub fn open_in_browser(link: &WebLink) -> Result<()> {
     Command::new("/usr/bin/open")
@@ -139,6 +139,30 @@ pub fn open_in_browser(link: &WebLink) -> Result<()> {
         .filter(|s| s.success())
         .map(|_| ())
         .ok_or_else(|| AppError::internal("The link could not be opened."))
+}
+
+/// The address or text a person is dragging from another app, with the title a
+/// browser gives a link. Called on the main thread.
+pub fn dragged_text() -> Option<(String, Option<String>)> {
+    let name = NSString::from_str("Apple CFPasteboard drag");
+    // SAFETY: the documented signature; the name is that of
+    // NSPasteboardNameDrag.
+    let board: Option<Retained<AnyObject>> =
+        unsafe { msg_send![class!(NSPasteboard), pasteboardWithName: &*name] };
+    text_on(&*board?)
+}
+
+fn text_on(board: &AnyObject) -> Option<(String, Option<String>)> {
+    let string = |kind: &str| -> Option<String> {
+        let kind = NSString::from_str(kind);
+        // SAFETY: the documented signature of a pasteboard.
+        let text: Option<Retained<NSString>> = unsafe { msg_send![board, stringForType: &*kind] };
+        text.map(|t| t.to_string())
+    };
+    if let Some(address) = string("public.url") {
+        return Some((address, string("public.url-name")));
+    }
+    Some((string("public.utf8-plain-text")?, None))
 }
 
 /// Explains why the app cannot open its data. True to try once more.
@@ -170,4 +194,40 @@ pub fn chip_name() -> String {
         .ok()
         .and_then(|o| String::from_utf8(o.stdout).ok())
         .map_or_else(|| "Mac".into(), |s| s.trim().to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_dragged_link_is_read_with_its_title() {
+        // Its own pasteboard, not one a person uses.
+        let board: Retained<AnyObject> =
+            unsafe { msg_send![class!(NSPasteboard), pasteboardWithUniqueName] };
+        let put = |entries: &[(&str, &str)]| unsafe {
+            let _: isize = msg_send![&board, clearContents];
+            for (kind, text) in entries {
+                let (kind, text) = (NSString::from_str(kind), NSString::from_str(text));
+                let done: bool = msg_send![&board, setString: &*text, forType: &*kind];
+                assert!(done);
+            }
+        };
+        let text = ("public.utf8-plain-text", "words");
+        assert_eq!(text_on(&board), None);
+        put(&[text]);
+        assert_eq!(text_on(&board), Some(("words".into(), None)));
+        put(&[
+            text,
+            ("public.url", "https://a.example/"),
+            ("public.url-name", "A page"),
+        ]);
+        assert_eq!(
+            text_on(&board),
+            Some(("https://a.example/".into(), Some("A page".into())))
+        );
+        unsafe {
+            let _: () = msg_send![&board, releaseGlobally];
+        }
+    }
 }

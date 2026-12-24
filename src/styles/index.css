@@ -1,5 +1,6 @@
 @import "tailwindcss" source("../");
 @import "./tokens.css";
+@import "./notes.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -67,6 +68,27 @@ html {
 @keyframes fade-in {
   from {
     opacity: 0;
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
   }
 }
 

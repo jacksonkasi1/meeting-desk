@@ -1,8 +1,9 @@
 import { type KeyboardEvent, type Ref, useMemo } from "react";
 import { COLUMN } from "@/components/page";
+import { ContextMenu } from "@/components/ui/context-menu";
 import { cn } from "@/lib/cn";
 import type { Segment, Speaker } from "@/types";
-import type { SegmentHandlers } from "./segment-actions";
+import { type SegmentHandlers, segmentMenu } from "./segment-menu";
 import { SegmentRow } from "./segment-row";
 import type { TranscriptSearch } from "./use-search";
 import { type SegmentListHandle, useVirtualRows } from "./use-virtual-rows";
@@ -19,6 +20,8 @@ interface SegmentListProps {
   activeId: string | null;
   editingId: string | null;
   playingId: string | null;
+  /** The passage a link just led to. */
+  markedId: string | null;
   onActive: (id: string) => void;
   onSave: (id: string, text: string) => void;
   onCancel: (id: string) => void;
@@ -48,13 +51,23 @@ export function SegmentList(props: SegmentListProps) {
     action();
   };
 
+  const groupsFor = (target: HTMLElement) => {
+    const row = target.closest<HTMLElement>("[data-segment-id]");
+    const segment = segments.find((s) => s.id === row?.dataset.segmentId);
+    if (!segment) return null;
+    // The keyboard comes back here when the menu closes.
+    row?.focus({ preventScroll: true });
+    return segmentMenu(segment, speakers, handlers, segment.id === playingId);
+  };
+
   return (
     <div
       ref={scroller}
       data-testid="transcript-scroller"
+      data-ask="transcript"
       className="gutter min-h-0 flex-1 overflow-y-auto"
     >
-      <div className={cn(COLUMN, "pb-10")}>
+      <ContextMenu label="Passage" groupsFor={groupsFor} className={cn(COLUMN, "pb-10")}>
         <div
           role="list"
           aria-label="Transcript"
@@ -71,6 +84,7 @@ export function SegmentList(props: SegmentListProps) {
                 ref={virtualizer.measureElement}
                 role="listitem"
                 data-index={index}
+                data-segment-id={segment.id}
                 aria-setsize={segments.length}
                 aria-posinset={index + 1}
                 tabIndex={index === activeIndex ? 0 : -1}
@@ -92,6 +106,7 @@ export function SegmentList(props: SegmentListProps) {
                   active={index === activeIndex}
                   editing={segment.id === editingId}
                   playing={segment.id === playingId}
+                  marked={segment.id === props.markedId}
                   onSave={props.onSave}
                   onCancel={props.onCancel}
                 />
@@ -99,7 +114,7 @@ export function SegmentList(props: SegmentListProps) {
             );
           })}
         </div>
-      </div>
+      </ContextMenu>
     </div>
   );
 }

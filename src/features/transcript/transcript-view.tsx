@@ -1,54 +1,57 @@
-import { Filter } from "lucide-react";
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { EmptyState } from "@/components/empty-state";
-import { NameDialog } from "@/components/name-dialog";
+import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { COLUMN } from "@/components/page";
-import { Button } from "@/components/ui/button";
-import { TabList, TabPanel } from "@/components/ui/tabs";
+import { TabPanel } from "@/components/ui/tabs";
 import { SummaryPanel } from "@/features/summary/summary-panel";
 import type { Resource } from "@/hooks/use-resource";
 import { useSearchRequest } from "@/hooks/use-search-request";
-import { notesText } from "@/lib/note-blocks";
-import { api } from "@/services/api";
-import { useNotesStore } from "@/stores/notes";
-import type { MeetingSummary, Segment, Transcript } from "@/types";
-import { Banners, JobBanner } from "./banners";
-import { EditSpeakers } from "./edit-speakers";
-import { notesTools, summaryTools, transcriptTools } from "./header-tools";
-import type { SegmentHandlers } from "./segment-actions";
-import { SegmentList } from "./segment-list";
-import { SpeakerStrip } from "./speaker-strip";
+import type { MeetingSummary, Transcript } from "@/types";
+import { JobBanner } from "./banners";
+import { transcriptTools } from "./header-tools";
+import type { SegmentHandlers } from "./segment-menu";
+import type { TalkPlace } from "./talk-place";
 import { ToCheck } from "./to-check";
+import { type TranscriptDialog, TranscriptDialogs } from "./transcript-dialogs";
 import { TranscriptHeader } from "./transcript-header";
+import { TranscriptPanel } from "./transcript-panel";
 import { useEdits } from "./use-edits";
 import { usePassage } from "./use-passage";
 import { usePlayback } from "./use-playback";
+import { useReturnToPlace } from "./use-return-to-place";
 import { useSearch } from "./use-search";
 import { useSegments } from "./use-segments";
+import type { SideBySide } from "./use-side-by-side";
 import { useUndoKey } from "./use-undo-key";
-import { type MeetingView, VIEWS } from "./use-view";
+import { useTargetPassage } from "./use-target-passage";
+import type { MeetingTarget, MeetingView } from "./use-view";
 import type { SegmentListHandle } from "./use-virtual-rows";
-import { VersionHistory } from "./version-history";
+import { PANEL, WorkspaceBody, WorkspaceHead } from "./workspace-frame";
+import { WorkspaceTabBar } from "./workspace-tab-bar";
 
 interface TranscriptViewProps {
   transcript: Transcript;
   summary: Resource<MeetingSummary>;
   view: MeetingView;
+  sideBySide: SideBySide;
+  /** The place a link led to. */
+  target: MeetingTarget | null;
+  /** Where the draft was being read. */
+  place: RefObject<TalkPlace | null>;
   onView: (view: MeetingView) => void;
   onEdited: (transcript: Transcript) => void;
 }
 
 /** The header, summary and transcript, inside the tabs of the meeting. */
-export function TranscriptView({ transcript, summary, view, onView, onEdited }: TranscriptViewProps) {
+export function TranscriptView(props: TranscriptViewProps) {
+  const { transcript, summary, view, sideBySide, target, place, onView, onEdited } = props;
   const { meeting, speakers, canUndo } = transcript;
   const list = useRef<SegmentListHandle>(null);
   const searchInput = useRef<HTMLInputElement>(null);
-  const [editingSpeakers, setEditingSpeakers] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const [namingFor, setNamingFor] = useState<Segment | null>(null);
+  const [dialog, setDialog] = useState<TranscriptDialog>(null);
 
   const filter = useSegments(transcript);
-  const { visible, flaggedOnly, flaggedCount } = filter;
+  const { visible } = filter;
+  useReturnToPlace(place, visible, list);
+  const markedId = useTargetPassage(target, filter, list);
   const passage = usePassage(visible, list);
   const { setActiveId, setEditingId, finishEditing } = passage;
   const search = useSearch(visible);
@@ -59,7 +62,6 @@ export function TranscriptView({ transcript, summary, view, onView, onEdited }: 
   };
   if (view !== "transcript" && search.open) search.close();
   const searching = { search, onSearch: find };
-  const notes = useNotesStore((s) => notesText(s.drafts[meeting.id]?.blocks ?? []));
   const edits = useEdits(meeting.id, onEdited);
   const { playingId, toggle } = usePlayback();
   const audible = meeting.audioState === "available";
@@ -86,7 +88,7 @@ export function TranscriptView({ transcript, summary, view, onView, onEdited }: 
         setEditingId(segment.id);
       },
       assign: (segment, speakerId) => void edits.speaker(segment.id, speakerId),
-      assignNew: setNamingFor,
+      assignNew: (segment) => setDialog({ speakerFor: segment }),
       copy: (segment) => void edits.copy(segment.text),
       flag: (segment) => void edits.flag(segment),
       play: audible ? toggle : null,
@@ -94,68 +96,55 @@ export function TranscriptView({ transcript, summary, view, onView, onEdited }: 
     [edits, audible, toggle, setActiveId, setEditingId],
   );
 
-  const tools = {
-    summary: () => summaryTools(meeting.title, summary.data?.summary ?? null, searching),
-    notes: () => notesTools(notes, searching),
-    transcript: () =>
-      transcriptTools(transcript, {
-        ...searching,
-        onUndo: undo,
-        onHistory: () => setHistoryOpen(true),
-        onEditSpeakers: () => setEditingSpeakers(true),
-      }),
-  }[view]();
+  const tools =
+    view === "transcript"
+      ? transcriptTools(transcript, {
+          ...searching,
+          onUndo: undo,
+          onHistory: () => setDialog("history"),
+          onEditSpeakers: () => setDialog("speakers"),
+        })
+      : searching;
+
+  const summarising =
+    summary.data?.state.kind === "waiting" || summary.data?.state.kind === "writing";
 
   return (
     <>
-      <div className="gutter shrink-0 overflow-hidden">
-        <div className={COLUMN}>
-          <TranscriptHeader
-            meeting={meeting}
-            tools={tools}
-            searchRef={searchInput}
-            aside={view === "transcript" && <ToCheck filter={filter} onStep={passage.stepFlagged} />}
-          />
-          <TabList label="Meeting" tabs={VIEWS} />
-        </div>
-      </div>
-      <TabPanel value="summary" className="gutter min-h-0 flex-1 overflow-y-auto outline-none">
-        <div className={`${COLUMN} pt-6`}>
-          <JobBanner meeting={meeting} />
-          <SummaryPanel meetingId={meeting.id} resource={summary} />
-        </div>
-      </TabPanel>
-      {/* Stays in the page, so that coming back finds the same place. */}
-      <TabPanel
-        value="transcript"
-        forceMount
-        hidden={view !== "transcript"}
-        className="flex min-h-0 flex-1 flex-col outline-none"
-      >
-        <div className="gutter shrink-0 overflow-hidden">
-          <div className={`${COLUMN} pt-3 pb-2`}>
-            <Banners meeting={meeting} />
-            <SpeakerStrip speakers={speakers} filter={filter} />
+      <WorkspaceHead sideBySide={sideBySide}>
+        <TranscriptHeader
+          meeting={meeting}
+          tools={tools}
+          searchRef={searchInput}
+          aside={view === "transcript" && <ToCheck filter={filter} onStep={passage.stepFlagged} />}
+        />
+        <WorkspaceTabBar summarising={summarising} sideBySide={sideBySide} />
+      </WorkspaceHead>
+      <WorkspaceBody meetingId={meeting.id} view={view} sideBySide={sideBySide}>
+        <TabPanel value="summary" className={PANEL}>
+          <div className={`${COLUMN} flex min-h-full flex-col pt-6`}>
+            <JobBanner meeting={meeting} />
+            <SummaryPanel meetingId={meeting.id} resource={summary} />
           </div>
-        </div>
-        {visible.length === 0 ? (
-          <EmptyState
-            icon={Filter}
-            title={flaggedOnly && flaggedCount === 0 ? "Nothing left to check" : "No passages match"}
-            actions={<Button onClick={filter.reset}>Show all</Button>}
-          />
-        ) : (
-          <SegmentList
+        </TabPanel>
+        {/* Stays in the page, so that coming back finds the same place. */}
+        <TabPanel
+          value="transcript"
+          forceMount
+          hidden={view !== "transcript"}
+          className="flex min-h-0 flex-1 flex-col outline-none"
+        >
+          <TranscriptPanel
             ref={list}
-            segments={visible}
-            starts={filter.starts}
+            meeting={meeting}
+            filter={filter}
             speakers={speakers}
             handlers={handlers}
             search={search}
-            showReasons={flaggedOnly}
             activeId={passage.activeId}
             editingId={passage.editingId}
             playingId={playingId}
+            markedId={markedId}
             onActive={setActiveId}
             onSave={(id, text) => {
               void edits.text(id, text);
@@ -163,29 +152,9 @@ export function TranscriptView({ transcript, summary, view, onView, onEdited }: 
             }}
             onCancel={finishEditing}
           />
-        )}
-      </TabPanel>
-      <EditSpeakers
-        speakers={speakers}
-        open={editingSpeakers}
-        onOpenChange={setEditingSpeakers}
-        onEdited={onEdited}
-      />
-      <VersionHistory
-        transcript={transcript}
-        open={historyOpen}
-        onOpenChange={setHistoryOpen}
-        onRestored={onEdited}
-      />
-      {namingFor && (
-        <NameDialog
-          title="New speaker"
-          label="Name"
-          submitLabel="Add Speaker"
-          onSubmit={async (name) => onEdited(await api.reassignToNewSpeaker(namingFor.id, name))}
-          onClose={() => setNamingFor(null)}
-        />
-      )}
+        </TabPanel>
+      </WorkspaceBody>
+      <TranscriptDialogs transcript={transcript} open={dialog} onOpen={setDialog} onEdited={onEdited} />
     </>
   );
 }

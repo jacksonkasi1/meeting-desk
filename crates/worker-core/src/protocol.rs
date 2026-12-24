@@ -38,15 +38,19 @@ pub struct Writing {
     pub material: Zeroizing<String>,
     pub grammar: Option<String>,
     pub max_tokens: u32,
+    /// Whether to send the text while it is written.
+    #[serde(default)]
+    pub live: bool,
 }
 
-impl From<&Prompt> for Writing {
-    fn from(prompt: &Prompt) -> Self {
+impl Writing {
+    pub fn new(prompt: &Prompt, live: bool) -> Self {
         Self {
             instructions: Zeroizing::new(prompt.instructions.clone()),
             material: Zeroizing::new(prompt.material.clone()),
             grammar: prompt.grammar.clone(),
             max_tokens: prompt.max_tokens,
+            live,
         }
     }
 }
@@ -98,6 +102,8 @@ pub enum Response {
     Spans(Vec<Span>),
     Turns(Vec<SpeakerTurn>),
     Embedding(Option<Vec<f32>>),
+    /// All of the text so far. More of it, or the reply, follows.
+    Partial(Zeroizing<String>),
     Text(Zeroizing<String>),
     Tokens(u32),
     Failed(AppError),

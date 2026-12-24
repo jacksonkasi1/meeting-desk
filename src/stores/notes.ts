@@ -1,18 +1,22 @@
 import { create } from "zustand";
-import { type Edited, type EditedBlock, type Picture, toEdited, toSaved, withoutPicture } from "@/lib/note-blocks";
-import { readPicture } from "@/lib/picture-file";
-import { api, toAppError } from "@/services/api";
-import { notifyError } from "@/stores/toasts";
+import { type NoteNode, toBlocks, toDoc } from "@/lib/note-blocks";
+import { toAppError } from "@/services/api";
+import { sourceOf } from "@/stores/text-sources";
 import type { AppError } from "@/types";
 
 /**
- * Notes that are open or not saved yet. This is the only place that changes
- * them, so what is here is always newer than what is saved.
+ * Texts that are open or not saved yet, by their key: My thoughts and
+ * summaries (`stores/texts.ts`). This is the only place that saves them, so
+ * what is here is always newer than what is saved.
  */
-export interface NotesDraft extends Edited {
+export interface NotesDraft {
+  blocks: NoteNode[];
   /** Counts the changes, and which of them are saved. */
   edits: number;
   saved: number;
+  saving: boolean;
+  /** Counts how often it was replaced by one from elsewhere. */
+  loads: number;
   /** Why the last save failed. It is tried again. */
   problem: AppError | null;
 }
@@ -23,123 +27,105 @@ export const useNotesStore = create<{ drafts: Record<string, NotesDraft> }>(() =
 const SAVE_AFTER_MS = 400;
 const RETRY_MS = [2000, 5000, 15_000, 30_000];
 
-/** What belongs to a meeting's notes and is not shown. */
+/** What belongs to a text and is not shown. */
 interface Work {
-  editors: number;
+  /** Who needs the notes in memory: an editor, or a change being made. */
+  holders: number;
   failures: number;
   timer?: ReturnType<typeof setTimeout>;
-  /** Saves and new pictures, one at a time, so that none overtakes another. */
+  /** Saves, one at a time, so that none overtakes another. */
   last: Promise<void>;
 }
 const works = new Map<string, Work>();
 
-function workOf(meetingId: string): Work {
-  const work = works.get(meetingId) ?? { editors: 0, failures: 0, last: Promise.resolve() };
-  works.set(meetingId, work);
+function workOf(key: string): Work {
+  const work = works.get(key) ?? { holders: 0, failures: 0, last: Promise.resolve() };
+  works.set(key, work);
   return work;
 }
 
-const without = <T>(all: Readonly<Record<string, T>>, key: string): Record<string, T> =>
-  Object.fromEntries(Object.entries(all).filter(([name]) => name !== key));
+export const draftOf = (key: string): NotesDraft | undefined =>
+  useNotesStore.getState().drafts[key];
 
-const draftOf = (meetingId: string): NotesDraft | undefined =>
-  useNotesStore.getState().drafts[meetingId];
+const put = (key: string, draft: NotesDraft) =>
+  useNotesStore.setState(({ drafts }) => ({ drafts: { ...drafts, [key]: draft } }));
 
-const put = (meetingId: string, draft: NotesDraft) =>
-  useNotesStore.setState(({ drafts }) => ({ drafts: { ...drafts, [meetingId]: draft } }));
-
-function change(meetingId: string, next: Partial<NotesDraft>): void {
-  const draft = draftOf(meetingId);
-  if (draft) put(meetingId, { ...draft, ...next });
+function change(key: string, next: Partial<NotesDraft>): void {
+  const draft = draftOf(key);
+  if (draft) put(key, { ...draft, ...next });
 }
-
-const isSaved = ({ edits, saved, pictures }: NotesDraft) =>
-  edits === saved && !Object.values(pictures).includes(null);
 
 /** Forgets notes that are closed and saved, so they do not stay in memory. */
-function tidy(meetingId: string): void {
-  const draft = draftOf(meetingId);
-  if (workOf(meetingId).editors > 0 || (draft && !isSaved(draft))) return;
-  works.delete(meetingId);
-  useNotesStore.setState(({ drafts }) => ({ drafts: without(drafts, meetingId) }));
+function tidy(key: string): void {
+  const draft = draftOf(key);
+  if (workOf(key).holders > 0 || (draft && draft.edits !== draft.saved)) return;
+  works.delete(key);
+  useNotesStore.setState(({ drafts }) => ({
+    drafts: Object.fromEntries(Object.entries(drafts).filter(([id]) => id !== key)),
+  }));
 }
 
-function saveLater(meetingId: string, delay: number): void {
-  const work = workOf(meetingId);
+function saveLater(key: string, delay: number): void {
+  const work = workOf(key);
   clearTimeout(work.timer);
-  work.timer = setTimeout(() => void saveNotes(meetingId), delay);
+  work.timer = setTimeout(() => void saveNotes(key), delay);
 }
 
-async function save(meetingId: string): Promise<void> {
-  const draft = draftOf(meetingId);
+async function save(key: string): Promise<void> {
+  const draft = draftOf(key);
   if (!draft || draft.edits === draft.saved) return;
-  const work = workOf(meetingId);
+  const work = workOf(key);
+  change(key, { saving: true });
   try {
-    await api.saveNotes(meetingId, toSaved(draft));
+    await sourceOf(key).save(toDoc(draft.blocks));
     work.failures = 0;
     // More may have been written meanwhile. That is still to be saved.
-    change(meetingId, { saved: draft.edits, problem: null });
+    change(key, { saving: false, saved: draft.edits, problem: null });
   } catch (cause) {
     const problem = toAppError(cause);
     // The meeting was deleted, and its notes with it.
-    if (problem.code === "not_found") return change(meetingId, { saved: draft.edits, problem });
-    change(meetingId, { problem });
-    saveLater(meetingId, RETRY_MS[Math.min(work.failures++, RETRY_MS.length - 1)] ?? SAVE_AFTER_MS);
+    const gone = problem.code === "not_found";
+    change(key, { saving: false, problem, ...(gone && { saved: draft.edits }) });
+    if (gone) return;
+    saveLater(key, RETRY_MS[Math.min(work.failures++, RETRY_MS.length - 1)] ?? SAVE_AFTER_MS);
   }
 }
 
-function inTurn(meetingId: string, run: () => Promise<void>): Promise<void> {
-  const work = workOf(meetingId);
-  work.last = work.last.then(run).finally(() => tidy(meetingId));
+/** Saves now what is not saved yet. */
+export function saveNotes(key: string): Promise<void> {
+  const work = workOf(key);
+  clearTimeout(work.timer);
+  work.last = work.last.then(() => save(key)).finally(() => tidy(key));
   return work.last;
 }
 
-/** Saves now what is not saved yet. */
-export function saveNotes(meetingId: string): Promise<void> {
-  clearTimeout(workOf(meetingId).timer);
-  return inTurn(meetingId, () => save(meetingId));
+/** Once a save that is under way has ended. */
+export const whenSaved = (key: string): Promise<void> => workOf(key).last;
+
+/** Shows another text instead, which is saved already. */
+export function replaceDraft(key: string, blocks: NoteNode[]): void {
+  const draft = draftOf(key);
+  if (draft) change(key, { blocks, saved: draft.edits, loads: draft.loads + 1, problem: null });
 }
 
-export function editNotes(meetingId: string, blocks: EditedBlock[]): void {
-  change(meetingId, { blocks, edits: (draftOf(meetingId)?.edits ?? 0) + 1 });
-  saveLater(meetingId, SAVE_AFTER_MS);
-}
-
-/** Fills the place that `key` keeps for a picture, or takes it away again. */
-export function addPicture(meetingId: string, key: string, file: File): Promise<void> {
-  const settle = (picture: Picture | undefined) => {
-    const draft = draftOf(meetingId);
-    if (!draft) return;
-    const pictures = picture ? { ...draft.pictures, [key]: picture } : without(draft.pictures, key);
-    const blocks = picture ? draft.blocks : (withoutPicture(draft.blocks, key)?.blocks ?? draft.blocks);
-    change(meetingId, { pictures, blocks, edits: draft.edits + 1 });
-  };
-  change(meetingId, { pictures: { ...draftOf(meetingId)?.pictures, [key]: null } });
-  return inTurn(meetingId, async () => {
-    try {
-      const added = await api.addNotePicture(meetingId, await readPicture(file));
-      settle(added.kind === "picture" ? added : undefined);
-    } catch (cause) {
-      settle(undefined);
-      notifyError(toAppError(cause));
-    }
-    await save(meetingId);
-  });
+export function editNotes(key: string, blocks: NoteNode[]): void {
+  change(key, { blocks, edits: (draftOf(key)?.edits ?? 0) + 1 });
+  saveLater(key, SAVE_AFTER_MS);
 }
 
 /** Notes that are not saved yet are shown as they were left. */
-export async function openNotes(meetingId: string): Promise<void> {
-  if (draftOf(meetingId)) return;
-  const { blocks } = await api.getNotes(meetingId);
-  if (draftOf(meetingId) || workOf(meetingId).editors === 0) return;
-  put(meetingId, { ...toEdited(blocks), edits: 0, saved: 0, problem: null });
+export async function openNotes(key: string): Promise<void> {
+  if (draftOf(key)) return;
+  const doc = await sourceOf(key).load();
+  if (draftOf(key) || workOf(key).holders === 0) return;
+  put(key, { blocks: toBlocks(doc), edits: 0, saved: 0, saving: false, loads: 0, problem: null });
 }
 
-/** While an editor shows the notes. Returns a function for when it closes. */
-export function holdNotes(meetingId: string): () => void {
-  workOf(meetingId).editors += 1;
+/** Keeps the notes in memory. Returns a function for when they are not needed any more. */
+export function holdNotes(key: string): () => void {
+  workOf(key).holders += 1;
   return () => {
-    workOf(meetingId).editors -= 1;
-    void saveNotes(meetingId);
+    workOf(key).holders -= 1;
+    void saveNotes(key);
   };
 }

@@ -94,9 +94,10 @@ impl Store {
         }));
         store.mark_lost_keys()?;
         store.remove_pending_files()?;
+        store.stop_unfinished_answers()?;
         // Tried again at the next start, and no reason to keep meetings closed.
-        if store.remove_unused_pictures().is_err() {
-            log::warn!("unused pictures could not be removed");
+        if store.remove_unused_files().is_err() {
+            log::warn!("unused pictures and files could not be removed");
         }
         Ok(store)
     }

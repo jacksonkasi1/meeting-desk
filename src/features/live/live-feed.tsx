@@ -1,6 +1,7 @@
 import { ArrowDown } from "lucide-react";
-import { memo } from "react";
-import { Button } from "@/components/ui/button";
+import { memo, type RefObject, useLayoutEffect } from "react";
+import { COLUMN } from "@/components/page";
+import { IconButton } from "@/components/ui/icon-button";
 import type { LiveLine } from "@/types";
 import { LiveLines } from "./live-lines";
 import { useFollow } from "./use-follow";
@@ -9,11 +10,17 @@ interface LiveFeedProps {
   lines: LiveLine[];
   /** Shown in place of the words until there are some. */
   waiting: string;
+  /** Exposes the scroll container so stopping can preserve scroll position. */
+  scrollerRef?: RefObject<HTMLDivElement | null>;
 }
 
 /** Memoised: the recording around it updates ten times a second. */
-export const LiveFeed = memo(function LiveFeed({ lines, waiting }: LiveFeedProps) {
+export const LiveFeed = memo(function LiveFeed({ lines, waiting, scrollerRef }: LiveFeedProps) {
   const { ref, away, onScroll, jump } = useFollow(lines);
+  useLayoutEffect(() => {
+    if (scrollerRef) scrollerRef.current = ref.current;
+  }, [scrollerRef, ref]);
+
   return (
     <div className="relative min-h-0 flex-1">
       <div
@@ -24,9 +31,9 @@ export const LiveFeed = memo(function LiveFeed({ lines, waiting }: LiveFeedProps
         aria-label="Live transcript"
         tabIndex={0}
         onScroll={onScroll}
-        className="h-full overflow-y-auto -outline-offset-2"
+        className="gutter h-full overflow-y-auto -outline-offset-2"
       >
-        <div className="flex min-h-full flex-col pt-2 pb-8">
+        <div className={`${COLUMN} flex min-h-full flex-col pt-3 pb-20`}>
           {lines.length > 0 ? (
             <LiveLines lines={lines} />
           ) : (
@@ -37,10 +44,14 @@ export const LiveFeed = memo(function LiveFeed({ lines, waiting }: LiveFeedProps
         </div>
       </div>
       {away && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
-          <Button size="sm" onClick={jump} className="pointer-events-auto shadow-pop">
-            <ArrowDown /> Jump to latest
-          </Button>
+        <div className="pointer-events-none absolute inset-x-0 bottom-20 flex justify-center">
+          <IconButton
+            label="Go to the latest"
+            onClick={jump}
+            className="pointer-events-auto size-9 rounded-full bg-raised text-ink shadow-pop hover:bg-hover"
+          >
+            <ArrowDown />
+          </IconButton>
         </div>
       )}
     </div>

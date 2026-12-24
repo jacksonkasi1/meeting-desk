@@ -2,6 +2,8 @@
 //! See docs/architecture.md for the contract and docs/security.md for the
 //! threat model.
 
+mod assistant;
+mod attachment;
 mod audio;
 mod block;
 mod crypto;
@@ -27,6 +29,7 @@ mod summaries;
 mod transcript;
 mod versions;
 
+pub use assistant::{FinishedAnswer, FoundPassage};
 pub use audio::{BlockInfo, RecoveredAudio};
 pub use jobs::JobUpdate;
 #[cfg(target_os = "macos")]
@@ -34,7 +37,7 @@ pub use keychain::KeychainStore;
 pub use library::LibraryEntry;
 pub use maintenance::Sizes;
 pub use meetings::{NewMeeting, NewTrack};
-pub use notes::{NotePicture, MAX_PICTURE_BYTES};
+pub use notes::{NotePicture, SavedNoteFile, MAX_NOTE_FILE_BYTES, MAX_PICTURE_BYTES};
 pub use secrets::{MemorySecretStore, SecretStore};
 pub use store::Store;
 pub use summaries::{SavedSummary, WaitingSummary};

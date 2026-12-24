@@ -92,6 +92,11 @@ pub(crate) fn state(message: &str) -> AppError {
     AppError::new(ErrorCode::InvalidState, message)
 }
 
+/// Somebody was quicker, and newer work is never overwritten.
+pub(crate) fn changed_since() -> AppError {
+    state("This has been changed in the meantime, so it was left as it is.")
+}
+
 pub(crate) fn corrupted(message: &str) -> AppError {
     AppError::new(ErrorCode::AudioCorrupted, message)
 }

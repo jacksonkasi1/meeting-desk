@@ -2,6 +2,35 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/vtshreeram/meeting-desk/releases).
 
+## 0.3.0 (24 December 2026)
+
+### New
+
+- **The Assistant.** Ask about one meeting or all of them, in your own words. Open it with the sparkle button beside a meeting, or from the sidebar as a full page. Answers show their sources: click one to go to that passage. It runs on your Mac with the summary model you chose.
+- **It can do things too.** "Translate the summary into Tamil", "Add this to my thoughts", "Make a folder for each project". You see every change first. **Apply**, **Reject** and **Undo** are always there. It never changes a transcript or your notes by itself. It replaces the Organise button.
+- **Ask while you record.** "What did I miss?" or "What are the pending action items?"
+- **A new recording page.** My thoughts, Transcript and Summary are tabs, the same during and after a meeting. One slim bar holds the time, Pause, Stop and the question field. The microphone is a small button that shows its sound.
+- **Speakers while you record.** On a call, the words are marked You or the others as they appear. With a speaker model, different voices get a number shortly after. These are guesses; speakers are worked out again when you stop.
+- **My thoughts** is now a real editor: headings, lists, checklists, links, pictures and attached files. Drop any of them on the page. Typing `# ` or `- ` works too.
+- **You can edit the summary.** Earlier versions are kept, and you can bring one back.
+- **Transforms.** Polish, shorten, make more professional or more casual, fix or translate your notes or summary, or only the words you selected.
+- **Smaller buttons.** Search, filters and other small actions are icons with a name and shortcut when you point at them.
+
+### Better
+
+- Every copy shows a small "Copied". Every delete asks in the same way and says what is deleted.
+- Going back to the list returns to where you were. Stopping a recording keeps your place in the text.
+- If one page fails, the rest of the app keeps working.
+- Notes you emptied stay empty, and words typed while a file is added are kept.
+- Deleting a meeting also removes what the Assistant answered from it.
+
+### Known
+
+- Answers, translations and rewritten text can be wrong, above all with a small model. Tamil and Hindi from Qwen 3.5 2B are weak: in tests it changed an amount and turned a rejection into an agreement. Check names, numbers and decisions.
+- Live words slow down while the Assistant answers during a recording. A small summary model disturbs them less.
+- When several people share one microphone, a live line can hold more than one of them.
+- Live speakers were tested with computer voices, not yet with real meetings.
+
 ## 0.2.1 (24 December 2026)
 
 ### New

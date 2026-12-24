@@ -1,61 +1,64 @@
-import { LockKeyhole } from "lucide-react";
-import { useState } from "react";
-import { EditableTitle } from "@/components/editable-title";
-import { cn } from "@/lib/cn";
-import { PHASE_LABEL } from "@/lib/labels";
+import { useRef, useState } from "react";
+import { BackToMeetings } from "@/components/back-to-meetings";
+import { EditableTitle, type TitleHandle } from "@/components/editable-title";
+import { AssistantButton } from "@/features/assistant/assistant-button";
+import { MeetingFacts } from "@/features/transcript/meeting-facts";
+import { dateTime } from "@/lib/format";
 import { api } from "@/services/api";
+import { useLibrary } from "@/stores/library";
 import { attempt } from "@/stores/toasts";
-import type { RecordingPhase, RecordingStatus } from "@/types";
+import type { RecordingStatus } from "@/types";
+import { MicControl } from "./mic-control";
+import { RecordingMenu } from "./recording-menu";
 import { RecordingNotes } from "./recording-notes";
-import { RecordingSetup } from "./recording-setup";
 
 interface RecordingHeaderProps {
   status: RecordingStatus;
-  /** One line in a fixed place, so a change of state moves nothing. */
+  /** Quiet status note when paused, falling behind, or waiting for speakers. */
   explanation: string;
 }
 
 export function RecordingHeader({ status, explanation }: RecordingHeaderProps) {
   const [changing, setChanging] = useState(false);
+  const [startedAt] = useState(() => Date.now());
+  const title = useRef<TitleHandle>(null);
+  const meeting = useLibrary((s) => s.meetings?.find((m) => m.id === status.meetingId));
+  const folderId = meeting?.folderId ?? null;
+
   return (
-    <header className="pt-10 pb-4">
-      <div className="flex items-center justify-between gap-6">
-        <EditableTitle
-          value={status.title}
-          onSave={(title) => attempt(() => api.renameMeeting(status.meetingId, title))}
-          className="flex-1"
-        />
-        <span className="flex shrink-0 items-center gap-1.5 text-caption text-muted">
-          <LockKeyhole aria-hidden className="size-3.5" /> Encrypted on this Mac
-        </span>
+    <header className="pt-4 pb-1.5">
+      <div className="flex h-9 items-center justify-between gap-3">
+        <BackToMeetings />
+        <div className="flex shrink-0 items-center gap-0.5">
+          <MicControl status={status} open={changing} onOpenChange={setChanging} />
+          <AssistantButton />
+          <RecordingMenu
+            meetingId={status.meetingId}
+            title={status.title}
+            folderId={folderId}
+            onRename={() => title.current?.edit()}
+          />
+        </div>
       </div>
-      <div className="mt-2 flex items-center gap-3 text-label text-muted">
-        <PhaseLabel phase={status.phase} />
-        <p role="status" className="min-w-0 flex-1">
-          {explanation}
-        </p>
-        <RecordingSetup status={status} open={changing} onOpenChange={setChanging} />
+      <EditableTitle
+        ref={title}
+        value={status.title}
+        onSave={(next) => attempt(() => api.renameMeeting(status.meetingId, next))}
+        className="mt-1 mb-0.5"
+      />
+      <div className="flex min-h-8 flex-wrap items-center gap-x-2 text-label text-muted">
+        <MeetingFacts
+          meeting={{ id: status.meetingId, title: status.title, folderId }}
+          facts={[dateTime(meeting?.createdAtMs ?? startedAt)]}
+        />
+        {explanation && (
+          <>
+            <span aria-hidden className="hidden text-muted/50 @xl:inline">·</span>
+            <p role="status" className="min-w-0">{explanation}</p>
+          </>
+        )}
       </div>
       <RecordingNotes status={status} onChangeMicrophone={() => setChanging(true)} />
     </header>
-  );
-}
-
-function PhaseLabel({ phase }: { phase: RecordingPhase }) {
-  const recording = phase === "recording";
-  return (
-    <span
-      role="status"
-      className={cn(
-        "flex h-7 shrink-0 items-center gap-2 rounded-full px-3 font-medium",
-        recording ? "bg-danger-soft text-danger-text" : "bg-button text-ink",
-      )}
-    >
-      <span
-        aria-hidden
-        className={cn("size-2 rounded-full", recording ? "animate-pulse bg-danger" : "bg-line-strong")}
-      />
-      {PHASE_LABEL[phase]}
-    </span>
   );
 }

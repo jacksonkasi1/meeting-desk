@@ -52,6 +52,17 @@ Meetings of 2, 4 and 8 hours were also run with generated audio and fake models,
 
 Speed, memory and accuracy of every model are in [model management](model-management.md).
 
+**Speakers while recording.** Computer voices from `tests/fixtures/make.py`, SraVaani 1.5 and the default speaker model, on a Mac busy with other work. They say little about real people.
+
+| Recording | Result |
+|---|---|
+| 6 calls between two people: headphones, loudspeakers (three strengths and delays), two similar voices, one voice on both sides | Every line on the right side. In five of them each sentence or word has its own line; where two people overlap, some words are lost |
+| The same, with a wireless speaker 0.28 s late | Right sides, but "Okay" and short answers under the echo stay in the other person's line: 16 lines for 24 sentences |
+| A call with two people on the other side, 26 sentences | 26 of 26 lines with the right person |
+| A room with four people, 12 sentences | Numbered lines were right. Three of eight lines held several people and had no number, because speaker work is skipped when the words are late |
+
+The speaker model needed about 120 MB in its own process (one sample). The extra delay of the first words was not measured: the Mac was too busy to compare.
+
 ## Not measured
 
 - A Mac Studio M5 Max, or any other Mac

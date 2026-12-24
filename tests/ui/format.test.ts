@@ -8,6 +8,7 @@ it("formats times and sizes", () => {
   expect(clock(3_845_000)).toBe("1:04:05");
   expect(duration(30_000)).toBe("30 sec");
   expect(duration(4_320_000)).toBe("1 hr 12 min");
+  expect(bytes(47)).toBe("1 KB");
   expect(bytes(3_100_000_000)).toBe("3.1 GB");
   expect(bytes(999_900_000)).toBe("1.0 GB");
 });

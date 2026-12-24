@@ -1,3 +1,4 @@
+import { notesText, toBlocks } from "@/lib/note-blocks";
 import type { Job, MeetingListItem, MeetingQuery } from "@/types";
 import { makeMeetings } from "./meetings";
 import type { Commands } from "./backend";
@@ -10,7 +11,7 @@ const jobOf = (state: State, id: string) => found(state.jobs.find((j) => j.id ==
 
 function match(state: State, id: string, text: string) {
   const segments = transcriptOf(state, id)?.segments ?? [];
-  const notes = (state.notes.get(id) ?? []).flatMap((b) => (b.kind === "text" ? [b] : []));
+  const notes = notesText(toBlocks(state.notes.get(id))).split("\n").map((line) => ({ text: line }));
   const hits = [...segments, ...notes].filter((s) => s.text.toLowerCase().includes(text));
   return { matchCount: hits.length, matchExcerpt: hits[0]?.text ?? null };
 }

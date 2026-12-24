@@ -26,11 +26,11 @@ export function SearchField({ search, ref }: { search: TranscriptSearch; ref?: R
         value={query}
         onChange={setQuery}
         onKeyDown={onKeyDown}
-        className="w-64"
+        className="w-64 min-w-28 shrink"
       />
       <IconButton
         label="Previous match"
-        hint="Previous match, Shift Return"
+        shortcut="Shift Return"
         disabled={count === 0}
         onClick={() => step(-1)}
       >
@@ -38,7 +38,7 @@ export function SearchField({ search, ref }: { search: TranscriptSearch; ref?: R
       </IconButton>
       <IconButton
         label="Next match"
-        hint="Next match, Return"
+        shortcut="Return"
         disabled={count === 0}
         onClick={() => step(1)}
       >

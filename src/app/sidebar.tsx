@@ -1,11 +1,12 @@
-import { AudioLines, CircleHelp, type LucideIcon, Settings, Sparkles } from "lucide-react";
+import { AudioLines, CircleHelp, Cpu, type LucideIcon, Settings, Sparkles } from "lucide-react";
 import { ActiveRecordingLink } from "@/app/active-recording-link";
 import { ProcessingStatus } from "@/app/processing-status";
 import { AppIcon } from "@/components/app-icon";
 import { IconButton } from "@/components/ui/icon-button";
+import { useRail } from "@/features/assistant/use-panel-space";
 import { onArrowKeys } from "@/hooks/use-arrow-keys";
 import { cn } from "@/lib/cn";
-import { useLayout } from "@/stores/layout";
+import { expandAssistant } from "@/stores/assistant";
 import { type Route, useNav } from "@/stores/nav";
 
 /** Meetings first; everything a person rarely needs sits at the bottom. */
@@ -13,7 +14,7 @@ export function Sidebar() {
   const route = useNav((s) => s.route.name);
   const go = useNav((s) => s.go);
   const open = useNav((s) => s.open);
-  const collapsed = useLayout((s) => s.collapsed);
+  const collapsed = useRail();
   const item = (to: Destination) => ({ current: SECTION[route] === to, onClick: () => go({ name: to }) });
   return (
     <aside
@@ -42,11 +43,14 @@ export function Sidebar() {
         <NavItem icon={AudioLines} {...item("meetings")}>
           Meetings
         </NavItem>
+        <NavItem icon={Sparkles} current={route === "assistant"} onClick={expandAssistant}>
+          Assistant
+        </NavItem>
         <div className="flex-1 py-4">
           <ActiveRecordingLink />
         </div>
         <ProcessingStatus />
-        <NavItem icon={Sparkles} {...item("models")}>
+        <NavItem icon={Cpu} {...item("models")}>
           AI Models
         </NavItem>
         <NavItem icon={Settings} {...item("settings")}>
@@ -68,6 +72,7 @@ const SECTION: Record<Route["name"], Destination | null> = {
   transcript: "meetings",
   queue: "meetings",
   recording: null,
+  assistant: null,
   models: "models",
   settings: "settings",
 };
@@ -80,11 +85,12 @@ interface NavItemProps {
 }
 
 function NavItem({ icon: Icon, current = false, onClick, children }: NavItemProps) {
-  const collapsed = useLayout((s) => s.collapsed);
+  const collapsed = useRail();
   if (collapsed) {
     return (
       <IconButton
         label={children}
+        side="right"
         data-nav-item
         aria-current={current ? "page" : undefined}
         onClick={onClick}
