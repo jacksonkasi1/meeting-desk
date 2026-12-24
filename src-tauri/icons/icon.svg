@@ -1,12 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="#8a33ff"/>
-    <stop offset="1" stop-color="#6200e6"/>
-  </linearGradient>
-  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#g)"/>
-  <g fill="none" stroke="#fff" stroke-linecap="round" stroke-width="52">
-    <path d="M308 430v72M410 346v156M512 270v232M614 366v136M716 430v72"/>
-    <path d="M268 610h488"/>
-    <path d="M348 610v144M676 610v144"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#8a33ff"/><stop offset="1" stop-color="#6200e6"/></linearGradient><rect width="824" height="824" x="100" y="100" fill="url(#g)" rx="186"/><g fill="none" stroke="#fff" stroke-linecap="round" stroke-width="52"><path d="M308 430v72M410 346v156M512 270v232M614 366v136M716 430v72"/><path d="M268 610h488"/><path d="M348 610v144M676 610v144"/></g></svg>
