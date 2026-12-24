@@ -1,6 +1,6 @@
 # Models
 
-How Meeting Desk finds, installs, isolates and measures its AI models. The code is in `crates/inference` (application side, Whisper, speaker separation), `crates/worker-gguf` (second speech runtime) and `crates/worker-core` (what both workers share).
+How Meeting Desk finds, installs, isolates and measures its AI models. The code is in `crates/inference` (application side, Whisper, speaker separation), `crates/worker-gguf` (second speech runtime), `crates/worker-llama` (summaries) and `crates/worker-core` (what the workers share).
 
 ## Catalogue
 
@@ -10,9 +10,9 @@ How Meeting Desk finds, installs, isolates and measures its AI models. The code 
 |---|---|
 | `id` | Permanent name, also the folder name on disk |
 | `name`, `maker`, `summary` | Shown to the user in plain words |
-| `purpose`, `runtime` | Select the adapter: `whisper.cpp`, `transcribe.cpp` or `sherpa-onnx` |
+| `purpose`, `runtime` | Select the adapter: `whisper.cpp`, `transcribe.cpp`, `sherpa-onnx` or `llama.cpp` |
 | `languages` | Codes of the languages it is offered for (see Accuracy) |
-| `memoryBytes` | Peak use measured on the test Mac plus about 15 %. Checked before every load against free memory plus an eighth of all memory, which macOS gains by compressing idle apps |
+| `memoryBytes` | Peak use measured on the test Mac plus about 15 %. For most summary models it is still an estimate, see below. Checked before every load against free memory plus an eighth of all memory, which macOS gains by compressing idle apps |
 | `speed`, `live`, `accuracy` | See below |
 | `wordTimestamps` | False when the model gives no time per word |
 | `phraseByPhrase` | True when the model leaves things out if it hears several sentences at once. SraVaani 1.5 wrote nothing of a quieter second person in 28 s windows, and all of it phrase by phrase |
@@ -33,11 +33,31 @@ How Meeting Desk finds, installs, isolates and measures its AI models. The code 
 
 Adding a runtime: implement `md_worker_core::Engine`, then add a row to `RUNTIMES` in `crates/inference/src/worker/mod.rs`. If its native libraries clash with those already linked, give it its own executable, as `md-worker-gguf` has, and use `Place::Beside`.
 
-## Two worker executables
+## Worker executables
 
-whisper.cpp and transcribe.cpp each contain a different version of ggml with the same symbol names, so one program cannot hold both. The application starts itself again with `--inference-worker` for `whisper.cpp` and `sherpa-onnx`, and starts `md-worker-gguf` for `transcribe.cpp`. That file must be in the same folder as the application's executable (`Contents/MacOS`) and signed with it. Without it those models report that a part of Meeting Desk is missing; everything else works.
+whisper.cpp, transcribe.cpp and llama.cpp each contain a different version of ggml with the same symbol names, so one program cannot hold two of them. The application starts itself again with `--inference-worker` for `whisper.cpp` and `sherpa-onnx`, and starts `md-worker-gguf` for `transcribe.cpp` and `md-worker-llama` for `llama.cpp`. These files must be in the same folder as the application's executable (`Contents/MacOS`) and signed with it. Without one its models report that a part of Meeting Desk is missing; everything else works.
 
-Building it needs CMake and a C++ compiler: `cargo build --release -p md-worker-gguf`.
+Building them needs CMake and a C++ compiler: `cargo build --release -p md-worker-gguf -p md-worker-llama`.
+
+## Summary models
+
+`md-worker-llama` runs language models in GGUF format with llama.cpp (crate `llama-cpp-2`, without its web client). It answers two requests: write a text, and count tokens.
+
+- **Format.** The chat template in the model's file is used, rendered by `minijinja`. Only marks for the two texts go through it; the texts are put in afterwards. Instructions go to the system role, or in front of the material if the model has none. A template that has no place for both is refused.
+- **Material is only material.** Words such as `<|im_end|>` in a transcript are read letter by letter and never become control tokens, so nobody can end their turn by saying one. Ordinary sentences may still influence what a model writes.
+- **Thinking is off**, through the switch of the template. If a template has none, the passage is closed before the model starts, and thoughts at the beginning of an answer are removed.
+- **Answers repeat.** Temperature 0.2 and a fixed seed. With a grammar (GBNF) every token must fit it.
+- **Nothing is cut off silently.** A prompt that does not fit together with the longest allowed answer is an error, and so is a plain answer that has not ended by then. An answer with a grammar is returned as far as it got, because its form shows that the end is missing.
+- **Context.** At most 32,768 tokens. The worker measures what a token costs, then takes what fits in an eighth of the memory while a third of it stays free for the rest of the Mac, but at least 4,096 tokens.
+- **Memory of a request** in the model is overwritten after each answer.
+
+Gemma 4 12B, Gemma 4 E4B and Qwen 3.5 9B were measured, see [benchmark results](benchmark-results.md#summaries). `memoryBytes` of the others is an estimate: the file, 1 GB, and the context (at most 3 GB). None has a `speed` or an `accuracy` yet. To measure one:
+
+```sh
+MD_MODEL=<file.gguf> cargo test --release -p md-worker-llama --test measure -- --ignored --nocapture
+```
+
+It prints load time, tokens per second for prompt and answer, peak memory and the answer. `crates/worker-llama/tests/measure.rs` lists the settings. The other tests of that crate make a model of 100 KB themselves; it writes nonsense but goes through everything else. The chat templates in `crates/worker-llama/tests/templates` are those of the listed models (Apache-2.0).
 
 ## Isolation
 
@@ -54,7 +74,7 @@ Each model runs in a child process, so a native crash or running out of memory c
 
 **Download** happens only after the user asks and network access is allowed: https only, resumable, checked for free space, and installed only when the SHA-256 matches.
 
-**Import, for computers without a connection.** Download the files listed in the catalogue on another computer, copy them over and choose the file or its folder in Settings. File names do not matter; files are recognised by SHA-256. Speaker separation needs both of its files. A Whisper model in GGML format that is not in the list is accepted and marked as unverified. Unknown GGUF files and everything else are refused. Imported files are never run as programs, but they are read by native code, which is one reason for the sandbox.
+**Import, for computers without a connection.** Download the files listed in the catalogue on another computer, copy them over and choose the file or its folder in Settings. File names do not matter; files are recognised by SHA-256. Speaker separation needs both of its files. A model that is not in the list is accepted and marked as unverified if it is a Whisper model in GGML format, a GGUF speech model of a family transcribe.cpp knows, or a GGUF language model of a family llama.cpp knows that has a chat template. The kind is read from the file (`general.architecture`), not from its name. Models split over several files, helper files such as `mmproj`, and everything else are refused. Imported files are never run as programs, but they are read by native code, which is one reason for the sandbox.
 
 Any model can be removed at any time, also the one in use and the last one. If another of the same kind is installed, it takes over. Only a model that is working on a recording or a transcript at that moment has to finish first.
 
@@ -140,7 +160,20 @@ Read at the source on 22 December 2026. This is a summary, not legal advice.
 | WeSpeaker ResNet34-LM | CC BY 4.0 | Voice prints by the WeSpeaker project, trained on VoxCeleb. Used unchanged |
 | Silero VAD 6.2.0 | MIT, Silero Team | Included in the application, with its licence in `crates/inference/assets` |
 
-The GGUF conversions are by the handy-computer project. transcribe.cpp, whisper.cpp and ggml are MIT, sherpa-onnx is Apache-2.0.
+Summary models, read at the source on 24 December 2026. None asks for an account. All are Apache-2.0, which allows commercial use.
+
+| Model | Maker | File from |
+|---|---|---|
+| Gemma 4 E2B, E4B, 12B, 26B | Google | Google |
+| Qwen 3.5 2B, 4B, 9B, 35B | Alibaba | Unsloth |
+| Ministral 3 8B, 14B | Mistral AI | Mistral AI |
+| Mistral Small 3.2 24B | Mistral AI | Unsloth |
+| Sarvam-M 24B | Sarvam AI | bartowski |
+| Granite 4.2 8B | IBM | IBM |
+
+Files from Unsloth and bartowski are unofficial conversions, pinned by SHA-256. The languages listed for a model are those its maker names; "multilingual" stands for makers that name a number only.
+
+The GGUF conversions of speech models are by the handy-computer project. transcribe.cpp, whisper.cpp, llama.cpp and ggml are MIT, sherpa-onnx is Apache-2.0.
 
 ## Limits
 
@@ -172,7 +205,7 @@ cargo test -p md-inference --test real_models -- --ignored --nocapture --test-th
 | FluidVoice | `~/Library/Caches/WhisperModels`, `~/Library/Application Support/FluidAudio/Models` and `~/Library/Application Support/FluidVoice/MeetingModels` |
 | Others | `.gguf` and `.bin` files in the snapshots of `~/.cache/huggingface/hub` |
 
-- A file as large as one in the catalogue is offered under its name. Adding it compares the checksum. Other files must have a complete GGUF header of a speech model (`gguf.rs`) or be a whole Whisper GGML file (`ggml.rs`). These count as imported and not checked by us.
+- A file as large as one in the catalogue is offered under its name. Adding it compares the checksum. Language models are offered only if they are in the catalogue. Other files must have a complete GGUF header of a speech model (`gguf.rs`) or be a whole Whisper GGML file (`ggml.rs`). These count as imported and not checked by us.
 - The model is copied, so it keeps working when the other app deletes its own. APFS shares the space of the copy.
 - It is loaded before it replaces the model in use. If that fails, the copy is removed.
 - FluidVoice's own formats are folders (`host/fluid.rs` lists the known ones). A folder counts only when its essential files are there. Its small helper models are ignored, and any other model is mentioned as working only in that app.

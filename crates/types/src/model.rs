@@ -9,6 +9,8 @@ pub enum ModelPurpose {
     SpeechToText,
     SpeakerDiarization,
     VoiceActivity,
+    /// Writes summaries and titles from a transcript.
+    Summary,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

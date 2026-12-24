@@ -1079,6 +1079,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "enumflags2"
+version = "0.7.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1027f7680c853e056ebcec683615fb6fbbc07dbaa13b4d5d9442b146ded4ecef"
+dependencies = [
+ "enumflags2_derive",
+]
+
+[[package]]
+name = "enumflags2_derive"
+version = "0.7.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "67c78a4d8fdf9953a5c9d458f9efe940fd97a0cab0941c075a813ac594733827"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "env_filter"
 version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1202,6 +1222,15 @@ name = "find-msvc-tools"
 version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
+
+[[package]]
+name = "find_cuda_helper"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f9f9e65c593dd01ac77daad909ea4ad17f0d6d1776193fc8ea766356177abdad"
+dependencies = [
+ "glob",
+]
 
 [[package]]
 name = "flate2"
@@ -2306,6 +2335,33 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
+name = "llama-cpp-2"
+version = "0.1.161"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7e5249e590eab4a5015ba35cf078a4548b941e841ef8024310c3a10b2edb7179"
+dependencies = [
+ "enumflags2",
+ "llama-cpp-sys-2",
+ "thiserror 2.0.21",
+ "tracing",
+ "tracing-core",
+]
+
+[[package]]
+name = "llama-cpp-sys-2"
+version = "0.1.161"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e9bea77fde41bbc15a278891cd5edd2ba07c5260d162614b41080ba1f100b39b"
+dependencies = [
+ "bindgen",
+ "cc",
+ "cmake",
+ "find_cuda_helper",
+ "glob",
+ "walkdir",
+]
+
+[[package]]
 name = "lock_api"
 version = "0.4.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2348,7 +2404,7 @@ dependencies = [
 
 [[package]]
 name = "md-audio"
-version = "0.1.7"
+version = "0.2.0"
 dependencies = [
  "block2",
  "handy-cpal",
@@ -2368,7 +2424,7 @@ dependencies = [
 
 [[package]]
 name = "md-engine"
-version = "0.1.7"
+version = "0.2.0"
 dependencies = [
  "libc",
  "log",
@@ -2376,6 +2432,7 @@ dependencies = [
  "md-inference",
  "md-store",
  "md-types",
+ "rusqlite",
  "serde",
  "serde_json",
  "tempfile",
@@ -2385,7 +2442,7 @@ dependencies = [
 
 [[package]]
 name = "md-inference"
-version = "0.1.7"
+version = "0.2.0"
 dependencies = [
  "libc",
  "log",
@@ -2403,7 +2460,7 @@ dependencies = [
 
 [[package]]
 name = "md-store"
-version = "0.1.7"
+version = "0.2.0"
 dependencies = [
  "aes-gcm",
  "getrandom 0.3.4",
@@ -2422,7 +2479,7 @@ dependencies = [
 
 [[package]]
 name = "md-types"
-version = "0.1.7"
+version = "0.2.0"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -2432,7 +2489,7 @@ dependencies = [
 
 [[package]]
 name = "md-worker-core"
-version = "0.1.7"
+version = "0.2.0"
 dependencies = [
  "libc",
  "md-types",
@@ -2443,7 +2500,7 @@ dependencies = [
 
 [[package]]
 name = "md-worker-fluid"
-version = "0.1.7"
+version = "0.2.0"
 dependencies = [
  "md-types",
  "md-worker-core",
@@ -2454,7 +2511,7 @@ dependencies = [
 
 [[package]]
 name = "md-worker-gguf"
-version = "0.1.7"
+version = "0.2.0"
 dependencies = [
  "md-types",
  "md-worker-core",
@@ -2464,9 +2521,25 @@ dependencies = [
 ]
 
 [[package]]
-name = "meeting-desk"
-version = "0.1.7"
+name = "md-worker-llama"
+version = "0.2.0"
 dependencies = [
+ "libc",
+ "llama-cpp-2",
+ "md-inference",
+ "md-types",
+ "md-worker-core",
+ "minijinja",
+ "minijinja-contrib",
+ "tempfile",
+ "zeroize",
+]
+
+[[package]]
+name = "meeting-desk"
+version = "0.2.0"
+dependencies = [
+ "base64 0.23.1",
  "block2",
  "env_logger",
  "libc",
@@ -2485,6 +2558,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-autostart",
  "tauri-plugin-dialog",
+ "tempfile",
  "zeroize",
 ]
 
@@ -2508,6 +2582,21 @@ name = "mime"
 version = "0.3.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d5848f5a9e8117cf94f2f90faac24a87ff81600ff8628c1e3deaab572e76bfa1"
+
+[[package]]
+name = "minijinja"
+version = "3.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "509eeb2603a84eccabb4d75f6ec8ba23b46bbf441aaeb863d6b83a5887fd51e4"
+
+[[package]]
+name = "minijinja-contrib"
+version = "3.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "64b62a39daf92d02b89f7888ab57f08d15d22dab862e5c95353253f91e9344f0"
+dependencies = [
+ "minijinja",
+]
 
 [[package]]
 name = "minimal-lexical"
@@ -4966,7 +5055,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9261c4c33832b1ab2d4467efefbcb48b616461db0bc85dbbb398ef8058d71e77"
 dependencies = [
  "pin-project-lite",
+ "tracing-attributes",
  "tracing-core",
+]
+
+[[package]]
+name = "tracing-attributes"
+version = "0.1.32"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a1bf18edb3c3149ac77584ae2b04ad490ff938f9acf35a61296cf105509fef64"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -4974,6 +5075,9 @@ name = "tracing-core"
 version = "0.1.37"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
+dependencies = [
+ "valuable",
+]
 
 [[package]]
 name = "transcribe-cpp"
@@ -5219,6 +5323,12 @@ dependencies = [
  "serde_core",
  "wasm-bindgen",
 ]
+
+[[package]]
+name = "valuable"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
 
 [[package]]
 name = "vcpkg"
@@ -6040,6 +6150,7 @@ version = "1.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
 dependencies = [
+ "serde",
  "zeroize_derive",
 ]
 

@@ -47,6 +47,9 @@
   --mark-current: #f7c03e;
   --mark-ink: #1b2021;
 
+  --picture-height: 320px; /* tallest picture among the notes */
+  --picture-height-large: 70vh; /* and on its own */
+
   --scrim: rgb(20 26 27 / 0.32);
   --shadow-card: 0 0 0 1px rgb(0 0 0 / 0.05), 0 1px 2px rgb(0 0 0 / 0.04);
   --shadow-pop: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 8px 28px rgb(0 0 0 / 0.14);

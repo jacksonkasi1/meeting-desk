@@ -1,4 +1,9 @@
-import { defaultRangeExtractor, type Range as VisibleRange, useVirtualizer } from "@tanstack/react-virtual";
+import {
+  defaultRangeExtractor,
+  measureElement,
+  type Range as VisibleRange,
+  useVirtualizer,
+} from "@tanstack/react-virtual";
 import { type Ref, useCallback, useImperativeHandle, useRef } from "react";
 import type { Segment } from "@/types";
 
@@ -45,6 +50,10 @@ export function useVirtualRows({ ref, segments, starts, activeId, onActive }: Vi
     estimateSize: (index) => (starts.has(segments[index]?.id ?? "") ? WITH_NAME : WITHOUT_NAME),
     getItemKey: (index) => segments[index]?.id ?? index,
     overscan: 8,
+    // Rows have no height while the summary is showing; what was known counts.
+    measureElement: (row, entry, instance) =>
+      measureElement(row, entry, instance) ||
+      (instance.measurementsCache[instance.indexFromElement(row)]?.size ?? WITHOUT_NAME),
     rangeExtractor,
   });
 

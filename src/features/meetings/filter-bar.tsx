@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { SearchInput } from "@/components/ui/search-input";
+import { OrganiseButton } from "@/features/organise/organise-button";
 import { useSearchRequest } from "@/hooks/use-search-request";
 import { FilterMenu } from "./filter-menu";
 import { useFilters } from "./filters";
@@ -25,6 +26,7 @@ export function FilterBar() {
         className="flex-1"
       />
       <FilterMenu />
+      <OrganiseButton />
     </div>
   );
 }

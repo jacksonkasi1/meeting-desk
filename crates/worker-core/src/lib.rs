@@ -7,6 +7,7 @@ pub mod gguf;
 pub mod language;
 pub mod protocol;
 pub mod sandbox;
+pub mod wiped;
 
 use md_types::{AppError, Result};
 use protocol::{read_frame, write_frame, Envelope, Frame, LoadSpec, Request, Response, Task};
@@ -26,6 +27,10 @@ pub trait Engine {
     /// Weights used straight from the file, which the system does not count as
     /// memory of the process.
     fn mapped_bytes(&self) -> u64 {
+        0
+    }
+    /// Of a language model: what a prompt and its answer may have together.
+    fn context_tokens(&self) -> u32 {
         0
     }
 }
@@ -109,9 +114,12 @@ fn answer(
             sandbox::enter(&spec.dir, hooks.core_ml)?;
             let loaded = (hooks.load)(&spec)?;
             sandbox::seal()?;
-            let gpu = loaded.gpu();
+            let answer = Response::Loaded {
+                gpu: loaded.gpu(),
+                context_tokens: loaded.context_tokens(),
+            };
             *slot = Some(loaded);
-            Ok(Response::Loaded { gpu })
+            Ok(answer)
         }
         (Request::Warm, None) => {
             (hooks.warm_gpu)();
@@ -191,8 +199,16 @@ fn exit(code: i32) -> ! {
     unsafe { libc::_exit(code) }
 }
 
-#[cfg(target_os = "macos")]
 fn peak_footprint() -> u64 {
+    usage().map_or(0, |u| u.ri_lifetime_max_phys_footprint)
+}
+
+/// Memory of this process now, that of the GPU included. 0 when unknown.
+pub fn footprint() -> u64 {
+    usage().map_or(0, |u| u.ri_phys_footprint)
+}
+
+fn usage() -> Option<libc::rusage_info_v4> {
     // SAFETY: the kernel fills a zeroed struct of the matching flavour.
     unsafe {
         let mut info: libc::rusage_info_v4 = std::mem::zeroed();
@@ -201,17 +217,8 @@ fn peak_footprint() -> u64 {
             libc::RUSAGE_INFO_V4,
             (&mut info as *mut libc::rusage_info_v4).cast(),
         );
-        if ok == 0 {
-            info.ri_lifetime_max_phys_footprint
-        } else {
-            0
-        }
+        (ok == 0).then_some(info)
     }
-}
-
-#[cfg(not(target_os = "macos"))]
-fn peak_footprint() -> u64 {
-    0
 }
 
 /// The process outlives a request, so text and voice prints are cleared.

@@ -7,12 +7,14 @@ export type SettingsTab = "general" | "recording" | "privacy";
 export type Route =
   | { name: "meetings" }
   | { name: "recording" }
-  | { name: "transcript"; id: string }
+  /** `find` is what a person searched for when they chose it. */
+  | { name: "transcript"; id: string; find?: string }
   | { name: "queue" }
-  | { name: "models" }
+  /** `show` scrolls to the models that write summaries. */
+  | { name: "models"; show?: "summaries" }
   | { name: "settings"; tab?: SettingsTab };
 
-export type AppDialog = "import" | "help" | null;
+export type AppDialog = "help" | null;
 
 interface NavState {
   route: Route;
@@ -46,38 +48,4 @@ export function startRecording(): void {
   if (useRecording.getState().status) return;
   // Permission can take a while. Nothing starts behind another screen's back.
   void useStarting.getState().begin(() => useNav.getState().route.name === "recording");
-}
-
-const SETTINGS_TABS: string[] = ["general", "recording", "privacy"];
-
-/** Handles the string routes sent by the menu bar. Unknown routes are ignored. */
-export function openRoute(path: string): void {
-  const { open } = useNav.getState();
-  const [name = "", detail] = path.replace(/^[#/]+/, "").split("/");
-  switch (name) {
-    case "meetings":
-    case "queue":
-    case "models":
-    case "recording":
-      go({ name });
-      break;
-    case "settings":
-      go(
-        detail && SETTINGS_TABS.includes(detail)
-          ? { name, tab: detail as SettingsTab }
-          : { name },
-      );
-      break;
-    case "meeting":
-    case "transcript":
-      if (detail) go({ name: "transcript", id: detail });
-      break;
-    case "record":
-      startRecording();
-      break;
-    case "import":
-    case "help":
-      open(name);
-      break;
-  }
 }

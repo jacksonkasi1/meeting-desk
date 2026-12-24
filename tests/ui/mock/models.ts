@@ -84,6 +84,20 @@ export const makeModels = (): ModelInfo[] => [
     active: true,
     descriptor: { version: "3.0", maker: "Pyannote and WeSpeaker", license: "MIT, CC BY 4.0", recommended: true, summary: "Works out who is speaking, in any language." },
   }),
+  // Sizes are invented too.
+  model("gemma-4-4b", "Gemma 4 4B", "summary", { kind: "notInstalled" }, 2.9 * GB, 4 * GIB, {
+    descriptor: { version: "4b", maker: "Google", runtime: "llama.cpp", license: "Apache 2.0", recommended: true, summary: "Small and quick, for Macs with less memory." },
+  }),
+  model("qwen-4-32b", "Qwen 4 32B", "summary", { kind: "notInstalled" }, 19.8 * GB, 24 * GIB, {
+    descriptor: { version: "32b", maker: "Alibaba", runtime: "llama.cpp", license: "Apache 2.0", summary: "The most careful writer, for Macs with a lot of memory." },
+  }),
+  model("ministral-8b", "Ministral 8B", "summary", { kind: "installed" }, 5.2 * GB, 7 * GIB, {
+    descriptor: { version: "8b", maker: "Mistral", runtime: "llama.cpp", license: "Apache 2.0", summary: "Short, plain summaries, mostly for European languages." },
+  }),
+  model("gemma-4-12b", "Gemma 4 12B", "summary", { kind: "installed" }, 7.6 * GB, 10 * GIB, {
+    active: true,
+    descriptor: { version: "12b", maker: "Google", runtime: "llama.cpp", license: "Apache 2.0", recommended: true, summary: "Writes well in English, Hindi and Tamil." },
+  }),
   model("silero-vad", "Silero VAD", "voice_activity", { kind: "installed" }, 0.002 * GB, 0.05 * GIB, {
     active: true,
     descriptor: { bundled: true },
@@ -100,6 +114,9 @@ export const makeSettings = (): Settings => ({
   computerSound: true,
   speechModel: "whisper-large-v3",
   speakerModel: "pyannote-segmentation-3.0-wespeaker",
+  summaryModel: "gemma-4-12b",
+  autoSummary: true,
+  autoTitle: true,
   hardwareAcceleration: true,
   idleUnloadSeconds: 60,
   processWhileRecording: true,

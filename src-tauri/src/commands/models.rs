@@ -108,7 +108,8 @@ pub async fn use_local_model(app: AppHandle, id: String) -> Result<ModelInfo> {
 }
 
 /// The new model must load successfully before it replaces the current one,
-/// so a failure leaves the working configuration in place.
+/// so a failure leaves the working configuration in place. A summary model is
+/// loaded only when nothing more urgent needs the memory.
 fn activate(app: &AppHandle, id: &str) -> Result<()> {
     let state = app.state::<App>();
     let store = &state.engine.store;
@@ -118,14 +119,25 @@ fn activate(app: &AppHandle, id: &str) -> Result<()> {
         .into_iter()
         .find(|m| m.descriptor.id == id)
         .ok_or_else(|| AppError::new(ErrorCode::ModelMissing, "This model is not installed."))?;
-    state.models.validate_activation(id)?;
-    let mut settings = store.settings()?;
-    match info.descriptor.purpose {
-        ModelPurpose::SpeechToText => settings.speech_model = id.into(),
-        ModelPurpose::SpeakerDiarization => settings.speaker_model = id.into(),
-        ModelPurpose::VoiceActivity => return Ok(()),
+    let save = || {
+        let mut settings = store.settings()?;
+        match info.descriptor.purpose {
+            ModelPurpose::SpeechToText => settings.speech_model = id.into(),
+            ModelPurpose::SpeakerDiarization => settings.speaker_model = id.into(),
+            ModelPurpose::Summary => settings.summary_model = id.into(),
+            // There is only one, so there is nothing to choose.
+            ModelPurpose::VoiceActivity => return Ok(()),
+        }
+        store.save_settings(&settings)
+    };
+    if info.descriptor.purpose == ModelPurpose::Summary {
+        state.models.verify(id)?;
+        state.engine.try_summary_model(id, save)?;
+    } else {
+        state.models.validate_activation(id)?;
+        save()?;
     }
-    store.save_settings(&settings)?;
+    state.engine.settings_changed();
     changed(app);
     let _ = app.emit("settings-changed", ());
     Ok(())
@@ -170,6 +182,8 @@ pub async fn remove_model(app: AppHandle, id: String) -> Result<()> {
                 Some(&mut settings.speech_model)
             } else if settings.speaker_model == id {
                 Some(&mut settings.speaker_model)
+            } else if settings.summary_model == id {
+                Some(&mut settings.summary_model)
             } else {
                 None
             };

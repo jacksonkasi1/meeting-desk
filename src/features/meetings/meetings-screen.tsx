@@ -1,15 +1,18 @@
 import { FileUp, Folder, Mic, SearchX } from "lucide-react";
-import { Tabs as Radix } from "radix-ui";
 import { useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { Page } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { ErrorNote } from "@/components/ui/note";
+import { TabList, TabPanel, TabsRoot } from "@/components/ui/tabs";
 import { FolderHeading } from "@/features/folders/folder-heading";
 import { FolderList } from "@/features/folders/folder-list";
+import { ImportGroup } from "@/features/import/import-group";
+import { chooseAudio } from "@/features/import/receive";
 import { useDebounced } from "@/hooks/use-debounced";
 import { useFolder } from "@/stores/folders";
-import { startRecording, useNav } from "@/stores/nav";
+import { useImports } from "@/stores/imports";
+import { startRecording } from "@/stores/nav";
 import { useRecording } from "@/stores/recording";
 import { FilterBar } from "./filter-bar";
 import { isFiltered, type MeetingsTab, useFilters } from "./filters";
@@ -20,6 +23,11 @@ import { useMeetings } from "./use-meetings";
 /** Long enough that crossing the list does not flicker through every meeting. */
 const POINT_MS = 120;
 
+const TABS: { id: MeetingsTab; label: string }[] = [
+  { id: "all", label: "All meetings" },
+  { id: "folders", label: "Folders" },
+];
+
 export function MeetingsScreen() {
   const { data, error, reload } = useMeetings();
   const { tab, folderId, text, show } = useFilters();
@@ -28,8 +36,13 @@ export function MeetingsScreen() {
   const [pointed, setPointed] = useState<string | null>(null);
   const settled = useDebounced(pointed, POINT_MS);
 
-  const items = data?.items ?? [];
-  const empty = data?.everything === true && items.length === 0;
+  const files = useImports((s) => s.files);
+  const found = data?.items ?? [];
+  // A file on its way is shown above. A search or a folder shows all it finds.
+  const items = data?.everything
+    ? found.filter(({ meeting }) => !files.some((f) => f.state === "added" && f.meeting?.id === meeting.id))
+    : found;
+  const empty = data?.everything === true && found.length === 0 && files.length === 0;
   const shown = items.find((item) => item.meeting.id === settled) ?? items[0];
   const selectedId = choosing ? null : (shown?.meeting.id ?? null);
 
@@ -42,7 +55,7 @@ export function MeetingsScreen() {
         onPoint={setPointed}
       />
     ) : (
-      data && <NothingHere />
+      data && !(data.everything && files.length > 0) && <NothingHere />
     );
 
   const foldersContent = folder ? (
@@ -70,7 +83,7 @@ export function MeetingsScreen() {
 
   return (
     <div className="@container flex h-full">
-      <Radix.Root
+      <TabsRoot
         value={tab}
         onValueChange={(next) => show(next as MeetingsTab)}
         className="min-w-0 flex-1"
@@ -81,22 +94,7 @@ export function MeetingsScreen() {
           header={
             <>
               <FilterBar />
-              <Radix.List aria-label="Meetings" className="flex gap-5 border-b border-line">
-                {(
-                  [
-                    ["all", "All meetings"],
-                    ["folders", "Folders"],
-                  ] as const
-                ).map(([id, label]) => (
-                  <Radix.Trigger
-                    key={id}
-                    value={id}
-                    className="-mb-px h-9 border-b-2 border-transparent text-label font-medium text-muted transition-colors hover:text-ink data-[state=active]:border-ink data-[state=active]:text-ink"
-                  >
-                    {label}
-                  </Radix.Trigger>
-                ))}
-              </Radix.List>
+              <TabList label="Meetings" tabs={TABS} />
             </>
           }
         >
@@ -108,15 +106,16 @@ export function MeetingsScreen() {
             />
           )}
           <div className="pt-4">
-            <Radix.Content value="all" className="outline-none">
+            <ImportGroup />
+            <TabPanel value="all" className="outline-none">
               {list}
-            </Radix.Content>
-            <Radix.Content value="folders" className="outline-none">
+            </TabPanel>
+            <TabPanel value="folders" className="outline-none">
               {foldersContent}
-            </Radix.Content>
+            </TabPanel>
           </div>
         </Page>
-      </Radix.Root>
+      </TabsRoot>
       <OverviewPanel meeting={choosing ? undefined : shown?.meeting} />
     </div>
   );
@@ -144,11 +143,10 @@ function NothingHere() {
 }
 
 function Actions() {
-  const open = useNav((s) => s.open);
   const recording = useRecording((s) => s.status !== null);
   return (
     <>
-      <Button size="sm" onClick={() => open("import")}>
+      <Button size="sm" onClick={() => void chooseAudio()}>
         <FileUp /> Import Audio
       </Button>
       <Button size="sm" variant="primary" onClick={startRecording}>

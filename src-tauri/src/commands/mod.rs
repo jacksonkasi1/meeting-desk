@@ -4,8 +4,10 @@
 mod folders;
 mod meetings;
 mod models;
+mod notes;
 mod recording;
 mod settings;
+mod summaries;
 mod transcript;
 
 use md_types::{AppError, Result};
@@ -61,6 +63,17 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         transcript::restore_transcript_version,
         transcript::play_segment,
         transcript::stop_playback,
+        summaries::get_summary,
+        summaries::summarize_meeting,
+        summaries::cancel_summary,
+        summaries::plan_library,
+        summaries::cancel_library_plan,
+        summaries::apply_library_plan,
+        notes::get_notes,
+        notes::save_notes,
+        notes::add_note_picture,
+        notes::note_picture,
+        notes::open_link,
         models::list_models,
         models::download_model,
         models::cancel_download,

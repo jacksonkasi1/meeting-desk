@@ -3,6 +3,8 @@
 mod commands;
 #[cfg(feature = "dev-harness")]
 mod driver;
+mod drops;
+mod links;
 mod platform;
 mod state;
 mod tray;
@@ -42,8 +44,8 @@ fn main() {
             driver::start(app.handle());
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
+        .on_window_event(|window, event| match event {
+            WindowEvent::CloseRequested { api, .. } => {
                 let app = window.app_handle();
                 // Closing the window never ends a recording.
                 api.prevent_close();
@@ -53,6 +55,8 @@ fn main() {
                     tray::request_quit(app);
                 }
             }
+            WindowEvent::DragDrop(event) => drops::handle(window.app_handle(), event),
+            _ => {}
         })
         .invoke_handler(commands::handler())
         .build(tauri::generate_context!());

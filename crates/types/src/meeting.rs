@@ -86,7 +86,7 @@ pub struct MeetingQuery {
 pub struct MeetingListItem {
     pub meeting: Meeting,
     pub job: Option<Job>,
-    /// Transcript segments matching the query text.
+    /// Transcript segments and pieces of the notes matching the query text.
     pub match_count: u32,
     pub match_excerpt: Option<String>,
 }

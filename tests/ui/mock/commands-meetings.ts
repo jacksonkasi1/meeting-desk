@@ -1,4 +1,5 @@
 import type { Job, MeetingListItem, MeetingQuery } from "@/types";
+import { makeMeetings } from "./meetings";
 import type { Commands } from "./backend";
 import { bus } from "./bus";
 import { fail, found } from "./fail";
@@ -9,7 +10,8 @@ const jobOf = (state: State, id: string) => found(state.jobs.find((j) => j.id ==
 
 function match(state: State, id: string, text: string) {
   const segments = transcriptOf(state, id)?.segments ?? [];
-  const hits = segments.filter((s) => s.text.toLowerCase().includes(text));
+  const notes = (state.notes.get(id) ?? []).flatMap((b) => (b.kind === "text" ? [b] : []));
+  const hits = [...segments, ...notes].filter((s) => s.text.toLowerCase().includes(text));
   return { matchCount: hits.length, matchExcerpt: hits[0]?.text ?? null };
 }
 
@@ -80,10 +82,12 @@ export const meetingCommands: Commands = {
   import_audio: (state, { path }) => {
     const id = `m-import-${state.meetings.length}`;
     state.meetings.push({
-      ...(state.meetings[0] ?? fail("internal", "Nothing to copy.")),
+      ...(makeMeetings()[0] ?? fail("internal", "Nothing to copy.")),
       id,
       title: String(path).split("/").pop()?.replace(/\.\w+$/, "") ?? id,
       origin: "imported",
+      status: "queued",
+      folderId: null,
       createdAtMs: Date.now(),
       speakerCount: 0,
     });

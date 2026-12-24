@@ -10,11 +10,19 @@ interface EditableTitleProps {
 /** A heading that becomes a field when clicked. Enter saves, Escape cancels. */
 export function EditableTitle({ value, onSave, className }: EditableTitleProps) {
   const [draft, setDraft] = useState<string | null>(null);
+  // The title can change meanwhile. Leaving the field untouched must not put
+  // the old one back.
+  const [before, setBefore] = useState(value);
+
+  const start = () => {
+    setBefore(value);
+    setDraft(value);
+  };
 
   const finish = (save: boolean) => {
     const next = draft?.trim();
     setDraft(null);
-    if (save && next && next !== value) void onSave(next);
+    if (save && next && next !== before) void onSave(next);
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -48,7 +56,7 @@ export function EditableTitle({ value, onSave, className }: EditableTitleProps) 
               type="button"
               title="Rename"
               aria-label={`${value}. Rename`}
-              onClick={() => setDraft(value)}
+              onClick={start}
               className={cn(
                 box,
                 "max-w-full cursor-text truncate border-transparent text-left hover:bg-hover focus-visible:border-focus focus-visible:ring-2 focus-visible:ring-focus/20 focus-visible:outline-none",

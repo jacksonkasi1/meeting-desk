@@ -110,19 +110,3 @@ it("renames a meeting", async () => {
   await user.type(screen.getByLabelText("Title"), "Outage review{Enter}");
   expect(await screen.findByRole("button", { name: "Outage review" })).toBeVisible();
 });
-
-it("imports the chosen files with one language, and retries only what failed", async () => {
-  const user = await renderApp();
-  await user.click(await screen.findByRole("button", { name: "Import Audio" }));
-  expect(await screen.findByText("site-visit.m4a")).toBeVisible();
-  backend.failNext("import_audio", { code: "audio_corrupted", message: "The file can't be read.", action: null });
-  await user.click(button("Import 2 files"));
-  expect(await screen.findByRole("alert")).toHaveTextContent("site-visit.m4a: The file can't be read.");
-  await user.click(button("Try again"));
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(backend.called("import_audio").map((a) => String(a.path).split("/").pop())).toEqual([
-    "site-visit.m4a",
-    "follow-up.wav",
-    "site-visit.m4a",
-  ]);
-});

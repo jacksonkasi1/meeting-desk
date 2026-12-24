@@ -32,7 +32,7 @@ export function TranscriptRetention({ days, onChange }: TranscriptRetentionProps
   return (
     <Row
       title="Delete transcripts"
-      description="Permanently deletes the whole meeting, with any recording that is left."
+      description="Permanently deletes the whole meeting, with any recording that is left and your notes."
     >
       <Select
         label="Delete transcripts"
@@ -48,7 +48,7 @@ export function TranscriptRetention({ days, onChange }: TranscriptRetentionProps
           onConfirm={async () => onChange(asking)}
           onClose={() => setAsking(null)}
         >
-          <p>Meetings already older than this are deleted too. You can't undo this.</p>
+          <p>Meetings already older than this are deleted too, with your notes. You can't undo this.</p>
         </Confirm>
       )}
     </Row>

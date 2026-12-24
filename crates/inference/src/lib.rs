@@ -1,8 +1,9 @@
 //! Model catalogue, installation and isolated local inference.
 //!
 //! The host half ([`ModelManager`]) runs in the application. Models run in a
-//! child process, started from the same executable ([`worker_main`]) or from
-//! `md-worker-gguf` beside it, which has no network and cannot write files. See docs/model-management.md.
+//! child process, started from the same executable ([`worker_main`]) or from one
+//! of the `md-worker-` programs beside it, which has no network and cannot
+//! write files. See docs/model-management.md.
 
 mod catalogue;
 mod host;

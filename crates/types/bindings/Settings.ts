@@ -20,7 +20,15 @@ sources: Array<TrackSource>,
 /**
  * Also record what the Mac plays: the other people on a call.
  */
-computerSound: boolean, speechModel: string, speakerModel: string, hardwareAcceleration: boolean, 
+computerSound: boolean, speechModel: string, speakerModel: string, summaryModel: string, 
+/**
+ * Summarise each meeting once its transcript is ready.
+ */
+autoSummary: boolean, 
+/**
+ * Name meetings after what was said. A title a person typed always stays.
+ */
+autoTitle: boolean, hardwareAcceleration: boolean, 
 /**
  * Seconds an idle model stays loaded.
  */

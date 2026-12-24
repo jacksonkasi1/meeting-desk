@@ -44,6 +44,14 @@ fn no_file_holds_plaintext() {
     f.store
         .edit_segment(&id, &format!("{MARKER} edited"))
         .unwrap();
+    f.store
+        .save_notes(
+            &m.id,
+            &[NoteBlock::Text {
+                text: MARKER.into(),
+            }],
+        )
+        .unwrap();
     let job = f.store.enqueue(&m.id).unwrap();
     f.store
         .save_checkpoint(&job.id, "stt", "0", MARKER.as_bytes())

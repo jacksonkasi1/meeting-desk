@@ -1,0 +1,181 @@
+//! Summaries, and which of them still have to be written.
+
+use crate::db::{json, to_json};
+use crate::error::R;
+use crate::meetings::{self, clean_name, set_title, TitleSource};
+use crate::transcript::{load_segments, load_speakers};
+use crate::Store;
+use md_types::{AppError, MeetingSummary, Result, Summary, SummaryState, Transcript};
+use rusqlite::types::ValueRef;
+use rusqlite::{Connection, OptionalExtension};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WaitingSummary {
+    pub meeting_id: String,
+    /// A person asked for it, so they are told when it cannot be written.
+    pub asked: bool,
+}
+
+/// What became of a summary that was written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SavedSummary {
+    /// Nobody wants it any more.
+    Dropped,
+    /// At least one of the summary and the title.
+    Kept { titled: bool },
+}
+
+/// Leaves waiting. An earlier summary stays.
+fn settle(db: &Connection, meeting_id: &str, error: Option<&AppError>) -> R<()> {
+    let state = if error.is_some() { "failed" } else { "idle" };
+    db.execute(
+        "UPDATE summaries SET state = ?2, error = ?3 WHERE meeting_id = ?1 AND state = 'waiting'",
+        (meeting_id, state, error.map(to_json).transpose()?),
+    )?;
+    Ok(())
+}
+
+/// Whether the words and names are still those that were summarised.
+fn unchanged(db: &Connection, read: &Transcript) -> R<bool> {
+    let id = &read.meeting.id;
+    let speakers = load_speakers(db, id)?;
+    let segments = load_segments(db, id)?;
+    Ok(speakers.len() == read.speakers.len()
+        && segments.len() == read.segments.len()
+        && speakers
+            .iter()
+            .zip(&read.speakers)
+            .all(|(a, b)| (&a.id, &a.name) == (&b.id, &b.name))
+        && segments
+            .iter()
+            .zip(&read.segments)
+            .all(|(a, b)| (&a.text, &a.speaker_id) == (&b.text, &b.speaker_id)))
+}
+
+impl Store {
+    pub fn summary(&self, meeting_id: &str) -> Result<MeetingSummary> {
+        self.0.read(|db| {
+            meetings::load(db, meeting_id)?;
+            let row = db
+                .prepare_cached(
+                    "SELECT state, error, content, outdated FROM summaries WHERE meeting_id = ?1",
+                )?
+                .query_row([meeting_id], |r| {
+                    let state = match r.get_ref(0)?.as_str()? {
+                        "waiting" => SummaryState::Waiting,
+                        "failed" => SummaryState::Failed { error: json(r, 1)? },
+                        _ => SummaryState::Idle,
+                    };
+                    let summary = match r.get_ref(2)? {
+                        ValueRef::Null => None,
+                        _ => Some(Summary {
+                            outdated: r.get(3)?,
+                            ..json(r, 2)?
+                        }),
+                    };
+                    Ok((state, summary))
+                })
+                .optional()?;
+            let (state, summary) = row.unwrap_or((SummaryState::Idle, None));
+            Ok(MeetingSummary {
+                meeting_id: meeting_id.to_owned(),
+                state,
+                summary,
+            })
+        })
+    }
+
+    /// Adds a meeting to those waiting for a summary. One that waits already
+    /// keeps its place.
+    pub fn queue_summary(&self, meeting_id: &str, asked: bool) -> Result<()> {
+        self.0.write(|tx| {
+            meetings::load(tx, meeting_id)?;
+            tx.execute(
+                "INSERT INTO summaries (meeting_id, state, asked, position)
+                 VALUES (?1, 'waiting', ?2, (SELECT coalesce(max(position), 0) + 1 FROM summaries))
+                 ON CONFLICT (meeting_id) DO UPDATE SET
+                     asked = excluded.asked OR (state = 'waiting' AND asked),
+                     position = iif(state = 'waiting', position, excluded.position),
+                     state = 'waiting', error = NULL",
+                (meeting_id, asked),
+            )?;
+            Ok(())
+        })
+    }
+
+    /// What is known now about a meeting that still waits. A person may have
+    /// asked for its summary since it was chosen, or given it up.
+    pub fn waiting_summary(&self, meeting_id: &str) -> Result<Option<WaitingSummary>> {
+        self.0.read(|db| {
+            Ok(db
+                .prepare_cached(
+                    "SELECT asked FROM summaries WHERE meeting_id = ?1 AND state = 'waiting'",
+                )?
+                .query_row([meeting_id], |r| {
+                    Ok(WaitingSummary {
+                        meeting_id: meeting_id.to_owned(),
+                        asked: r.get(0)?,
+                    })
+                })
+                .optional()?)
+        })
+    }
+
+    /// The next one to write. Those a person asked for come first.
+    pub fn next_summary(&self) -> Result<Option<WaitingSummary>> {
+        self.0.read(|db| {
+            Ok(db
+                .prepare_cached(
+                    "SELECT meeting_id, asked FROM summaries WHERE state = 'waiting'
+                     ORDER BY asked DESC, position LIMIT 1",
+                )?
+                .query_row([], |r| {
+                    Ok(WaitingSummary {
+                        meeting_id: r.get(0)?,
+                        asked: r.get(1)?,
+                    })
+                })
+                .optional()?)
+        })
+    }
+
+    /// It is not going to be written after all.
+    pub fn drop_summary_request(&self, meeting_id: &str) -> Result<()> {
+        self.0.write(|tx| settle(tx, meeting_id, None))
+    }
+
+    pub fn fail_summary(&self, meeting_id: &str, error: &AppError) -> Result<()> {
+        self.0.write(|tx| settle(tx, meeting_id, Some(error)))
+    }
+
+    /// Saves what was written from `read`, unless it is no longer wanted. The
+    /// title is used only where no person has chosen one. Without `automatic`
+    /// the summary itself is kept only if a person asked for it.
+    pub fn save_summary(
+        &self,
+        read: &Transcript,
+        summary: &Summary,
+        title: Option<&str>,
+        automatic: bool,
+    ) -> Result<SavedSummary> {
+        let id = &read.meeting.id;
+        let title = title.map(clean_name).transpose()?;
+        self.0.write(|tx| {
+            let saved = tx.execute(
+                "UPDATE summaries SET state = 'idle', error = NULL,
+                     content = iif(asked OR ?4, ?2, content),
+                     outdated = iif(asked OR ?4, ?3, outdated)
+                 WHERE meeting_id = ?1 AND state = 'waiting'",
+                (id, to_json(summary)?, !unchanged(tx, read)?, automatic),
+            )?;
+            if saved == 0 {
+                return Ok(SavedSummary::Dropped);
+            }
+            let titled = match title {
+                Some(title) => set_title(tx, id, title, TitleSource::Automatic)?,
+                None => false,
+            };
+            Ok(SavedSummary::Kept { titled })
+        })
+    }
+}

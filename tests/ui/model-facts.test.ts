@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import {
   accuracySentence,
   arrangeSpeechModels,
+  arrangeSummaryModels,
   fit,
   languageRatings,
   languageSentence,
@@ -90,4 +91,16 @@ it("does not call a chosen model that is not installed in use", () => {
 it("offers one that fits when the backend recommends none", () => {
   const { main } = arrangeSpeechModels(catalogue, none, 8 * GIB);
   expect(main?.descriptor.id).toBe("whisper-large-v3-turbo");
+});
+
+const writer = (id: string, gib: number, recommended: boolean): ModelInfo => ({
+  ...modelOf("whisper-small"),
+  descriptor: { ...modelOf("whisper-small").descriptor, id, purpose: "summary", memoryBytes: gib * GIB, recommended },
+});
+
+it("recommends for summaries only what runs well on this Mac", () => {
+  const all = [writer("large", 20, true), writer("medium", 10, true), writer("small", 2, true), writer("other", 1, false)];
+  const best = (macGib: number) => arrangeSummaryModels(all, macGib * GIB).recommended?.descriptor.id;
+  expect([128, 36, 8, 4].map(best)).toEqual(["large", "medium", "small", undefined]);
+  expect(arrangeSummaryModels(all, 36 * GIB).models.map((m) => m.descriptor.id)).toEqual(["medium", "small", "other", "large"]);
 });

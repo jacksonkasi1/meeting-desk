@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { api } from "@/services/api";
+import { copyText } from "@/services/clipboard";
 import { attempt, notify } from "@/stores/toasts";
 import type { Segment, Transcript } from "@/types";
 
@@ -28,13 +29,7 @@ export function useEdits(meetingId: string, set: (transcript: Transcript) => voi
       undo: async () => {
         if (await apply(() => api.undoEdit(meetingId))) notify("Change undone");
       },
-      copy: async (text) => {
-        const copied = await attempt(async () => {
-          await navigator.clipboard.writeText(text);
-          return true;
-        });
-        if (copied) notify("Text copied");
-      },
+      copy: (text) => copyText(text, "Text copied"),
     };
   }, [meetingId, set]);
 }

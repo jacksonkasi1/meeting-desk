@@ -114,11 +114,17 @@ const SCREENS: [string, Scenario, (string | RegExp)[]][] = [
   ["cannot record", "mic-denied", ["Start Recording"]],
   ["changing a recording", "recording", [/Board preparation/, /^Microphone and language/, "Advanced"]],
   ["no speaker model", "no-speaker-model", ["Weekly operations sync"]],
-  ["import", "default", ["Import Audio", "Advanced"]],
+  ["files being added", "default", ["Import Audio", "Language and channels"]],
   ["recording", "warnings", [/Board preparation/]],
   ["live recording", "live-behind", [/Board preparation/]],
   ["transcript", "default", ["Vendor onboarding review"]],
   ["edit speakers", "default", ["Vendor onboarding review", "Edit Speakers"]],
+  ["summary", "summary", ["Vendor onboarding review"]],
+  ["summary being rewritten", "summary-rewriting", ["Vendor onboarding review"]],
+  ["organise", "default", ["Organise"]],
+  ["planned changes", "default", ["Organise", "Put all client calls in one folder", "Show Changes"]],
+  ["notes", "notes", ["Vendor onboarding review"]],
+  ["notes beside a recording", "notes", [/Board preparation/]],
   ["queue", "default", [/^Transcribing/, "Finished"]],
   ["models", "offline", ["AI Models", "Parakeet v3", "Technical details"]],
   ["settings", "default", ["Settings"]],
@@ -129,6 +135,7 @@ const SCREENS: [string, Scenario, (string | RegExp)[]][] = [
 it.each(SCREENS)("has no accessibility violations: %s", async (_, scenario, clicks) => {
   const user = await renderApp(scenario);
   for (const name of clicks) await user.click(await screen.findByRole("button", { name }));
+  if (_ === "notes") await user.click(screen.getByRole("tab", { name: "My notes" }));
   await act(async () => new Promise((resolve) => setTimeout(resolve, 60)));
   const { violations } = await axe.run(document.body, {
     rules: { "color-contrast": { enabled: false }, region: { enabled: false } },

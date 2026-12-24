@@ -141,6 +141,14 @@ impl Store {
         })
     }
 
+    /// Whether a job waits for its turn.
+    pub fn job_is_waiting(&self) -> Result<bool> {
+        self.0.read(|db| {
+            let sql = "SELECT EXISTS (SELECT 1 FROM processing_jobs WHERE state = 'queued')";
+            Ok(db.query_row(sql, [], |r| r.get(0))?)
+        })
+    }
+
     pub fn job(&self, id: &str) -> Result<Job> {
         self.0.read(|db| load(db, id))
     }

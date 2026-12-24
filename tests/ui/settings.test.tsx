@@ -215,3 +215,19 @@ it.each<Tab>(["General", "Recording", "Privacy & storage"])(
     expect(violations.map((v) => v.id)).toEqual([]);
   },
 );
+
+it("saves whether meetings are summarised and named automatically", async () => {
+  const user = await openSettings("Recording");
+  expect(screen.queryByText(/once you choose a model/)).toBeNull();
+  await toggle(user, "Summarise meetings automatically");
+  await toggle(user, "Name meetings automatically");
+  await saved({ autoSummary: false, autoTitle: false });
+  expect(screen.getByText(/A title you typed always stays/)).toBeVisible();
+});
+
+it("says what automatic summaries wait for, and leads there", async () => {
+  const user = await openSettings("Recording", "no-summary-model");
+  expect(await screen.findByText("This starts once you choose a model for summaries.")).toBeVisible();
+  await user.click(button("Open AI Models"));
+  expect(await screen.findByRole("region", { name: "Summaries" })).toBeVisible();
+});

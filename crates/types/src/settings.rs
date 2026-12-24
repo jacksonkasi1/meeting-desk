@@ -52,6 +52,11 @@ pub struct Settings {
     pub computer_sound: bool,
     pub speech_model: String,
     pub speaker_model: String,
+    pub summary_model: String,
+    /// Summarise each meeting once its transcript is ready.
+    pub auto_summary: bool,
+    /// Name meetings after what was said. A title a person typed always stays.
+    pub auto_title: bool,
     pub hardware_acceleration: bool,
     /// Seconds an idle model stays loaded.
     pub idle_unload_seconds: u32,
@@ -82,6 +87,9 @@ impl Default for Settings {
             computer_sound: true,
             speech_model: "whisper-large-v3".into(),
             speaker_model: "pyannote-segmentation-3.0-wespeaker".into(),
+            summary_model: "gemma-4-12b".into(),
+            auto_summary: true,
+            auto_title: true,
             hardware_acceleration: true,
             idle_unload_seconds: 60,
             process_while_recording: true,

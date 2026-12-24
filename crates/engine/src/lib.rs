@@ -15,8 +15,11 @@ pub mod reader;
 pub mod retention;
 mod session;
 pub mod speakers;
+mod text;
+mod turns;
 pub mod voices;
 pub mod windows;
+mod writer;
 
 pub use engine::{Engine, Event, Events};
 pub use live::supported as live_supported;
@@ -32,6 +35,14 @@ pub trait Providers: Send + Sync {
     fn diarizer(&self, id: &str) -> Result<Box<dyn SpeakerDiarizationProvider>>;
     fn embedder(&self, id: &str) -> Result<Box<dyn SpeakerEmbeddingProvider>>;
     fn vad(&self) -> Result<Box<dyn VoiceActivityProvider>>;
+
+    /// Fails without loading anything when the model is not installed.
+    fn text(&self, _id: &str, _gpu: bool) -> Result<Box<dyn TextProvider>> {
+        Err(AppError::new(
+            ErrorCode::ModelMissing,
+            "This model is not installed.",
+        ))
+    }
 
     /// Whether [`Self::embedder`] can compare voices. Some models only tell
     /// apart the people within one stretch.
@@ -65,6 +76,9 @@ impl Providers for md_inference::ModelManager {
     }
     fn vad(&self) -> Result<Box<dyn VoiceActivityProvider>> {
         self.vad()
+    }
+    fn text(&self, id: &str, gpu: bool) -> Result<Box<dyn TextProvider>> {
+        self.text(id, gpu)
     }
     fn knows_voices(&self, id: &str) -> bool {
         self.knows_voices(id)

@@ -27,17 +27,20 @@ it("opens on the model in use, without listing bundled ones", async () => {
   expect(main.getByRole("heading", { name: "Whisper Large v3" })).toBeVisible();
   expect(main.getByText("In Use")).toBeVisible();
   expect(main.getByText("Recommended")).toBeVisible();
-  expect(screen.getAllByText("Recommended")).toHaveLength(1);
+  expect(main.getAllByText("Recommended")).toHaveLength(1);
+  // One for speech and one for summaries.
+  expect(screen.getAllByText("Recommended")).toHaveLength(2);
   expect(screen.queryByText("Silero VAD")).toBeNull();
 });
 
-it("groups the others compactly: installed first, then available, then speakers", async () => {
+it("groups the others compactly: installed first, then available, speakers and summaries", async () => {
   await openModels();
   expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
     "Active model",
     "Installed",
     "Available",
     "Speakers",
+    "Summaries",
   ]);
   expect(names("Installed")).toEqual(["Parakeet v3", "Tamil fine-tune"]);
 });
@@ -214,4 +217,61 @@ it("colours speed lightning icons for slow, fast and very fast models", async ()
   expect(iconOf("Qwen3 ASR 1.7B")).toHaveClass("text-speed-slow");
   expect(iconOf("Whisper Large v3")).toHaveClass("text-speed-fast");
   expect(iconOf("Parakeet v3")).toHaveClass("text-speed-very-fast");
+});
+
+it("lists the models that write summaries by use and fit, with their size", async () => {
+  await openModels();
+  expect(names("Summaries")).toEqual(["Gemma 4 12B", "Ministral 8B", "Gemma 4 4B", "Qwen 4 32B"]);
+  expect(row("Gemma 4 12B").getByText("In Use")).toBeVisible();
+  // The larger of two recommended models that both run well here.
+  expect(row("Gemma 4 12B").getByText("Recommended")).toBeVisible();
+  expect(row("Gemma 4 4B").queryByText("Recommended")).toBeNull();
+  expect(row("Gemma 4 4B").getByText("2.9 GB")).toBeVisible();
+  expect(row("Qwen 4 32B").getByText("Heavy")).toBeVisible();
+});
+
+it("claims no speed, accuracy or languages for a summary model", async () => {
+  const { open } = await openModels();
+  await open("Gemma 4 12B");
+  const details = row("Gemma 4 12B");
+  expect(details.getByText("Writes well in English, Hindi and Tamil.")).toBeVisible();
+  expect(details.getByText("Space on disk")).toBeVisible();
+  for (const claim of ["Speed", "Accuracy", "Languages", "Any language"]) {
+    expect(details.queryByText(claim)).toBeNull();
+    expect(details.queryByTitle(claim)).toBeNull();
+  }
+});
+
+it("downloads, switches and removes summary models like the others", async () => {
+  const { user } = await openModels();
+  await user.click(row("Gemma 4 4B").getByRole("button", { name: "Download" }));
+  expect(await row("Gemma 4 4B").findByRole("progressbar", { name: "Downloading Gemma 4 4B" })).toBeVisible();
+  await user.click(row("Ministral 8B").getByRole("button", { name: "Use Model" }));
+  expect(await row("Ministral 8B").findByText("In Use")).toBeVisible();
+  // The speech model in use is another matter.
+  expect(group("Active model").getByRole("heading", { name: "Whisper Large v3" })).toBeVisible();
+
+  await user.click((await openModelMenu(user, "Gemma 4 12B")).getByRole("menuitem", { name: /^Remove/ }));
+  await user.click(button("Remove"));
+  await user.click((await openModelMenu(user, "Ministral 8B")).getByRole("menuitem", { name: /^Remove/ }));
+  expect(screen.getByRole("alertdialog")).toHaveTextContent("meetings won't be summarised until you choose another");
+});
+
+it("does not ask for a summary model anywhere but in its own places", async () => {
+  await openModels("no-summary-model");
+  expect(group("Active model").getByRole("heading", { name: "Whisper Large v3" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: /Choose a model/ })).toBeNull();
+  expect(screen.queryByText(/don't show who spoke/)).toBeNull();
+});
+
+it("goes to a kind of model and shows which one is in view", async () => {
+  const { user } = await openModels();
+  const bar = within(screen.getByRole("navigation", { name: "Kinds of models" }));
+  const names = bar.getAllByRole("button").map((b) => b.textContent);
+  expect(names).toEqual(["Speech", "Speakers", "Summaries"]);
+  expect(bar.getByRole("button", { name: "Speech" })).toHaveAttribute("aria-current", "location");
+
+  await user.click(bar.getByRole("button", { name: "Summaries" }));
+  expect(bar.getByRole("button", { name: "Summaries" })).toHaveAttribute("aria-current", "location");
+  expect(bar.getByRole("button", { name: "Speech" })).not.toHaveAttribute("aria-current");
 });

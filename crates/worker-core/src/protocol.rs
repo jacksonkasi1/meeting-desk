@@ -2,7 +2,10 @@
 //! and an optional block of 16-bit PCM. Every size is bounded before anything
 //! is allocated, and buffers are zeroised because they hold speech or text.
 
-use md_types::{AppError, ModelPurpose, Span, SpeakerTurn, SpeechSegment, TranscribeOptions};
+use crate::wiped;
+use md_types::{
+    AppError, ModelPurpose, Prompt, Span, SpeakerTurn, SpeechSegment, TranscribeOptions,
+};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
@@ -13,6 +16,9 @@ const HEADER: usize = 12;
 pub const MAX_JSON: usize = 4 * 1024 * 1024;
 /// 30 minutes of 16 kHz mono audio, 57.6 MB.
 pub const MAX_PCM_SAMPLES: usize = 30 * 60 * md_types::SAMPLE_RATE as usize;
+/// Bytes of text in one request. JSON may need six times as many, and no
+/// context the workers open holds as much.
+pub const MAX_TEXT: usize = MAX_JSON / 7;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LoadSpec {
@@ -23,6 +29,26 @@ pub struct LoadSpec {
     pub files: Vec<String>,
     pub options: serde_json::Value,
     pub gpu: bool,
+}
+
+/// A [`Prompt`] that is wiped on both sides once it has been used.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Writing {
+    pub instructions: Zeroizing<String>,
+    pub material: Zeroizing<String>,
+    pub grammar: Option<String>,
+    pub max_tokens: u32,
+}
+
+impl From<&Prompt> for Writing {
+    fn from(prompt: &Prompt) -> Self {
+        Self {
+            instructions: Zeroizing::new(prompt.instructions.clone()),
+            material: Zeroizing::new(prompt.material.clone()),
+            grammar: prompt.grammar.clone(),
+            max_tokens: prompt.max_tokens,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -40,6 +66,8 @@ pub enum Task {
         expected_speakers: Option<u32>,
     },
     Embed,
+    Write(Writing),
+    CountTokens(Zeroizing<String>),
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -58,6 +86,9 @@ pub enum Response {
     Warmed,
     Loaded {
         gpu: bool,
+        /// Of a language model: what a prompt and its answer may have together.
+        #[serde(default)]
+        context_tokens: u32,
     },
     Segments(Vec<SpeechSegment>),
     /// The whole line so far, or None if the model cannot follow speech.
@@ -67,6 +98,8 @@ pub enum Response {
     Spans(Vec<Span>),
     Turns(Vec<SpeakerTurn>),
     Embedding(Option<Vec<f32>>),
+    Text(Zeroizing<String>),
+    Tokens(u32),
     Failed(AppError),
 }
 
@@ -89,16 +122,10 @@ struct WipedJson(Zeroizing<Vec<u8>>);
 
 impl Write for WipedJson {
     fn write(&mut self, data: &[u8]) -> io::Result<usize> {
-        let needed = self.0.len() + data.len();
-        if needed > MAX_JSON {
+        if self.0.len() + data.len() > MAX_JSON {
             return Err(invalid("message too large"));
         }
-        if needed > self.0.capacity() {
-            let mut larger = Zeroizing::new(Vec::with_capacity(needed.next_power_of_two()));
-            larger.extend_from_slice(&self.0);
-            self.0 = larger;
-        }
-        self.0.extend_from_slice(data);
+        wiped::append(&mut self.0, data);
         Ok(data.len())
     }
     fn flush(&mut self) -> io::Result<()> {
@@ -217,6 +244,19 @@ mod tests {
 
         let long = vec![0i16; MAX_PCM_SAMPLES + 1];
         assert!(write_frame(&mut Vec::new(), &envelope(Request::Cancel), &long).is_err());
+    }
+
+    #[test]
+    fn the_longest_text_fits_whatever_it_holds() {
+        let material = Zeroizing::new("\u{1}".repeat(MAX_TEXT));
+        let request = envelope(Request::Run(Task::CountTokens(material)));
+        let mut wire = Vec::new();
+        write_frame(&mut wire, &request, &[]).unwrap();
+        let back = read_frame::<Request>(&mut wire.as_slice()).unwrap();
+        let Request::Run(Task::CountTokens(text)) = back.unwrap().envelope.body else {
+            panic!("another message");
+        };
+        assert_eq!(text.len(), MAX_TEXT);
     }
 
     #[test]

@@ -27,9 +27,10 @@ for copy in "$vendor/$archive" "target/sherpa-onnx-prebuilt/$archive"; do
 done
 export SHERPA_ONNX_ARCHIVE_DIR="$PWD/$vendor"
 
-# whisper.cpp and transcribe.cpp each contain ggml, so they cannot share a
-# program. This worker sits beside the app's own executable.
+# whisper.cpp, transcribe.cpp and llama.cpp each contain ggml, so they cannot
+# share a program. These workers sit beside the app's own executable.
 cargo build --release -p md-worker-gguf
+cargo build --release -p md-worker-llama
 
 # The engine for FluidVoice's own formats, at the version Package.resolved
 # pins. Its GPU code is compiled on each Mac, so the source travels along.
@@ -44,14 +45,14 @@ if grep -rlq --include=CMakeCache.txt "GGML_NATIVE:BOOL=ON" target/release/build
   exit 1
 fi
 mkdir -p target/workers
-for worker in md-worker-gguf md-worker-fluid; do
+for worker in md-worker-gguf md-worker-llama md-worker-fluid; do
   cp "target/release/$worker" "target/workers/$worker-$target"
 done
 kernels=FluidAudio_CohereV2Metal.bundle
 rm -rf "target/workers/$kernels"
 cp -R "$fluid/$kernels" target/workers/
 
-config='{"bundle":{"externalBin":["../target/workers/md-worker-gguf","../target/workers/md-worker-fluid"],"resources":{"../THIRD_PARTY_NOTICES.md":"THIRD_PARTY_NOTICES.md","../target/workers/FluidAudio_CohereV2Metal.bundle":"FluidAudio_CohereV2Metal.bundle"}}}'
+config='{"bundle":{"externalBin":["../target/workers/md-worker-gguf","../target/workers/md-worker-llama","../target/workers/md-worker-fluid"],"resources":{"../THIRD_PARTY_NOTICES.md":"THIRD_PARTY_NOTICES.md","../target/workers/FluidAudio_CohereV2Metal.bundle":"FluidAudio_CohereV2Metal.bundle"}}}'
 if [ "${1:-}" = "--test" ]; then
   exec pnpm tauri build --debug --bundles app --features dev-harness --config "$config"
 fi

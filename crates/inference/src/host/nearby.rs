@@ -1,4 +1,4 @@
-//! Finds speech models that other apps on this Mac have downloaded. It looks
+//! Finds models that other apps on this Mac have downloaded. It looks
 //! only in the folders those apps are known to use, reads headers, and
 //! changes nothing there.
 
@@ -46,7 +46,7 @@ pub fn scan(home: &Path, catalogue: &[Entry], have: &Have) -> (Vec<Found>, Local
         if have.sizes.contains(&bytes) || found.iter().any(known) {
             continue;
         }
-        let Some(name) = name(&path, bytes, catalogue) else {
+        let Some((name, purpose)) = describe(&path, bytes, catalogue) else {
             continue;
         };
         found.push(Found {
@@ -54,7 +54,7 @@ pub fn scan(home: &Path, catalogue: &[Entry], have: &Have) -> (Vec<Found>, Local
                 id: id(&path),
                 name,
                 app: app.into(),
-                purpose: ModelPurpose::SpeechToText,
+                purpose,
                 bytes,
             },
             source: Source::File(path),
@@ -90,19 +90,24 @@ fn id(path: &Path) -> String {
     hash.iter().take(8).map(|b| format!("{b:02x}")).collect()
 }
 
-/// Its name, if this app can probably run it. Adding it checks the contents.
-fn name(path: &Path, bytes: u64, catalogue: &[Entry]) -> Option<String> {
+/// Its name and use, if this app can probably run it. Adding it checks the
+/// contents. Of language models only listed ones are offered: other apps keep
+/// many that are of no use for meetings.
+fn describe(path: &Path, bytes: u64, catalogue: &[Entry]) -> Option<(String, ModelPurpose)> {
     let listed = catalogue
         .iter()
         .filter(|e| !e.descriptor.bundled && e.descriptor.files.len() == 1)
         .find(|e| e.descriptor.files[0].bytes == bytes);
     if let Some(entry) = listed {
-        return Some(entry.descriptor.name.clone());
+        let d = &entry.descriptor;
+        return Some((d.name.clone(), d.purpose));
     }
-    if let Ok(Some(speech)) = gguf::inspect(path) {
-        return Some(speech.name).filter(|n| !n.is_empty()).or(stem(path));
-    }
-    ggml::inspect(path).ok().flatten().and(stem(path))
+    let name = match gguf::inspect(path) {
+        Ok(Some(model)) if model.kind == gguf::Kind::Language => None,
+        Ok(Some(speech)) => Some(speech.name).filter(|n| !n.is_empty()).or(stem(path)),
+        _ => ggml::inspect(path).ok().flatten().and(stem(path)),
+    };
+    Some((name?, ModelPurpose::SpeechToText))
 }
 
 fn stem(path: &Path) -> Option<String> {
@@ -190,6 +195,10 @@ mod tests {
             cache.join("models--someone--chat/snapshots/one/chat.gguf"),
             &sample("llama", "Chat", &["en"]),
         );
+        put(
+            cache.join("models--someone--chat/snapshots/two/other.gguf"),
+            &gguf::tests::language_model("llama", "Another chat"),
+        );
         fs::create_dir_all(support.join("FluidAudio/Models/parakeet-coreml")).unwrap();
 
         let catalogue = catalogue::built_in().unwrap();
@@ -215,6 +224,23 @@ mod tests {
         };
         let (_, rest) = scan(home, &catalogue, &have);
         assert_eq!(rest.models.len(), 2, "what is installed is not offered");
+    }
+
+    #[test]
+    fn a_listed_language_model_is_offered_as_one() {
+        let home = tempfile::tempdir().unwrap();
+        let data = gguf::tests::language_model("gemma4", "Any");
+        let folder = ".cache/huggingface/hub/models--google--g/snapshots/one/g.gguf";
+        put(home.path().join(folder), &data);
+        let mut catalogue = catalogue::built_in().unwrap();
+        let listed = catalogue
+            .iter_mut()
+            .find(|e| e.descriptor.purpose == ModelPurpose::Summary)
+            .unwrap();
+        listed.descriptor.files[0].bytes = data.len() as u64;
+        let (_, all) = scan(home.path(), &catalogue, &Have::default());
+        assert_eq!(all.models.len(), 1);
+        assert_eq!(all.models[0].purpose, ModelPurpose::Summary);
     }
 
     #[test]

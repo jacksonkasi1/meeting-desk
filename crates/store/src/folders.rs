@@ -26,7 +26,7 @@ fn from_row(r: &rusqlite::Row) -> rusqlite::Result<Folder> {
 }
 
 /// The name as shown, and the form that must be unique.
-fn clean(name: &str) -> Result<(String, String)> {
+pub(crate) fn clean(name: &str) -> Result<(String, String)> {
     let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
     let key = fold(&name);
     if key.is_empty() || name.chars().any(char::is_control) {
@@ -50,6 +50,16 @@ fn check_unused(db: &Connection, key: &str, except: &str) -> R<()> {
     Ok(())
 }
 
+/// Returns the new folder's id.
+pub(crate) fn insert(db: &Connection, name: &str, key: &str) -> R<String> {
+    let id = Uuid::new_v4().to_string();
+    db.execute(
+        "INSERT INTO folders (id, name, name_key, created_at_ms) VALUES (?1, ?2, ?3, ?4)",
+        (&id, name, key, now_ms()),
+    )?;
+    Ok(id)
+}
+
 impl Store {
     /// In alphabetical order.
     pub fn folders(&self) -> Result<Vec<Folder>> {
@@ -63,14 +73,9 @@ impl Store {
 
     pub fn create_folder(&self, name: &str) -> Result<Folder> {
         let (name, key) = clean(name)?;
-        let id = Uuid::new_v4().to_string();
-        self.0.write(|tx| {
-            check_unused(tx, &key, &id)?;
-            tx.execute(
-                "INSERT INTO folders (id, name, name_key, created_at_ms) VALUES (?1, ?2, ?3, ?4)",
-                (&id, &name, &key, now_ms()),
-            )?;
-            Ok(())
+        let id = self.0.write(|tx| {
+            check_unused(tx, &key, "")?;
+            insert(tx, &name, &key)
         })?;
         Ok(Folder {
             id,
@@ -156,7 +161,7 @@ impl Store {
 }
 
 /// The first words said, cut between words.
-fn opening(db: &Connection, meeting_id: &str) -> R<String> {
+pub(crate) fn opening(db: &Connection, meeting_id: &str) -> R<String> {
     let mut statement = db.prepare_cached(
         "SELECT text FROM transcript_segments WHERE meeting_id = ?1 ORDER BY start_ms, position",
     )?;

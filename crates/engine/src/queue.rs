@@ -3,7 +3,8 @@
 
 use crate::pipeline::{Pipeline, Progress};
 use crate::retention::{self, is_open};
-use crate::{Event, Events, Providers};
+use crate::turns::{TextRoom, TextTurn, Trying};
+use crate::{writer, Event, Events, Providers};
 use md_store::{JobUpdate, Store};
 use md_types::*;
 use std::collections::{HashMap, HashSet};
@@ -32,6 +33,7 @@ struct Inner {
     gave_way: Mutex<HashSet<String>>,
     /// Which workers keep a speech model loaded.
     holding: [AtomicBool; MAX_WORKERS as usize],
+    text: TextTurn,
     stopping: AtomicBool,
 }
 
@@ -49,6 +51,7 @@ impl Queue {
             live: AtomicBool::new(false),
             gave_way: Mutex::default(),
             holding: Default::default(),
+            text: TextTurn::default(),
             stopping: AtomicBool::new(false),
         }))
     }
@@ -168,18 +171,96 @@ impl Queue {
     }
 
     pub fn set_recording(&self, on: bool) {
-        self.0.recording.store(on, Ordering::Release);
+        {
+            // `text_room` decides under the same lock, so it either sees the
+            // recording or has taken the room that is recalled here.
+            let _running = self.0.running();
+            self.0.recording.store(on, Ordering::Release);
+            if on {
+                self.0.text.recall();
+            }
+        }
         self.wake();
     }
 
     /// No work starts from now until the returned value is dropped.
     pub fn reserve_for_live(&self) -> LiveRoom {
+        // The same lock as in `set_recording`, for the same reason.
+        let _running = self.0.running();
         self.0.live.store(true, Ordering::Release);
+        self.0.text.recall();
         LiveRoom(self.clone())
     }
 
     pub fn is_running(&self) -> bool {
         !self.0.running().is_empty()
+    }
+
+    /// During a recording or its live words nothing is written.
+    pub(crate) fn is_recording(&self) -> bool {
+        self.0.recording.load(Ordering::Acquire) || self.0.live.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn is_stopping(&self) -> bool {
+        self.0.stopping.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn text_turn(&self) -> &TextTurn {
+        &self.0.text
+    }
+
+    /// Room for the text model, once nothing else needs the memory. Idle
+    /// speech models are asked to leave; try again after [`Self::pause`].
+    pub(crate) fn text_room(&self) -> Option<TextRoom> {
+        let running = self.0.running();
+        let busy = self.is_busy(&running);
+        self.0.text.want(!busy);
+        if busy || self.0.text.is_trying() {
+            return None;
+        }
+        if self.0.is_holding() {
+            self.wake();
+            return None;
+        }
+        self.0.text.take();
+        drop(running);
+        Some(TextRoom(self.clone()))
+    }
+
+    /// The room for trying a model, taken from the writer if need be. None
+    /// when something more urgent has it or it does not get free.
+    pub(crate) fn trial_room(&self, _trying: &Trying) -> Option<TextRoom> {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < deadline {
+            let running = self.0.running();
+            if self.is_busy(&running) {
+                return None;
+            }
+            if !self.0.is_holding() && !self.0.text.is_held() {
+                self.0.text.take();
+                drop(running);
+                return Some(TextRoom(self.clone()));
+            }
+            self.0.text.recall();
+            self.wake();
+            let wait = Duration::from_millis(100);
+            drop(self.0.wake.wait_timeout(running, wait));
+        }
+        None
+    }
+
+    /// Whether something more urgent than writing needs the memory.
+    fn is_busy(&self, running: &HashMap<String, (String, CancelToken)>) -> bool {
+        !running.is_empty()
+            || self.is_recording()
+            || self.is_stopping()
+            || self.0.store.job_is_waiting().unwrap_or(true)
+    }
+
+    /// Waits until something changes, or for a moment.
+    pub(crate) fn pause(&self) {
+        let guard = self.0.running();
+        drop(self.0.wake.wait_timeout(guard, Duration::from_secs(1)));
     }
 
     pub fn wake(&self) {
@@ -190,8 +271,10 @@ impl Queue {
         self.0.stopping.store(true, Ordering::Release);
         let mut running = self.0.running();
         let deadline = Instant::now() + Duration::from_secs(5);
-        while !running.is_empty() && Instant::now() < deadline {
+        while (!running.is_empty() || self.0.text.is_held()) && Instant::now() < deadline {
             running.values().for_each(|(_, token)| token.cancel());
+            self.0.text.recall();
+            self.0.wake.notify_all();
             let wait = Duration::from_millis(100);
             running = self
                 .0
@@ -219,6 +302,10 @@ impl Inner {
         self.gave_way.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn is_holding(&self) -> bool {
+        self.holding.iter().any(|h| h.load(Ordering::Acquire))
+    }
+
     fn work(&self, index: u32) {
         let mut speech: Loaded = None;
         let mut idle_since = Instant::now();
@@ -236,12 +323,15 @@ impl Inner {
             }
             let keep = self.store.settings().map_or(0, |s| s.idle_unload_seconds);
             let idle = idle_since.elapsed() >= Duration::from_secs(keep.into());
-            if idle || self.live.load(Ordering::Acquire) {
+            if idle || self.live.load(Ordering::Acquire) || self.text.is_wanted() {
                 if let Some((_, _, mut model)) = speech.take() {
                     model.unload();
                 }
             }
-            self.holding[index as usize].store(speech.is_some(), Ordering::Release);
+            let was_holding = self.holding[index as usize].swap(speech.is_some(), Ordering::AcqRel);
+            if was_holding && speech.is_none() {
+                self.wake.notify_all();
+            }
             let guard = self.running();
             // Timed, so idle unloading and missed wake-ups are both handled.
             drop(self.wake.wait_timeout(guard, Duration::from_secs(2)));
@@ -256,6 +346,13 @@ impl Inner {
         let mut running = self.running();
         let live = self.live.load(Ordering::Acquire);
         if live || self.recording.load(Ordering::Acquire) && !settings.process_while_recording {
+            return None;
+        }
+        if self.text.is_held() {
+            if self.store.job_is_waiting().unwrap_or(false) {
+                self.text.recall();
+                self.wake.notify_all();
+            }
             return None;
         }
         match self.store.claim_next() {
@@ -291,7 +388,10 @@ impl Inner {
                 };
                 self.finish(job, JobState::Completed, status, None)
                     .and_then(|()| self.store.clear_checkpoints(&job.id))
-                    .and_then(|()| self.dispose_if_due(&job.meeting_id))
+                    .and_then(|()| {
+                        self.summarise_later(&job.meeting_id);
+                        self.dispose_if_due(&job.meeting_id)
+                    })
             }
             // Left as it was; it resumes at next launch.
             Err(_) if self.stopping.load(Ordering::Acquire) => Ok(()),
@@ -362,6 +462,16 @@ impl Inner {
         .run(speech.as_mut(), report)
     }
 
+    /// The transcript is good without a summary, so a failure here must not
+    /// keep the audio from being removed.
+    fn summarise_later(&self, meeting_id: &str) {
+        match writer::queue_automatic(&self.store, &*self.providers, meeting_id) {
+            Ok(true) => (self.events)(Event::SummariesChanged),
+            Ok(false) => {}
+            Err(e) => log::warn!("a summary was not queued: {:?}", e.code),
+        }
+    }
+
     fn dispose_if_due(&self, meeting_id: &str) -> Result<()> {
         let policy = self.store.settings()?.retention;
         if policy == RetentionPolicy::AfterTranscription
@@ -422,8 +532,8 @@ impl LiveRoom {
                     token.cancel();
                 }
             }
-            let holding = inner.holding.iter().any(|h| h.load(Ordering::Acquire));
-            if running.is_empty() && !holding {
+            inner.text.recall();
+            if running.is_empty() && !inner.is_holding() && !inner.text.is_held() {
                 return;
             }
             inner.wake.notify_all();

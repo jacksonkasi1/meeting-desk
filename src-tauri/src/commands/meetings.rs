@@ -1,5 +1,5 @@
 use super::blocking;
-use crate::{platform, state::App};
+use crate::{drops, platform, state::App};
 use md_types::*;
 use std::path::Path;
 use tauri::{AppHandle, Emitter, Manager};
@@ -66,19 +66,13 @@ pub async fn pick_audio_files(app: AppHandle) -> Result<Vec<String>> {
             .dialog()
             .file()
             .set_title("Import audio")
-            .add_filter("Audio", &["wav", "mp3", "m4a", "mp4", "aac", "flac"])
+            .add_filter("Audio", drops::AUDIO_EXTENSIONS)
             .blocking_pick_files()
             .unwrap_or_default();
         let files = files.into_iter().filter_map(|f| f.into_path().ok());
         let state = app.state::<App>();
-        let mut picked = state.picked();
-        Ok(files
-            .filter_map(|f| {
-                let name = f.to_str()?.to_owned();
-                picked.insert(f);
-                Some(name)
-            })
-            .collect())
+        let names = state.picked().add(files);
+        Ok(names)
     })
     .await
 }
@@ -93,7 +87,7 @@ pub async fn import_audio(
     blocking(move || {
         let state = app.state::<App>();
         // The end-to-end test cannot use the system's open panel.
-        if !cfg!(feature = "dev-harness") && !state.picked().contains(Path::new(&path)) {
+        if !cfg!(feature = "dev-harness") && !state.picked().allows(Path::new(&path)) {
             return Err(AppError::new(
                 ErrorCode::InvalidInput,
                 "Choose the file with Import Audio.",

@@ -1,5 +1,5 @@
-//! Catalogue options of GGUF speech models. They live here because the
-//! application checks them and only the worker beside it can run the model.
+//! Catalogue options of GGUF models. They live here because the
+//! application checks them and only the workers beside it can run the models.
 
 use md_types::{AppError, ErrorCode, Result};
 use serde::Deserialize;
@@ -13,6 +13,16 @@ pub struct Options {
     pub word_lag_ms: u16,
 }
 
+/// Language models take no settings: everything needed is in their file.
+pub fn check_language_model(value: &Value, files: &[String]) -> Result<()> {
+    let none = value.is_null() || value.as_object().is_some_and(|o| o.is_empty());
+    if none && is_one_file(files) {
+        Ok(())
+    } else {
+        Err(invalid())
+    }
+}
+
 pub fn options(value: &Value, files: &[String]) -> Result<Options> {
     let options: Option<Options> = if value.is_null() {
         Some(Options::default())
@@ -21,13 +31,19 @@ pub fn options(value: &Value, files: &[String]) -> Result<Options> {
     };
     options
         .filter(|o| o.word_lag_ms <= 500)
-        .filter(|_| files.len() == 1 && files[0].ends_with(".gguf"))
-        .ok_or_else(|| {
-            AppError::new(
-                ErrorCode::ModelIncompatible,
-                "The model's settings are not valid",
-            )
-        })
+        .filter(|_| is_one_file(files))
+        .ok_or_else(invalid)
+}
+
+fn is_one_file(files: &[String]) -> bool {
+    files.len() == 1 && files[0].ends_with(".gguf")
+}
+
+fn invalid() -> AppError {
+    AppError::new(
+        ErrorCode::ModelIncompatible,
+        "The model's settings are not valid",
+    )
 }
 
 #[cfg(test)]
@@ -44,5 +60,8 @@ mod tests {
         assert!(options(&json!({"beamSize": 5}), &file).is_err());
         assert!(options(&Value::Null, &["a.bin".to_string()]).is_err());
         assert!(options(&Value::Null, &[]).is_err());
+        assert!(check_language_model(&Value::Null, &file).is_ok());
+        assert!(check_language_model(&json!({"wordLagMs": 1}), &file).is_err());
+        assert!(check_language_model(&json!({}), &["a.bin".to_string()]).is_err());
     }
 }

@@ -129,7 +129,7 @@ fn missing_models_are_reported_with_an_action() {
         .iter()
         .all(|m| m.status == ModelStatus::NotInstalled && !m.loaded));
     assert!(listed.iter().all(|m| !m.descriptor.bundled));
-    assert_eq!(listed.iter().filter(|m| m.active).count(), 2);
+    assert_eq!(listed.iter().filter(|m| m.active).count(), 3);
 
     let errors = [
         manager.speech_to_text(&settings.speech_model, true).err(),
@@ -137,6 +137,7 @@ fn missing_models_are_reported_with_an_action() {
         manager.embedder(&settings.speaker_model).err(),
         manager.validate_activation(&settings.speech_model).err(),
         manager.speech_to_text("nonsense", true).err(),
+        manager.text(&settings.summary_model, true).err(),
     ];
     for error in errors {
         let error = error.unwrap();
@@ -148,6 +149,9 @@ fn missing_models_are_reported_with_an_action() {
         .err()
         .unwrap();
     assert_eq!(wrong.code, ErrorCode::ModelIncompatible);
+    let wrong = manager.text(&settings.speech_model, true).err().unwrap();
+    assert_eq!(wrong.code, ErrorCode::ModelIncompatible);
+    assert!(manager.installed(ModelPurpose::Summary).is_empty());
 }
 
 #[test]

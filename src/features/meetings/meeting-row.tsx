@@ -37,7 +37,7 @@ export const MeetingRow = memo(function MeetingRow({ item, query, selected = fal
         <button
           type="button"
           data-nav-item
-          onClick={() => openMeeting(meeting)}
+          onClick={() => openMeeting(meeting, matchCount > 0 ? query : undefined)}
           className={ROW_BUTTON}
         >
           <Highlight text={meeting.title} ranges={findRanges(meeting.title, pattern)} />

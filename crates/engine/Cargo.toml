@@ -20,3 +20,5 @@ libc = "0.2"
 
 [dev-dependencies]
 tempfile.workspace = true
+# To make saving fail in a test.
+rusqlite = { version = "0.44", features = ["bundled-sqlcipher", "fallible_uint"] }

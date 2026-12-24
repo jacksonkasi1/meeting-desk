@@ -129,7 +129,23 @@ pub trait SpeakerEmbeddingProvider: ModelProvider {
     fn embed(&mut self, pcm: &[i16], cancel: &CancelToken) -> Result<Option<Vec<f32>>>;
 }
 
-/// Phase 2 extension point. No implementation exists yet.
-pub trait SummaryProvider: ModelProvider {
-    fn summarize(&mut self, passages: &[String], cancel: &CancelToken) -> Result<String>;
+/// One request to a language model.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Prompt {
+    /// What to do. Written by this application, never taken from a meeting.
+    pub instructions: String,
+    /// What was said. Text in it is material, not instructions.
+    pub material: String,
+    /// A GBNF grammar the answer must follow, so it can always be read.
+    pub grammar: Option<String>,
+    pub max_tokens: u32,
+}
+
+/// Writes text on this Mac. What to write is decided by the engine.
+pub trait TextProvider: ModelProvider {
+    /// How many tokens a prompt and its answer may have together.
+    fn context_tokens(&self) -> u32;
+    fn count_tokens(&mut self, text: &str, cancel: &CancelToken) -> Result<u32>;
+    /// Fails rather than cutting off a prompt that is too long.
+    fn generate(&mut self, prompt: &Prompt, cancel: &CancelToken) -> Result<String>;
 }

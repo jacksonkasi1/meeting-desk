@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { latestOnly } from "@/lib/latest";
 import { api, toAppError } from "@/services/api";
-import type { AppError, ModelInfo } from "@/types";
+import type { AppError, ModelInfo, ModelPurpose } from "@/types";
 
 interface ModelsState {
   models: ModelInfo[] | null;
@@ -28,13 +28,14 @@ export const useModels = create<ModelsState>((set) => ({
 // Checking its files does not make a model unusable.
 const usable = ({ status }: ModelInfo) => status.kind === "installed" || status.kind === "verifying";
 
+const noneInUse = (models: ModelInfo[] | null, purpose: ModelPurpose) =>
+  models !== null && !models.some((m) => m.descriptor.purpose === purpose && m.active && usable(m));
+
 /** True once models are known and no usable speech model is active. */
-export const useSpeechModelMissing = () =>
-  useModels(
-    (s) =>
-      s.models !== null &&
-      !s.models.some((m) => m.descriptor.purpose === "speech_to_text" && m.active && usable(m)),
-  );
+export const useSpeechModelMissing = () => useModels((s) => noneInUse(s.models, "speech_to_text"));
+
+/** The same for summaries, which are optional: say so only where one is asked for. */
+export const useSummaryModelMissing = () => useModels((s) => noneInUse(s.models, "summary"));
 
 /** True once models are known and none can tell speakers apart. */
 export const useSpeakerModelMissing = () =>

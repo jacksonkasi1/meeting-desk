@@ -1,16 +1,16 @@
-//! Reads the header of a GGUF speech model: what it calls itself and which
-//! languages it knows. Nothing in the file is run or loaded here.
+//! Reads the header of a GGUF model: what it is for, what it calls itself and
+//! which languages it knows. Nothing in the file is run or loaded here.
 
 use std::fs::File;
-use std::io::{self, BufReader, Read, Seek, SeekFrom};
+use std::io::{self, BufReader, Read, Seek};
 use std::path::Path;
 
 const MAGIC: &[u8; 4] = b"GGUF";
 const MAX_ENTRIES: u64 = 10_000;
 const MAX_TEXT: u64 = 64 * 1024;
 /// Speech-to-text families transcribe.cpp runs. The same format also holds
-/// chat models, voice detectors and speaker models.
-const FAMILIES: [&str; 14] = [
+/// voice detectors, speaker models and parts of models.
+const SPEECH: [&str; 14] = [
     "whisper",
     "parakeet",
     "cohere",
@@ -27,8 +27,66 @@ const FAMILIES: [&str; 14] = [
     "moss",
 ];
 
+/// Families of llama.cpp that write text. Exact names, because helpers such as
+/// "gemma4-assistant" and "gemma-embedding" are called almost the same.
+const LANGUAGE: [&str; 45] = [
+    "llama",
+    "llama4",
+    "gemma",
+    "gemma2",
+    "gemma3",
+    "gemma3n",
+    "gemma4",
+    "qwen2",
+    "qwen2moe",
+    "qwen2vl",
+    "qwen3",
+    "qwen3moe",
+    "qwen3next",
+    "qwen3vl",
+    "qwen3vlmoe",
+    "qwen35",
+    "qwen35moe",
+    "mistral3",
+    "mistral4",
+    "granite",
+    "granitemoe",
+    "granitehybrid",
+    "phi2",
+    "phi3",
+    "phimoe",
+    "command-r",
+    "cohere2",
+    "cohere2moe",
+    "nemotron",
+    "nemotron_h",
+    "nemotron_h_moe",
+    "olmo2",
+    "olmoe",
+    "exaone",
+    "exaone4",
+    "glm4",
+    "glm4moe",
+    "falcon-h1",
+    "smollm3",
+    "lfm2",
+    "lfm2moe",
+    "minicpm",
+    "minicpm3",
+    "bailingmoe2",
+    "gpt-oss",
+];
+
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub enum Kind {
+    #[default]
+    Speech,
+    Language,
+}
+
 #[derive(Debug, Default, PartialEq)]
-pub struct Speech {
+pub struct Model {
+    pub kind: Kind,
     pub name: String,
     pub maker: String,
     pub license: String,
@@ -36,8 +94,8 @@ pub struct Speech {
     pub languages: Vec<String>,
 }
 
-/// `None` when the file is not a complete speech model.
-pub fn inspect(path: &Path) -> io::Result<Option<Speech>> {
+/// `None` when the file is not a complete model of either kind.
+pub fn inspect(path: &Path) -> io::Result<Option<Model>> {
     let file = File::open(path)?;
     let length = file.metadata()?.len();
     match read(&mut BufReader::new(file), length) {
@@ -53,7 +111,7 @@ pub fn inspect(path: &Path) -> io::Result<Option<Speech>> {
     }
 }
 
-fn read(input: &mut (impl Read + Seek), length: u64) -> io::Result<Option<Speech>> {
+fn read(input: &mut (impl Read + Seek), length: u64) -> io::Result<Option<Model>> {
     if &bytes::<4>(input)? != MAGIC || !(2..=3).contains(&u32(input)?) {
         return Ok(None);
     }
@@ -61,8 +119,9 @@ fn read(input: &mut (impl Read + Seek), length: u64) -> io::Result<Option<Speech
     if !(1..=100_000).contains(&tensors) || entries > MAX_ENTRIES {
         return Ok(None);
     }
-    let mut found = Speech::default();
-    let (mut family, mut speaks, mut alignment) = (String::new(), false, 32);
+    let mut found = Model::default();
+    let (mut family, mut alignment, mut parts) = (String::new(), 32, 1);
+    let (mut hears, mut converses) = (false, false);
     for _ in 0..entries {
         let key = text(input)?;
         let kind = u32(input)?;
@@ -71,17 +130,25 @@ fn read(input: &mut (impl Read + Seek), length: u64) -> io::Result<Option<Speech
             ("general.name", 8) => found.name = text(input)?,
             ("general.organization", 8) => found.maker = text(input)?,
             ("general.license.name", 8) => found.license = text(input)?,
+            ("general.license", 8) if found.license.is_empty() => found.license = text(input)?,
             ("general.alignment", 4) => alignment = u32(input)?.into(),
             ("general.languages", 9) => found.languages = texts(input)?,
+            ("split.count", 2) => parts = u16::from_le_bytes(bytes(input)?),
             _ => {
-                speaks |= key == "stt.variant";
+                hears |= key == "stt.variant";
+                // Without it a model only continues text and follows nothing.
+                converses |= key == "tokenizer.chat_template";
                 skip_value(input, kind)?;
             }
         }
     }
-    if !speaks || !FAMILIES.iter().any(|f| family.starts_with(f)) {
+    found.kind = if hears && SPEECH.iter().any(|f| family.starts_with(f)) {
+        Kind::Speech
+    } else if converses && parts <= 1 && LANGUAGE.contains(&family.as_str()) {
+        Kind::Language
+    } else {
         return Ok(None);
-    }
+    };
 
     // An unfinished download has a good beginning and no end.
     let mut last = 0;
@@ -163,7 +230,8 @@ fn text(input: &mut impl Read) -> io::Result<String> {
 
 fn skip(input: &mut impl Seek, count: u64) -> io::Result<()> {
     let count = i64::try_from(count).map_err(|_| invalid())?;
-    input.seek(SeekFrom::Current(count)).map(|_| ())
+    // Unlike `seek` this keeps the buffer. A vocabulary has 250,000 words.
+    input.seek_relative(count)
 }
 
 fn bytes<const N: usize>(input: &mut impl Read) -> io::Result<[u8; N]> {
@@ -195,6 +263,14 @@ pub mod tests {
 
     /// A header with one tensor of 32 bytes.
     pub fn sample(family: &str, name: &str, languages: &[&str]) -> Vec<u8> {
+        with_key(family, name, languages, "stt.variant")
+    }
+
+    pub fn language_model(family: &str, name: &str) -> Vec<u8> {
+        with_key(family, name, &["en"], "tokenizer.chat_template")
+    }
+
+    fn with_key(family: &str, name: &str, languages: &[&str], key: &str) -> Vec<u8> {
         let mut out = MAGIC.to_vec();
         out.extend(3u32.to_le_bytes());
         out.extend(1u64.to_le_bytes());
@@ -202,7 +278,7 @@ pub mod tests {
         for (key, value) in [
             ("general.architecture", family),
             ("general.name", name),
-            ("stt.variant", "any"),
+            (key, "any"),
         ] {
             put(&mut out, key);
             out.extend(8u32.to_le_bytes());
@@ -228,19 +304,26 @@ pub mod tests {
         out
     }
 
-    fn check(data: &[u8]) -> Option<Speech> {
+    fn check(data: &[u8]) -> Option<Model> {
         let file = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(file.path(), data).unwrap();
         inspect(file.path()).unwrap()
     }
 
     #[test]
-    fn reads_the_name_and_languages_of_speech_models_only() {
+    fn reads_the_name_and_languages_of_known_kinds_only() {
         let found = check(&sample("whisper", "Whisper X", &["en-US", "en-GB", "hi"])).unwrap();
         assert_eq!(found.name, "Whisper X");
         assert_eq!(found.languages, ["en", "hi"]);
         assert_eq!(check(&sample("llama", "Chat", &["en"])), None);
         assert_eq!(check(&sample("silero_vad", "Detector", &[])), None);
+
+        assert_eq!(found.kind, Kind::Speech);
+        let chat = check(&language_model("qwen35", "Qwen")).unwrap();
+        assert_eq!((chat.kind, chat.name.as_str()), (Kind::Language, "Qwen"));
+        for other in ["clip", "gemma4-assistant", "gemma-embedding", "whisper"] {
+            assert_eq!(check(&language_model(other, "Part")), None, "{other}");
+        }
     }
 
     #[test]

@@ -147,8 +147,19 @@ class Desk:
 
     def terminate(self):
         """Cmd+Q, without waiting for an answer."""
+        self.send("//terminate")
+
+    def drop(self, *paths):
+        """Drops files or folders on the window."""
+        self.send("\n".join(["//drop", *map(str, paths)]))
+        # The next script would take its place before the app has read it.
+        while (self.drive / "in.js").exists():
+            time.sleep(0.02)
+
+    def send(self, order):
+        """An order that the window does not answer."""
         tmp = self.drive / "in.tmp"
-        tmp.write_text("//terminate")
+        tmp.write_text(order)
         tmp.rename(self.drive / "in.js")
 
     def size(self, width, height):
@@ -170,9 +181,7 @@ class Desk:
         time.sleep(0.3)
         out = self.drive / "shot.png"
         out.unlink(missing_ok=True)
-        tmp = self.drive / "in.tmp"
-        tmp.write_text("//shot")
-        tmp.rename(self.drive / "in.js")
+        self.send("//shot")
         self.wait(out.exists, 10, "no picture")
         shutil.copy(out, path)
 

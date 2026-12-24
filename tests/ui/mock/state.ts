@@ -1,9 +1,11 @@
-import type { Folder, InputDevice, LiveTranscript, LocalModels, MicPermission, RecordingStatus, TrackLevel, TrackSource, Transcript } from "@/types";
+import type { Folder, InputDevice, LiveTranscript, LocalModels, MeetingSummary, MicPermission, NoteBlock, RecordingStatus, TrackLevel, TrackSource, Transcript } from "@/types";
 import { computerSource, isComputer } from "@/lib/sources";
 import type { SavedVersion } from "./commands-transcript";
 import { saidBefore } from "./live";
 import { makeJobs, makeMeetings } from "./meetings";
 import { makeModels, makeSettings, makeSystemInfo } from "./models";
+import { makeNotes, PICTURE, PICTURE_URL } from "./notes";
+import { SUMMARIES } from "./summaries";
 import { makeTranscript } from "./transcripts";
 
 export type Scenario =
@@ -26,7 +28,18 @@ export type Scenario =
   | "speaker-model-added"
   | "offline"
   | "disk-missing"
-  | "boot-error";
+  | "boot-error"
+  | "summary"
+  | "summary-short"
+  | "summary-outdated"
+  | "summary-rewriting"
+  | "summary-waiting"
+  | "summary-writing"
+  | "summary-failed"
+  | "no-summary-model"
+  | "notes"
+  | "organise-slow"
+  | "organise-nothing";
 
 const DEVICES: InputDevice[] = [
   { id: "builtin", name: "MacBook Pro Microphone", channels: 1, isDefault: true },
@@ -80,7 +93,19 @@ export function makeState(scenario: Scenario) {
     transcripts: new Map<string, Transcript>(),
     undo: new Map<string, Transcript[]>(),
     versions: new Map<string, SavedVersion[]>(),
+    summaries: new Map<string, MeetingSummary>(),
+    notes: new Map<string, NoteBlock[]>(scenario === "notes" ? [["m-review", makeNotes()], ["m-live", makeNotes()]] : []),
+    pictures: new Map<string, string>([[PICTURE.id, PICTURE_URL]]),
+    stopPlanning: null as (() => void) | null,
   };
+  const summary = SUMMARIES[scenario]?.();
+  if (summary) state.summaries.set(summary.meetingId, summary);
+  if (scenario === "no-summary-model") {
+    for (const model of state.models) {
+      if (model.descriptor.purpose !== "summary") continue;
+      Object.assign(model, { status: { kind: "notInstalled" }, loaded: false, diskBytes: 0 });
+    }
+  }
   if (scenario === "mic-denied") state.permission = "denied";
   if (scenario === "call-denied") state.computerPermission = "denied";
   if (scenario === "mic-new") state.permission = "not_determined";
@@ -108,7 +133,7 @@ export function makeState(scenario: Scenario) {
       Object.assign(model, { status: { kind: "notInstalled" }, active: false, loaded: false });
     }
   }
-  const live = scenario.startsWith("live");
+  const live = scenario.startsWith("live") || scenario === "notes";
   const troubled = scenario === "warnings" || scenario === "live-behind";
   if (scenario === "recording" || live || troubled) {
     state.settings.liveTranscript = live;
@@ -126,7 +151,7 @@ export function makeState(scenario: Scenario) {
         scenario === "live-off"
           ? "Live words stopped because this Mac cannot keep up with the chosen speech model. The recording is not affected."
           : null,
-      lines: ["live", "live-behind"].includes(scenario) ? saidBefore(28, 750_000) : [],
+      lines: ["live", "live-behind", "notes"].includes(scenario) ? saidBefore(28, 750_000) : [],
     };
     state.info.liveTranscriptSupported = scenario !== "live-off";
   }

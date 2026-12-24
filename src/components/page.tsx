@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { cn } from "@/lib/cn";
 
 /** The column every screen shares, so nothing jumps when the screen changes. */
@@ -11,11 +11,13 @@ interface PageProps {
   actions?: ReactNode;
   /** Fixed content below the title that does not scroll with the body. */
   header?: ReactNode;
+  /** The part that scrolls. */
+  bodyRef?: Ref<HTMLDivElement>;
   children: ReactNode;
 }
 
 /** A scrolling screen under a fixed title row (and optional fixed header controls). */
-export function Page({ title, back, actions, header, children }: PageProps) {
+export function Page({ title, back, actions, header, bodyRef, children }: PageProps) {
   return (
     <div className="flex h-full flex-col">
       <header className="gutter shrink-0 overflow-hidden">
@@ -34,9 +36,9 @@ export function Page({ title, back, actions, header, children }: PageProps) {
           {header}
         </div>
       </header>
-      <div className="gutter min-h-0 flex-1 overflow-y-auto">
+      <div ref={bodyRef} className="gutter min-h-0 flex-1 overflow-y-auto">
         {/* The space above keeps a focus ring at the top from being cut off. */}
-        <div className={cn(COLUMN, "pt-1 pb-10")}>{children}</div>
+        <div className={cn(COLUMN, header ? "pt-4" : "pt-1", "pb-10")}>{children}</div>
       </div>
     </div>
   );

@@ -1,0 +1,23 @@
+[package]
+name = "md-worker-llama"
+description = "Isolated worker for language models in GGUF format (llama.cpp)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# An executable of its own, like md-worker-gguf: llama.cpp brings a third ggml.
+[dependencies]
+md-types.workspace = true
+md-worker-core = { path = "../worker-core" }
+# Without "common", which contains a web client among other things.
+llama-cpp-2 = { version = "=0.1.161", default-features = false, features = ["metal"] }
+# Models bring their chat format as a Jinja template.
+minijinja = { version = "=3.1.0", default-features = false, features = ["builtins", "macros", "multi_template", "adjacent_loop_items", "loop_controls", "std_collections", "json"] }
+minijinja-contrib = { version = "=3.1.0", default-features = false, features = ["pycompat"] }
+libc = "0.2"
+zeroize.workspace = true
+
+[dev-dependencies]
+md-inference.workspace = true
+tempfile.workspace = true

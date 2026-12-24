@@ -14,11 +14,11 @@ export function Screen() {
     case "recording":
       return <RecordingScreen />;
     case "transcript":
-      return <TranscriptScreen key={route.id} meetingId={route.id} />;
+      return <TranscriptScreen key={route.id} meetingId={route.id} find={route.find} />;
     case "queue":
       return <QueueScreen />;
     case "models":
-      return <ModelsScreen />;
+      return <ModelsScreen show={route.show} />;
     case "settings":
       return <SettingsScreen tab={route.tab ?? "general"} />;
   }

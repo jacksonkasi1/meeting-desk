@@ -55,7 +55,7 @@ After a dependency changes, run `python3 scripts/notices.py`. It writes `THIRD_P
 ## Build and install
 
 ```sh
-pnpm build:app       # scripts/build-app.sh: checks the native library, builds the three workers and the app
+pnpm build:app       # scripts/build-app.sh: checks the native library, builds the workers and the app
 ```
 
 The app and disk image are written to `target/release/bundle/`. Copy **Meeting Desk.app** to Applications.

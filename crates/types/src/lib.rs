@@ -9,16 +9,20 @@ pub mod error;
 pub mod library;
 pub mod meeting;
 pub mod model;
+pub mod notes;
 pub mod provider;
 pub mod settings;
+pub mod summary;
 
 pub use audio::*;
 pub use error::*;
 pub use library::*;
 pub use meeting::*;
 pub use model::*;
+pub use notes::*;
 pub use provider::*;
 pub use settings::*;
+pub use summary::*;
 
 /// All pipeline audio is 16 kHz mono signed 16-bit PCM, the input rate of the
 /// speech and speaker models.

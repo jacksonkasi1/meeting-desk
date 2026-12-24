@@ -3,10 +3,12 @@ import { cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
 import { useFilters } from "@/features/meetings/filters";
 import { useFolders } from "@/stores/folders";
+import { useImports } from "@/stores/imports";
 import { useJobs } from "@/stores/jobs";
 import { useLayout } from "@/stores/layout";
 import { useModels } from "@/stores/models";
 import { useNav } from "@/stores/nav";
+import { useNotesStore } from "@/stores/notes";
 import { useRecording } from "@/stores/recording";
 import { useSettings } from "@/stores/settings";
 import { useToasts } from "@/stores/toasts";
@@ -50,10 +52,12 @@ interface Resettable {
 const stores: Resettable[] = [
   useFilters,
   useFolders,
+  useImports,
   useJobs,
   useLayout,
   useModels,
   useNav,
+  useNotesStore,
   useRecording,
   useSettings,
   useToasts,

@@ -30,7 +30,7 @@ export function OverviewPanel({ meeting }: { meeting: Meeting | undefined }) {
               onClick={() => openMeeting(meeting)}
               className="w-full justify-between px-2.5 text-muted hover:text-ink"
             >
-              <span>Open transcript</span>
+              <span>Open meeting</span>
               <ArrowUpRight className="size-3.5" />
             </Button>
           </div>

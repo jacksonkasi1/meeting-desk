@@ -3,6 +3,7 @@ import { languageName, languageNames, QUICK_LANGUAGES } from "@/lib/languages";
 import type { ModelDescriptor, ModelInfo } from "@/types";
 
 export const isSpeech = ({ descriptor }: ModelInfo) => descriptor.purpose === "speech_to_text";
+export const isSummary = ({ descriptor }: ModelInfo) => descriptor.purpose === "summary";
 
 export const modelBytes = ({ files }: ModelDescriptor): number =>
   files.reduce((total, file) => total + file.bytes, 0);
@@ -131,6 +132,9 @@ export function removalSentence(model: ModelInfo, replacement?: ModelInfo): stri
 function afterwards(model: ModelInfo, replacement?: ModelInfo): string {
   if (!isInUse(model)) return "";
   if (replacement) return `Meeting Desk will use ${replacement.descriptor.name} instead.`;
+  if (isSummary(model)) {
+    return "It is the one in use, so meetings won't be summarised until you choose another.";
+  }
   return isSpeech(model)
     ? "It is the one in use, so meetings can be recorded but not written down until you choose another."
     : "It is the one in use, so new transcripts won't tell speakers apart.";
@@ -183,4 +187,26 @@ export function arrangeSpeechModels(
     { title: "Available", models: missing },
   ];
   return { main, groups: groups.filter((group) => group.models.length > 0) };
+}
+
+export interface SummaryModels {
+  models: ModelInfo[];
+  /** The best of the models we recommend that runs well on this Mac. */
+  recommended: ModelInfo | undefined;
+}
+
+/** Models that write summaries: in use, on this Mac, recommended, then by fit. */
+export function arrangeSummaryModels(models: ModelInfo[], macBytes = Infinity): SummaryModels {
+  const summary = models.filter(isSummary);
+  const recommended = summary
+    .filter((m) => m.descriptor.recommended && fit(m.descriptor, macBytes) === "well")
+    .sort((a, b) => b.descriptor.memoryBytes - a.descriptor.memoryBytes)[0];
+  const rank = (model: ModelInfo) => {
+    if (isInUse(model)) return 0;
+    if (isPresent(model)) return 1;
+    if (model === recommended) return 2;
+    return 3 + ["well", "tight", "no"].indexOf(fit(model.descriptor, macBytes));
+  };
+  // Ties keep the order of the catalogue.
+  return { models: summary.sort((a, b) => rank(a) - rank(b)), recommended };
 }

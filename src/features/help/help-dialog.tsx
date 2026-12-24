@@ -26,11 +26,19 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           language, while it runs. Click Stop Recording when you are done.
         </Topic>
         <Topic title="Use a recording you already have">
-          Click Import Audio and choose the file.
+          Click Import Audio and choose the files, or drop them on the window.
+          They are added at once.
+        </Topic>
+        <Topic title="Write your own notes">
+          Use My notes, while you record or later in the meeting. You can paste pictures and links.
+          It saves by itself.
         </Topic>
         <Topic title="Correct a transcript">
           Open the meeting and point at any passage to play it or fix its words. Edit Speakers gives
           voices their names.
+        </Topic>
+        <Topic title="Summarise a meeting">
+          Open it and click Summary. AI Models lists the models that can write it.
         </Topic>
         <Topic
           title="If no sound is picked up"

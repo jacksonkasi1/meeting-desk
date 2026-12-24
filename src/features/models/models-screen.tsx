@@ -1,24 +1,36 @@
 import { ScanSearch } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Page } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { ErrorNote, Note } from "@/components/ui/note";
+import { SectionNav } from "@/components/ui/section-nav";
+import { useSections } from "@/hooks/use-sections";
 import { useModels } from "@/stores/models";
 import { go } from "@/stores/nav";
 import { useSettings } from "@/stores/settings";
 import { ImportModel } from "./import-model";
 import { LocalModels } from "./local-models";
 import { ModelGroups } from "./model-groups";
+import { type ModelSection, modelSections } from "./model-sections";
 import { useLocalModels } from "./use-local-models";
 
-export function ModelsScreen() {
+export function ModelsScreen({ show }: { show?: "summaries" }) {
   const { models, error, load } = useModels();
   const blocked = useSettings((s) => s.settings?.blockNetwork ?? false);
   const [openId, setOpenId] = useState<string | null>(null);
   const { found, scanning, scan } = useLocalModels();
   const listed = models?.filter((m) => !m.descriptor.bundled);
+  const body = useRef<HTMLDivElement>(null);
+  const { current, goTo } = useSections<ModelSection>(body, "speech");
+  const sections = modelSections(listed ?? []);
   return (
     <Page
+      bodyRef={body}
+      header={
+        sections.length > 1 && (
+          <SectionNav label="Kinds of models" sections={sections} current={current} onGo={goTo} />
+        )
+      }
       title="AI Models"
       actions={
         <>
@@ -50,7 +62,15 @@ export function ModelsScreen() {
         </Note>
       )}
       <LocalModels found={found} />
-      {listed && <ModelGroups models={listed} blocked={blocked} openId={openId} onOpen={setOpenId} />}
+      {listed && (
+        <ModelGroups
+          models={listed}
+          blocked={blocked}
+          openId={openId}
+          onOpen={setOpenId}
+          showSummaries={show === "summaries"}
+        />
+      )}
     </Page>
   );
 }

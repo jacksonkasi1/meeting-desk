@@ -1,10 +1,11 @@
 import { useEffect } from "react";
+import { chooseAudio } from "@/features/import/receive";
 import { useLayout } from "@/stores/layout";
 import { go, startRecording, useNav } from "@/stores/nav";
 
 const ACTIONS: Record<string, () => void> = {
   n: startRecording,
-  o: () => useNav.getState().open("import"),
+  o: () => void chooseAudio(),
   f: () => useNav.getState().requestSearch(),
   b: () => useLayout.getState().toggleSidebar(),
   ",": () => go({ name: "settings" }),

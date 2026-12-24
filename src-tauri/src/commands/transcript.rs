@@ -1,21 +1,32 @@
 use super::blocking;
 use crate::state::App;
+use md_store::Store;
 use md_types::*;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 #[tauri::command]
 pub async fn get_transcript(app: AppHandle, meeting_id: String) -> Result<Transcript> {
     blocking(move || app.state::<App>().engine.store.transcript(&meeting_id)).await
 }
 
-#[tauri::command]
-pub async fn edit_segment(app: AppHandle, id: String, text: String) -> Result<Transcript> {
+/// Makes one change to a transcript and returns the result. Its summary may
+/// be outdated now.
+async fn edit(
+    app: AppHandle,
+    change: impl FnOnce(&Store) -> Result<String> + Send + 'static,
+) -> Result<Transcript> {
     blocking(move || {
         let store = &app.state::<App>().engine.store;
-        let meeting = store.edit_segment(&id, &text)?;
+        let meeting = change(store)?;
+        let _ = app.emit("summaries-changed", ());
         store.transcript(&meeting)
     })
     .await
+}
+
+#[tauri::command]
+pub async fn edit_segment(app: AppHandle, id: String, text: String) -> Result<Transcript> {
+    edit(app, move |store| store.edit_segment(&id, &text)).await
 }
 
 #[tauri::command]
@@ -24,10 +35,8 @@ pub async fn reassign_segment(
     id: String,
     speaker_id: Option<String>,
 ) -> Result<Transcript> {
-    blocking(move || {
-        let store = &app.state::<App>().engine.store;
-        let meeting = store.reassign_segment(&id, speaker_id.as_deref())?;
-        store.transcript(&meeting)
+    edit(app, move |store| {
+        store.reassign_segment(&id, speaker_id.as_deref())
     })
     .await
 }
@@ -38,32 +47,17 @@ pub async fn reassign_to_new_speaker(
     id: String,
     name: String,
 ) -> Result<Transcript> {
-    blocking(move || {
-        let store = &app.state::<App>().engine.store;
-        let meeting = store.reassign_to_new_speaker(&id, &name)?;
-        store.transcript(&meeting)
-    })
-    .await
+    edit(app, move |store| store.reassign_to_new_speaker(&id, &name)).await
 }
 
 #[tauri::command]
 pub async fn set_segment_flag(app: AppHandle, id: String, flagged: bool) -> Result<Transcript> {
-    blocking(move || {
-        let store = &app.state::<App>().engine.store;
-        let meeting = store.set_flag(&id, flagged)?;
-        store.transcript(&meeting)
-    })
-    .await
+    edit(app, move |store| store.set_flag(&id, flagged)).await
 }
 
 #[tauri::command]
 pub async fn rename_speaker(app: AppHandle, id: String, name: String) -> Result<Transcript> {
-    blocking(move || {
-        let store = &app.state::<App>().engine.store;
-        let meeting = store.rename_speaker(&id, &name)?;
-        store.transcript(&meeting)
-    })
-    .await
+    edit(app, move |store| store.rename_speaker(&id, &name)).await
 }
 
 #[tauri::command]
@@ -72,20 +66,14 @@ pub async fn merge_speakers(
     from_id: String,
     into_id: String,
 ) -> Result<Transcript> {
-    blocking(move || {
-        let store = &app.state::<App>().engine.store;
-        let meeting = store.merge_speakers(&from_id, &into_id)?;
-        store.transcript(&meeting)
-    })
-    .await
+    edit(app, move |store| store.merge_speakers(&from_id, &into_id)).await
 }
 
 #[tauri::command]
 pub async fn undo_edit(app: AppHandle, meeting_id: String) -> Result<Transcript> {
-    blocking(move || {
-        let store = &app.state::<App>().engine.store;
+    edit(app, move |store| {
         store.undo(&meeting_id)?;
-        store.transcript(&meeting_id)
+        Ok(meeting_id)
     })
     .await
 }
@@ -136,10 +124,9 @@ pub async fn restore_transcript_version(
     meeting_id: String,
     version_id: String,
 ) -> Result<Transcript> {
-    blocking(move || {
-        let store = &app.state::<App>().engine.store;
+    edit(app, move |store| {
         store.restore_transcript_version(&meeting_id, &version_id)?;
-        store.transcript(&meeting_id)
+        Ok(meeting_id)
     })
     .await
 }

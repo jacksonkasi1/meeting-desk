@@ -1,8 +1,6 @@
 import { ArrowDown } from "lucide-react";
 import { memo } from "react";
-import { COLUMN } from "@/components/page";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/cn";
 import type { LiveLine } from "@/types";
 import { LiveLines } from "./live-lines";
 import { useFollow } from "./use-follow";
@@ -26,9 +24,9 @@ export const LiveFeed = memo(function LiveFeed({ lines, waiting }: LiveFeedProps
         aria-label="Live transcript"
         tabIndex={0}
         onScroll={onScroll}
-        className="gutter h-full overflow-y-auto -outline-offset-2"
+        className="h-full overflow-y-auto -outline-offset-2"
       >
-        <div className={cn(COLUMN, "flex min-h-full flex-col pt-2 pb-8")}>
+        <div className="flex min-h-full flex-col pt-2 pb-8">
           {lines.length > 0 ? (
             <LiveLines lines={lines} />
           ) : (

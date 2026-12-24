@@ -3,7 +3,7 @@
 ```
 React UI  ──typed commands / events──  src-tauri (commands, menu bar, window)
                                           │
-                                      md-engine   sessions, live preview, queue, pipeline, retention
+                                      md-engine   sessions, live preview, queue, pipeline, summaries, retention
                              ┌────────────┼─────────────┐
                          md-audio     md-store      md-inference ──stdio──► worker processes
                          capture,     keys, SQLCipher,  catalogue, download,   one model each,
@@ -98,6 +98,38 @@ It needs at least 16 GB of memory and can be switched off in Settings. After the
 
 **Starting and stopping.** `Engine::changing` is held while a recording starts or stops, so that the two never overlap. Code on the main thread asks `is_recording`, which never waits.
 
+## Summaries, titles and library plans
+
+A model on this Mac writes them (`Settings.summary_model`). `crates/engine/src/writer.rs` decides when, `text/` what is asked and how the answer is read, `turns.rs` who may use the memory.
+
+**When.** A finished transcript queues its summary if `auto_summary` is on and a summary model is installed. Without a model nothing happens, unless a person asked: then the error says what to do. The queue is the `summaries` table, so it survives a restart; `JobState` knows nothing of it. Summaries a person asked for come first. With only `auto_title` on, a meeting without a title from a person is queued just the same, but only the title is kept. The settings are read again when it is written and when it is saved.
+
+**Trouble.** A model that cannot be loaded is no fault of the meeting: automatic summaries stay waiting, the memory is given back, one notice is sent, and it is tried again after 30 seconds, then after twice as long each time, up to 15 minutes (`writer/rest.rs`). Another model is tried at once. A summary a person asked for fails with the reason. When nothing can be saved, everything waits in the same way.
+
+**Taking turns.** One text is written at a time, and never during a recording, live words, or while a transcription waits or runs. The text model and a speech model are never loaded together. The writer holds a `TextRoom` for as long as its model may be loaded; `text_room` first has idle speech models unloaded. Whoever is more urgent calls `TextTurn::recall`: writing stops, the model is unloaded, and the summary starts again later from the beginning. So a bulk import is transcribed first and then summarised with the model loaded once. `text_room`, `set_recording` and `reserve_for_live` decide under the queue's `running` lock, so a recording either is seen or recalls the writer.
+
+**Choosing a model.** Its files are checked, then it is loaded once on trial, in the writer's place: the summary being written starts again with the new model. During a recording or a transcription there is no trial, and the first summary finds out.
+
+**What.** The material is one "Name: words" line per turn. When it does not fit the model's context, notes are made of each part and the summary is written from the notes, in several rounds if needed. The language is named in the instructions: the one most of the words are in, or English.
+
+**Untrusted text.** What was said, titles and folder names reach the model only as material, without angle brackets, so they cannot imitate the marks that structure a prompt. A GBNF grammar fixes the form and length of every answer (`shape.rs`), and Rust checks it again: an action's owner must appear in the text, and a title needs 3 to 8 words. An unusable answer is asked for once more and then reported. A model has no way to act.
+
+**Titles.** `meetings.title_source` says who gave a title: `default` (the app or a file name), `automatic` or `person`. Only `rename_meeting` and an applied plan make it a person's, and no automatic title replaces that one.
+
+**Outdated.** Database triggers mark a summary when the words, speakers or names of its transcript change. Undoing the change does not take the mark away.
+
+**Library plans.** A request in a person's own words, the folders and the 500 newest meetings (number, date, folder, title, one line about it) go to the model, at most 25 meetings at a time. It can only propose titles and folders for the numbers listed. A person sees the plan first. `apply_library_plan` checks it again and makes all changes in one transaction. A plan goes ahead of waiting summaries, waits for running transcriptions, and is refused during a recording.
+
+## Notes
+
+What a person writes about a meeting: text, links and pasted pictures (`NoteBlock`), saved whole with `save_notes`. They can be written at any time, also during the recording.
+
+- **Lifetime.** Notes belong to the meeting, not to its audio or transcript. Finishing a review, removing audio and transcribing again leave them alone. They are deleted with the meeting. "Delete transcripts after" deletes whole meetings, so it deletes their notes too.
+- **Pictures.** `add_note_picture` stores one and returns its block. It is part of the notes once they are saved with that block. Pictures no notes name are removed when the store next opens, so that Undo in the editor always works.
+- **Limits per meeting** (`crates/store/src/notes.rs`): 200,000 characters, 1,000 blocks, 50 pictures of up to 10 MB, 20,000 pixels a side and 50 megapixels.
+- **Search.** The meeting search counts matching blocks with the matching passages. The excerpt comes from the transcript, or from the notes when only they match.
+- **Models.** Notes are never given to a model.
+
 ## Worker processes
 
 A model runs in a separate process, so a crash in native code cannot end a recording. The application starts its own executable again with `--inference-worker`. The worker enters a sandbox before it opens the model. The sandbox denies network, writing files, starting programs, and reading `/Users` and `/Volumes` apart from the model folder. If the sandbox cannot be proven, the model is not loaded. Speaker separation and voice comparison share one process.
@@ -114,7 +146,7 @@ These lists show the main calls, not every one.
 
 ### md-types
 
-Provider traits: `SpeechToTextProvider`, `VoiceActivityProvider`, `SpeakerDiarizationProvider` and `SpeakerEmbeddingProvider`. `SummaryProvider` is reserved for Phase 2 and has no implementation. The engine never names a model.
+Provider traits: `SpeechToTextProvider`, `VoiceActivityProvider`, `SpeakerDiarizationProvider`, `SpeakerEmbeddingProvider` and `TextProvider`. The engine never names a model.
 
 `ModelDescriptor` fields used to compare models:
 
@@ -156,6 +188,14 @@ checkpoint(job_id, stage:&str, key:&str)->Option<Zeroizing<Vec<u8>>>; save_check
 replace_transcript(meeting_id, &[NewSpeaker{name}], &[NewSegment{track_index,start_ms,end_ms,speaker:Option<usize>,text,language,review}], &UsedModels)  // one transaction; the earlier one stays in the version history
 transcript(meeting_id)->Transcript; segment(id); verify_transcript(meeting_id, expected_segments)->Result<()>  // reopens on a fresh connection
 edit_segment(id,text); reassign_segment(id, Option<speaker_id>); reassign_to_new_speaker(id,name); set_flag(id,bool); rename_speaker; merge_speakers(from,into); undo(meeting_id)->bool
+// summaries: one row per meeting, deleted with it
+summary(meeting_id)->MeetingSummary; queue_summary(meeting_id, asked:bool); next_summary()->Option<WaitingSummary{meeting_id,asked}>; waiting_summary(meeting_id)->Option<WaitingSummary>; title_is_free(meeting_id)->bool; drop_summary_request(meeting_id); fail_summary(meeting_id, &AppError)
+save_summary(read:&Transcript, &Summary, title:Option<&str>, automatic:bool)->SavedSummary   // nothing once it is no longer waiting; outdated when `read` is
+// notes: text and pictures, deleted with the meeting
+notes(meeting_id)->MeetingNotes; save_notes(meeting_id, &[NoteBlock])   // replaces all; blank text is left out
+add_note_picture(meeting_id, &[u8])->NoteBlock; note_picture(meeting_id, id)->NotePicture{media_type,data}
+// many meetings at once
+library_entries(limit)->Vec<LibraryEntry{meeting_id,title,folder,created_at_ms,about}>; trim_plan(LibraryPlan)->LibraryPlan; apply_library_plan(&LibraryPlan)   // one transaction
 // maintenance
 audit(kind:&str, meeting_id:Option<&str>, detail:&str); sizes()->Sizes{audio,database}; free_bytes(); storage_available(); audio_dir(); set_audio_dir(Option<&Path>)
 ```
@@ -181,7 +221,7 @@ models(&Settings)->Vec<ModelInfo>; download(id, allow_network:bool, on_change:Ar
 unload(id)                               // frees memory unless the model is working
 remove(id)                               // refuses only a model that is working right now
 validate_activation(id)->Result<()>      // files, checksum, platform, free memory, and a real load in a worker
-speech_to_text(id, gpu:bool)->Box<dyn SpeechToTextProvider>; diarizer(id)->Box<dyn SpeakerDiarizationProvider>; embedder(id)->Box<dyn SpeakerEmbeddingProvider>; vad()->Box<dyn VoiceActivityProvider>
+speech_to_text(id, gpu:bool)->Box<dyn SpeechToTextProvider>; diarizer(id)->Box<dyn SpeakerDiarizationProvider>; embedder(id)->Box<dyn SpeakerEmbeddingProvider>; vad()->Box<dyn VoiceActivityProvider>; text(id, gpu:bool)->Box<dyn TextProvider>
 workers()->Vec<WorkerStats>              // running processes and their peak memory
 pub fn worker_main() -> !                // the app relaunches itself with `--inference-worker`
 ```
@@ -195,6 +235,9 @@ Arguments are in camelCase. Every command can fail with an `AppError`, except `m
 | Meetings | `list_meetings(query)`: MeetingListItem[], `rename_meeting(id,title)`, `delete_meeting(id)`, `finish_review(id)`: Meeting, `meeting_overview(id)`: MeetingOverview, `reveal_meeting_audio(id)` (shows the encrypted audio in Finder; the path is built in Rust) |
 | Folders | `list_folders()`: Folder[], `create_folder(name)`: Folder, `rename_folder(id,name)`, `delete_folder(id)` (its meetings stay), `set_meeting_folder(meetingId,folderId)`: Meeting |
 | Recording | `list_input_devices()`, `mic_permission()`, `request_mic_permission()`, `open_mic_settings()`, the same three for the sound of the Mac (`computer_sound_permission()`, `request_computer_sound_permission()`, `open_computer_sound_settings()`), `start_mic_test(sources)`, `mic_test_levels()`: TrackLevel[], `stop_mic_test()`, `start_recording(title,sources,language)`: RecordingStatus, `set_recording_language(language)`: RecordingStatus, `set_recording_sources(sources)`: RecordingStatus (the same recording goes on; each new microphone gets its own track), `pause_recording()`, `resume_recording()`, `stop_recording()`: Meeting, `recording_status()`: RecordingStatus or null, `live_transcript(meetingId)`: LiveTranscript or null, `early_notices()`: AppError[] from before the window was ready |
+| Summaries | `get_summary(meetingId)`: MeetingSummary, `summarize_meeting(meetingId)` (queues it, also to write it again), `cancel_summary(meetingId)` |
+| Notes | `get_notes(meetingId)`: MeetingNotes, `save_notes(meetingId,blocks)`, `add_note_picture(meetingId,data)`: NoteBlock (data is base64), `note_picture(meetingId,id)`: string (a `data:` URL), `open_link(url)` (in the browser) |
+| Library | `plan_library(request)`: LibraryPlan (returns when the model has answered), `cancel_library_plan()`, `apply_library_plan(plan)` |
 | Import | `pick_audio_files()`: string[], `import_audio(path,language,separateChannels)`: Meeting |
 | Transcript | `get_transcript(meetingId)`, `edit_segment(id,text)`, `reassign_segment(id,speakerId)`, `reassign_to_new_speaker(id,name)`, `set_segment_flag(id,flagged)`, `rename_speaker(id,name)`, `merge_speakers(fromId,intoId)`, `undo_edit(meetingId)`; each edit returns the updated Transcript. `play_segment(id)`, `stop_playback()` |
 | Queue | `list_jobs()`: Job[], `cancel_job(id)`, `retry_job(id)`, `transcribe_again(meetingId)` |
@@ -208,11 +251,17 @@ Arguments are in camelCase. Every command can fail with an `AppError`, except `m
 | `meetings-changed`, `jobs-changed`, `models-changed`, `settings-changed` | None. Fetch again |
 | `recording-status` | RecordingStatus or null, about 10 per second |
 | `live-transcript` | LiveTranscript with only the lines that changed. Match them by `id`. `live_transcript` returns all lines |
+| `summaries-changed` | None. A summary, its state or its progress changed, or it may be outdated |
+| `notes-changed` | None. Notes were saved |
+| `audio-drag` | true while files are held over the window, then false |
+| `audio-dropped` | string[]: the supported files that were dropped, or directly in a dropped folder |
 | `notice` | AppError |
 | `navigate` | Route from the menu bar |
+
+`import_audio` accepts only files from the open panel or a drop that macOS reported to Rust (`Picked` in `state.rs`, `drops.rs`). Nothing the page says adds to them.
 
 Only `src/services/api.ts` may import from Tauri. ESLint enforces this.
 
 ## Test driver
 
-`src-tauri/src/driver.rs` lets the end-to-end tests operate the real window. It runs any script placed in the data folder. It is compiled only with the `dev-harness` feature, and a release build with that feature does not compile. See [testing](testing.md).
+`src-tauri/src/driver.rs` lets the end-to-end tests operate the real window. It runs any script placed in the data folder. A script that starts with `//drop`, followed by one path per line, takes the same way as files dropped onto the window. It is compiled only with the `dev-harness` feature, and a release build with that feature does not compile. See [testing](testing.md).

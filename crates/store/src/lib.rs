@@ -12,14 +12,18 @@ mod folders;
 mod jobs;
 #[cfg(target_os = "macos")]
 mod keychain;
+mod library;
 mod maintenance;
 mod meetings;
+mod notes;
 mod os;
+mod picture;
 mod schema;
 mod search;
 mod secrets;
 mod settings;
 mod store;
+mod summaries;
 mod transcript;
 mod versions;
 
@@ -27,8 +31,11 @@ pub use audio::{BlockInfo, RecoveredAudio};
 pub use jobs::JobUpdate;
 #[cfg(target_os = "macos")]
 pub use keychain::KeychainStore;
+pub use library::LibraryEntry;
 pub use maintenance::Sizes;
 pub use meetings::{NewMeeting, NewTrack};
+pub use notes::{NotePicture, MAX_PICTURE_BYTES};
 pub use secrets::{MemorySecretStore, SecretStore};
 pub use store::Store;
+pub use summaries::{SavedSummary, WaitingSummary};
 pub use transcript::{NewSegment, NewSpeaker};

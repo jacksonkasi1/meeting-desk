@@ -29,6 +29,7 @@ pub enum Place {
 }
 
 pub const FLUID_WORKER: &str = "md-worker-fluid";
+pub const LANGUAGE_RUNTIME: &str = "llama.cpp";
 
 pub const RUNTIMES: &[Runtime] = &[
     Runtime {
@@ -54,6 +55,12 @@ pub const RUNTIMES: &[Runtime] = &[
         purpose: ModelPurpose::SpeechToText,
         check: |value, files| gguf::options(value, files).map(|_| ()),
         place: Place::Beside("md-worker-gguf"),
+    },
+    Runtime {
+        key: LANGUAGE_RUNTIME,
+        purpose: ModelPurpose::Summary,
+        check: gguf::check_language_model,
+        place: Place::Beside("md-worker-llama"),
     },
     Runtime {
         key: "fluidaudio",

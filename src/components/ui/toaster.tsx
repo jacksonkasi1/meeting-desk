@@ -1,8 +1,11 @@
 import { Check, TriangleAlert, X } from "lucide-react";
 import { Toast as Radix } from "radix-ui";
+import { Button } from "@/components/ui/button";
 import { useToasts } from "@/stores/toasts";
 
 const INFO_MS = 4000;
+/** Time to read it and reach the button. */
+const BUTTON_MS = 8000;
 /** Errors ask the user to act, so they stay long enough to read twice. */
 const ERROR_MS = 15000;
 
@@ -14,7 +17,7 @@ export function Toaster() {
         <Radix.Root
           key={toast.id}
           type={toast.tone === "error" ? "foreground" : "background"}
-          duration={toast.tone === "error" ? ERROR_MS : INFO_MS}
+          duration={toast.tone === "error" ? ERROR_MS : toast.button ? BUTTON_MS : INFO_MS}
           onOpenChange={(open) => !open && dismiss(toast.id)}
           className="flex items-start gap-2.5 rounded-panel bg-raised py-3 pr-2 pl-3.5 shadow-pop animate-fade-in"
         >
@@ -31,6 +34,13 @@ export function Toaster() {
               </Radix.Description>
             )}
           </div>
+          {toast.button && (
+            <Radix.Action asChild altText={toast.button.label}>
+              <Button variant="link" onClick={toast.button.run} className="h-6 text-label">
+                {toast.button.label}
+              </Button>
+            </Radix.Action>
+          )}
           <Radix.Close
             aria-label="Dismiss"
             className="flex size-6 shrink-0 items-center justify-center rounded-control text-muted hover:bg-hover"

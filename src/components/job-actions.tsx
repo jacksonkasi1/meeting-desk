@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button";
 import { useAction } from "@/hooks/use-action";
 import { api } from "@/services/api";
 import { go } from "@/stores/nav";
-import type { ErrorCode, Job } from "@/types";
+import type { AppError, ErrorCode, Job } from "@/types";
 
 export function CancelJob({ job }: { job: Job }) {
   const { busy, run } = useAction();
@@ -31,12 +31,18 @@ export function RetryJob({ job, primary }: { job: Job; primary?: boolean }) {
 const MODEL_ERRORS: ErrorCode[] = ["model_missing", "model_corrupted", "model_incompatible"];
 const SETTINGS_ERRORS: ErrorCode[] = ["storage_unavailable", "disk_full"];
 
-/** A shortcut to the screen where the job's problem can be fixed. */
-export function FixJob({ job }: { job: Job }) {
-  const code = job.error?.code;
+interface FixErrorProps {
+  error: AppError | null;
+  /** The models to show, if one of them is the problem. */
+  models?: "summaries";
+}
+
+/** A shortcut to the screen where a problem can be fixed. */
+export function FixError({ error, models }: FixErrorProps) {
+  const code = error?.code;
   if (code && MODEL_ERRORS.includes(code)) {
     return (
-      <Button size="sm" onClick={() => go({ name: "models" })}>
+      <Button size="sm" onClick={() => go({ name: "models", show: models })}>
         Open AI Models
       </Button>
     );
@@ -50,3 +56,5 @@ export function FixJob({ job }: { job: Job }) {
   }
   return null;
 }
+
+export const FixJob = ({ job }: { job: Job }) => <FixError error={job.error} />;

@@ -5,6 +5,7 @@ import { Switch } from "@/components/ui/switch";
 import { connectedSources } from "@/lib/sources";
 import { useDevices } from "@/features/recording/use-devices";
 import { useSettings } from "@/stores/settings";
+import { AfterMeeting } from "./after-meeting";
 import type { PanelProps } from "./panel";
 import { CallSoundRow } from "./call-sound-row";
 import { MicrophonesRow } from "./microphones-row";
@@ -65,6 +66,7 @@ export function RecordingSettings({ settings, update }: PanelProps) {
           />
         </Row>
       </RowGroup>
+      <AfterMeeting settings={settings} update={update} />
       <RecordingAdvanced
         settings={settings}
         update={update}

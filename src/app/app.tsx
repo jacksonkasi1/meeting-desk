@@ -9,7 +9,8 @@ import { ErrorNote } from "@/components/ui/note";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { HelpDialog } from "@/features/help/help-dialog";
-import { ImportDialog } from "@/features/import/import-dialog";
+import { DropCover } from "@/features/import/drop-cover";
+import { useAudioDrop } from "@/features/import/use-audio-drop";
 import { useTheme } from "@/hooks/use-theme";
 import { useNav } from "@/stores/nav";
 import { useSettings } from "@/stores/settings";
@@ -20,6 +21,7 @@ export function App() {
   const load = useSettings((s) => s.load);
   useEffect(connect, []);
   useShortcuts();
+  useAudioDrop();
   useTheme(settings?.appearance ?? "system");
 
   if (!settings) {
@@ -47,6 +49,7 @@ export function App() {
         </div>
       </div>
       <Dialogs />
+      <DropCover />
       <Toaster />
     </TooltipProvider>
   );
@@ -55,8 +58,5 @@ export function App() {
 function Dialogs() {
   const dialog = useNav((s) => s.dialog);
   const open = useNav((s) => s.open);
-  const close = () => open(null);
-  if (dialog === "import") return <ImportDialog onClose={close} />;
-  if (dialog === "help") return <HelpDialog onClose={close} />;
-  return null;
+  return dialog === "help" && <HelpDialog onClose={() => open(null)} />;
 }

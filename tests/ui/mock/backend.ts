@@ -2,8 +2,10 @@ import type { AppError } from "@/types";
 import { bus } from "./bus";
 import { folderCommands } from "./commands-folders";
 import { meetingCommands } from "./commands-meetings";
+import { notesCommands } from "./commands-notes";
 import { halt, recordingCommands } from "./commands-recording";
 import { settingsCommands } from "./commands-settings";
+import { summaryCommands } from "./commands-summary";
 import { transcriptCommands } from "./commands-transcript";
 import { makeState, type Scenario, type State } from "./state";
 
@@ -18,6 +20,8 @@ const COMMANDS: Commands = {
   ...recordingCommands,
   ...transcriptCommands,
   ...settingsCommands,
+  ...summaryCommands,
+  ...notesCommands,
 };
 
 const fromUrl = new URLSearchParams(window.location.search).get("scenario") as Scenario | null;

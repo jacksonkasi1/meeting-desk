@@ -1,4 +1,5 @@
 import { COLUMN } from "@/components/page";
+import { cn } from "@/lib/cn";
 import { LiveFeed } from "@/features/live/live-feed";
 import { useLiveTranscript } from "@/hooks/use-live-transcript";
 import { useSpeakerModelMissing, useSpeechModelMissing } from "@/stores/models";
@@ -9,6 +10,7 @@ import { explain, waitingFor } from "./explain";
 import { NotRecording } from "./not-recording";
 import { RecordingBar } from "./recording-bar";
 import { RecordingHeader } from "./recording-header";
+import { RecordingPad } from "./recording-pad";
 import { SoundView } from "./sound-view";
 
 const NO_LINES: LiveLine[] = [];
@@ -40,11 +42,18 @@ function ActiveRecording({ status }: { status: RecordingStatus }) {
           />
         </div>
       </div>
-      {words ? (
-        <LiveFeed lines={live?.lines ?? NO_LINES} waiting={waitingFor(phase, live ?? null)} />
-      ) : (
-        <SoundView message={modelMissing ? "" : (live?.message ?? "The transcript is written after you stop.")} />
-      )}
+      <div className="gutter min-h-0 flex-1 overflow-hidden">
+        <div className={cn(COLUMN, "flex h-full gap-8")}>
+          <div className="flex min-w-0 flex-1 flex-col">
+            {words ? (
+              <LiveFeed lines={live?.lines ?? NO_LINES} waiting={waitingFor(phase, live ?? null)} />
+            ) : (
+              <SoundView message={modelMissing ? "" : (live?.message ?? "The transcript is written after you stop.")} />
+            )}
+          </div>
+          <RecordingPad meetingId={status.meetingId} />
+        </div>
+      </div>
       <RecordingBar status={status} sound={words} />
     </div>
   );

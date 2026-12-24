@@ -2,9 +2,10 @@
 
 use super::process::crashed;
 use super::shared::Shared;
-use crate::protocol::{Response, Task};
+use crate::protocol::{Response, Task, Writing, MAX_TEXT};
 use md_types::*;
 use std::sync::Arc;
+use zeroize::Zeroizing;
 
 pub struct Provider {
     descriptor: ModelDescriptor,
@@ -132,4 +133,41 @@ impl SpeakerEmbeddingProvider for Provider {
             _ => Err(crashed()),
         }
     }
+}
+
+impl TextProvider for Provider {
+    /// Known once the model has been loaded, and 0 before.
+    fn context_tokens(&self) -> u32 {
+        self.worker.context_tokens()
+    }
+
+    fn count_tokens(&mut self, text: &str, cancel: &CancelToken) -> Result<u32> {
+        if text.len() > MAX_TEXT {
+            return Err(too_long());
+        }
+        let task = Task::CountTokens(Zeroizing::new(text.to_owned()));
+        match self.run(task, &[], cancel)? {
+            Response::Tokens(count) => Ok(count),
+            _ => Err(crashed()),
+        }
+    }
+
+    fn generate(&mut self, prompt: &Prompt, cancel: &CancelToken) -> Result<String> {
+        let grammar = prompt.grammar.as_ref().map_or(0, String::len);
+        if prompt.instructions.len() + prompt.material.len() + grammar > MAX_TEXT {
+            return Err(too_long());
+        }
+        match self.run(Task::Write(Writing::from(prompt)), &[], cancel)? {
+            Response::Text(mut text) => Ok(std::mem::take(&mut *text)),
+            _ => Err(crashed()),
+        }
+    }
+}
+
+fn too_long() -> AppError {
+    AppError::new(
+        ErrorCode::InvalidInput,
+        "The text is too long for this model",
+    )
+    .with_action("Give it less text at once")
 }

@@ -42,6 +42,40 @@ pub struct Fakes {
     /// Sound it was given for the line it is following.
     pub followed: Mutex<Vec<i16>>,
     speech_loaded: AtomicBool,
+    pub writer: FakeWriter,
+}
+
+type Answer = dyn Fn(&Prompt) -> Result<String> + Send + Sync;
+
+/// The model that writes text.
+#[derive(Default)]
+pub struct FakeWriter {
+    /// What it says. None when no such model is installed.
+    pub answer: Mutex<Option<Arc<Answer>>>,
+    pub asked: Mutex<Vec<Prompt>>,
+    /// 0 stands for 8192. A token is four letters.
+    pub context: AtomicUsize,
+    /// It writes until it is stopped.
+    pub endless: AtomicBool,
+    /// Whether it is doing so now.
+    pub going_on: AtomicBool,
+    pub loads: AtomicUsize,
+    loaded: AtomicBool,
+}
+
+#[allow(dead_code)]
+impl FakeWriter {
+    pub fn says(&self, answer: impl Fn(&Prompt) -> Result<String> + Send + Sync + 'static) {
+        *self.answer.lock().unwrap() = Some(Arc::new(answer));
+    }
+
+    pub fn is_loaded(&self) -> bool {
+        self.loaded.load(Ordering::SeqCst)
+    }
+
+    pub fn asked(&self) -> Vec<Prompt> {
+        self.asked.lock().unwrap().clone()
+    }
 }
 
 #[allow(dead_code)]
@@ -63,6 +97,9 @@ impl ModelProvider for Fake {
                 return Err(e);
             }
             self.0.speech_loaded.store(true, Ordering::SeqCst);
+            if self.0.writer.is_loaded() {
+                self.0.loaded_together.store(true, Ordering::SeqCst);
+            }
         }
         self.0.loaded.fetch_add(1, Ordering::SeqCst);
         Ok(())
@@ -70,6 +107,9 @@ impl ModelProvider for Fake {
     fn unload(&mut self) {
         if self.1.purpose == ModelPurpose::SpeechToText {
             self.0.speech_loaded.store(false, Ordering::SeqCst);
+        }
+        if self.1.purpose == ModelPurpose::Summary {
+            self.0.writer.loaded.store(false, Ordering::SeqCst);
         }
     }
     fn health(&self) -> Health {
@@ -216,6 +256,51 @@ impl SpeechToTextProvider for Fake {
     }
 }
 
+impl Drop for Fake {
+    fn drop(&mut self) {
+        self.unload();
+    }
+}
+
+impl TextProvider for Fake {
+    fn context_tokens(&self) -> u32 {
+        match self.0.writer.context.load(Ordering::SeqCst) {
+            0 => 8192,
+            n => n as u32,
+        }
+    }
+
+    fn count_tokens(&mut self, text: &str, cancel: &CancelToken) -> Result<u32> {
+        cancel.check()?;
+        let writer = &self.0.writer;
+        if !writer.loaded.swap(true, Ordering::SeqCst) {
+            writer.loads.fetch_add(1, Ordering::SeqCst);
+        }
+        if self.0.speech_is_loaded() {
+            self.0.loaded_together.store(true, Ordering::SeqCst);
+        }
+        Ok(text.chars().count().div_ceil(4) as u32)
+    }
+
+    fn generate(&mut self, prompt: &Prompt, cancel: &CancelToken) -> Result<String> {
+        let whole = format!("{}{}", prompt.instructions, prompt.material);
+        let used = self.count_tokens(&whole, cancel)? + prompt.max_tokens;
+        assert!(used <= self.context_tokens(), "the prompt is too long");
+        self.0.writer.asked.lock().unwrap().push(prompt.clone());
+        while self.0.writer.endless.load(Ordering::SeqCst) {
+            self.0.writer.going_on.store(true, Ordering::SeqCst);
+            std::thread::sleep(Duration::from_millis(5));
+            if cancel.is_cancelled() {
+                self.0.writer.going_on.store(false, Ordering::SeqCst);
+                return Err(AppError::cancelled());
+            }
+        }
+        self.0.writer.going_on.store(false, Ordering::SeqCst);
+        let answer = self.0.writer.answer.lock().unwrap().clone();
+        answer.expect("a model")(prompt)
+    }
+}
+
 impl VoiceActivityProvider for Fake {
     fn detect(&mut self, pcm: &[i16], _: &CancelToken) -> Result<Vec<Span>> {
         self.saw(pcm);
@@ -321,6 +406,15 @@ impl Providers for FakeProviders {
     }
     fn vad(&self) -> Result<Box<dyn VoiceActivityProvider>> {
         Ok(self.make("vad", ModelPurpose::VoiceActivity))
+    }
+    fn text(&self, id: &str, _: bool) -> Result<Box<dyn TextProvider>> {
+        if self.0.writer.answer.lock().unwrap().is_none() {
+            return Err(AppError::new(
+                ErrorCode::ModelMissing,
+                "This model is not installed.",
+            ));
+        }
+        Ok(self.make(id, ModelPurpose::Summary))
     }
 }
 

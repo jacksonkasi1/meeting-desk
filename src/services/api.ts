@@ -5,14 +5,18 @@ import type {
   Folder,
   InputDevice,
   Job,
+  LibraryPlan,
   LiveTranscript,
   LocalModels,
   Meeting,
   MeetingListItem,
+  MeetingNotes,
   MeetingOverview,
   MeetingQuery,
+  MeetingSummary,
   MicPermission,
   ModelInfo,
+  NoteBlock,
   RecordingStatus,
   Settings,
   SystemInfo,
@@ -117,6 +121,29 @@ export const api = {
   playSegment: (id: string) => call<unknown>("play_segment", { id }),
   stopPlayback: () => call<unknown>("stop_playback"),
 
+  // Summaries
+  getSummary: (meetingId: string) => call<MeetingSummary>("get_summary", { meetingId }),
+  summarizeMeeting: (meetingId: string) => call<unknown>("summarize_meeting", { meetingId }),
+  cancelSummary: (meetingId: string) => call<unknown>("cancel_summary", { meetingId }),
+
+  // Notes
+  getNotes: (meetingId: string) => call<MeetingNotes>("get_notes", { meetingId }),
+  saveNotes: (meetingId: string, blocks: NoteBlock[]) =>
+    call<unknown>("save_notes", { meetingId, blocks }),
+  /** `data` is base64. The picture is part of the notes once they are saved with it. */
+  addNotePicture: (meetingId: string, data: string) =>
+    call<NoteBlock>("add_note_picture", { meetingId, data }),
+  /** A data URL. */
+  notePicture: (meetingId: string, id: string) =>
+    call<string>("note_picture", { meetingId, id }),
+  openLink: (url: string) => call<unknown>("open_link", { url }),
+
+  // Organising the library
+  /** Only proposes. `applyLibraryPlan` makes the changes. */
+  planLibrary: (request: string) => call<LibraryPlan>("plan_library", { request }),
+  cancelLibraryPlan: () => call<unknown>("cancel_library_plan"),
+  applyLibraryPlan: (plan: LibraryPlan) => call<unknown>("apply_library_plan", { plan }),
+
   // Queue
   listJobs: () => call<Job[]>("list_jobs"),
   cancelJob: (id: string) => call<unknown>("cancel_job", { id }),
@@ -148,6 +175,11 @@ export interface AppEvents {
   "jobs-changed": null;
   "models-changed": null;
   "settings-changed": null;
+  "summaries-changed": null;
+  /** Whether files are being dragged over the window. */
+  "audio-drag": boolean;
+  /** Paths the backend already allows `importAudio` to read. */
+  "audio-dropped": string[];
   "recording-status": RecordingStatus | null;
   /** `lines` holds only the changes; see `mergeLines`. */
   "live-transcript": LiveTranscript;
@@ -155,7 +187,12 @@ export interface AppEvents {
   navigate: string;
 }
 
-export type ChangeEvent = "meetings-changed" | "jobs-changed" | "models-changed" | "settings-changed";
+export type ChangeEvent =
+  | "meetings-changed"
+  | "jobs-changed"
+  | "models-changed"
+  | "settings-changed"
+  | "summaries-changed";
 
 /** Subscribes to a backend event and returns a synchronous unsubscribe. */
 export function on<K extends keyof AppEvents>(

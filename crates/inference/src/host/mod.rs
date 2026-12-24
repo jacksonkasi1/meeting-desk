@@ -67,7 +67,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 impl ModelManager {
     /// `worker_exe` must call [`crate::worker_main`] when it is started with
     /// `--inference-worker`; normally it is the application itself. The
-    /// `md-worker-gguf` executable is expected in the same folder.
+    /// other `md-worker-` executables are expected in the same folder.
     pub fn new(models_dir: PathBuf, worker_exe: PathBuf) -> Result<Self> {
         Self::build(models_dir, worker_exe, catalogue::built_in()?)
     }
@@ -94,6 +94,7 @@ impl ModelManager {
         *lock(&self.0.chosen) = vec![
             settings.speech_model.clone(),
             settings.speaker_model.clone(),
+            settings.summary_model.clone(),
         ];
         let listed = self.0.catalogue.iter().filter(|e| !e.descriptor.bundled);
         let mut all: Vec<ModelInfo> = listed.map(|e| self.info(e, false)).collect();
@@ -320,6 +321,21 @@ impl ModelManager {
         let entry = self.installed_entry(id, ModelPurpose::SpeakerDiarization)?;
         let entry = self.with_voices(&entry).unwrap_or(entry);
         Ok(Box::new(self.provider(&entry, entry.descriptor.gpu)))
+    }
+
+    /// Writes text. Load it before asking for its context size.
+    pub fn text(&self, id: &str, gpu: bool) -> Result<Box<dyn TextProvider>> {
+        let entry = self.installed_entry(id, ModelPurpose::Summary)?;
+        Ok(Box::new(self.provider(&entry, gpu && entry.descriptor.gpu)))
+    }
+
+    /// Models of one kind that could be used now, imported ones last.
+    pub fn installed(&self, purpose: ModelPurpose) -> Vec<ModelDescriptor> {
+        let imported = self.0.files.imported();
+        let all = self.0.catalogue.iter().chain(&imported);
+        all.filter(|e| e.descriptor.purpose == purpose && self.0.ready(e).is_ok())
+            .map(|e| e.descriptor.clone())
+            .collect()
     }
 
     /// Whether [`Self::embedder`] gives voice prints for this model.

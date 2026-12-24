@@ -20,6 +20,7 @@ pub async fn update_settings(app: AppHandle, settings: Settings) -> Result<Setti
         let settings = Settings {
             speech_model: current.speech_model,
             speaker_model: current.speaker_model,
+            summary_model: current.summary_model,
             storage_path: current.storage_path,
             max_concurrent_jobs: settings.max_concurrent_jobs.clamp(1, 2),
             ..settings

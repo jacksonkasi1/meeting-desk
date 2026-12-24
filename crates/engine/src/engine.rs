@@ -2,6 +2,7 @@ use crate::live::{self, Live};
 use crate::pipeline::ImportSource;
 use crate::queue::Queue;
 use crate::session::Session;
+use crate::writer::Writer;
 use crate::{retention, Providers};
 use md_store::{NewMeeting, Store};
 use md_types::*;
@@ -13,6 +14,7 @@ use std::time::Duration;
 pub enum Event {
     MeetingsChanged,
     JobsChanged,
+    SummariesChanged,
     Recording(Option<RecordingStatus>),
     Live(LiveTranscript),
     Notice(AppError),
@@ -26,6 +28,7 @@ pub struct Engine {
     pub store: Store,
     events: Events,
     queue: Queue,
+    writer: Writer,
     session: Arc<Mutex<Option<Session>>>,
     /// Held while a recording starts or stops, so that the two never overlap.
     changing: Arc<Mutex<()>>,
@@ -46,10 +49,17 @@ impl Engine {
     /// Recovers interrupted work, then starts the background queue.
     pub fn start(store: Store, providers: Arc<dyn Providers>, events: Events) -> Result<Self> {
         let queue = Queue::new(store.clone(), providers.clone(), events.clone());
+        let writer = Writer::new(
+            store.clone(),
+            providers.clone(),
+            events.clone(),
+            queue.clone(),
+        );
         let engine = Self {
             store,
             events,
             queue,
+            writer,
             session: Arc::default(),
             changing: Arc::default(),
             providers,
@@ -58,6 +68,7 @@ impl Engine {
         };
         engine.recover()?;
         engine.queue.spawn();
+        engine.writer.spawn();
         *engine
             .retention
             .lock()
@@ -337,6 +348,50 @@ impl Engine {
         self.queue.cancel(job_id)
     }
 
+    // Summaries
+
+    pub fn summary(&self, meeting_id: &str) -> Result<MeetingSummary> {
+        self.writer.summary(meeting_id)
+    }
+
+    /// Queues the summary, also to write it again.
+    pub fn summarise(&self, meeting_id: &str) -> Result<()> {
+        self.writer.ask(meeting_id)
+    }
+
+    /// Loads an installed summary model once and then calls `choose`, which
+    /// saves the choice. While a recording or a transcription needs the memory
+    /// it is chosen without being loaded.
+    pub fn try_summary_model(&self, id: &str, choose: impl FnOnce() -> Result<()>) -> Result<()> {
+        self.writer.try_model(id, choose)
+    }
+
+    pub fn cancel_summary(&self, meeting_id: &str) -> Result<()> {
+        self.writer.cancel(meeting_id)
+    }
+
+    /// What a request in a person's own words would change. Blocks until the
+    /// model has answered.
+    pub fn plan_library(&self, request: &str) -> Result<LibraryPlan> {
+        self.writer.plan(request)
+    }
+
+    pub fn cancel_library_plan(&self) {
+        self.writer.cancel_plan();
+    }
+
+    /// Makes the changes of a plan that a person has agreed to.
+    pub fn apply_library_plan(&self, plan: LibraryPlan) -> Result<()> {
+        self.store.apply_library_plan(&plan)?;
+        if let Some(recording) = self.recording_status() {
+            let title = self.store.meeting(&recording.meeting_id)?.title;
+            self.rename_recording(&title);
+        }
+        self.emit(Event::MeetingsChanged);
+        self.emit(Event::JobsChanged);
+        Ok(())
+    }
+
     // Meetings
 
     pub fn delete_meeting(&self, id: &str) -> Result<()> {
@@ -351,6 +406,7 @@ impl Engine {
             ));
         }
         self.queue.cancel_meeting(id)?;
+        self.writer.cancel(id)?;
         let mut preview = self.preview();
         if preview.last.as_ref().is_some_and(|t| t.meeting_id == id) {
             preview.last = None;
@@ -431,7 +487,7 @@ impl Engine {
     }
 
     pub fn is_busy(&self) -> bool {
-        self.is_recording() || self.queue.is_running()
+        self.is_recording() || self.queue.is_running() || self.writer.is_writing()
     }
 
     /// Safe shutdown: finishes the recording and stops workers. Unfinished

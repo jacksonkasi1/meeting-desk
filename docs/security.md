@@ -32,7 +32,7 @@ Rust-side key buffers are wiped when dropped. The database key is passed to SQLC
 
 ## Database
 
-SQLCipher through `rusqlite`, using CommonCrypto on macOS. Opening fails if `cipher_version` is empty, because plain SQLite would silently ignore the key. Settings: WAL, foreign keys, `secure_delete`, in-memory temporary storage, `cipher_memory_security`, full flush on commit. The WAL is encrypted; the shm file holds only page indexes. Transcripts, titles, names, search text, checkpoints and undo history are all in this database.
+SQLCipher through `rusqlite`, using CommonCrypto on macOS. Opening fails if `cipher_version` is empty, because plain SQLite would silently ignore the key. Settings: WAL, foreign keys, `secure_delete`, in-memory temporary storage, `cipher_memory_security`, full flush on commit. The WAL is encrypted; the shm file holds only page indexes. Transcripts, titles, names, search text, checkpoints, undo history, notes and their pictures are all in this database.
 
 A file lock allows one open store per data folder.
 
@@ -108,9 +108,15 @@ Honest limits:
 
 While recording, a copy of the audio goes to the speech model so that words can be shown. The copy and the words stay in memory, are never logged, and are gone when the app quits. The words are replaced by the final transcript. The preview never delays the encrypted recording: if it cannot keep up, it drops audio.
 
+## Notes
+
+Pictures in notes are recognised by their content, never by a name: PNG, JPEG, GIF or WebP. SVG is refused, because it can hold scripts. Rust reads only the size from the header (`crates/store/src/picture.rs`); macOS decodes the picture when the window shows it. A picture is kept as it was added, including any place or time a camera wrote into it. One taken out of the notes stays in the encrypted database until the next start.
+
+Notes are never logged and never given to a model.
+
 ## AI workers
 
-Speech and speaker models run in separate programs. macOS denies them all network access and all file writes, and they can read only the model and system files outside the user's folders. They start with an empty environment and exchange size-checked messages with the app over pipes. If the restrictions cannot be proven, no model is loaded.
+Speech, speaker and language models run in separate programs. macOS denies them all network access and all file writes, and they can read only the model and system files outside the user's folders. They start with an empty environment and exchange size-checked messages with the app over pipes. If the restrictions cannot be proven, no model is loaded.
 
 One exception exists for writing. Core ML, which runs FluidVoice's models, must store a prepared copy of the model while it loads one. That worker may then write to Core ML's cache of this app and to three named kinds of temporary files. Before any worker receives sound, it gives up writing for good: the system limits every file it writes to zero bytes (`sandbox::seal`).
 
@@ -118,9 +124,13 @@ This is a second layer, not full isolation: the rules start from "allow" and den
 
 Models are checked by SHA-256 when installed, verified or chosen. When loaded they are checked by size and modification time only. Software running as the same user could replace a model file; the model would still run inside the restrictions above.
 
+The language model worker needs no exception. Its extra risk is the transcript itself, which is written by whoever spoke. Text from a meeting can never become a control token of the model, but ordinary sentences may still influence what it writes. The chat template in a model's file is a small program; it runs inside the restrictions and never sees the transcript.
+
 ## Network
 
 The only network use is downloading a model when the user presses Download, over HTTPS from an address fixed in the catalogue. "Block network" refuses new downloads and stops running ones.
+
+A click on a link in the notes opens the person's browser, which then uses the network by itself, also with "Block network" on. The app fetches nothing, not even a preview. Only http and https addresses without a user name or password are passed on, as one argument and without a shell (`src-tauri/src/links.rs`).
 
 ## Supply chain
 
@@ -143,6 +153,9 @@ Run with `cargo test -p md-store -p md-engine`. They use temporary folders and a
 | Crash recovery | `recovery_adopts_files_and_reports_damage` |
 | Disposal ends access to audio and keeps the transcript | `disposal_destroys_audio_and_keeps_the_transcript`, `disposal_reaches_a_live_writer`, `failed_disposal_is_recorded_and_can_be_retried` |
 | Disposal removes unfinished work; an empty transcript keeps the audio; age limits | `crates/engine/tests/retention.rs` |
+| Only real pictures are accepted, and damaged ones do no harm | `cut_off_and_damaged_pictures_are_refused_without_a_panic`, `other_files_are_refused` |
+| Notes stay when audio is removed and go with their meeting | `notes_are_deleted_with_their_meeting_and_only_then`, `notes_outlive_the_audio_and_go_only_with_the_whole_meeting` |
+| Only web addresses are opened | `web_pages_are_accepted`, `everything_else_is_refused_without_repeating_it` |
 | No fallback to another location | `a_missing_drive_is_reported_and_never_replaced`, `does_not_create_missing_parents` |
 | Permissions | `only_the_user_can_open_the_files` |
 | Backup attribute is well formed | `backup_attribute_is_a_valid_property_list` |

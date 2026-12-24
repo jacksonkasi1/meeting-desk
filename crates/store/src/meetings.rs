@@ -3,7 +3,7 @@ use crate::db::{name_of, named};
 use crate::error::{self, invalid, not_found, R};
 use crate::search::{excerpt, fold, needle};
 use crate::store::now_ms;
-use crate::{jobs, os, Store};
+use crate::{jobs, notes, os, Store};
 use md_types::{
     Meeting, MeetingListItem, MeetingOrigin, MeetingQuery, MeetingStatus, RecoveryPolicy, Result,
     Track,
@@ -16,6 +16,8 @@ const MAX_TRACKS: usize = 64;
 
 #[derive(Debug, Clone)]
 pub struct NewMeeting {
+    /// The application's suggestion or the name of the file. One that a person
+    /// chooses is saved with `rename_meeting`.
     pub title: String,
     pub origin: MeetingOrigin,
     /// File name only, never a path.
@@ -74,6 +76,28 @@ pub(crate) fn clean_name(name: &str) -> Result<&str> {
     Ok(name)
 }
 
+/// Who gave a meeting its title.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TitleSource {
+    Automatic,
+    Person,
+}
+
+/// Returns whether the title was set. A person's title is only ever replaced
+/// by a person.
+pub(crate) fn set_title(db: &Connection, id: &str, title: &str, by: TitleSource) -> R<bool> {
+    let source = match by {
+        TitleSource::Automatic => "automatic",
+        TitleSource::Person => "person",
+    };
+    let rows = db.execute(
+        "UPDATE meetings SET title = ?2, title_search = ?3, title_source = ?4
+         WHERE id = ?1 AND (?4 = 'person' OR title_source <> 'person')",
+        (id, title, fold(title), source),
+    )?;
+    Ok(rows > 0)
+}
+
 /// Fails when an UPDATE or DELETE by id matched nothing.
 pub(crate) fn found(rows: usize) -> R<()> {
     if rows == 0 {
@@ -109,8 +133,8 @@ impl Store {
         let created = self.0.write(|tx| {
             tx.execute(
                 "INSERT INTO meetings (id, title, title_search, origin, source_name, created_at_ms,
-                     status, recovery, audio_root, language, expected_speakers)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                     status, recovery, audio_root, language, expected_speakers, title_source)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'default')",
                 params![
                     id,
                     title,
@@ -155,7 +179,9 @@ impl Store {
             "SELECT {COLUMNS},
                  CASE WHEN ?1 IS NULL THEN 0 ELSE
                      (SELECT count(*) FROM transcript_segments g
-                      WHERE g.meeting_id = m.id AND instr(g.text_search, ?1) > 0) END,
+                      WHERE g.meeting_id = m.id AND instr(g.text_search, ?1) > 0)
+                     + (SELECT count(*) FROM note_blocks b
+                        WHERE b.meeting_id = m.id AND instr(b.text_search, ?1) > 0) END,
                  ?1 IS NULL OR instr(m.title_search, ?1) > 0
              FROM meetings m
              WHERE (?2 = '[]' OR m.status IN (SELECT value FROM json_each(?2)))
@@ -183,7 +209,12 @@ impl Store {
                     continue;
                 }
                 let match_excerpt = match &needle {
-                    Some(needle) if match_count > 0 => first_match(db, &meeting.id, needle)?,
+                    Some(needle) if match_count > 0 => {
+                        match first_match(db, &meeting.id, needle)? {
+                            None => notes::first_match(db, &meeting.id, needle)?,
+                            found => found,
+                        }
+                    }
                     _ => None,
                 };
                 let job = jobs::latest(db, &meeting.id)?;
@@ -198,13 +229,20 @@ impl Store {
         })
     }
 
+    /// Whether an automatic title may be used: no person has given one.
+    pub fn title_is_free(&self, id: &str) -> Result<bool> {
+        self.0.read(|db| {
+            let sql = "SELECT title_source <> 'person' FROM meetings WHERE id = ?1";
+            Ok(db.query_row(sql, [id], |r| r.get(0))?)
+        })
+    }
+
+    /// A title from a person. No automatic one replaces it.
     pub fn rename_meeting(&self, id: &str, title: &str) -> Result<()> {
         let title = clean_name(title)?;
         self.0.write(|tx| {
-            found(tx.execute(
-                "UPDATE meetings SET title = ?2, title_search = ?3 WHERE id = ?1",
-                (id, title, fold(title)),
-            )?)
+            let renamed = set_title(tx, id, title, TitleSource::Person)?;
+            found(usize::from(renamed))
         })
     }
 

@@ -6,7 +6,14 @@ export interface Toast {
   id: number;
   tone: "info" | "error";
   message: string;
+  /** What a person can do about it, in words. */
   action: string | null;
+  button?: ToastButton;
+}
+
+export interface ToastButton {
+  label: string;
+  run: () => void;
 }
 
 interface ToastState {
@@ -30,7 +37,8 @@ function push(toast: Omit<Toast, "id">) {
   });
 }
 
-export const notify = (message: string) => push({ tone: "info", message, action: null });
+export const notify = (message: string, button?: ToastButton) =>
+  push({ tone: "info", message, action: null, button });
 
 export const notifyError = (error: AppError) =>
   push({ tone: "error", message: error.message, action: error.action });

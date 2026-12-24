@@ -11,21 +11,14 @@ import { api } from "@/services/api";
 import { attempt } from "@/stores/toasts";
 import type { Meeting } from "@/types";
 import { FinishReview } from "./finish-review";
+import type { HeaderTools } from "./header-tools";
 import { SearchField } from "./search-field";
 import { TranscriptMenu } from "./transcript-menu";
-import type { TranscriptSearch } from "./use-search";
 
 interface TranscriptHeaderProps {
   meeting: Meeting;
   /** Null until there is a transcript to search and edit. */
-  tools: {
-    search: TranscriptSearch;
-    canUndo: boolean;
-    onUndo: () => void;
-    onCopy: () => void;
-    onHistory: () => void;
-    onEditSpeakers: (() => void) | null;
-  } | null;
+  tools: HeaderTools | null;
   searchRef?: Ref<HTMLInputElement>;
   /** Shown at the end of the line with the date. */
   aside?: ReactNode;
@@ -63,22 +56,29 @@ export function TranscriptHeader({ meeting, tools, searchRef, aside }: Transcrip
   );
 }
 
-function Tools(props: NonNullable<TranscriptHeaderProps["tools"]>) {
-  const { search, canUndo, onUndo, onCopy, onHistory, onEditSpeakers } = props;
+function Tools({ onSearch, copy, onUndo, onHistory, onEditSpeakers }: HeaderTools) {
   return (
     <>
-      {canUndo && (
+      {onUndo && (
         <IconButton label="Undo" hint="Undo, ⌘Z" onClick={onUndo}>
           <Undo2 />
         </IconButton>
       )}
-      <IconButton label="Copy transcript" hint="Copy full transcript" onClick={onCopy}>
-        <Copy />
-      </IconButton>
-      <IconButton label="Version history" hint="Version history" onClick={onHistory}>
-        <History />
-      </IconButton>
-      <IconButton label="Search" hint="Search, ⌘F" onClick={search.show}>
+      {copy && (
+        <IconButton
+          label={`Copy ${copy.what}`}
+          hint={copy.what === "transcript" ? "Copy full transcript" : undefined}
+          onClick={copy.run}
+        >
+          <Copy />
+        </IconButton>
+      )}
+      {onHistory && (
+        <IconButton label="Version history" onClick={onHistory}>
+          <History />
+        </IconButton>
+      )}
+      <IconButton label="Search" hint="Search, ⌘F" onClick={onSearch}>
         <Search />
       </IconButton>
       {onEditSpeakers && <Button onClick={onEditSpeakers}>Edit Speakers</Button>}

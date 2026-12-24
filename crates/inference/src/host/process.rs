@@ -1,6 +1,6 @@
 //! One worker process and one conversation with it.
 
-use crate::protocol::{read_frame, write_frame, Envelope, Frame, Request, Response};
+use crate::protocol::{read_frame, write_frame, Envelope, Frame, Request, Response, Task};
 use md_types::{AppError, CancelToken, ErrorCode, Result};
 use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -89,8 +89,11 @@ impl Process {
     ) -> Result<Response, Failure> {
         self.next_id += 1;
         let id = self.next_id;
-        // Only speech recognition checks for cancellation while it runs.
-        let can_stop = matches!(&body, Request::Run(crate::protocol::Task::Transcribe(_)));
+        // The others do not check for cancellation while they run.
+        let can_stop = matches!(
+            &body,
+            Request::Run(Task::Transcribe(_) | Task::Write(_) | Task::CountTokens(_))
+        );
         let request = Envelope {
             id,
             body,

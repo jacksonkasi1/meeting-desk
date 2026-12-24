@@ -1,5 +1,6 @@
 //! The few macOS services Tauri does not cover.
 
+use crate::links::WebLink;
 use crate::tray;
 use md_types::{AppError, Result};
 use objc2::ffi::class_addMethod;
@@ -125,6 +126,19 @@ pub fn reveal_in_finder(path: &Path) -> Result<()> {
         .filter(|s| s.success())
         .map(|_| ())
         .ok_or_else(|| AppError::internal("Finder could not be opened."))
+}
+
+/// Opens a web page in the person's browser. `-u` keeps macOS from taking the
+/// address for a file.
+pub fn open_in_browser(link: &WebLink) -> Result<()> {
+    Command::new("/usr/bin/open")
+        .arg("-u")
+        .arg(link.as_str())
+        .status()
+        .ok()
+        .filter(|s| s.success())
+        .map(|_| ())
+        .ok_or_else(|| AppError::internal("The link could not be opened."))
 }
 
 /// Explains why the app cannot open its data. True to try once more.

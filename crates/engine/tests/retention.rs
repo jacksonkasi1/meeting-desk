@@ -113,6 +113,35 @@ fn a_failed_meeting_is_deleted_at_the_age_limit() {
 }
 
 #[test]
+fn notes_outlive_the_audio_and_go_only_with_the_whole_meeting() {
+    let b = Bench::new();
+    let store = store_with(&b, |s| {
+        s.retention = RetentionPolicy::AfterSevenDays;
+        s.transcript_retention_days = Some(30);
+    });
+    let engine = b.start(store);
+    let source = b.wav("a.wav", &talk());
+    let m = engine.import(&source, None, false).unwrap();
+    let notes = [NoteBlock::Text {
+        text: "Call Ravi".into(),
+    }];
+    // At once, while it is being transcribed.
+    engine.store.save_notes(&m.id, &notes).unwrap();
+    wait_for(&engine, &m.id, finished);
+    engine.enqueue(&m.id).unwrap();
+    let m = wait_for(&engine, &m.id, finished);
+    engine.finish_review(&m.id).unwrap();
+    assert_eq!(engine.store.notes(&m.id).unwrap().blocks, notes);
+
+    sweep(&engine.store, m.created_at_ms + 29 * DAY_MS).unwrap();
+    assert!(!engine.store.audio_available(&m.id).unwrap());
+    assert_eq!(engine.store.notes(&m.id).unwrap().blocks, notes);
+    sweep(&engine.store, m.created_at_ms + 30 * DAY_MS).unwrap();
+    assert!(engine.store.meeting(&m.id).is_err());
+    assert!(engine.store.notes(&m.id).is_err());
+}
+
+#[test]
 fn a_recording_on_an_unplugged_drive_is_recovered_once_it_is_back() {
     let b = Bench::new();
     let drive = b.dir.path().join("drive");

@@ -5,7 +5,7 @@ use super::process::{crashed, Failure, Process};
 use crate::protocol::{LoadSpec, Request, Response, Task};
 use md_types::{AppError, CancelToken, ErrorCode, Health, Result, SAMPLE_RATE};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, AtomicU8, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::Duration;
 
@@ -24,6 +24,8 @@ pub struct Shared {
     health: AtomicU8,
     pid: AtomicU64,
     peak_bytes: AtomicU64,
+    /// Stays when the model is unloaded: it is the same after the next load.
+    context_tokens: AtomicU32,
 }
 
 const UNLOADED: u8 = 0;
@@ -40,6 +42,7 @@ impl Shared {
             health: AtomicU8::new(UNLOADED),
             pid: AtomicU64::new(0),
             peak_bytes: AtomicU64::new(0),
+            context_tokens: AtomicU32::new(0),
         }
     }
 
@@ -65,6 +68,11 @@ impl Shared {
                 self.peak_bytes.load(Ordering::Acquire),
             )
         })
+    }
+
+    /// 0 until a language model has been loaded once.
+    pub fn context_tokens(&self) -> u32 {
+        self.context_tokens.load(Ordering::Acquire)
     }
 
     pub fn retain(&self) {
@@ -121,12 +129,16 @@ impl Shared {
         let wants_gpu = spec.gpu;
         *slot = Some(Process::spawn(&self.exe)?);
         match self.call(slot, Request::Load(spec), &[], LOAD_DEADLINE, cancel) {
-            Ok(Response::Loaded { gpu }) => {
+            Ok(Response::Loaded {
+                gpu,
+                context_tokens,
+            }) => {
                 if wants_gpu && !gpu {
                     log::warn!("the GPU is not available to the worker; using the CPU");
                 }
                 let pid = slot.as_ref().map_or(0, Process::id);
                 self.pid.store(pid.into(), Ordering::Release);
+                self.context_tokens.store(context_tokens, Ordering::Release);
                 self.health.store(LOADED, Ordering::Release);
                 Ok(())
             }
@@ -196,8 +208,14 @@ fn deadline(task: &Task, samples: usize) -> Duration {
     let audio = Duration::from_secs((samples / SAMPLE_RATE as usize) as u64);
     match task {
         Task::Transcribe(_) => Duration::from_secs(600),
-        Task::DetectSpeech | Task::DetectLanguage(_) | Task::Listen { .. } | Task::Embed => {
-            Duration::from_secs(60) + audio
+        Task::DetectSpeech
+        | Task::DetectLanguage(_)
+        | Task::Listen { .. }
+        | Task::Embed
+        | Task::CountTokens(_) => Duration::from_secs(60) + audio,
+        Task::Write(request) => {
+            let reading = Duration::from_millis(20) * request.material.len() as u32;
+            Duration::from_secs(300) + reading + Duration::from_secs(1) * request.max_tokens
         }
         Task::Diarize { .. } => Duration::from_secs(120) + audio * 4,
     }
@@ -216,7 +234,10 @@ pub(super) mod tests {
         let mut reply = Vec::new();
         let loaded = Envelope {
             id: 1,
-            body: Response::Loaded { gpu: false },
+            body: Response::Loaded {
+                gpu: false,
+                context_tokens: 0,
+            },
             peak_bytes: 5,
         };
         write_frame(&mut reply, &loaded, &[]).unwrap();

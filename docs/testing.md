@@ -24,6 +24,7 @@ Run one crate with `cargo test -p <crate>`. Run one file with `cargo test -p <cr
 | `crates/store/tests` | `audio.rs`: recovery, damage, missing drive, key loss, disposal. `database.rs`: no plaintext in files, wrong key, job claims, checkpoints, search. `transcript.rs`: edits, undo, speakers | Real store in a temporary folder, keys in memory |
 | `md-audio`, in `src` | Levels, resampling, clock drift, dropouts, pauses, lost and returning devices, slow or stuck storage | Fake microphones. One test uses the real recorder library with a fake device |
 | `crates/audio/tests/decode.rs` | WAV, MP3, AAC, HE-AAC, ALAC and FLAC files, damaged and cut files, cancelling | Real decoder, generated files |
+| `md-worker-llama` | Summary model runner: prompts, grammars, cancelling, damaged files | A tiny generated model |
 | `md-worker-core`, `md-worker-gguf` | Message protocol, audio preparation, language choice, word joining | No model |
 | `md-inference`, in `src` | Catalogue, downloads and resume, import, memory, a worker that crashes or hangs | Local test server, fake worker |
 | `crates/inference/tests/worker.rs` | A real worker process: sandbox, crash, cancel, closed input | Real process with the bundled speech detector |
@@ -66,7 +67,7 @@ PLAYWRIGHT_CORE=<path to playwright-core> CHROMIUM=<browser executable> \
 
 ## End-to-end tests
 
-`tests/e2e/desk.py` starts a `dev-harness` build and operates its real window. It can click, type, call commands, take pictures, and end the app abruptly. `tests/e2e/run.py` uses it for one workflow with real models: live words, import, transcription, recording, pause, speakers, editing, search, quitting and a crash while recording, audio removal and a restart. `tests/e2e/first_day.py` does the same for a new user with one small speech model and no speaker model. `tests/e2e/while_recording.py` starts a recording, uses the rest of the app meanwhile and comes back. `tests/e2e/local_models.py` uses every model other apps downloaded, or those of one app. `tests/e2e/mixed_languages.py` transcribes a meeting that mixes languages, with the languages chosen and not; `MD_MODELS=<folder>` picks another speech model. `tests/e2e/two_models.py` checks that a quick model writes the live words while a large one writes the final transcript. `tests/e2e/version_history.py` transcribes a meeting with two models, checks what the history keeps and says, and starts the app without its keys. `crates/inference/tests/fluidvoice.rs` times each of FluidVoice's models through the confined worker. `tests/e2e/screens.py` takes pictures of every screen in four sizes, light and dark, and reports content that is cut off or a page that ignores the theme. A person still has to look at the pictures. During the run it also looks for network connections, readable text on disk and transcript text in the log.
+`tests/e2e/desk.py` starts a `dev-harness` build and operates its real window. It can click, type, call commands, take pictures, and end the app abruptly. `tests/e2e/run.py` uses it for one workflow with real models: live words, import, transcription, recording, pause, speakers, editing, search, quitting and a crash while recording, audio removal and a restart. `tests/e2e/first_day.py` does the same for a new user with one small speech model and no speaker model. `tests/e2e/while_recording.py` starts a recording, uses the rest of the app meanwhile and comes back. `tests/e2e/local_models.py` uses every model other apps downloaded, or those of one app. `tests/e2e/mixed_languages.py` transcribes a meeting that mixes languages, with the languages chosen and not; `MD_MODELS=<folder>` picks another speech model. `tests/e2e/two_models.py` checks that a quick model writes the live words while a large one writes the final transcript. `tests/e2e/version_history.py` transcribes a meeting with two models, checks what the history keeps and says, and starts the app without its keys. `tests/e2e/summaries.py` drops a folder of audio, then checks the summaries, titles, notes, a library plan and a restart with a real summary model. `crates/inference/tests/fluidvoice.rs` times each of FluidVoice's models through the confined worker. `tests/e2e/screens.py` takes pictures of every screen in four sizes, light and dark, and reports content that is cut off or a page that ignores the theme. A person still has to look at the pictures. During the run it also looks for network connections, readable text on disk and transcript text in the log.
 
 ```sh
 python3 tests/fixtures/make.py <fixtures>      # board.wav, board.ref and others
@@ -90,7 +91,7 @@ python3 tests/e2e/screens.py <installed models> <meeting.wav> <pictures> [light 
 
 ## Measuring programs
 
-Both use real models and temporary data. They need a worker: `cargo build --release -p md-inference` makes `target/release/md-worker`.
+All use real models and temporary data. They need a worker: `cargo build --release -p md-inference` makes `target/release/md-worker`.
 
 ```sh
 # The whole pipeline on audio files: time, memory and, with --text, the transcript
@@ -98,6 +99,9 @@ cargo run --release -p md-engine --example bench -- <models> <worker> <speech mo
 
 # The live preview at real speed: how long after each sentence its words appear
 cargo run --release -p md-engine --example live -- <models> <worker> <speech model id> <language|auto> <wav>
+
+# Summaries, titles and a library plan with the application's own prompts
+cargo run --release -p md-engine --example summaries -- <worker> <summary model.gguf> <request> <talk.txt>...
 ```
 
 To compare a transcript with its script, add `--text` and pipe the output into `python3 tests/fixtures/score.py <name.ref>`.
@@ -143,6 +147,18 @@ These need a person and real equipment:
 ## Results
 
 23 December 2026, Mac mini M6, 24 GB, macOS 27.2. The long meetings, disk tests, audits and the quality table are from the day before.
+
+Version 0.2.0, 24 December 2026, the same Mac:
+
+| Check | Result |
+|---|---|
+| `tests/e2e/summaries.py`, the real app with SraVaani 1.5 and Gemma 4 12B | 21 of 21 passed. Three files dropped together were transcribed, summarised and titled in 48 s |
+| `tests/e2e/run.py` with Whisper Large v3 and SraVaani 1.5 | 35 of 35 passed |
+| `tests/e2e/first_day.py`, `while_recording.py`, `version_history.py`, `call_sound.py` | 5 of 5, 7 of 7, 7 of 7 and 9 of 9 passed |
+
+Not tested: dragging from Finder by hand, pasting a real screenshot into the notes, and VoiceOver by ear.
+
+Earlier versions:
 
 | Check | Result |
 |---|---|

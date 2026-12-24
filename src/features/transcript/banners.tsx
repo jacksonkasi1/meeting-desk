@@ -9,8 +9,8 @@ import { useSpeakerModelMissing } from "@/stores/models";
 import { go } from "@/stores/nav";
 import type { Meeting } from "@/types";
 
-/** Conditions that apply while an existing transcript stays readable. */
-export function Banners({ meeting }: { meeting: Meeting }) {
+/** A new transcription of a meeting that already has a transcript. */
+export function JobBanner({ meeting }: { meeting: Meeting }) {
   const job = useMeetingJob(meeting.id);
   return (
     <>
@@ -37,6 +37,16 @@ export function Banners({ meeting }: { meeting: Meeting }) {
           }
         />
       )}
+    </>
+  );
+}
+
+/** Conditions that apply while an existing transcript stays readable. */
+export function Banners({ meeting }: { meeting: Meeting }) {
+  const job = useMeetingJob(meeting.id);
+  return (
+    <>
+      <JobBanner meeting={meeting} />
       {meeting.audioState === "disposal_failed" && (
         <Note tone="warn" className="mb-3">
           Some of this meeting's audio is still on the disk, but nobody can play it. Meeting Desk

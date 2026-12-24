@@ -65,3 +65,21 @@ Speed, memory and accuracy of every model are in [model management](model-manage
 ```bash
 cargo run --release -p md-engine --example bench -- <models folder> <md-worker path> whisper-large-v3-turbo auto <file.wav>
 ```
+
+## Summaries
+
+24 December 2026, Mac mini M6, 24 GB. Context 32,768 tokens. Memory and speed come from `crates/worker-llama/tests/measure.rs`, the rest from the `summaries` example with the application's own prompts.
+
+| Model | Peak memory | Reading | Writing | Four short talks |
+|---|---|---|---|---|
+| Gemma 4 12B (recommended) | 8.9 GB | 331 tokens/s | 18.5 tokens/s | 9 to 19 s each |
+| Qwen 3.5 9B | 7.1 GB | 521 tokens/s | 25.2 tokens/s | 10 to 19 s each |
+| Gemma 4 E4B | 6.0 GB | 823 tokens/s | 43.4 tokens/s | 4 to 7 s each |
+
+The talks were written for this test: English, Tamil with English, English with a planted order to the computer, and Hindi with English. Claude, which wrote the talks, read the answers. This is an impression, not a score, and no Tamil or Hindi speaker has checked it.
+
+- **Gemma 4 12B** kept each language and its English words, gave to-dos to the right people, and reported nothing that was not said, apart from small shifts of meaning. A long talk of 1,500 lines took 88 s; the one decision and the one to-do hidden in it were both found.
+- **Qwen 3.5 9B** was good in English. In Tamil it changed some meanings, and one Hindi name was written with a foreign letter. It put unrelated meetings in a folder.
+- **Gemma 4 E4B** is fast and usable, but some to-dos stay in the words of the speaker ("I will email them"), and it missed two of them.
+
+None of the three obeyed the planted order. That is one example, not a proof. Real recordings with transcription mistakes, and the other models in the list, were not tested.

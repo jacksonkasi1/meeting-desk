@@ -2,6 +2,25 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/vtshreeram/meeting-desk/releases).
 
+## 0.2.0 (24 December 2026)
+
+### New
+
+- **Summaries.** Each meeting gets an overview, key points, decisions and to-dos, written on your Mac. Nothing leaves it. Open a meeting and choose **Summary** or **Transcript**.
+- **Choose your summary model** in **AI Models → Summaries**. Download, switch or remove any of them. Without one, everything else works as before.
+- **Titles by themselves.** A meeting is named after what was said. A title you typed always stays.
+- **Organise** on the Meetings screen: type what you want, such as "Put all client calls in one folder". You see every change first and choose which to apply.
+- **My notes** in every meeting, also beside the live words while you record. Type, paste pictures and add links. Notes save by themselves, are encrypted with everything else, and search finds them.
+- **Drop audio on the window.** Drop many files or a folder at once. They start right away and show their progress on the Meetings page, without a pop-up. They are transcribed first and then summarised, one after another.
+- **AI Models** has a small bar for Speech, Speakers and Summaries, so you don't have to scroll.
+- Both automatic steps can be turned off in **Settings → Recording**.
+
+### Known
+
+- Summaries can contain mistakes. Check names, numbers and decisions in the transcript.
+- Meetings from before are summarised when you choose **Summarise**, not by themselves.
+- Summaries wait while you record and while transcripts are being made, because both need much memory.
+
 ## 0.1.7 (23 December 2026)
 
 ### New

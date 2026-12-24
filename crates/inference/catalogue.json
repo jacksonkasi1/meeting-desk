@@ -1277,6 +1277,434 @@
     ]
   },
   {
+    "id": "gemma-4-12b",
+    "name": "Gemma 4 12B",
+    "version": "gemma-4-12b-it-qat-q4_0",
+    "maker": "Google",
+    "summary": "A good balance for summaries of meetings in many languages, for Macs with 16 GB of memory or more.",
+    "purpose": "summary",
+    "runtime": "llama.cpp",
+    "languages": [
+      "multilingual"
+    ],
+    "platforms": [
+      "macos-aarch64"
+    ],
+    "memoryBytes": 10300000000,
+    "gpu": true,
+    "wordTimestamps": false,
+    "license": "Apache-2.0 (Google)",
+    "recommended": true,
+    "files": [
+      {
+        "name": "gemma-4-12b-it-qat-q4_0.gguf",
+        "url": "https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf/resolve/29d097773436b69ff9feafd636ab4cf873786537/gemma-4-12b-it-qat-q4_0.gguf",
+        "sha256": "93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b",
+        "bytes": 6975879296
+      }
+    ]
+  },
+  {
+    "id": "gemma-4-e4b",
+    "name": "Gemma 4 E4B",
+    "version": "gemma-4-E4B_q4_0-it",
+    "maker": "Google",
+    "summary": "A smaller Gemma that leaves more memory for other apps.",
+    "purpose": "summary",
+    "runtime": "llama.cpp",
+    "languages": [
+      "multilingual"
+    ],
+    "platforms": [
+      "macos-aarch64"
+    ],
+    "memoryBytes": 6900000000,
+    "gpu": true,
+    "wordTimestamps": false,
+    "license": "Apache-2.0 (Google)",
+    "recommended": false,
+    "files": [
+      {
+        "name": "gemma-4-E4B_q4_0-it.gguf",
+        "url": "https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf/resolve/4b4a2c1d584be7264f87aac328a1bc739ce81b6c/gemma-4-E4B_q4_0-it.gguf",
+        "sha256": "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee",
+        "bytes": 5154941280
+      }
+    ]
+  },
+  {
+    "id": "gemma-4-e2b",
+    "name": "Gemma 4 E2B",
+    "version": "gemma-4-E2B_q4_0-it",
+    "maker": "Google",
+    "summary": "The smallest Gemma, for Macs with 8 GB of memory and simple summaries.",
+    "purpose": "summary",
+    "runtime": "llama.cpp",
+    "languages": [
+      "multilingual"
+    ],
+    "platforms": [
+      "macos-aarch64"
+    ],
+    "memoryBytes": 4700000000,
+    "gpu": true,
+    "wordTimestamps": false,
+    "license": "Apache-2.0 (Google)",
+    "recommended": false,
+    "files": [
+      {
+        "name": "gemma-4-E2B_q4_0-it.gguf",
+        "url": "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf/resolve/675cff42a74c774d6cb76f76d8eacb49b48c9b93/gemma-4-E2B_q4_0-it.gguf",
+        "sha256": "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634",
+        "bytes": 3349516256
+      }
+    ]
+  },
+  {
+    "id": "gemma-4-26b-a4b",
+    "name": "Gemma 4 26B",
+    "version": "gemma-4-26B_q4_0-it",
+    "maker": "Google",
+    "summary": "A large Gemma for Macs with 32 GB of memory or more.",
+    "purpose": "summary",
+    "runtime": "llama.cpp",
+    "languages": [
+      "multilingual"
+    ],
+    "platforms": [
+      "macos-aarch64"
+    ],
+    "memoryBytes": 16500000000,
+    "gpu": true,
+    "wordTimestamps": false,
+    "license": "Apache-2.0 (Google)",
+    "recommended": false,
+    "files": [
+      {
+        "name": "gemma-4-26B_q4_0-it.gguf",
+        "url": "https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf/resolve/d1c082be9cf3c8a514acf63b8761f4b41935842e/gemma-4-26B_q4_0-it.gguf",
+        "sha256": "3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d",
+        "bytes": 14439363584
+      }
+    ]
+  },
+  {
+    "id": "qwen3.5-2b",
+    "name": "Qwen 3.5 2B",
+    "version": "Qwen3.5-2B-Q4_K_M",
+    "maker": "Alibaba",
+    "summary": "The smallest download, for short meetings and titles on any Mac.",
+    "purpose": "summary",
+    "runtime": "llama.cpp",
+    "languages": [
+      "multilingual"
+    ],
+    "platforms": [
+      "macos-aarch64"
+    ],
+    "memoryBytes": 2700000000,
+    "gpu": true,
+    "wordTimestamps": false,
+    "license": "Apache-2.0 (Alibaba)",
+    "recommended": false,
+    "files": [
+      {
+        "name": "Qwen3.5-2B-Q4_K_M.gguf",
+        "url": "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/Qwen3.5-2B-Q4_K_M.gguf",
+        "sha256": "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223",
+        "bytes": 1280835840
+      }
+    ]
+  },
+  {
+    "id": "qwen3.5-4b",
+    "name": "Qwen 3.5 4B",
+    "version": "Qwen3.5-4B-Q4_K_M",
+    "maker": "Alibaba",
+    "summary": "A small model for many languages that also fits Macs with 8 GB of memory.",
+    "purpose": "summary",
+    "runtime": "llama.cpp",
+    "languages": [
+      "multilingual"
+    ],
+    "platforms": [
+      "macos-aarch64"
+    ],
+    "memoryBytes": 4900000000,
+    "gpu": true,
+    "wordTimestamps": false,
+    "license": "Apache-2.0 (Alibaba)",
+    "recommended": false,
+    "files": [
+      {
+        "name": "Qwen3.5-4B-Q4_K_M.gguf",
+        "url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf",
+        "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+        "bytes": 2740937888
+      }
+    ]
+  },
+  {
+    "id": "qwen3.5-9b",
+    "name": "Qwen 3.5 9B",
+    "version": "Qwen3.5-9B-Q4_K_M",
+    "maker": "Alibaba",
+    "summary": "An alternative to Gemma 4 12B that needs a little less memory and knows many languages.",
+    "purpose": "summary",
+    "runtime": "llama.cpp",
+    "languages": [
+      "multilingual"
+    ],
+    "platforms": [
+      "macos-aarch64"
+    ],
+    "memoryBytes": 8100000000,
+    "gpu": true,
+    "wordTimestamps": false,
+    "license": "Apache-2.0 (Alibaba)",
+    "recommended": false,
+    "files": [
+      {
+        "name": "Qwen3.5-9B-Q4_K_M.gguf",
+        "url": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/Qwen3.5-9B-Q4_K_M.gguf",
+        "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
+        "bytes": 5680522464
+      }
+    ]
+  },
+  {
+    "id": "qwen3.5-35b-a3b",
+    "name": "Qwen 3.5 35B",
+    "version": "Qwen3.5-35B-A3B-Q4_K_M",
+    "maker": "Alibaba",
+    "summary": "The largest choice, for Macs with 48 GB of memory or more.",
+    "purpose": "summary",
+    "runtime": "llama.cpp",
+    "languages": [
+      "multilingual"
+    ],
+    "platforms": [
+      "macos-aarch64"
+    ],
+    "memoryBytes": 23800000000,
+    "gpu": true,
+    "wordTimestamps": false,
+    "license": "Apache-2.0 (Alibaba)",
+    "recommended": false,
+    "files": [
+      {
+        "name": "Qwen3.5-35B-A3B-Q4_K_M.gguf",
+        "url": "https://huggingface.co/unsloth/Qwen3.5-35B-A3B-GGUF/resolve/bc014a17be43adabd7066b7a86075ff935c6a4e2/Qwen3.5-35B-A3B-Q4_K_M.gguf",
+        "sha256": "3b46d1066bc91cc2d613e3bc22ce691dd77e6f0d33c9060690d24ce6de494375",
+        "bytes": 22016023168
+      }
+    ]
+  },
+  {
+    "id": "sarvam-m",
+    "name": "Sarvam-M 24B",
+    "version": "sarvamai_sarvam-m-Q4_K_M",
+    "maker": "Sarvam AI",
+    "summary": "Made in India for English and ten Indian languages, for Macs with 32 GB of memory or more.",
+    "purpose": "summary",
+    "runtime": "llama.cpp",
+    "languages": [
+      "en",
+      "bn",
+      "gu",
+      "hi",
+      "kn",
+      "ml",
+      "mr",
+      "or",
+      "pa",
+      "ta",
+      "te"
+    ],
+    "platforms": [
+      "macos-aarch64"
+    ],
+    "memoryBytes": 17800000000,
+    "gpu": true,
+    "wordTimestamps": false,
+    "license": "Apache-2.0 (Sarvam AI)",
+    "recommended": false,
+    "files": [
+      {
+        "name": "sarvamai_sarvam-m-Q4_K_M.gguf",
+        "url": "https://huggingface.co/bartowski/sarvamai_sarvam-m-GGUF/resolve/8e6121e9d6d6161a5587a5233f995ac6c89a5ed9/sarvamai_sarvam-m-Q4_K_M.gguf",
+        "sha256": "dd9a864abb5636dffb446f4526d4f41c6ebc67810bab1b9d780a890ecaa8d5a9",
+        "bytes": 14333911104
+      }
+    ]
+  },
+  {
+    "id": "mistral-small-3.2-24b",
+    "name": "Mistral Small 3.2 24B",
+    "version": "Mistral-Small-3.2-24B-Instruct-2506-Q4_K_M",
+    "maker": "Mistral AI",
+    "summary": "A large model from Europe that also knows Hindi and Bengali, for Macs with 32 GB of memory or more.",
+    "purpose": "summary",
+    "runtime": "llama.cpp",
+    "languages": [
+      "en",
+      "ar",
+      "bn",
+      "de",
+      "es",
+      "fa",
+      "fr",
+      "hi",
+      "id",
+      "it",
+      "ja",
+      "ko",
+      "ms",
+      "ne",
+      "pl",
+      "pt",
+      "ro",
+      "ru",
+      "sr",
+      "sv",
+      "tr",
+      "uk",
+      "vi",
+      "zh"
+    ],
+    "platforms": [
+      "macos-aarch64"
+    ],
+    "memoryBytes": 17800000000,
+    "gpu": true,
+    "wordTimestamps": false,
+    "license": "Apache-2.0 (Mistral AI)",
+    "recommended": false,
+    "files": [
+      {
+        "name": "Mistral-Small-3.2-24B-Instruct-2506-Q4_K_M.gguf",
+        "url": "https://huggingface.co/unsloth/Mistral-Small-3.2-24B-Instruct-2506-GGUF/resolve/b750ec2299225e492f1bd27cab88a0a595fa848f/Mistral-Small-3.2-24B-Instruct-2506-Q4_K_M.gguf",
+        "sha256": "a3cc56310807ed0d145eaf9f018ccda9ae7ad8edb41ec870aa2454b0d4700b3c",
+        "bytes": 14333922848
+      }
+    ]
+  },
+  {
+    "id": "ministral-3-14b",
+    "name": "Ministral 3 14B",
+    "version": "Ministral-3-14B-Instruct-2512-Q4_K_M",
+    "maker": "Mistral AI",
+    "summary": "For meetings in English and other European languages, on Macs with 24 GB of memory or more.",
+    "purpose": "summary",
+    "runtime": "llama.cpp",
+    "languages": [
+      "en",
+      "ar",
+      "de",
+      "es",
+      "fr",
+      "it",
+      "ja",
+      "ko",
+      "nl",
+      "pt",
+      "zh"
+    ],
+    "platforms": [
+      "macos-aarch64"
+    ],
+    "memoryBytes": 12300000000,
+    "gpu": true,
+    "wordTimestamps": false,
+    "license": "Apache-2.0 (Mistral AI)",
+    "recommended": false,
+    "files": [
+      {
+        "name": "Ministral-3-14B-Instruct-2512-Q4_K_M.gguf",
+        "url": "https://huggingface.co/mistralai/Ministral-3-14B-Instruct-2512-GGUF/resolve/74fac473c43357d7fb2671713608183cc72496d0/Ministral-3-14B-Instruct-2512-Q4_K_M.gguf",
+        "sha256": "824e0f3373e69b84f2cae46fdcb9bd1ebc6ab3bfc7acc125d818b7b8178cc613",
+        "bytes": 8239593024
+      }
+    ]
+  },
+  {
+    "id": "ministral-3-8b",
+    "name": "Ministral 3 8B",
+    "version": "Ministral-3-8B-Instruct-2512-Q4_K_M",
+    "maker": "Mistral AI",
+    "summary": "The smaller Ministral, for English and other European languages on Macs with 16 GB of memory.",
+    "purpose": "summary",
+    "runtime": "llama.cpp",
+    "languages": [
+      "en",
+      "ar",
+      "de",
+      "es",
+      "fr",
+      "it",
+      "ja",
+      "ko",
+      "nl",
+      "pt",
+      "zh"
+    ],
+    "platforms": [
+      "macos-aarch64"
+    ],
+    "memoryBytes": 9200000000,
+    "gpu": true,
+    "wordTimestamps": false,
+    "license": "Apache-2.0 (Mistral AI)",
+    "recommended": false,
+    "files": [
+      {
+        "name": "Ministral-3-8B-Instruct-2512-Q4_K_M.gguf",
+        "url": "https://huggingface.co/mistralai/Ministral-3-8B-Instruct-2512-GGUF/resolve/0102285ad796bd99af90f58de616092e5630e970/Ministral-3-8B-Instruct-2512-Q4_K_M.gguf",
+        "sha256": "33e7a72cf5e6e2cfc2f2847075acc013d68bba023e35310cef86b5cf8fdca761",
+        "bytes": 5198911904
+      }
+    ]
+  },
+  {
+    "id": "granite-4.2-8b",
+    "name": "Granite 4.2 8B",
+    "version": "granite-4.2-8b-Q4_K_M",
+    "maker": "IBM",
+    "summary": "Made by IBM for business use, for meetings in English and eleven other languages.",
+    "purpose": "summary",
+    "runtime": "llama.cpp",
+    "languages": [
+      "en",
+      "ar",
+      "cs",
+      "de",
+      "es",
+      "fr",
+      "it",
+      "ja",
+      "ko",
+      "nl",
+      "pt",
+      "zh"
+    ],
+    "platforms": [
+      "macos-aarch64"
+    ],
+    "memoryBytes": 9400000000,
+    "gpu": true,
+    "wordTimestamps": false,
+    "license": "Apache-2.0 (IBM)",
+    "recommended": false,
+    "files": [
+      {
+        "name": "granite-4.2-8b-Q4_K_M.gguf",
+        "url": "https://huggingface.co/ibm-granite/granite-4.2-8b-GGUF/resolve/40810e10af3567962da08f06a982d795f4238bd5/granite-4.2-8b-Q4_K_M.gguf",
+        "sha256": "16a9369d0805f80b7377d25d87f937a90c05dc04ad79173a52001e42c9aab311",
+        "bytes": 5347917952
+      }
+    ]
+  },
+  {
     "id": "pyannote-segmentation-3.0-wespeaker",
     "name": "Speaker separation",
     "version": "pyannote segmentation 3.0 + WeSpeaker ResNet34-LM",

@@ -5,6 +5,7 @@
 use super::files::{matches, sha256, storage, Files, IMPORTED_PREFIX};
 use super::{ggml, gguf};
 use crate::catalogue::{self, Entry};
+use crate::worker::LANGUAGE_RUNTIME;
 use md_types::{
     AppError, CancelToken, ErrorCode, ModelDescriptor, ModelFile, ModelPurpose, Result,
 };
@@ -61,7 +62,7 @@ pub fn import(
         }
     }
     Err(refused("This is not a model Meeting Desk can use".into())
-        .with_action("Choose a listed model, or a speech model in GGUF or GGML format"))
+        .with_action("Choose a listed model, or a speech or language model in GGUF or GGML format"))
 }
 
 fn refused(message: String) -> AppError {
@@ -138,26 +139,32 @@ pub fn install(
 struct Described {
     runtime: &'static str,
     file: &'static str,
-    speech: gguf::Speech,
+    model: gguf::Model,
 }
 
 fn inspect(path: &Path) -> Result<Option<Described>> {
-    if let Some(mut speech) = gguf::inspect(path).map_err(storage)? {
+    if let Some(mut model) = gguf::inspect(path).map_err(storage)? {
+        let writes = model.kind == gguf::Kind::Language;
         // Whisper knows about a hundred, which the app calls multilingual.
-        if speech.languages.len() > 90 {
-            speech.languages = vec!["multilingual".into()];
+        // Language models often do not say.
+        if model.languages.len() > 90 || writes && model.languages.is_empty() {
+            model.languages = vec!["multilingual".into()];
         }
         return Ok(Some(Described {
-            runtime: "transcribe.cpp",
+            runtime: if writes {
+                LANGUAGE_RUNTIME
+            } else {
+                "transcribe.cpp"
+            },
             file: "model.gguf",
-            speech,
+            model,
         }));
     }
     let whisper = ggml::inspect(path).map_err(storage)?;
     Ok(whisper.map(|found| Described {
         runtime: "whisper.cpp",
         file: "model.bin",
-        speech: gguf::Speech {
+        model: gguf::Model {
             languages: vec![if found.multilingual {
                 "multilingual"
             } else {
@@ -177,12 +184,17 @@ fn unverified(
 ) -> Result<Entry> {
     let bytes = fs::metadata(path).map_err(storage)?.len();
     let sha256 = sha256(path, cancel)?;
-    let speech = found.speech;
+    let model = found.model;
+    let writes = model.kind == gguf::Kind::Language;
     let stem = path.file_stem().and_then(|s| s.to_str());
-    let own = Some(speech.name.as_str()).filter(|n| !n.trim().is_empty());
+    let own = Some(model.name.as_str()).filter(|n| !n.trim().is_empty());
     let plain =
         |text: &str| -> String { text.chars().filter(|c| !c.is_control()).take(60).collect() };
-    let mut name = plain(own.or(stem).unwrap_or("Speech model"));
+    let mut name = plain(own.or(stem).unwrap_or(if writes {
+        "Language model"
+    } else {
+        "Speech model"
+    }));
     if let Some(app) = origin {
         name = format!("{name} (from {app})");
     }
@@ -191,16 +203,25 @@ fn unverified(
             id: format!("{IMPORTED_PREFIX}{}", &sha256[..16]),
             name,
             version: "unknown".into(),
-            purpose: ModelPurpose::SpeechToText,
+            purpose: if writes {
+                ModelPurpose::Summary
+            } else {
+                ModelPurpose::SpeechToText
+            },
             runtime: found.runtime.into(),
-            languages: speech.languages,
+            languages: model.languages,
             platforms: vec![catalogue::platform()],
-            // The weights plus what large-v3 was measured to need on top.
-            memory_bytes: bytes + bytes / 5 + 600_000_000,
+            memory_bytes: if writes {
+                // The context comes on top. Its size follows the model's.
+                bytes + bytes / 5 + 1_000_000_000
+            } else {
+                // The weights plus what large-v3 was measured to need on top.
+                bytes + bytes / 5 + 600_000_000
+            },
             gpu: true,
-            word_timestamps: true,
+            word_timestamps: !writes,
             phrase_by_phrase: false,
-            license: Some(plain(&speech.license))
+            license: Some(plain(&model.license))
                 .filter(|l| !l.is_empty())
                 .unwrap_or_else(|| "Unknown. Check with the source of the file".into()),
             files: vec![ModelFile {
@@ -211,7 +232,7 @@ fn unverified(
             }],
             bundled: false,
             recommended: false,
-            maker: maker(&plain(&speech.maker)),
+            maker: maker(&plain(&model.maker)),
             summary: String::new(),
             speed: None,
             accuracy: Default::default(),
@@ -330,6 +351,27 @@ mod tests {
         assert_eq!(d.languages, ["en", "hi"]);
         assert_eq!(s.files.state(&entry), OnDisk::Installed);
         assert!(path.exists(), "the other app keeps its file");
+    }
+
+    #[test]
+    fn a_language_model_is_recognised_by_its_contents() {
+        let s = setup();
+        let path = s.source.join("whisper-or-so.gguf");
+        fs::write(
+            &path,
+            super::super::gguf::tests::language_model("gemma4", ""),
+        )
+        .unwrap();
+        let (entry, trusted) = import(&s.files, &s.catalogue, &path, None).unwrap();
+        assert!(!trusted);
+        let d = &entry.descriptor;
+        assert_eq!(d.purpose, ModelPurpose::Summary);
+        assert_eq!(
+            (d.runtime.as_str(), d.word_timestamps),
+            ("llama.cpp", false)
+        );
+        assert_eq!(d.name, "whisper-or-so");
+        assert_eq!(s.files.imported().len(), 1);
     }
 
     #[test]

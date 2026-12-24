@@ -18,8 +18,7 @@ pub struct App {
     pub models: ModelManager,
     pub player: Player,
     mic_test: Mutex<Option<Capture>>,
-    /// Files the user chose in the open panel. Nothing else can be imported.
-    picked: Mutex<HashSet<PathBuf>>,
+    picked: Mutex<Picked>,
     _only_copy: File,
     early_notices: EarlyNotices,
 }
@@ -27,6 +26,30 @@ pub struct App {
 /// What happened before the window could listen, such as a recovered
 /// recording. None once the window has asked for it.
 type EarlyNotices = Arc<Mutex<Option<Vec<AppError>>>>;
+
+/// Files a person chose in the open panel or dropped onto the window. Nothing
+/// else can be imported, whatever the page asks for.
+#[derive(Default)]
+pub struct Picked(HashSet<PathBuf>);
+
+impl Picked {
+    /// Returns the paths as the page gets them. One it could not name is left
+    /// out.
+    pub fn add(&mut self, files: impl IntoIterator<Item = PathBuf>) -> Vec<String> {
+        let mut names = vec![];
+        for file in files {
+            if let Some(name) = file.to_str() {
+                names.push(name.to_owned());
+                self.0.insert(file);
+            }
+        }
+        names
+    }
+
+    pub fn allows(&self, file: &Path) -> bool {
+        self.0.contains(file)
+    }
+}
 
 impl App {
     pub fn open(handle: &AppHandle) -> Result<Self> {
@@ -47,6 +70,10 @@ impl App {
                 Event::MeetingsChanged => send(&handle, "meetings-changed", ()),
                 Event::JobsChanged => {
                     send(&handle, "jobs-changed", ());
+                    send(&handle, "models-changed", ());
+                }
+                Event::SummariesChanged => {
+                    send(&handle, "summaries-changed", ());
                     send(&handle, "models-changed", ());
                 }
                 Event::Recording(status) => {
@@ -95,7 +122,7 @@ impl App {
             .unwrap_or_default()
     }
 
-    pub fn picked(&self) -> MutexGuard<'_, HashSet<PathBuf>> {
+    pub fn picked(&self) -> MutexGuard<'_, Picked> {
         self.picked.lock().unwrap_or_else(PoisonError::into_inner)
     }
 

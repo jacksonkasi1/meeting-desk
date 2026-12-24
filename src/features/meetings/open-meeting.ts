@@ -1,5 +1,5 @@
 import { go } from "@/stores/nav";
 import type { Meeting } from "@/types";
 
-export const openMeeting = (meeting: Meeting) =>
-  go(meeting.status === "recording" ? { name: "recording" } : { name: "transcript", id: meeting.id });
+export const openMeeting = ({ id, status }: Meeting, find?: string) =>
+  go(status === "recording" ? { name: "recording" } : { name: "transcript", id, ...(find && { find }) });

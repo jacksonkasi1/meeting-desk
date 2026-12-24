@@ -23,7 +23,8 @@ The version you use is shown at the bottom of **Settings**, **General**. The [ch
 1. Open **AI Models**.
 2. Choose a speech model and download it. The recommended one is marked. Then choose **Use Model**.
 3. Download the speaker model too. Without it you still get the full text, but not who said what.
-4. Choose **Start Recording**. It records at once. Allow the microphone when macOS asks. macOS then asks once more, for the sound of your Mac: choose **Allow** there too, or the other people on a call are not recorded. You can change the title, microphone and language while it records.
+4. For summaries, titles and organising, download a model under **Summaries** too. The recommended one is marked. You can do this later.
+5. Choose **Start Recording**. It records at once. Allow the microphone when macOS asks. macOS then asks once more, for the sound of your Mac: choose **Allow** there too, or the other people on a call are not recorded. You can change the title, microphone and language while it records.
 
 Do you use Handy or FluidVoice? Models they have already downloaded appear under **Already on this Mac**. Choose **Use Model**; nothing is downloaded again. This includes FluidVoice's Cohere, Parakeet and speaker models on macOS 26 or newer.
 
@@ -31,6 +32,8 @@ No internet on this Mac? Download the model files on another computer and use **
 
 ## Finding things
 
+- **Organise** on the Meetings screen takes a request in your own words, such as "Put all client calls in one folder". You see the changes before anything happens.
+- **My notes** in a meeting, also while you record, take text, links and pasted pictures. They save by themselves.
 - **Folders** group meetings. Point at a meeting and choose **Add to Folder**.
 - Point at a meeting to see how it begins and where its recording is saved. In a small window choose **…**, then **Details**. The recording is encrypted: only Meeting Desk can open it.
 - **…** beside a model in **AI Models**, then **Show in Finder**, opens its folder. **Remove**, deletes it and frees its space.
@@ -38,11 +41,12 @@ No internet on this Mac? Download the model files on another computer and use **
 
 ## How a meeting flows
 
-1. **Record** with one or more microphones. On a call, the other people are recorded too, also when you wear headphones. This works with any app: Discord, Zoom, Teams, or Google Meet in a browser. Or **import** a WAV, MP3, M4A or FLAC file. Your original file is not changed.
+1. **Record** with one or more microphones. On a call, the other people are recorded too, also when you wear headphones. This works with any app: Discord, Zoom, Teams, or Google Meet in a browser. Or drop audio files or a folder on the window, or choose **Import Audio**. WAV, MP3, M4A, MP4, AAC and FLAC work. Your original files are not changed.
 2. On a Mac with enough memory, words appear while people speak. This is a draft without speakers.
 3. When you stop, the transcript is made for you. A small card in the sidebar shows the progress. You can keep working, or quit. Unfinished work continues the next time you open the app.
-4. **Review** the transcript. Play a passage, correct the text, name the speakers. Passages the app is unsure about are marked.
-5. **Finish the review.** By default this removes the recording for good and keeps the transcript. You can change when recordings are removed in Settings.
+4. With a summary model, a summary with decisions and to-dos follows, and the meeting gets a title. A title you typed stays.
+5. **Review** the transcript. Play a passage, correct the text, name the speakers. Passages the app is unsure about are marked.
+6. **Finish the review.** By default this removes the recording for good and keeps the transcript. You can change when recordings are removed in Settings.
 
 While it records you can look at other meetings, models and settings. The recording stays in the sidebar, one click away. Closing the window does not stop a recording. The app stays in the menu bar.
 
@@ -54,7 +58,8 @@ While it records you can look at other meetings, models and settings. The record
 - Languages differ in quality, and not every model knows every language.
 - Everything your Mac plays while you record is recorded, also music and notification sounds. To record your microphone only, turn off **Record the other people on calls** in **Settings**, **Recording**.
 - Meeting Desk does not tell the other people that you are recording. Ask them first; in many places you have to.
-- There is no summary and no calendar connection.
+- Summaries can contain mistakes. Check names, numbers and decisions in the transcript.
+- There is no calendar connection.
 - If the app's Keychain items are deleted, existing meetings cannot be opened again.
 - The app is not notarised by Apple, so macOS warns about it on other Macs.
 

@@ -89,7 +89,9 @@ impl Engine for Fluid {
             Task::DetectLanguage(_) => Ok(Response::Language(None)),
             Task::Diarize { .. } => Ok(Response::Turns(turns(pcm)?)),
             Task::Embed => Ok(Response::Embedding(None)),
-            Task::DetectSpeech => Err(AppError::internal("This model cannot do that")),
+            Task::DetectSpeech | Task::Write(_) | Task::CountTokens(_) => {
+                Err(AppError::internal("This model cannot do that"))
+            }
         }
     }
 

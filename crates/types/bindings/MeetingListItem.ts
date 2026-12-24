@@ -4,6 +4,6 @@ import type { Meeting } from "./Meeting";
 
 export type MeetingListItem = { meeting: Meeting, job: Job | null, 
 /**
- * Transcript segments matching the query text.
+ * Transcript segments and pieces of the notes matching the query text.
  */
 matchCount: number, matchExcerpt: string | null, };

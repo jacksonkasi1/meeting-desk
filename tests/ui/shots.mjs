@@ -6,6 +6,55 @@ const item = (page, name) => page.getByRole("menuitem", { name }).click();
 
 const meeting = (title) => (page) => page.getByRole("main").getByRole("button", { name: title, exact: true }).click();
 const review = meeting("Vendor onboarding review");
+const summary = async (page) => {
+  await review(page);
+  await page.getByRole("tab", { name: "Summary" }).click();
+};
+const organise = async (page) => {
+  await button(page, "Organise");
+  await button(page, "Put all client calls in one folder");
+  await button(page, "Show Changes");
+};
+const emit = (page, event, payload) => page.evaluate(async ([name, value]) => {
+  const { bus } = await import("/tests/ui/mock/bus.ts");
+  bus.emit(name, value);
+}, [event, payload]);
+const dropped = async (page, count) => {
+  await emit(page, "audio-dropped", Array.from({ length: count }, (_, i) => `/Users/me/Interview ${i + 1}.m4a`));
+  await page.waitForTimeout(300);
+};
+/** The mock backend, as the page uses it. */
+const mock = (page, change) => page.evaluate(`(async () => {
+  const { backend } = await import("/tests/ui/mock/backend.ts");
+  const { bus } = await import("/tests/ui/mock/bus.ts");
+  ${change}
+})()`);
+const importing = (page) => mock(page, `
+  const jobs = backend.state.jobs.filter((j) => j.meetingTitle.startsWith("Interview"));
+  Object.assign(jobs[0], { state: "completed" });
+  Object.assign(backend.state.meetings.find((m) => m.id === jobs[0].meetingId), { status: "ready" });
+  bus.emit("meetings-changed");
+  Object.assign(jobs[1], { state: "transcribing", progress: 0.42 });
+  bus.emit("jobs-changed");
+  await new Promise((r) => setTimeout(r, 600));`);
+const failImports = (page) => mock(page, `
+  const invoke = backend.invoke.bind(backend);
+  backend.invoke = async (command, args) => {
+    if (command === "import_audio" && !args.path.includes("1.")) backend.failNext(command, { code: "audio_corrupted", message: "The file is damaged and can't be read.", action: null });
+    return invoke(command, args);
+  };`);
+const notes = (page) => page.getByRole("tab", { name: "My notes" }).click();
+const live = async (page) => {
+  await button(page, /Board preparation/);
+  await page.waitForTimeout(800);
+};
+const unsaved = async (page) => {
+  await mock(page, `backend.failNext("save_notes", { code: "disk_full", message: "The disk is full.", action: null });`);
+  await page.getByRole("textbox", { name: "My notes", exact: true }).press("End");
+  await page.keyboard.type(" and more");
+  await page.waitForTimeout(700);
+};
+const damage = (page) => mock(page, `backend.state.pictures.set("p-chart", "data:image/png;base64,AAAA");`);
 const settings = (tab) => async (page) => {
   await nav(page, "Settings");
   await page.getByRole("tab", { name: tab }).click();
@@ -84,8 +133,8 @@ export const SHOTS = {
     await button(p, "Start Recording");
     await p.waitForTimeout(1500);
   } },
-  "17-import": { act: (p) => button(p, "Import Audio") },
-  "17b-import-advanced": { act: then((p) => button(p, "Import Audio"), (p) => button(p, "Advanced")) },
+  "17-import": { act: (p) => dropped(p, 1) },
+  "17b-import-options": { act: then((p) => dropped(p, 3), (p) => button(p, "Language and channels")) },
   "20-recording": { scenario: "recording", act: async (p) => {
     await button(p, /Board preparation/);
     await p.waitForTimeout(6000);
@@ -175,6 +224,39 @@ export const SHOTS = {
     await button(p, "Transcribe Again");
   } },
   "53-no-speakers": { scenario: "no-speaker-model", act: meeting("Weekly operations sync") },
+  "54-summary": { scenario: "summary", act: review },
+  "54b-summary-outdated": { scenario: "summary-outdated", act: review },
+  "54c-summary-rewriting": { scenario: "summary-rewriting", act: review },
+  "54d-summary-none": { act: summary },
+  "54e-summary-waiting": { scenario: "summary-waiting", act: summary },
+  "54f-summary-writing": { scenario: "summary-writing", act: summary },
+  "54g-summary-failed": { scenario: "summary-failed", act: summary },
+  "54h-summary-no-model": { scenario: "no-summary-model", act: summary },
+  "54i-summary-end": { scenario: "summary", act: then(review, (p) => p.getByText(/It can contain mistakes/).scrollIntoViewIfNeeded()) },
+  "56-organise": { act: (p) => button(p, "Organise") },
+  "56b-organise-changes": { act: async (p) => {
+    await organise(p);
+    await p.getByRole("checkbox", { name: /^Incident review/ }).click();
+  } },
+  "56c-organise-thinking": { scenario: "organise-slow", act: organise },
+  "56d-organise-nothing": { scenario: "organise-nothing", act: organise },
+  "56e-organise-no-model": { scenario: "no-summary-model", act: (p) => button(p, "Organise") },
+  "58-drop": { act: (p) => emit(p, "audio-drag", true) },
+  "58b-dropped": { act: then((p) => dropped(p, 14), importing) },
+  "58c-dropped-all": { act: then((p) => dropped(p, 14), importing, (p) => button(p, "and 9 more")) },
+  "58d-dropped-stopped": { act: then((p) => dropped(p, 6), importing, (p) => button(p, "Stop")) },
+  "58e-dropped-failed": { act: then(failImports, (p) => dropped(p, 3)) },
+  "58f-dropped-elsewhere": { act: then(review, (p) => dropped(p, 2)) },
+  "58g-dropped-empty": { scenario: "empty", act: (p) => dropped(p, 2) },
+  "59-notes": { scenario: "notes", act: then(review, notes) },
+  "59b-notes-empty": { act: then(review, notes) },
+  "59c-notes-picture": { scenario: "notes", act: then(review, notes, (p) => button(p, "Show picture 1 larger")) },
+  "59d-notes-unsaved": { scenario: "notes", act: then(review, notes, unsaved) },
+  "59e-notes-damaged": { scenario: "notes", act: then(review, damage, notes) },
+  "59f-notes-pending": { act: then(meeting("Quarterly risk committee"), notes) },
+  "59g-notes-recording": { scenario: "notes", act: live },
+  "59h-notes-recording-empty": { scenario: "live", act: live },
+  "59i-notes-recording-sound": { scenario: "recording", act: (p) => button(p, /Board preparation/) },
   "60-queue": { act: (p) => nav(p, /^Transcribing/) },
   "61-queue-empty": { scenario: "empty", act: openQueue },
   "70-models": { act: (p) => nav(p, "AI Models") },
@@ -189,9 +271,17 @@ export const SHOTS = {
   "79-models-none": { scenario: "no-model", act: (p) => nav(p, "AI Models") },
   "79b-models-speaker": { act: model(/^Pyannote/) },
   "79c-models-no-speaker": { scenario: "no-speaker-model", act: (p) => nav(p, "AI Models") },
+  "79d-models-summaries": { scenario: "no-summary-model", act: then(summary, (p) => button(p, "Open AI Models")) },
+  "79f-models-section": { scenario: "no-summary-model", act: async (p) => {
+    await nav(p, "AI Models");
+    await p.getByRole("navigation", { name: "Kinds of models" }).getByRole("button", { name: "Speakers" }).click();
+    await p.waitForTimeout(700);
+  } },
+  "79e-models-summary-details": { act: model(/^Gemma 4 12B/) },
   "80-settings-general": { act: settings("General") },
   "81-settings-recording": { act: then(settings("Recording"), (p) => button(p, "Test Microphones")) },
   "81b-settings-call-denied": { scenario: "call-denied", act: settings("Recording") },
+  "81c-settings-after-meeting": { scenario: "no-summary-model", act: then(settings("Recording"), (p) => p.getByRole("switch", { name: "Name meetings automatically" }).scrollIntoViewIfNeeded()) },
   "82-settings-recording-advanced": { act: then(settings("Recording"), (p) => button(p, "Advanced")) },
   "82b-settings-live-unsupported": { scenario: "live-off", act: settings("Recording") },
   "83-settings-privacy": { act: settings("Privacy") },

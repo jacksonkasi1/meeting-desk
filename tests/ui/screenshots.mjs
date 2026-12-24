@@ -8,7 +8,7 @@ import { SHOTS } from "./shots.mjs";
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE);
 const [base, out, filter = ""] = process.argv.slice(2);
-const SIZES = [[1280, 800], [1440, 900], [1728, 1117], [900, 600]];
+const SIZES = [[1180, 780], [1280, 800], [1440, 900], [1728, 1117], [900, 600]];
 const THEMES = ["light", "dark"];
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });

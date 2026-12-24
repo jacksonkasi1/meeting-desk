@@ -4,10 +4,13 @@
 //! A test writes `drive/in.js` in the data folder and reads `drive/out.json`.
 //! A first line of `//size W H` resizes the window, and a file starting with
 //! `//shot` saves `drive/shot.png` instead. `//terminate` acts like Cmd+Q.
+//! `//drop` acts as if the files and folders named on the following lines were
+//! dropped onto the window.
 
+use crate::drops;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-use tauri::{AppHandle, LogicalSize, Manager};
+use tauri::{AppHandle, DragDropEvent, LogicalSize, Manager};
 
 pub fn start(app: &AppHandle) {
     let Some(data) = std::env::var_os("MEETING_DESK_DATA_DIR") else {
@@ -53,6 +56,18 @@ fn picture(window: &tauri::WebviewWindow, folder: PathBuf) {
     });
 }
 
+/// The same events macOS sends for a real drag.
+fn drop_files(app: &AppHandle, paths: impl Iterator<Item = PathBuf>) {
+    let paths: Vec<_> = paths.collect();
+    let position = tauri::PhysicalPosition::new(0.0, 0.0);
+    let enter = DragDropEvent::Enter {
+        paths: paths.clone(),
+        position,
+    };
+    drops::handle(app, &enter);
+    drops::handle(app, &DragDropEvent::Drop { paths, position });
+}
+
 fn serve(app: &AppHandle, folder: &Path) {
     loop {
         std::thread::sleep(Duration::from_millis(50));
@@ -70,6 +85,10 @@ fn serve(app: &AppHandle, folder: &Path) {
         }
         if script.starts_with("//terminate") {
             let _ = app.run_on_main_thread(crate::platform::terminate);
+            continue;
+        }
+        if let Some(paths) = script.strip_prefix("//drop") {
+            drop_files(app, paths.lines().filter(|l| !l.is_empty()).map(Into::into));
             continue;
         }
         let size = script

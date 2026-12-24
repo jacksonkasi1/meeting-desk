@@ -4,8 +4,14 @@ import { Row, RowGroup } from "@/components/ui/rows";
 import { useAction } from "@/hooks/use-action";
 import { bytes } from "@/lib/format";
 import { api } from "@/services/api";
-import type { LocalModel, LocalModels as Found } from "@/types";
+import type { LocalModel, LocalModels as Found, ModelPurpose } from "@/types";
 import { onlyThereSentence } from "./use-local-models";
+
+/** What a model does, when it is not the usual thing. */
+const PURPOSE: Partial<Record<ModelPurpose, string>> = {
+  speaker_diarization: "Tells speakers apart",
+  summary: "Writes summaries",
+};
 
 /** Models other apps downloaded, ready to use here without a download. */
 export function LocalModels({ found }: { found: Found | null }) {
@@ -25,11 +31,10 @@ export function LocalModels({ found }: { found: Found | null }) {
 function LocalModelRow({ model }: { model: LocalModel }) {
   const { busy, run } = useAction();
   const nameId = useId();
-  const forSpeakers = model.purpose === "speaker_diarization";
   return (
     <Row
       title={<span id={nameId}>{model.name}</span>}
-      description={[forSpeakers && "Tells speakers apart", `Downloaded by ${model.app}`, bytes(model.bytes)]
+      description={[PURPOSE[model.purpose], `Downloaded by ${model.app}`, bytes(model.bytes)]
         .filter(Boolean)
         .join(" · ")}
     >

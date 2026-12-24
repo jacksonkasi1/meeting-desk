@@ -115,7 +115,11 @@ mod tests {
     fn built_in_catalogue_is_valid_and_matches_the_default_settings() {
         let entries = built_in().unwrap();
         let settings = md_types::Settings::default();
-        for id in [settings.speech_model, settings.speaker_model] {
+        for id in [
+            settings.speech_model,
+            settings.speaker_model,
+            settings.summary_model,
+        ] {
             assert!(entries.iter().any(|e| e.descriptor.id == id), "{id}");
         }
         assert_eq!(entries.iter().filter(|e| e.descriptor.bundled).count(), 1);

@@ -1,6 +1,6 @@
-import { Globe, HardDrive, Target, Zap } from "lucide-react";
+import { Globe, HardDrive, MemoryStick, Target, Zap } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { bytes } from "@/lib/format";
+import { bytes, memory } from "@/lib/format";
 import type { ModelDescriptor } from "@/types";
 import { compactAccuracy, compactLanguages, modelBytes, speedRating } from "./model-facts";
 
@@ -10,6 +10,14 @@ export function Ratings({ model }: { model: ModelDescriptor }) {
   const accuracy = compactAccuracy(model);
   const size = bytes(modelBytes(model));
 
+  if (model.purpose === "summary") {
+    return (
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-muted">
+        <Metric icon={HardDrive} label="Download size" value={size} numeric />
+        <Metric icon={MemoryStick} label="Memory it uses" value={`${memory(model.memoryBytes)} memory`} numeric />
+      </div>
+    );
+  }
   if (model.purpose !== "speech_to_text") {
     return (
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-muted">

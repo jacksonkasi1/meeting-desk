@@ -1,11 +1,13 @@
 import { Note } from "@/components/ui/note";
 import { RowGroup } from "@/components/ui/rows";
+import { sectionMark } from "@/hooks/use-sections";
 import { onArrowKeys } from "@/hooks/use-arrow-keys";
 import { useSpeakerModelMissing } from "@/stores/models";
 import { useSettings } from "@/stores/settings";
 import type { ModelInfo } from "@/types";
-import { arrangeSpeechModels, isInUse, isSpeech } from "./model-facts";
+import { arrangeSpeechModels, arrangeSummaryModels, isInUse, isSpeech } from "./model-facts";
 import { ModelRow } from "./model-row";
+import type { ModelSection } from "./model-sections";
 
 interface ModelGroupsProps {
   models: ModelInfo[];
@@ -13,13 +15,19 @@ interface ModelGroupsProps {
   /** The model whose details are open. */
   openId: string | null;
   onOpen: (id: string | null) => void;
+  /** Starts at the models that write summaries. */
+  showSummaries?: boolean;
 }
 
-/** Compact groups: active/recommended model first, installed next, then available and speakers. */
-export function ModelGroups({ models, blocked, openId, onOpen }: ModelGroupsProps) {
+const toTop = (element: HTMLElement | null) => element?.scrollIntoView({ block: "start" });
+
+/** Compact groups: active/recommended model first, installed next, then available, speakers and summaries. */
+export function ModelGroups({ models, blocked, openId, onOpen, showSummaries }: ModelGroupsProps) {
   const info = useSettings((s) => s.info);
+  const summaries = arrangeSummaryModels(models, info?.memoryBytes);
   const recommended = (model: ModelInfo) =>
-    isSpeech(model) && model.descriptor.name === info?.recommendedSpeechModel;
+    model === summaries.recommended ||
+    (isSpeech(model) && model.descriptor.name === info?.recommendedSpeechModel);
   const { main, groups } = arrangeSpeechModels(models, recommended, info?.memoryBytes);
   const speakers = models.filter((m) => m.descriptor.purpose === "speaker_diarization");
 
@@ -38,17 +46,19 @@ export function ModelGroups({ models, blocked, openId, onOpen }: ModelGroupsProp
       />
     );
   };
-  const group = (title: string, members: ModelInfo[]) => (
-    <RowGroup key={title} title={title}>
-      <ul className="@container divide-y divide-line">{members.map(row)}</ul>
-    </RowGroup>
+  const group = (section: ModelSection, title: string, members: ModelInfo[]) => (
+    <div key={title} {...sectionMark(section)} className="scroll-mt-4">
+      <RowGroup title={title}>
+        <ul className="@container divide-y divide-line">{members.map(row)}</ul>
+      </RowGroup>
+    </div>
   );
-  const speakerGroup = speakers.length > 0 && group("Speakers", speakers);
+  const speakerGroup = speakers.length > 0 && group("speakers", "Speakers", speakers);
   // Beside the speech model while it is the one thing left to add.
   const addSpeakers = useSpeakerModelMissing() && main !== undefined && isInUse(main);
   return (
     <div onKeyDown={onArrowKeys}>
-      {main && group(isInUse(main) ? "Active model" : "Start here", [main])}
+      {main && group("speech", isInUse(main) ? "Active model" : "Start here", [main])}
       {addSpeakers && speakerGroup && (
         <>
           <Note className="mb-4">
@@ -57,8 +67,11 @@ export function ModelGroups({ models, blocked, openId, onOpen }: ModelGroupsProp
           {speakerGroup}
         </>
       )}
-      {groups.map(({ title, models: members }) => group(title, members))}
+      {groups.map(({ title, models: members }) => group("speech", title, members))}
       {!addSpeakers && speakerGroup}
+      {summaries.models.length > 0 && (
+        <div ref={showSummaries ? toTop : undefined}>{group("summaries", "Summaries", summaries.models)}</div>
+      )}
     </div>
   );
 }

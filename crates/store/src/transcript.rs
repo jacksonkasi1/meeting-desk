@@ -61,7 +61,7 @@ pub(crate) fn load_segments(db: &Connection, meeting_id: &str) -> R<Vec<Segment>
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-fn load_speakers(db: &Connection, meeting_id: &str) -> R<Vec<Speaker>> {
+pub(crate) fn load_speakers(db: &Connection, meeting_id: &str) -> R<Vec<Speaker>> {
     let mut statement = db.prepare_cached(
         "SELECT s.id, s.name, s.renamed, s.color, count(g.id), coalesce(sum(g.end_ms - g.start_ms), 0)
          FROM speakers s LEFT JOIN transcript_segments g ON g.speaker_id = s.id
