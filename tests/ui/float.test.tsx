@@ -99,7 +99,7 @@ it("finishes and cancels", async () => {
 
 it.each<[NotTyped, RegExp, string | null]>([
   ["no_permission", /Press ⌘V/, "Type It for Me"],
-  ["update_took_permission", /was updated/, "Type It for Me"],
+  ["update_took_permission", /switch Meeting Desk on/, "Type It for Me"],
   ["moved_away", /another window/, "Paste"],
   ["password_field", /password field/, "Paste"],
   ["no_text_field", /not in a text/, "Paste"],

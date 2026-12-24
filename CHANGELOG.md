@@ -2,6 +2,16 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/vtshreeram/meeting-desk/releases).
 
+## 0.4.2 (24 December 2026)
+
+### New
+
+- **Other sounds go silent while you dictate**, so the microphone hears you and not the music or video. The sound comes back when you finish. Videos keep playing meanwhile. It is on by default, you can turn it off in **Settings → General**, and it never happens while you record a meeting.
+
+### Fixed
+
+- **Typing into other apps after an update.** macOS showed Meeting Desk as switched on, but the entry belonged to the version before, so nothing was typed. Press **Type It for Me** or **Allow…**: the old entry goes and macOS asks again. Then switch Meeting Desk on. You no longer need to remove it from the list yourself.
+
 ## 0.4.1 (24 December 2026)
 
 ### New

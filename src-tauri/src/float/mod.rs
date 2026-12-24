@@ -34,6 +34,8 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::{AppHandle, Emitter, Manager};
 use zeroize::Zeroizing;
 
+/// Most of our own sound at the start.
+const START_SOUND: Duration = Duration::from_millis(350);
 /// How often a dragged control follows the pointer.
 const FRAME: Duration = Duration::from_millis(16);
 /// The page's own animation is over by then, even if it says nothing.
@@ -75,6 +77,8 @@ struct Shared {
     fields: Mutex<HashSet<String>>,
     /// The last text typed into another app, for Undo in the menu.
     typed: Mutex<Option<target::Typed>>,
+    /// While it is there, the Mac plays nothing.
+    hush: Mutex<Option<md_audio::Hush>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -97,6 +101,7 @@ impl Default for Float {
                 }),
                 fields: Mutex::default(),
                 typed: Mutex::default(),
+                hush: Mutex::default(),
             }),
         }
     }
@@ -187,7 +192,9 @@ pub fn accessibility(app: &AppHandle) -> Result<AccessibilityState> {
     })
 }
 
+/// Only when a person asks for it.
 pub fn request_accessibility(app: &AppHandle) {
+    access::forget(&app.config().identifier);
     on_main(app, |_| access::request());
 }
 
@@ -255,6 +262,11 @@ pub fn on_menu(app: &AppHandle, id: &str) {
         }
         _ => {}
     }
+}
+
+/// Lets the Mac be heard again. Also when the app quits.
+pub fn end_hush(app: &AppHandle) {
+    drop(lock(&app.state::<App>().float.shared.hush).take());
 }
 
 /// Runs it there and waits. Never call this on the main thread while holding
@@ -380,6 +392,8 @@ struct Desk {
     /// Our window that was told last of a dictation.
     told: Option<(String, DictationStatus)>,
     escape: bool,
+    /// When to silence other sounds: after our own.
+    hush_at: Option<Instant>,
 }
 
 impl Desk {
@@ -403,6 +417,7 @@ impl Desk {
             shrink: None,
             told: None,
             escape: false,
+            hush_at: None,
         }
     }
 
@@ -420,6 +435,7 @@ impl Desk {
                 Err(RecvTimeoutError::Disconnected) => return,
             }
             self.due();
+            self.hush();
             self.publish();
         }
     }
@@ -430,7 +446,7 @@ impl Desk {
             return Some(FRAME);
         }
         let timers = self.timers.iter().map(|(at, ..)| *at);
-        let next = timers.chain(self.shrink).min()?;
+        let next = timers.chain(self.shrink).chain(self.hush_at).min()?;
         Some(next.saturating_duration_since(Instant::now()))
     }
 
@@ -570,6 +586,8 @@ impl Desk {
                 let _ = self.tasks.send(Task::Start { id, live_words });
             }
             Effect::Finish { id } => {
+                self.hush_at = None;
+                end_hush(&self.app);
                 self.play(Sound::Stop);
                 let _ = self.tasks.send(Task::Finish { id });
             }
@@ -640,6 +658,24 @@ impl Desk {
         });
     }
 
+    /// Only while it listens, however that ends. Not during a meeting, whose
+    /// other people would be silent too.
+    fn hush(&mut self) {
+        let listening = matches!(self.control.shown(), DictationStatus::Listening { .. });
+        if !listening || !self.settings.hush || self.recording.is_some() {
+            self.hush_at = None;
+            return end_hush(&self.app);
+        }
+        if self.hush_at.is_some_and(|at| at <= Instant::now()) {
+            self.hush_at = None;
+            // Tests leave the sound of this Mac alone.
+            if !cfg!(feature = "dev-harness") {
+                let hush = md_audio::Hush::start();
+                *lock(&self.float.shared.hush) = hush;
+            }
+        }
+    }
+
     /// Not during a meeting: the microphone would hear it.
     fn play(&self, sound: Sound) {
         if self.settings.sounds && self.recording.is_none() {
@@ -665,6 +701,12 @@ impl Desk {
             DictationEvent::Hearing => {
                 self.input(Input::Hearing);
                 self.play(Sound::Start);
+                let own = if self.settings.sounds {
+                    START_SOUND
+                } else {
+                    Duration::ZERO
+                };
+                self.hush_at = Some(Instant::now() + own);
             }
             DictationEvent::ModelReady => self.input(Input::ModelReady),
             DictationEvent::Ended(error) => self.input(Input::Ended(error)),

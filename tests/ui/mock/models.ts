@@ -136,6 +136,7 @@ export const makeSettings = (): Settings => ({
     quickNotes: { kind: "keys", modifiers: ["option"], code: 12 },
     accessibilityWasAllowed: false,
     sounds: true,
+    hush: true,
   },
 });
 

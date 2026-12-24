@@ -110,4 +110,6 @@ it("takes a side button of the mouse", async () => {
   expect(screen.getByText("The app under the pointer gets the click too.")).toBeVisible();
   await user.click(screen.getByRole("switch", { name: "Sounds" }));
   await waitFor(() => expect(floating().sounds).toBe(false));
+  await user.click(screen.getByRole("switch", { name: "Silence other sounds" }));
+  await waitFor(() => expect(floating().hush).toBe(false));
 });

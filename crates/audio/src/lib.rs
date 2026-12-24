@@ -12,6 +12,8 @@ mod computer;
 mod decode;
 mod devices;
 mod drift;
+#[cfg(target_os = "macos")]
+mod hush;
 mod level;
 mod pcm;
 mod permission;
@@ -23,6 +25,8 @@ pub use capture::{Capture, CaptureConfig, CaptureReport, CaptureTrack};
 pub use computer::{computer_permission, request_computer_permission};
 pub use decode::decode_file;
 pub use devices::input_devices;
+#[cfg(target_os = "macos")]
+pub use hush::Hush;
 pub use permission::{mic_permission, request_mic_permission};
 #[cfg(target_os = "macos")]
 pub use player::Player;

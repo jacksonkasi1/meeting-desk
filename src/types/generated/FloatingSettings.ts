@@ -10,7 +10,11 @@ liveWords: boolean,
 /**
  * When it begins and ends to listen.
  */
-sounds: boolean, place: FloatPlace, dictate: Shortcut | null, notetaker: Shortcut | null, quickNotes: Shortcut | null, 
+sounds: boolean, 
+/**
+ * Silences what the Mac plays while it listens.
+ */
+hush: boolean, place: FloatPlace, dictate: Shortcut | null, notetaker: Shortcut | null, quickNotes: Shortcut | null, 
 /**
  * Set by the app: Accessibility was allowed once, so an update took it
  * away.

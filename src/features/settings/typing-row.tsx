@@ -11,7 +11,7 @@ interface TypingRowProps {
 
 function explain({ allowed, wasAllowed }: AccessibilityState): string {
   if (allowed) return "What you dictate is written where the cursor is, in any app.";
-  if (wasAllowed) return "Meeting Desk was updated. Remove it from the list with −, then add it again.";
+  if (wasAllowed) return "After an update macOS asks again. Press Allow, then switch Meeting Desk on in the list.";
   return "Until macOS allows it under Accessibility, your words are copied and you press ⌘V.";
 }
 

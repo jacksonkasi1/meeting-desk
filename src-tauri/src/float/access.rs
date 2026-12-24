@@ -32,6 +32,24 @@ pub fn allowed() -> bool {
     unsafe { AXIsProcessTrusted() }
 }
 
+/// Removes our own entry from the list. After an update it is still there and
+/// switched on, but belongs to the version before: without a Developer ID macOS
+/// knows an app by its exact build. While it is there, macOS neither allows
+/// typing nor asks again.
+pub fn forget(identifier: &str) {
+    if cfg!(feature = "dev-harness") || allowed() {
+        return;
+    }
+    let done = std::process::Command::new("/usr/bin/tccutil")
+        .args(["reset", "Accessibility", identifier])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
+    if !done.is_ok_and(|status| status.success()) {
+        log::warn!("the old Accessibility entry could not be removed");
+    }
+}
+
 /// macOS shows its own question, with a button to System Settings.
 pub fn request() {
     let key = NSString::from_str("AXTrustedCheckOptionPrompt");

@@ -88,6 +88,7 @@ fn main() {
             }
         }
         RunEvent::Exit => {
+            float::end_hush(app);
             let _ = app.emit("recording-status", ());
             app.state::<App>().engine.shutdown();
         }

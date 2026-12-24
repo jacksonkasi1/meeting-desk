@@ -53,6 +53,12 @@ export function FloatingSettings({ settings: { floating }, update }: PanelProps)
       <Row title="Sounds" description="A short one when it starts and stops listening. Silent while you record a meeting.">
         <Switch label="Sounds" checked={floating.sounds} onChange={(sounds) => change({ sounds })} />
       </Row>
+      <Row
+        title="Silence other sounds"
+        description="Music and videos go silent while you dictate, then come back. Not while you record a meeting."
+      >
+        <Switch label="Silence other sounds" checked={floating.hush} onChange={(hush) => change({ hush })} />
+      </Row>
       <ShortcutField
         title="Dictate"
         description="Tap to start and stop, or hold it while you speak."

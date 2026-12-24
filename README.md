@@ -34,7 +34,7 @@ No internet on this Mac? Download the model files on another computer and use **
 
 - **Assistant** answers questions about one meeting or all of them and shows where the answer comes from. It can also rewrite, translate, take notes and sort meetings into folders. You see each change first and can undo it.
 - **My thoughts** in a meeting, also while you record, take text, checklists, links, pictures and files. They save by themselves. You can edit the summary in the same way.
-- The **floating button** at the edge of the screen types what you say into any app. Press it or tap ⌥, speak, and press again. macOS asks once to allow this under **Accessibility**; without it the text is copied. Undo is in its right-click menu. Drag the button to the left, bottom or right.
+- The **floating button** at the edge of the screen types what you say into any app. Press it or tap ⌥, speak, and press again. macOS asks once to allow this under **Accessibility**; without it the text is copied. Music and videos go silent while it listens. Undo is in its right-click menu. Drag the button to the left, bottom or right.
 - **Quick Notes** (⌥Q) and the small **Notetaker** window (⌥M) open from the same button. Change the shortcuts or hide the button in **Settings**, **General**.
 - **Folders** group meetings. Point at a meeting and choose **Add to Folder**.
 - Point at a meeting to see how it begins and where its recording is saved. In a small window choose **…**, then **Details**. The recording is encrypted: only Meeting Desk can open it.

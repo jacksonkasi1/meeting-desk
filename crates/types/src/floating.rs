@@ -53,6 +53,8 @@ pub struct FloatingSettings {
     pub live_words: bool,
     /// When it begins and ends to listen.
     pub sounds: bool,
+    /// Silences what the Mac plays while it listens.
+    pub hush: bool,
     pub place: FloatPlace,
     pub dictate: Option<Shortcut>,
     pub notetaker: Option<Shortcut>,
@@ -74,6 +76,7 @@ impl Default for FloatingSettings {
             show: true,
             live_words: true,
             sounds: true,
+            hush: true,
             place: FloatPlace::Bottom,
             dictate: Some(Shortcut::Modifier {
                 key: ModifierKey::Option,

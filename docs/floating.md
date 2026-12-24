@@ -16,7 +16,8 @@ These come first where they differ from the sections below.
 6. **Looks like Wispr Flow's:** black, a long Dictate button and two round ones, the one that is pointed at lighter, and the name with its keys in a round label. No arrow for more options.
 7. **A middle or side mouse button** can be a shortcut. macOS tells of it without a permission; the app under the pointer gets the click too.
 8. **Sounds** when it starts and stops listening: Handy's two "pop" sounds (MIT). They can be turned off and are silent during a meeting.
-9. **Microphone in our own text.** My thoughts, the summary, Quick Notes and the Assistant's field have a microphone. It uses the same dictation, inserts at the cursor of that window, shows its own small bar there and leaves the floating control at rest. It is separate from the meeting's microphone: it never pauses, mutes or stops a recording, and its text goes only to where the cursor is.
+9. **Other sounds are silent** while it listens (`crates/audio/src/hush.rs`): the output is muted, or its volume set to 0 where it has no mute, and set back as it was. Not paused: the play key only toggles, so it could start music that was not playing. Never during a meeting. If the app crashes meanwhile, the sound stays off until a person turns it up. Can be turned off.
+10. **Microphone in our own text.** My thoughts, the summary, Quick Notes and the Assistant's field have a microphone. It uses the same dictation, inserts at the cursor of that window, shows its own small bar there and leaves the floating control at rest. It is separate from the meeting's microphone: it never pauses, mutes or stops a recording, and its text goes only to where the cursor is.
 
 ## 1. Main decisions
 
@@ -121,7 +122,7 @@ Works without set-up: the control is on, live words are on, ⌥M opens the Notet
 
 Without Accessibility: the control, all windows, key combinations, dictation with copying, dictation into our own notes. No Input Monitoring, Screen Recording or Automation is ever asked for **[check: a listen-only tap for modifier changes works with Accessibility alone]**.
 
-**Updates.** The app is signed ad hoc. macOS ties a permission to the exact build, so **after every update it asks again** for the microphone, and Accessibility can look switched on in System Settings while it is not. When it was allowed before and is not now, the app says: "Meeting Desk was updated. Remove it from the list with −, then add it again." Only a Developer ID signature solves this.
+**Updates.** The app is signed ad hoc. macOS ties a permission to the exact build, so **after every update it asks again** for the microphone, and Accessibility can look switched on in System Settings while it is not. When it was allowed before and is not now, **Allow…** and **Type It for Me** first remove the old entry (`access::forget`), so that macOS asks again and one switch is enough. Only a Developer ID signature solves this.
 
 ## 5. Windows
 
@@ -189,6 +190,7 @@ pub struct FloatingSettings {            // Settings.floating
     pub show: bool,                      // true
     pub live_words: bool,                // true
     pub sounds: bool,                    // true
+    pub hush: bool,                      // true
     pub dictate: Option<Shortcut>,       // Modifier { Option }
     pub notetaker: Option<Shortcut>,     // Keys { [Option], 46 }   ⌥M
     pub quick_notes: Option<Shortcut>,   // Keys { [Option], 12 }   ⌥Q
