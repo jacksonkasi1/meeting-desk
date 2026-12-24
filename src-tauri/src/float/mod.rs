@@ -25,6 +25,8 @@ use control::{Control, Effect, Input, Outcome, Timer};
 use md_audio::{mic_permission, request_mic_permission};
 use md_engine::DictationEvent;
 use md_types::*;
+#[cfg(feature = "dev-harness")]
+pub use panel::pretend;
 use sound::Sound;
 use std::collections::HashSet;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
@@ -38,6 +40,9 @@ use zeroize::Zeroizing;
 const START_SOUND: Duration = Duration::from_millis(350);
 /// How often a dragged control follows the pointer.
 const FRAME: Duration = Duration::from_millis(16);
+/// How often it looks whether the pointer is still there: macOS does not
+/// always say that it left, such as while a menu is open.
+const LOOK: Duration = Duration::from_millis(200);
 /// The page's own animation is over by then, even if it says nothing.
 const SHRUNK: Duration = Duration::from_millis(250);
 /// What the page gets of a long dictation.
@@ -389,6 +394,7 @@ struct Desk {
     /// What the window has room for, which can be more than is shown.
     drawn: Option<FloatForm>,
     shrink: Option<Instant>,
+    look: Option<Instant>,
     /// Our window that was told last of a dictation.
     told: Option<(String, DictationStatus)>,
     escape: bool,
@@ -415,6 +421,7 @@ impl Desk {
             height: 0.0,
             drawn: None,
             shrink: None,
+            look: None,
             told: None,
             escape: false,
             hush_at: None,
@@ -435,6 +442,7 @@ impl Desk {
                 Err(RecvTimeoutError::Disconnected) => return,
             }
             self.due();
+            self.look();
             self.hush();
             self.publish();
         }
@@ -446,7 +454,11 @@ impl Desk {
             return Some(FRAME);
         }
         let timers = self.timers.iter().map(|(at, ..)| *at);
-        let next = timers.chain(self.shrink).chain(self.hush_at).min()?;
+        let next = timers
+            .chain(self.shrink)
+            .chain(self.look)
+            .chain(self.hush_at)
+            .min()?;
         Some(next.saturating_duration_since(Instant::now()))
     }
 
@@ -469,6 +481,23 @@ impl Desk {
         if self.dragging {
             self.follow();
         }
+    }
+
+    /// Only while the pointer is thought to be on it.
+    fn look(&mut self) {
+        if !self.control.is_inside() {
+            self.look = None;
+            return;
+        }
+        let now = Instant::now();
+        if self.look.is_some_and(|at| at > now) {
+            return;
+        }
+        if self.look.is_some() && !panel::is_pointed() {
+            self.look = None;
+            return self.take(Msg::Pointer(None));
+        }
+        self.look = Some(now + LOOK);
     }
 
     fn take(&mut self, msg: Msg) {

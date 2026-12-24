@@ -11,12 +11,22 @@ use objc2::{define_class, AllocAnyThread, ClassType, MainThreadMarker, MainThrea
 use objc2_app_kit::*;
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use std::cell::{Cell, RefCell};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock, PoisonError};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 pub const LABEL: &str = "float";
 
 static POINTER: OnceLock<Float> = OnceLock::new();
+/// Where the window is, and which part of it counts as pointed at.
+static SHOWN: Mutex<(Rect, Rect)> = Mutex::new((NOWHERE, NOWHERE));
+const NOWHERE: Rect = Rect {
+    x: 0.0,
+    y: 0.0,
+    w: 0.0,
+    h: 0.0,
+};
+/// Where a test says the pointer is, on the screen.
+static PRETENDED: Mutex<Option<(f64, f64)>> = Mutex::new(None);
 
 define_class!(
     // SAFETY: NSPanel may be subclassed, and there are no fields and no Drop.
@@ -49,7 +59,7 @@ define_class!(
         #[unsafe(method(mouseExited:))]
         fn exited(&self, _event: &NSEvent) {
             // Also sent when the window changes its size under the pointer.
-            if !rect(self.frame()).contains(pointer()) {
+            if !is_pointed() {
                 tell(None);
             }
         }
@@ -74,8 +84,25 @@ define_class!(
 impl FloatPanel {
     fn pointer(&self, event: &NSEvent) {
         let at = event.locationInWindow();
-        tell(Some((at.x, self.frame().size.height - at.y)));
+        tell(is_pointed().then(|| (at.x, self.frame().size.height - at.y)));
     }
+}
+
+/// Whether the pointer is on the control now. On any thread.
+pub fn is_pointed() -> bool {
+    let pretended = *PRETENDED.lock().unwrap_or_else(PoisonError::into_inner);
+    let (_, part) = *SHOWN.lock().unwrap_or_else(PoisonError::into_inner);
+    part.contains(pretended.unwrap_or_else(pointer))
+}
+
+/// For tests: the pointer is at this place of the window, or far away.
+#[cfg(feature = "dev-harness")]
+pub fn pretend(at: Option<(f64, f64)>) {
+    let (window, _) = *SHOWN.lock().unwrap_or_else(PoisonError::into_inner);
+    let at = at.map_or((f64::MIN, f64::MIN), |(x, y)| {
+        (window.x + x, window.y + window.h - y)
+    });
+    *PRETENDED.lock().unwrap_or_else(PoisonError::into_inner) = Some(at);
 }
 
 fn tell(at: Option<(f64, f64)>) {
@@ -239,6 +266,8 @@ pub fn draw(app: &AppHandle, form: FloatForm, place: FloatPlace, height: f64) {
         FloatForm::Dragged => place::dragged(pointer()),
         _ => place::frame(form, place, height, FREE.get()),
     };
+    *SHOWN.lock().unwrap_or_else(PoisonError::into_inner) =
+        (frame, place::pointed(form, place, frame));
     native.setFrame_display(ns(frame), true);
     native.orderFrontRegardless();
 }

@@ -10,7 +10,8 @@
 //!
 //! `//window float` as the very first line picks another window than the main
 //! one. `//pointer 20 10` acts as if the pointer were there in the floating
-//! control, and `//pointer` as if it had left.
+//! control, and `//pointer` as if it had left. `//pointer lost` is the same
+//! without a word from macOS.
 //!
 //! `//click 20 10` and `//key 46 option m` give the window the events of a real
 //! mouse and keyboard, which a script in the page cannot imitate: WebKit
@@ -174,8 +175,12 @@ fn serve(app: &AppHandle, folder: &Path) {
         if let Some(at) = script.strip_prefix("//pointer") {
             let mut at = at.split_whitespace().filter_map(|n| n.parse().ok());
             let at = at.next().zip(at.next());
-            let app = app.state::<crate::state::App>();
-            app.float.send(crate::float::Msg::Pointer(at));
+            crate::float::pretend(at);
+            // The report of macOS is what gets lost.
+            if script != "//pointer lost" {
+                let app = app.state::<crate::state::App>();
+                app.float.send(crate::float::Msg::Pointer(at));
+            }
             continue;
         }
         let Some(window) = app.get_webview_window(label) else {

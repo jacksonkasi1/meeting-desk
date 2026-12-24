@@ -177,6 +177,11 @@ impl Control {
         self.id
     }
 
+    /// Whether it still believes that the pointer is on it.
+    pub fn is_inside(&self) -> bool {
+        self.inside
+    }
+
     pub fn text(&self) -> &str {
         &self.text
     }

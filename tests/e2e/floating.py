@@ -87,6 +87,14 @@ try:
     d.wait(lambda: form() == "rest" and size() == [56, 20], 5, "it did not close")
     check("it closes when the pointer leaves", True)
 
+    send("//pointer 28 10")
+    d.wait(lambda: form() == "open", 5, "it did not open again")
+    time.sleep(1.5)
+    check("it stays open under a pointer that rests", form() == "open")
+    send("//pointer lost")
+    d.wait(lambda: form() == "rest" and size() == [56, 20], 5, "it stayed open")
+    check("it closes even if macOS does not say that the pointer left", True)
+
     call("float", "float_press", action="dictate")
     d.wait(lambda: status()["dictation"]["phase"] == "listening", 5, "it did not listen")
     d.wait(lambda: WORDS.split()[-1] in text("float"), 5, "the words did not appear")

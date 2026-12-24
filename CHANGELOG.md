@@ -2,6 +2,12 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/vtshreeram/meeting-desk/releases).
 
+## 0.4.5 (24 December 2026)
+
+### Fixed
+
+- **The floating buttons stayed open.** They now open only while you point at them, and shrink back to the small pill right after. The app checks this itself, because macOS does not always say that the pointer has left. The empty space above the buttons no longer keeps them open.
+
 ## 0.4.4 (24 December 2026)
 
 ### Fixed

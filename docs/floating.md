@@ -149,6 +149,8 @@ The two on-demand windows are hidden on close and destroyed 5 minutes later, whi
 
 Growing: the frame first, then the animation. Shrinking: the animation, then the frame (`float_settled`, or after 250 ms). The frame itself is never animated.
 
+**Closing.** Only the buttons themselves and 8 to 10 pt around them count as pointed at, not the room for the tooltip. While the pointer is there, Rust looks every 0.2 s whether it still is, because a "left" from macOS can get lost. Nothing runs at rest.
+
 **Pointer.** WebKit does not report hovering in a window that is not key **[check]**. An `NSTrackingArea` (`ActiveAlways`) reports to Rust, which decides `rest` or `open` and sends the place at most 60 times a second, only while the pointer is inside. The page finds the button with `elementFromPoint`. Clicks arrive normally (`accept_first_mouse`).
 
 **Existing code that must change with this:**

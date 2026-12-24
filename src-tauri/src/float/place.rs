@@ -72,6 +72,30 @@ pub fn frame(form: FloatForm, place: FloatPlace, height: f64, free: Rect) -> Rec
     }
 }
 
+/// The buttons along their edge, with a little room around them.
+const BUTTONS: (f64, f64) = (134.0, 46.0);
+
+/// The part of the window that counts as pointed at. The open window also has
+/// room for a tooltip, where nothing is to be seen most of the time.
+pub fn pointed(form: FloatForm, place: FloatPlace, window: Rect) -> Rect {
+    if form != FloatForm::Open {
+        return window;
+    }
+    let (along, across) = BUTTONS;
+    let (cx, cy) = window.middle();
+    let (x, y, w, h) = match place {
+        FloatPlace::Bottom => (cx - along / 2.0, window.y, along, across),
+        FloatPlace::Left => (window.x, cy - along / 2.0, across, along),
+        FloatPlace::Right => (
+            window.x + window.w - across,
+            cy - along / 2.0,
+            across,
+            along,
+        ),
+    };
+    Rect { x, y, w, h }
+}
+
 /// The small mark that follows the pointer.
 pub fn dragged(pointer: (f64, f64)) -> Rect {
     let (w, h) = size(FloatForm::Dragged, FloatPlace::Bottom, 0.0);
@@ -154,6 +178,25 @@ mod tests {
                 Left => assert_eq!((rest.x, rest.middle().1), (live.x, live.middle().1)),
                 Right => assert_eq!(rest.x + rest.w, live.x + live.w),
             }
+        }
+    }
+
+    #[test]
+    fn only_the_buttons_count_as_pointed_at() {
+        for place in PLACES {
+            let rest = frame(FloatForm::Rest, place, 0.0, SCREEN);
+            let open = frame(FloatForm::Open, place, 0.0, SCREEN);
+            let buttons = pointed(FloatForm::Open, place, open);
+            assert!(buttons.contains(rest.middle()), "{place:?} would flicker");
+            // The tooltip stands 42 to 74 from the edge.
+            let (cx, cy) = open.middle();
+            let tooltip = match place {
+                Bottom => (cx, open.y + 58.0),
+                Left => (open.x + 58.0, cy),
+                Right => (open.x + open.w - 58.0, cy),
+            };
+            assert!(open.contains(tooltip) && !buttons.contains(tooltip));
+            assert_eq!(pointed(FloatForm::Rest, place, rest), rest);
         }
     }
 

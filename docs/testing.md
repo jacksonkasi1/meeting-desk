@@ -157,6 +157,8 @@ These need a person and real equipment:
 
 23 December 2026, Mac mini M6, 24 GB, macOS 27.2. The long meetings, disk tests, audits and the quality table are from the day before.
 
+Version 0.4.5 closes the floating buttons even if macOS never says that the pointer left. `tests/e2e/floating.py` covers it with a pretended pointer in the real app.
+
 Version 0.4.4 no longer destroys a closed small window. `tests/e2e/closed_windows.py` closes Quick Notes twice in the real app and passes; with the old code the same test app ended, as it did for a person after five minutes. No real model was run.
 
 Version 0.4.3 changes how the Assistant reads the answers of a model. The new cases are tested with written answers such as "null" (`crates/engine/src/assistant/tests/careless.rs`). No real model was run, so how good its names and folders are was not measured.
