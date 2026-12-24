@@ -405,12 +405,21 @@ impl Engine {
     pub fn finish_dictation(&self, app: Option<&str>) -> Result<Dictated> {
         let mark = self.writer.tidying_mark();
         let heard = self.dictations.finish()?;
+        Ok(self.written(&heard, app, mark))
+    }
+
+    /// The same for words that a test has instead of a microphone.
+    pub fn written_as_heard(&self, heard: &str, app: Option<&str>) -> Dictated {
+        self.written(heard, app, self.writer.tidying_mark())
+    }
+
+    fn written(&self, heard: &str, app: Option<&str>, mark: u64) -> Dictated {
         let settings = self.store.settings().unwrap_or_default();
-        let prepared = prepared(&heard, &settings);
+        let prepared = prepared(heard, &settings);
         let improved = prepared
             .to_improve()
             .and_then(|text| self.writer.tidy(text, &settings.writing.for_app(app), mark));
-        Ok(prepared.finished(improved))
+        prepared.finished(improved)
     }
 
     /// Into the history, if the person wants one. A failure is no reason to

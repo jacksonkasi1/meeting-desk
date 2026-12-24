@@ -190,7 +190,7 @@ pub fn insert(app: &AppHandle, way: &Way, text: &str) -> (Outcome, Option<(Typed
         }
         let typed = Typed {
             pid,
-            after: Presses::settled(),
+            after: Presses::now(),
             letters: None,
             lines,
         };
@@ -204,7 +204,7 @@ pub fn insert(app: &AppHandle, way: &Way, text: &str) -> (Outcome, Option<(Typed
     }
     let typed = Typed {
         pid,
-        after: Presses::settled(),
+        after: Presses::now(),
         // ⌘Z also brings back what was replaced.
         letters: typing::erasable(text).filter(|_| way.replaces.is_none()),
         lines,
@@ -212,22 +212,19 @@ pub fn insert(app: &AppHandle, way: &Way, text: &str) -> (Outcome, Option<(Typed
     (Outcome::Typed, Some((typed, text.clone())))
 }
 
-/// Presses Return, if that can only send what was just typed. Without `typed`
+/// Presses Return, if that can only send a message. Without `typed`
 /// it is for what is there already.
 pub fn send(app: &AppHandle, target: Option<Target>, typed: Option<&Typed>) -> bool {
     let Some(target) = target.filter(|t| !t.is_own()) else {
         return false;
     };
     std::thread::sleep(BEFORE_RETURN);
-    let now = Presses::now();
     let ready = Ready {
         allowed: access::allowed(),
         same: front(app) == Some(target.pid),
         app: apps::kind(target.app(app).id.as_deref()),
         field: access::field(target.pid),
-        typed: typed.is_some(),
-        untouched: typed
-            .is_none_or(|t| t.pid == target.pid && t.after == now.without_scrolls(&t.after)),
+        typed: typed.is_some_and(|t| t.pid == target.pid),
     };
     let may = ready.may_send();
     if may {
@@ -242,8 +239,6 @@ struct Ready {
     same: bool,
     app: Kind,
     field: Field,
-    /// No key and no click since.
-    untouched: bool,
     /// We have just typed there.
     typed: bool,
 }
@@ -252,7 +247,6 @@ impl Ready {
     fn may_send(&self) -> bool {
         self.allowed
             && self.same
-            && self.untouched
             && self.app == Kind::Ordinary
             && match self.field {
                 Field::Text => true,
@@ -381,7 +375,6 @@ mod tests {
             same: true,
             app: Kind::Ordinary,
             field: Field::Text,
-            untouched: true,
             typed: true,
         };
         assert!(ready().may_send());
@@ -397,10 +390,6 @@ mod tests {
             },
             Ready {
                 same: false,
-                ..ready()
-            },
-            Ready {
-                untouched: false,
                 ..ready()
             },
             Ready {

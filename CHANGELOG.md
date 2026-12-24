@@ -2,6 +2,13 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/jacksonkasi1/meeting-desk/releases).
 
+## 0.7.2 (24 December 2026)
+
+### Fixed
+
+- **Send automatically and "send it" now press Return.** Meeting Desk took its own typing for somebody pressing a key, and then sent nothing.
+- For the same reason **Undo Dictation** could be missing from the menu, and the space between two texts could be left out in apps that don't tell what is in their fields.
+
 ## 0.7.1 (24 December 2026)
 
 ### Added

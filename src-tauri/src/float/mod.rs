@@ -409,7 +409,9 @@ fn tasks(app: AppHandle, float: Float) -> Sender<Task> {
                     } => {
                         let began = Instant::now();
                         let result = match (test_words(), selected) {
-                            (Some(words), _) => Ok(only(Zeroizing::new(words))),
+                            (Some(words), _) => {
+                                Ok(engine.written_as_heard(&words, front.as_deref()))
+                            }
                             (_, Some(selected)) => engine.finish_change(&selected).map(only),
                             _ => engine.finish_dictation(front.as_deref()),
                         };

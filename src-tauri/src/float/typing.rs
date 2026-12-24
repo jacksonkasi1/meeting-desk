@@ -150,7 +150,9 @@ fn pieces(text: &str) -> Vec<Vec<u16>> {
 }
 
 /// Counts of keys, clicks and scrolls since the Mac started. They say that
-/// something was pressed, never what.
+/// something was pressed, never what. Only what a person presses: what apps
+/// type is not among them. (In the counts of the session it is, but half a
+/// second late, so our own text looked like somebody typing.)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Presses([u32; 4]);
 
@@ -172,33 +174,13 @@ impl Presses {
         // SAFETY: plain questions about counts.
         Self(
             [KEY_DOWN, LEFT_CLICK, RIGHT_CLICK, SCROLL]
-                .map(|kind| unsafe { CGEventSourceCounterForEventType(SESSION, kind) }),
+                .map(|kind| unsafe { CGEventSourceCounterForEventType(HARDWARE, kind) }),
         )
     }
 
     #[cfg(test)]
     pub fn test(keys: u32) -> Self {
         Self([keys, 0, 0, 0])
-    }
-
-    /// Our own keys are counted too, a moment later. Waits until they are.
-    pub fn settled() -> Self {
-        let end = Instant::now() + Duration::from_millis(600);
-        let mut last = Self::now();
-        loop {
-            std::thread::sleep(Duration::from_millis(60));
-            let now = Self::now();
-            if now == last || Instant::now() >= end {
-                return now;
-            }
-            last = now;
-        }
-    }
-
-    /// As it would be if nobody had scrolled since `before`.
-    pub fn without_scrolls(mut self, before: &Self) -> Self {
-        self.0[3] = before.0[3];
-        self
     }
 
     /// Nothing but the press that begins the next dictation, which is counted

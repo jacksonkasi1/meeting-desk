@@ -78,6 +78,7 @@ python3 tests/e2e/while_recording.py
 python3 tests/e2e/thoughts.py [pictures]
 python3 tests/e2e/floating.py [pictures]
 python3 tests/e2e/dictation_words.py [pictures]
+python3 tests/e2e/typing.py
 python3 tests/e2e/assistant.py <installed models> <summary model file> <its id> <folder of audio> [pictures]
 python3 tests/e2e/local_models.py <meeting.wav with its .ref> [pictures] [Handy or FluidVoice]
 python3 tests/e2e/mixed_languages.py <meeting.wav> <language>...
@@ -91,6 +92,7 @@ python3 tests/e2e/screens.py <installed models> <meeting.wav> <pictures> [light 
 - `<script.ref>` has one line per sentence: start, end, speaker and text, separated by tabs.
 - It needs a microphone and permission to use it. It records less than a minute, then a second short recording that is cut off on purpose.
 - `call_sound.py` plays two short sentences. macOS must allow the terminal to record the sound of this Mac.
+- `typing.py` puts a small window of its own in front for some seconds and types only there. macOS must allow the terminal under Accessibility.
 - Data and keys are kept in a temporary folder, not in your library or Keychain.
 
 ## Measuring programs
@@ -168,6 +170,16 @@ Version 0.4.4 no longer destroys a closed small window. `tests/e2e/closed_window
 Version 0.4.3 changes how the Assistant reads the answers of a model. The new cases are tested with written answers such as "null" (`crates/engine/src/assistant/tests/careless.rs`). No real model was run, so how good its names and folders are was not measured.
 
 Version 0.4.2 renews the Accessibility permission after an update and silences other sounds during dictation. The interface and Rust tests passed again, and `cargo test -p md-audio --lib hush -- --ignored` silenced this Mac's real output and set it back. That macOS then asks and typing works needs a person at System Settings and is not covered by a test.
+
+Version 0.7.2, 24 December 2026, the same Mac. No AI model was run:
+
+| Check | Result |
+|---|---|
+| Interface tests | 634 passed. Types and lint clean |
+| Rust workspace | 936 passed, 26 ignored; most of those need real models. Formatting and Clippy clean |
+| `tests/e2e/typing.py`, really typing into a window of the test's own: the space, a corrected name, Return | 7 of 7 passed |
+| `tests/e2e/floating.py` and `tests/e2e/dictation_words.py` in the real app | 15 of 15 and 8 of 8 passed |
+| The same with a real voice, in Claude, WhatsApp and other apps | **Not tested** |
 
 Version 0.7.1, 24 December 2026, the same Mac. No AI model was run:
 

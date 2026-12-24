@@ -13,6 +13,7 @@
 //!   that a person corrects one of them. See [`Watched`] and `learn.rs`. Not if
 //!   "Learn words I correct" is off.
 
+use objc2_app_kit::NSWorkspace;
 use objc2_foundation::{NSDictionary, NSNumber, NSString};
 use std::ffi::c_void;
 use zeroize::Zeroizing;
@@ -60,11 +61,19 @@ const PATIENCE: f32 = 0.1;
 
 pub fn allowed() -> bool {
     // A test must never type into the apps of the person at this Mac.
-    if cfg!(feature = "dev-harness") {
+    if cfg!(feature = "dev-harness") && !is_test_window_in_front() {
         return false;
     }
     // SAFETY: no arguments.
     unsafe { AXIsProcessTrusted() }
+}
+
+/// The test's own window, by its process id. See `tests/e2e/typing.py`.
+fn is_test_window_in_front() -> bool {
+    let window = std::env::var("MEETING_DESK_TEST_WINDOW").ok();
+    let front = NSWorkspace::sharedWorkspace().frontmostApplication();
+    let front = front.map(|app| app.processIdentifier());
+    window.is_some_and(|pid| pid.parse().ok() == front)
 }
 
 /// Removes our own entry from the list. After an update it is still there and
