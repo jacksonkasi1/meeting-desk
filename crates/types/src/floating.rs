@@ -29,6 +29,8 @@ pub enum Shortcut {
         modifiers: Vec<ModifierKey>,
         code: u16,
     },
+    /// As macOS counts them: 2 is the middle one, 3 and more are at the side.
+    Mouse { button: u8 },
 }
 
 /// Where the control rests on a screen.
@@ -49,6 +51,8 @@ pub struct FloatingSettings {
     pub show: bool,
     /// Words appear while a person is still speaking.
     pub live_words: bool,
+    /// When it begins and ends to listen.
+    pub sounds: bool,
     pub place: FloatPlace,
     pub dictate: Option<Shortcut>,
     pub notetaker: Option<Shortcut>,
@@ -56,9 +60,6 @@ pub struct FloatingSettings {
     /// Set by the app: Accessibility was allowed once, so an update took it
     /// away.
     pub accessibility_was_allowed: bool,
-    /// Set by the app: a person was told that a dictation is also in the
-    /// meeting.
-    pub meeting_hint_shown: bool,
 }
 
 impl Default for FloatingSettings {
@@ -72,6 +73,7 @@ impl Default for FloatingSettings {
         Self {
             show: true,
             live_words: true,
+            sounds: true,
             place: FloatPlace::Bottom,
             dictate: Some(Shortcut::Modifier {
                 key: ModifierKey::Option,
@@ -79,7 +81,6 @@ impl Default for FloatingSettings {
             notetaker: option(46),   // M
             quick_notes: option(12), // Q
             accessibility_was_allowed: false,
-            meeting_hint_shown: false,
         }
     }
 }
@@ -159,7 +160,6 @@ pub enum NotTyped {
     NoTextField,
     Interrupted,
     Locked,
-    AlsoInMeeting,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -193,9 +193,9 @@ pub enum DictationStatus {
     Finishing {
         id: u32,
     },
+    /// Only in our own windows. Elsewhere the text itself is the sign.
     Done {
         id: u32,
-        can_undo: bool,
     },
     Card {
         id: u32,

@@ -80,11 +80,6 @@ pub fn dictation_paste(app: State<App>) {
 }
 
 #[tauri::command]
-pub fn dictation_undo(app: State<App>) {
-    app.float.control(Action::Undo);
-}
-
-#[tauri::command]
 pub async fn dictation_help(app: AppHandle, help: DictationHelp) -> Result<()> {
     blocking(move || {
         app.state::<App>().float.control(Action::Dismiss);

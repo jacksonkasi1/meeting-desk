@@ -2,14 +2,16 @@
 //! called. Everything here runs on the main thread.
 
 use super::hotkey::{self, HotKey};
-use super::{layout, modifier, Float, Msg};
+use super::{layout, modifier, mouse, Float, Msg};
 use md_types::*;
 use std::cell::RefCell;
+use tauri::{AppHandle, Emitter};
 
 #[derive(Default)]
 struct Watched {
     keys: Vec<HotKey>,
     lone: Option<modifier::Watch>,
+    mouse: Option<modifier::Watch>,
     escape: Option<HotKey>,
 }
 
@@ -46,13 +48,28 @@ pub fn stop() {
     WATCHED.with_borrow_mut(|w| {
         w.keys.clear();
         w.lone = None;
+        w.mouse = None;
     });
+}
+
+/// Nothing works while a new one is being chosen. The page hears of keys, but
+/// cannot tell the buttons of a mouse apart.
+pub fn choose(app: &AppHandle) {
+    stop();
+    let app = app.clone();
+    let watch = mouse::watch(move |button, down| {
+        if down {
+            let _ = app.emit_to("main", "mouse-pressed", button);
+        }
+    });
+    WATCHED.with_borrow_mut(|w| w.mouse = Some(watch));
 }
 
 /// Replaces everything that was watched before.
 pub fn watch(settings: &FloatingSettings, allowed: bool, float: &Float) -> Vec<ShortcutInfo> {
     stop();
-    [
+    let mut buttons = vec![];
+    let infos = [
         (FloatAction::Dictate, DICTATE, &settings.dictate),
         (FloatAction::Notetaker, NOTETAKER, &settings.notetaker),
         (FloatAction::QuickNotes, QUICK_NOTES, &settings.quick_notes),
@@ -62,6 +79,13 @@ pub fn watch(settings: &FloatingSettings, allowed: bool, float: &Float) -> Vec<S
         let (label, problem) = match shortcut {
             None => (None, None),
             Some(Shortcut::Keys { modifiers, code }) => combination(id, modifiers, *code),
+            Some(Shortcut::Mouse {
+                button: button @ mouse::FIRST..=mouse::LAST,
+            }) => {
+                buttons.push((*button, id));
+                (Some(mouse_name(*button)), None)
+            }
+            Some(Shortcut::Mouse { .. }) => (None, Some(ShortcutProblem::Invalid)),
             Some(Shortcut::Modifier { key }) if allowed => {
                 let float = float.clone();
                 let watch = modifier::watch(*key, move |input| float.send(Msg::Control(input)));
@@ -79,7 +103,25 @@ pub fn watch(settings: &FloatingSettings, allowed: bool, float: &Float) -> Vec<S
             problem,
         }
     })
-    .collect()
+    .collect();
+    if !buttons.is_empty() {
+        let float = float.clone();
+        let watch = mouse::watch(move |pressed, down| {
+            for (_, id) in buttons.iter().filter(|(button, _)| *button == pressed) {
+                float.send(Msg::Key(*id, down));
+            }
+        });
+        WATCHED.with_borrow_mut(|w| w.mouse = Some(watch));
+    }
+    infos
+}
+
+/// Counted from one, as on the boxes of mice.
+fn mouse_name(button: u8) -> String {
+    match button {
+        2 => "Middle click".to_owned(),
+        _ => format!("Mouse {}", button + 1),
+    }
 }
 
 /// Only while something can be cancelled, since the app in front does not get
@@ -115,7 +157,9 @@ fn combination(
 fn is_valid(modifiers: &[ModifierKey], code: u16) -> bool {
     let has = |key| modifiers.contains(&key);
     let function_key = matches!(code, 96..=101 | 103 | 109 | 111 | 118 | 120 | 122);
-    let strong = has(ModifierKey::Option) || has(ModifierKey::Control);
+    let strong = has(ModifierKey::Option)
+        || has(ModifierKey::Control)
+        || (has(ModifierKey::Command) && has(ModifierKey::Shift));
     code < 128 && !has(ModifierKey::Function) && (strong || function_key)
 }
 
@@ -164,6 +208,7 @@ mod tests {
     fn a_shortcut_must_not_take_a_key_from_other_apps() {
         assert!(is_valid(&[Option], 46));
         assert!(is_valid(&[Control, Shift], 46));
+        assert!(is_valid(&[Command, Shift], 46));
         assert!(is_valid(&[], 96), "F5");
         assert!(!is_valid(&[], 46));
         assert!(!is_valid(&[Shift], 46));

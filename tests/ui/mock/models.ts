@@ -135,7 +135,7 @@ export const makeSettings = (): Settings => ({
     notetaker: { kind: "keys", modifiers: ["option"], code: 46 },
     quickNotes: { kind: "keys", modifiers: ["option"], code: 12 },
     accessibilityWasAllowed: false,
-    meetingHintShown: false,
+    sounds: true,
   },
 });
 

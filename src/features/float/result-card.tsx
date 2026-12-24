@@ -19,7 +19,7 @@ const MAY_NOT_TYPE: (NotTyped | null)[] = ["no_permission", "update_took_permiss
 
 function titleOf(copied: boolean, why: NotTyped | null): string {
   if (copied) return "Copied";
-  return why === null || why === "also_in_meeting" ? "Your words" : "Not typed";
+  return why === null ? "Your words" : "Not typed";
 }
 
 /** The words, whenever they did not go where they should. */
@@ -46,8 +46,7 @@ export function ResultCard({ place, status, pointed, onHeight }: ResultCardProps
         <>
           {button("copy", "Copy", dictation.copy)}
           {MAY_NOT_TYPE.includes(why) && button("help", HELP_LABEL.allow_typing, () => dictation.help("allow_typing"), true)}
-          {/* These were typed already. */}
-          {!MAY_NOT_TYPE.includes(why) && why !== "also_in_meeting" && button("paste", "Paste", dictation.paste, true)}
+          {!MAY_NOT_TYPE.includes(why) && button("paste", "Paste", dictation.paste, true)}
         </>
       }
     >

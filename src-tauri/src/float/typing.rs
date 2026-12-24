@@ -81,6 +81,29 @@ fn released() {
     }
 }
 
+const BACKSPACE: u16 = 51;
+
+/// Presses ⌫ as often as `count`, for as long as `same` holds.
+pub fn erase(count: usize, same: impl Fn() -> bool) {
+    released();
+    for i in 0..count {
+        if i % 20 == 0 && !same() {
+            return;
+        }
+        post(BACKSPACE, None, 0);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+/// How often ⌫ takes this text back, where every app agrees on that. In Tamil
+/// or Hindi, or with emoji, one press can remove a part of a letter.
+pub fn erasable(text: &str) -> Option<usize> {
+    let simple = |c: char| matches!(c, ' '..='~' | '\u{a1}'..='\u{24f}' | '\u{2010}'..='\u{2026}');
+    let typed: Vec<u16> = pieces(text).concat();
+    let typed = String::from_utf16(&typed).ok()?;
+    typed.chars().all(simple).then(|| typed.chars().count())
+}
+
 /// Stops as soon as `same` says that something else is in front, and then
 /// returns false.
 pub fn type_text(text: &str, same: impl Fn() -> bool) -> bool {
@@ -137,9 +160,25 @@ impl Presses {
         Self([keys, 0, 0, 0])
     }
 
-    /// Keys only, since pressing Undo is a click.
-    pub fn same_keys(&self, other: &Self) -> bool {
-        self.0[0] == other.0[0]
+    /// Our own keys are counted too, a moment later. Waits until they are.
+    pub fn settled() -> Self {
+        let end = Instant::now() + Duration::from_millis(600);
+        let mut last = Self::now();
+        loop {
+            std::thread::sleep(Duration::from_millis(60));
+            let now = Self::now();
+            if now == last || Instant::now() >= end {
+                return now;
+            }
+            last = now;
+        }
+    }
+
+    /// Nothing but the two clicks that choose Undo in the menu. Another click
+    /// may have put the cursor elsewhere.
+    pub fn only_menu_since(&self, before: &Self) -> bool {
+        let more = |i: usize| self.0[i].wrapping_sub(before.0[i]);
+        more(0) == 0 && more(1) <= 1 && more(2) <= 1
     }
 }
 
@@ -154,6 +193,21 @@ mod tests {
         assert!(cut.iter().all(|p| p.len() <= MOST));
         let whole: String = cut.iter().map(|p| String::from_utf16(p).unwrap()).collect();
         assert_eq!(whole, text);
+    }
+
+    #[test]
+    fn only_simple_text_is_taken_back_letter_by_letter() {
+        assert_eq!(erasable("Café, at ten.\n"), Some(14));
+        assert_eq!(erasable("வணக்கம்"), None);
+        assert_eq!(erasable("ok 👍"), None);
+    }
+
+    #[test]
+    fn undo_is_off_once_something_else_was_pressed() {
+        let before = Presses([5, 5, 5, 5]);
+        assert!(Presses([5, 6, 6, 9]).only_menu_since(&before));
+        assert!(!Presses([6, 5, 5, 5]).only_menu_since(&before), "a key");
+        assert!(!Presses([5, 7, 6, 5]).only_menu_since(&before), "a click");
     }
 
     #[test]

@@ -97,7 +97,7 @@ it("shows the bar of the page when the shortcut started it", async () => {
   expect(bar()).toBeVisible();
   await emit("dictation-insert", "From the shortcut");
   expect(page()).toHaveTextContent("From the shortcut");
-  await status({ phase: "done", id: 5, canUndo: false });
+  await status({ phase: "done", id: 5 });
   await status({ phase: "idle" });
   expect(bar()).toBeNull();
 });

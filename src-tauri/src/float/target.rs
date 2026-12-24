@@ -19,6 +19,14 @@ pub struct Target {
 pub struct Typed {
     pid: i32,
     after: Presses,
+    /// How many letters there are to take back; `None` is left to ⌘Z.
+    letters: Option<usize>,
+}
+
+impl Typed {
+    pub fn can_undo(&self) -> bool {
+        Presses::now().only_menu_since(&self.after)
+    }
 }
 
 fn front(app: &AppHandle) -> Option<i32> {
@@ -101,13 +109,12 @@ pub fn insert(
     if also_copy {
         clipboard::write(text);
     }
-    // Our own keys are counted too, a moment later.
-    std::thread::sleep(Duration::from_millis(60));
-    let after = Presses::now();
-    (
-        Outcome::Typed { can_undo: true },
-        Some(Typed { pid, after }),
-    )
+    let typed = Typed {
+        pid,
+        after: Presses::settled(),
+        letters: typing::erasable(text),
+    };
+    (Outcome::Typed, Some(typed))
 }
 
 /// Into whatever has the cursor now. False when macOS does not allow it.
@@ -119,10 +126,17 @@ pub fn paste(app: &AppHandle) -> bool {
     key.map(typing::press_with_command).is_some()
 }
 
-/// Only while nothing else was typed since; otherwise ⌘Z would take that back.
+/// Only while nothing else was typed since; otherwise that would go instead.
+/// Many apps, such as terminals, do not know ⌘Z, so letters are deleted.
 pub fn undo(app: &AppHandle, typed: Typed) -> bool {
-    if front(app) != Some(typed.pid) || !Presses::now().same_keys(&typed.after) {
+    // The menu is closing.
+    std::thread::sleep(Duration::from_millis(80));
+    if front(app) != Some(typed.pid) || !typed.can_undo() {
         return false;
+    }
+    if let Some(letters) = typed.letters {
+        typing::erase(letters, || front(app) == Some(typed.pid));
+        return true;
     }
     let key = on_main(app, |_| layout::z_key());
     key.map(typing::press_with_command).is_some()

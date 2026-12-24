@@ -57,7 +57,7 @@ function finish(state: State, id: number): void {
   tell(state, { phase: "finishing", id });
   after(STEP_MS, () => {
     if (!state.dictatingFloat && state.said) bus.emit("dictation-insert", state.said);
-    tell(state, { phase: "done", id, canUndo: state.dictatingFloat });
+    tell(state, { phase: "done", id });
     after(DONE_MS, () => tell(state, { phase: "idle" }));
   });
 }
@@ -79,7 +79,7 @@ const info = (action: ShortcutInfo["action"], shortcut: Shortcut | null, allowed
   }
   const label = { dictate: "⌥D", notetaker: "⌥M", quick_notes: "⌥Q" }[action];
   // Only the ones that come with the app; the page names the others itself.
-  const known = shortcut?.code === { dictate: 2, notetaker: 46, quick_notes: 12 }[action];
+  const known = shortcut?.kind === "keys" && shortcut.code === { dictate: 2, notetaker: 46, quick_notes: 12 }[action];
   return { action, label: known ? label : null, problem: null };
 };
 
@@ -106,7 +106,6 @@ export const floatingCommands: Commands = {
   dictation_keep: () => null,
   dictation_copy: () => null,
   dictation_paste: () => null,
-  dictation_undo: () => null,
   dictation_help: () => null,
   shortcuts: ({ settings: { floating }, accessibility }) =>
     (["dictate", "notetaker", "quick_notes"] as const).map((action) => info(action, floating[FIELD[action]], accessibility.allowed)),

@@ -1,7 +1,7 @@
 // Adapted from Handy's recording overlay (src/overlay/RecordingOverlay.tsx),
 // MIT License, Copyright (c) 2025 CJ Pais. See THIRD_PARTY_NOTICES.md.
 import { Check, X } from "lucide-react";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { clock } from "@/lib/format";
 import type { DictationStatus } from "@/types";
@@ -25,8 +25,6 @@ interface DictationBarProps {
   showFinish: boolean;
   /** What is pointed at, where WebKit does not notice it. Null for nothing. */
   pointed?: string | null;
-  /** Beside the tick once the text is in place. */
-  after?: ReactNode;
   /** The height it grows or shrinks to, before it does. */
   onHeight?: (height: number) => void;
   className?: string;
@@ -34,7 +32,7 @@ interface DictationBarProps {
 
 /** A pill with the level that opens into a panel once there are words. */
 export function DictationBar(props: DictationBarProps) {
-  const { status, onCancel, onFinish, showFinish, pointed, after, onHeight, className } = props;
+  const { status, onCancel, onFinish, showFinish, pointed, onHeight, className } = props;
   const { phase } = status;
   const words = useWords("id" in status ? status.id : 0);
   const elapsed = useElapsed(phase === "listening");
@@ -110,8 +108,8 @@ export function DictationBar(props: DictationBarProps) {
         ) : (
           <>
             <Check aria-hidden className="ml-1 size-4 text-float-accent" strokeWidth={2.5} />
-            <span aria-hidden className="px-2 text-caption text-float-muted">{after ? "" : "Done"}</span>
-            <div className="flex items-center gap-1 justify-self-end">{after}</div>
+            <span aria-hidden className="px-2 text-caption text-float-muted">Done</span>
+            <span />
           </>
         )}
       </div>

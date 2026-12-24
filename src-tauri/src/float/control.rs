@@ -8,9 +8,10 @@ use zeroize::Zeroizing;
 /// Shorter is a tap, which starts or ends. Longer listens until it is let go.
 pub const HOLD: Duration = Duration::from_millis(300);
 const LEAVE: Duration = Duration::from_millis(400);
-const DONE: Duration = Duration::from_secs(4);
-const OWN_DONE: Duration = Duration::from_millis(900);
+const DONE: Duration = Duration::from_millis(900);
 const CARD: Duration = Duration::from_secs(8);
+/// Even under a pointer that was left there.
+const LONGEST: Duration = Duration::from_secs(30);
 const SLOW_MODEL: Duration = Duration::from_secs(2);
 /// How often a message under the pointer is looked at again.
 const AGAIN: Duration = Duration::from_secs(1);
@@ -64,9 +65,7 @@ pub enum Input {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
-    Typed {
-        can_undo: bool,
-    },
+    Typed,
     Copied(NotTyped),
     /// Neither typed nor copied, such as in a password field.
     Kept(NotTyped),
@@ -116,6 +115,8 @@ pub struct Control {
     ready: bool,
     /// The model takes long enough to say so.
     slow: bool,
+    /// When a card or a failure goes, whatever the pointer does.
+    until: Option<Instant>,
     key_down: Option<Instant>,
     inside: bool,
     open: bool,
@@ -136,6 +137,7 @@ impl Default for Control {
             keep: false,
             ready: false,
             slow: false,
+            until: None,
             key_down: None,
             inside: false,
             open: false,
@@ -212,7 +214,10 @@ impl Control {
             Input::HoldStart if !self.is_busy() => self.start(None),
             Input::HoldEnd => self.finish(),
             Input::HoldCancel | Input::Cancel => self.cancel(),
-            Input::Refused { id, error, help } if id == self.id => self.fail(error, help),
+            Input::Refused { id, error, help } if id == self.id => {
+                self.until = Some(now + LONGEST);
+                self.fail(error, help)
+            }
             Input::Hearing => {
                 let DictationStatus::Starting { id } = self.status else {
                     return vec![];
@@ -233,7 +238,10 @@ impl Control {
                 self.trouble = error;
                 self.finish()
             }
-            Input::Text { id, result } if self.is_finishing(id) => self.heard(result),
+            Input::Text { id, result } if self.is_finishing(id) => {
+                self.until = Some(now + LONGEST);
+                self.heard(result)
+            }
             Input::Inserted { id, outcome } if self.is_finishing(id) => self.inserted(outcome),
             Input::Keep => self.keep(),
             Input::Copied => {
@@ -251,7 +259,7 @@ impl Control {
                 self.locked = true;
                 self.finish()
             }
-            Input::Due { id, timer } => self.due(id, timer),
+            Input::Due { id, timer } => self.due(id, timer, now),
             Input::Pointer(inside) => self.pointer(inside),
             Input::DragStart => {
                 self.dragged = true;
@@ -322,6 +330,7 @@ impl Control {
         self.keep = false;
         self.ready = false;
         self.slow = false;
+        self.until = None;
         self.key_down = None;
     }
 
@@ -369,11 +378,15 @@ impl Control {
     fn inserted(&mut self, outcome: Outcome) -> Vec<Effect> {
         let id = self.id;
         match outcome {
-            Outcome::Typed { .. } if self.keep && self.own.is_none() => self.card(false, None),
-            Outcome::Typed { can_undo } => {
-                self.status = DictationStatus::Done { id, can_undo };
-                let wait = if self.own.is_some() { OWN_DONE } else { DONE };
-                vec![self.after(Timer::Hide, wait)]
+            Outcome::Typed if self.keep && self.own.is_none() => self.card(false, None),
+            Outcome::Typed if self.own.is_some() => {
+                self.status = DictationStatus::Done { id };
+                vec![self.after(Timer::Hide, DONE)]
+            }
+            // The words are in the text, so there is nothing to say.
+            Outcome::Typed => {
+                self.rest();
+                vec![]
             }
             Outcome::Copied(why) => self.card(true, Some(why)),
             Outcome::Kept(why) => self.card(false, Some(why)),
@@ -410,7 +423,7 @@ impl Control {
         vec![self.after(Timer::Hide, CARD)]
     }
 
-    fn due(&mut self, id: u32, timer: Timer) -> Vec<Effect> {
+    fn due(&mut self, id: u32, timer: Timer, now: Instant) -> Vec<Effect> {
         match timer {
             Timer::Shrink => {
                 if id == self.leaves && !self.inside {
@@ -426,7 +439,7 @@ impl Control {
                 vec![]
             }
             Timer::Hide if id == self.id && !self.is_busy() => {
-                if self.inside {
+                if self.inside && self.until.is_some_and(|until| now < until) {
                     return vec![self.after(Timer::Hide, AGAIN)];
                 }
                 self.rest();
@@ -525,12 +538,12 @@ mod tests {
         assert!(
             matches!(&insert[..], [Effect::Insert { text, instead: None, .. }] if **text == "Hello")
         );
-        desk.inserted(Outcome::Typed { can_undo: true });
-        assert!(matches!(
+        assert!(desk.inserted(Outcome::Typed).is_empty());
+        assert_eq!(
             desk.control.shown(),
-            DictationStatus::Done { can_undo: true, .. }
-        ));
-        desk.hide();
+            DictationStatus::Idle,
+            "nothing pops up"
+        );
         assert_eq!(desk.control.form(), FloatForm::Rest);
         assert!(desk.control.text().is_empty(), "nothing is kept");
     }
@@ -593,6 +606,19 @@ mod tests {
         desk.after(10, Input::Pointer(true));
         assert_eq!(desk.hide().len(), 1, "it is looked at again");
         assert_eq!(desk.control.form(), FloatForm::Card);
+        let (mut control, later) = (Desk::listening(None), LONGEST);
+        control.after(10, press());
+        control.heard("Hello");
+        control.inserted(Outcome::Copied(NotTyped::NoTextField));
+        control.after(10, Input::Pointer(true));
+        let (id, timer) = (1, Timer::Hide);
+        let wait = u64::try_from(later.as_millis()).unwrap();
+        control.after(wait, Input::Due { id, timer });
+        assert_ne!(
+            control.control.form(),
+            FloatForm::Card,
+            "a pointer left there"
+        );
         desk.after(10, Input::Pointer(false));
         desk.hide();
         assert_ne!(desk.control.form(), FloatForm::Card);
@@ -604,7 +630,7 @@ mod tests {
         desk.after(10, Input::Keep);
         desk.after(10, press());
         desk.heard("Hello");
-        desk.inserted(Outcome::Typed { can_undo: true });
+        desk.inserted(Outcome::Typed);
         assert_eq!(desk.control.form(), FloatForm::Card);
     }
 

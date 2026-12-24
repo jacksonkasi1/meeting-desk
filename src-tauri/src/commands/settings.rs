@@ -25,7 +25,6 @@ pub async fn update_settings(app: AppHandle, settings: Settings) -> Result<Setti
             storage_path: current.storage_path,
             floating: FloatingSettings {
                 accessibility_was_allowed: current.floating.accessibility_was_allowed,
-                meeting_hint_shown: current.floating.meeting_hint_shown,
                 ..settings.floating
             },
             max_concurrent_jobs: settings.max_concurrent_jobs.clamp(1, 2),

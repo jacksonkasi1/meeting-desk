@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import axe from "axe-core";
 import { afterEach, expect, it, vi } from "vitest";
 import { Float } from "@/features/float/float";
+import { keysInWords } from "@/features/float/names";
 import type { DictationStatus, FloatStatus, NotTyped } from "@/types";
 import { backend } from "./mock/backend";
 import { bus } from "./mock/bus";
@@ -45,7 +46,7 @@ it("names the button that is pointed at, with a shortcut only if one works", asy
     ],
   });
   await point(button("Dictate"));
-  expect(screen.getByText("Dictate")).toHaveTextContent("Dictate⌥D");
+  expect(screen.getByText("Dictate")).toHaveTextContent("DictateOpt+D");
   await point(button("Quick Notes"));
   expect(screen.getByText("Quick Notes").textContent).toBe("Quick Notes");
   await emit("float-pointer", null);
@@ -55,11 +56,10 @@ it("names the button that is pointed at, with a shortcut only if one works", asy
 it("presses, and opens the menus", async () => {
   await open({ form: "open" });
   fireEvent.click(button("Quick Notes"));
-  fireEvent.click(button("Notetaker options"));
   fireEvent.contextMenu(button("Start Notetaker"));
   fireEvent.contextMenu(button("Dictate"));
   expect(backend.called("float_press")).toEqual([{ action: "quick_notes" }]);
-  expect(backend.called("float_menu")).toEqual([{ action: "notetaker" }, { action: "notetaker" }, { action: null }]);
+  expect(backend.called("float_menu")).toEqual([{ action: "notetaker" }, { action: null }]);
 });
 
 it("is dragged after 4 px, and then does not count as pressed", async () => {
@@ -97,15 +97,6 @@ it("finishes and cancels", async () => {
   expect(backend.called("dictation_cancel")).toHaveLength(1);
 });
 
-it("offers Undo only when it can", async () => {
-  await open(live({ phase: "done", id: 1, canUndo: true }));
-  fireEvent.click(button("Undo"));
-  expect(backend.called("dictation_undo")).toHaveLength(1);
-  await show(live({ phase: "done", id: 1, canUndo: false }));
-  expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
-  expect(button("Copy")).toBeInTheDocument();
-});
-
 it.each<[NotTyped, RegExp, string | null]>([
   ["no_permission", /Press ⌘V/, "Type It for Me"],
   ["update_took_permission", /was updated/, "Type It for Me"],
@@ -114,7 +105,6 @@ it.each<[NotTyped, RegExp, string | null]>([
   ["no_text_field", /not in a text/, "Paste"],
   ["interrupted", /came to the front/, "Paste"],
   ["locked", /was locked/, "Paste"],
-  ["also_in_meeting", /also in the meeting/, null],
 ])("explains a card: %s", async (why, text, main) => {
   await open(card({ why, copied: why !== "password_field" }));
   expect(screen.getByRole("status")).toHaveTextContent(why === "password_field" ? "Not typed" : "Copied");
@@ -155,7 +145,11 @@ it("reports a taller window before it grows, and a lower one after", async () =>
   const heights = () => backend.called("float_height").map(({ height }) => height as number);
   const [low, high] = heights();
   expect(high).toBeGreaterThan(low ?? 0);
-  await show(live({ phase: "done", id: 1, canUndo: true }));
+  await show(live({ phase: "done", id: 1 }));
   expect(heights()).toHaveLength(2);
   await waitFor(() => expect(heights()).toEqual([low, high, low]));
+});
+
+it.each([["⌥", "⌥ Opt"], ["⌥M", "Opt+M"], ["⇧⌘D", "Shift+Cmd+D"], ["⌃⌥⇧M", "⌃⌥⇧M"], ["F6", "F6"], ["Right ⌥", "Right ⌥"]])("says %s as %s", (label, words) => {
+  expect(keysInWords(label)).toBe(words);
 });

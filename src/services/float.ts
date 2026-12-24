@@ -37,7 +37,6 @@ export const dictation = {
   dismiss: () => call<null>("dictation_dismiss"),
   copy: () => call<null>("dictation_copy"),
   paste: () => call<null>("dictation_paste"),
-  undo: () => call<null>("dictation_undo"),
   help: (help: DictationHelp) => call<null>("dictation_help", { help }),
 };
 
@@ -63,6 +62,8 @@ interface FloatEvents {
   /** The text for the field that had the cursor. */
   "dictation-insert": string;
   "shortcuts-changed": null;
+  /** A middle or side button, while a new shortcut is being chosen. */
+  "mouse-pressed": number;
 }
 
 export const onFloat = <K extends keyof FloatEvents>(

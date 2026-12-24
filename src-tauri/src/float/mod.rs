@@ -11,9 +11,11 @@ mod hotkey;
 mod keys;
 mod layout;
 mod modifier;
+mod mouse;
 mod panel;
 mod place;
 mod session;
+mod sound;
 mod target;
 mod typing;
 pub mod windows;
@@ -23,6 +25,7 @@ use control::{Control, Effect, Input, Outcome, Timer};
 use md_audio::{mic_permission, request_mic_permission};
 use md_engine::DictationEvent;
 use md_types::*;
+use sound::Sound;
 use std::collections::HashSet;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -50,8 +53,6 @@ pub enum Msg {
     Drag,
     Copy,
     Paste,
-    Undo,
-    Typed(Option<target::Typed>),
     /// Another app, Space or display.
     Moved,
     Settings,
@@ -72,6 +73,8 @@ struct Shared {
     status: Mutex<FloatStatus>,
     /// Our windows in which a text field has the cursor.
     fields: Mutex<HashSet<String>>,
+    /// The last text typed into another app, for Undo in the menu.
+    typed: Mutex<Option<target::Typed>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -93,6 +96,7 @@ impl Default for Float {
                     shortcuts: vec![],
                 }),
                 fields: Mutex::default(),
+                typed: Mutex::default(),
             }),
         }
     }
@@ -155,7 +159,6 @@ impl Float {
             Action::Dismiss => Msg::Control(Input::Dismiss),
             Action::Copy => Msg::Copy,
             Action::Paste => Msg::Paste,
-            Action::Undo => Msg::Undo,
         });
     }
 
@@ -174,7 +177,6 @@ pub enum Action {
     Dismiss,
     Copy,
     Paste,
-    Undo,
 }
 
 pub fn accessibility(app: &AppHandle) -> Result<AccessibilityState> {
@@ -206,6 +208,11 @@ pub fn menu(app: &AppHandle, action: Option<FloatAction>) -> tauri::Result<()> {
     };
     let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
     let menu = Menu::new(app)?;
+    let typed = *lock(&app.state::<App>().float.shared.typed);
+    if typed.is_some_and(|typed| typed.can_undo()) {
+        menu.append(&item(UNDO, "Undo Dictation")?)?;
+        menu.append(&PredefinedMenuItem::separator(app)?)?;
+    }
     let phase = app
         .state::<App>()
         .engine
@@ -220,15 +227,23 @@ pub fn menu(app: &AppHandle, action: Option<FloatAction>) -> tauri::Result<()> {
     menu.append(&item("open", "Open Meeting Desk")?)?;
     menu.append(&item(SETTINGS, "Settings…")?)?;
     menu.append(&PredefinedMenuItem::separator(app)?)?;
-    menu.append(&item(HIDE, "Hide Floating Control")?)?;
+    menu.append(&item(HIDE, "Hide Floating Button")?)?;
     window.popup_menu(&menu)
 }
 
 const SETTINGS: &str = "float-settings";
 const HIDE: &str = "float-hide";
+const UNDO: &str = "float-undo";
 
 pub fn on_menu(app: &AppHandle, id: &str) {
     match id {
+        UNDO => {
+            let Some(typed) = lock(&app.state::<App>().float.shared.typed).take() else {
+                return;
+            };
+            let app = app.clone();
+            std::thread::spawn(move || target::undo(&app, typed));
+        }
         SETTINGS => windows::open_main(app, Some("settings/general")),
         HIDE => {
             let app = app.clone();
@@ -356,7 +371,6 @@ struct Desk {
     allowed: bool,
     recording: Option<FloatRecording>,
     target: Option<target::Target>,
-    typed: Option<target::Typed>,
     dragging: bool,
     /// Taken back when Esc ends the drag.
     height: f64,
@@ -383,7 +397,6 @@ impl Desk {
             allowed: false,
             recording: None,
             target: None,
-            typed: None,
             dragging: false,
             height: 0.0,
             drawn: None,
@@ -501,8 +514,6 @@ impl Desk {
                 }
             }
             Msg::Paste => self.paste(),
-            Msg::Undo => self.undo(),
-            Msg::Typed(typed) => self.typed = typed,
             Msg::Moved => self.moved(),
             Msg::Settings => self.reload(),
             Msg::Pause(paused) => {
@@ -545,7 +556,7 @@ impl Desk {
         match effect {
             Effect::Start { id, own } => {
                 self.check_access();
-                self.typed = None;
+                *lock(&self.float.shared.typed) = None;
                 self.target = target::now(&self.app);
                 if own.is_none() && self.target.is_some_and(target::Target::is_password) {
                     let error = AppError::new(ErrorCode::InvalidInput, "This is a password field.");
@@ -559,6 +570,7 @@ impl Desk {
                 let _ = self.tasks.send(Task::Start { id, live_words });
             }
             Effect::Finish { id } => {
+                self.play(Sound::Stop);
                 let _ = self.tasks.send(Task::Finish { id });
             }
             Effect::Cancel => {
@@ -591,7 +603,7 @@ impl Desk {
             let sent = self.app.get_webview_window(&own).is_some()
                 && self.app.emit_to(&own, "dictation-insert", &*text).is_ok();
             let outcome = if sent {
-                Outcome::Typed { can_undo: false }
+                Outcome::Typed
             } else {
                 clipboard::write(&text);
                 Outcome::Copied(NotTyped::MovedAway)
@@ -608,16 +620,9 @@ impl Desk {
         }
         let (app, float, target) = (self.app.clone(), self.float.clone(), self.target);
         let was_allowed = self.settings.accessibility_was_allowed;
-        let hint = self.recording.is_some() && !self.settings.meeting_hint_shown;
         std::thread::spawn(move || {
-            let (mut outcome, typed) = target::insert(&app, target, &text, was_allowed);
-            if hint && matches!(outcome, Outcome::Typed { .. }) {
-                outcome = Outcome::Kept(NotTyped::AlsoInMeeting);
-                if change(&app, |f| f.meeting_hint_shown = true).is_ok() {
-                    float.send(Msg::Settings);
-                }
-            }
-            float.send(Msg::Typed(typed));
+            let (outcome, typed) = target::insert(&app, target, &text, was_allowed);
+            *lock(&float.shared.typed) = typed;
             float.send(inserted(outcome));
         });
     }
@@ -635,15 +640,11 @@ impl Desk {
         });
     }
 
-    fn undo(&mut self) {
-        let Some(typed) = self.typed.take() else {
-            return;
-        };
-        let (app, float) = (self.app.clone(), self.float.clone());
-        std::thread::spawn(move || {
-            target::undo(&app, typed);
-            float.send(Msg::Control(Input::Settled));
-        });
+    /// Not during a meeting: the microphone would hear it.
+    fn play(&self, sound: Sound) {
+        if self.settings.sounds && self.recording.is_none() {
+            on_main(&self.app, move |_| sound::play(sound));
+        }
     }
 
     fn open(&self, action: FloatAction) {
@@ -661,7 +662,10 @@ impl Desk {
             None => panel::LABEL.to_owned(),
         };
         match event {
-            DictationEvent::Hearing => self.input(Input::Hearing),
+            DictationEvent::Hearing => {
+                self.input(Input::Hearing);
+                self.play(Sound::Start);
+            }
             DictationEvent::ModelReady => self.input(Input::ModelReady),
             DictationEvent::Ended(error) => self.input(Input::Ended(error)),
             DictationEvent::Level(level) => {
@@ -752,9 +756,9 @@ impl Desk {
     fn watch_keys(&mut self) {
         let (settings, allowed) = (self.settings.clone(), self.allowed);
         let (float, paused) = (self.float.clone(), self.paused);
-        let shortcuts = on_main(&self.app, move |_| {
+        let shortcuts = on_main(&self.app, move |app| {
             if paused {
-                keys::stop();
+                keys::choose(app);
                 None
             } else {
                 Some(keys::watch(&settings, allowed, &float))

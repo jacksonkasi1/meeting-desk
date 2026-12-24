@@ -15,7 +15,7 @@ const shortcuts = [
 ];
 
 const REST = { bottom: [56, 20], left: [20, 56], right: [20, 56] };
-const OPEN = { bottom: [176, 84], left: [232, 156], right: [232, 156] };
+const OPEN = { bottom: [252, 82], left: [252, 130], right: [252, 130] };
 const WIDE = [404, 220];
 
 /** `point` is the accessible name of what is pointed at. */
@@ -54,7 +54,7 @@ export const FLOAT_SHOTS = {
   ...places("float-05-open-notetaker", (place) => float(OPEN[place], { form: "open", place }, { point: "Start Notetaker" })),
   ...places("float-06-open-notes", (place) => float(OPEN[place], { form: "open", place }, { point: "Quick Notes" })),
   "float-07-open-recording": float(OPEN.bottom, { form: "open", recording: RECORDING }, { point: "Open Notetaker, 12:34" }),
-  "float-07b-open-paused": float(OPEN.bottom, { form: "open", recording: { ...RECORDING, phase: "paused" } }, { point: "Notetaker options" }),
+  "float-07b-open-paused": float(OPEN.bottom, { form: "open", recording: { ...RECORDING, phase: "paused" } }, { point: "Open Notetaker, Paused" }),
   "float-10-starting": live({ phase: "starting" }),
   "float-11-listening": live(listening, { level }),
   "float-11b-listening-pointed": live(listening, { level, point: "Finish dictation" }),
@@ -64,14 +64,11 @@ export const FLOAT_SHOTS = {
   "float-15-words-long": live(listening, { level, words: { settled: LONG, partial: "and the date" }, point: "Cancel dictation" }),
   "float-16-finishing": live({ phase: "finishing" }),
   "float-17-finishing-words": live({ phase: "finishing" }, { words: { settled: TEXT, partial: "" } }),
-  "float-18-done-undo": live({ phase: "done", canUndo: true }),
-  "float-19-done": live({ phase: "done", canUndo: false }),
   ...places("float-20-card-moved", (place) => card({ why: "moved_away" }, { point: "Paste" }, place)),
   "float-21-card-permission": card({ why: "no_permission" }),
   "float-22-card-update": card({ why: "update_took_permission" }),
   "float-23-card-password": card({ why: "password_field", copied: false }),
   "float-24-card-long": card({ why: "interrupted", text: `${LONG}. ${LONG}.` }),
-  "float-25-card-meeting": card({ why: "also_in_meeting", copied: false }),
   "float-30-failed-microphone": float(WIDE, { form: "card", dictation: { phase: "failed", id: 1, error: { code: "microphone", message: "Meeting Desk may not use the microphone.", action: null }, help: "allow_microphone" } }),
   "float-31-failed-model": float(WIDE, { form: "card", dictation: { phase: "failed", id: 1, error: { code: "model", message: "Add a speech model to dictate.", action: null }, help: "choose_model" } }),
   "float-32-failed": float(WIDE, { form: "card", dictation: { phase: "failed", id: 1, error: { code: "internal", message: "The microphone was disconnected.", action: null }, help: null } }),

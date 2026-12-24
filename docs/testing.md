@@ -157,6 +157,17 @@ These need a person and real equipment:
 
 23 December 2026, Mac mini M6, 24 GB, macOS 27.2. The long meetings, disk tests, audits and the quality table are from the day before.
 
+Version 0.4.1, 24 December 2026, the same Mac. No AI model was run:
+
+| Check | Result |
+|---|---|
+| Interface tests | 571 passed. Types and lint clean |
+| Rust workspace | 731 passed, 25 ignored; most of those need real models |
+| `tests/e2e/shortcuts.py`, real key events in the real app | 6 of 6 passed |
+| `tests/e2e/floating.py`, the real app | 13 of 13 passed |
+
+Not tried: Undo, typing and mouse buttons in other apps, and the sounds. Test builds leave the clipboard, the mouse and other apps alone.
+
 Version 0.4.0, 24 December 2026, the same Mac. No AI model was run, because it slows this Mac down for its user:
 
 | Check | Result |

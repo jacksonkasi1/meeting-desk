@@ -6,14 +6,13 @@ export type FloatingSettings = { show: boolean,
 /**
  * Words appear while a person is still speaking.
  */
-liveWords: boolean, place: FloatPlace, dictate: Shortcut | null, notetaker: Shortcut | null, quickNotes: Shortcut | null, 
+liveWords: boolean, 
+/**
+ * When it begins and ends to listen.
+ */
+sounds: boolean, place: FloatPlace, dictate: Shortcut | null, notetaker: Shortcut | null, quickNotes: Shortcut | null, 
 /**
  * Set by the app: Accessibility was allowed once, so an update took it
  * away.
  */
-accessibilityWasAllowed: boolean, 
-/**
- * Set by the app: a person was told that a dictation is also in the
- * meeting.
- */
-meetingHintShown: boolean, };
+accessibilityWasAllowed: boolean, };

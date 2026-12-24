@@ -78,10 +78,11 @@
 
   /* The floating control and the dictation bar. Dark in both themes, because
      they lie over other apps. */
-  --float: #20201f;
-  --float-raised: #3a3a37;
-  --float-press: #4b4b47;
-  --float-line: rgb(255 255 255 / 0.18);
+  --float: #000000;
+  --float-raised: #2c2c2c;
+  --float-press: #3d3d3d;
+  --float-line: rgb(255 255 255 / 0.16);
+  --float-line-strong: rgb(255 255 255 / 0.36);
   --float-ink: #f6f5f2;
   --float-muted: #b5b2aa;
   --float-accent: #2cb5a7;
@@ -245,6 +246,7 @@
   --color-float-raised: var(--float-raised);
   --color-float-press: var(--float-press);
   --color-float-line: var(--float-line);
+  --color-float-line-strong: var(--float-line-strong);
   --color-float-ink: var(--float-ink);
   --color-float-muted: var(--float-muted);
   --color-float-accent: var(--float-accent);
@@ -307,7 +309,8 @@
   --spacing-float-edge: 6px; /* between the floating control and the edge of its window */
   --spacing-float-rest: 40px; /* the resting pill, along the edge of the screen */
   --spacing-float-rest-thin: 8px;
-  --spacing-float-button: 36px;
+  --spacing-float-button: 30px;
+  --spacing-float-main: 50px; /* Dictate, along the edge */
   --spacing-float-words: 90px; /* five lines on the card */
   /* The dictation bar, as Handy's. */
   --spacing-dictation: 184px;

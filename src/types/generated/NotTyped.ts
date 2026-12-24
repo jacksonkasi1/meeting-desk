@@ -3,4 +3,4 @@
 /**
  * Why the text was copied instead of typed.
  */
-export type NotTyped = "no_permission" | "update_took_permission" | "moved_away" | "password_field" | "no_text_field" | "interrupted" | "locked" | "also_in_meeting";
+export type NotTyped = "no_permission" | "update_took_permission" | "moved_away" | "password_field" | "no_text_field" | "interrupted" | "locked";

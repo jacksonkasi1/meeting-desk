@@ -2,6 +2,25 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/vtshreeram/meeting-desk/releases).
 
+## 0.4.1 (24 December 2026)
+
+### New
+
+- **A side or middle mouse button** can start dictating. Choose it in **Settings → General**. The app under the pointer gets the click too.
+- **A short sound** when dictation starts and stops listening. It is silent while you record a meeting, and you can turn it off.
+
+### Better
+
+- The floating button is simpler: three black buttons with clear icons, and a label with the name and its keys. The small arrow is gone; right-click the button for more.
+- When your words were typed, nothing pops up any more. The message comes only when they could not be typed, closes by itself and has a close button.
+- Settings show a shortcut as keys, and each key as you hold it.
+- **⌘⇧** with a key, **F1** to **F12** alone, and ⌃ or ⌘ alone can be shortcuts too. One that is already in use is named.
+
+### Fixed
+
+- **Changing a shortcut** did nothing when you pressed the keys.
+- **Undo** did nothing in many apps. It is now in the right-click menu of the floating button and no longer relies on ⌘Z alone. Use it before you type or click anything else.
+
 ## 0.4.0 (24 December 2026)
 
 ### New

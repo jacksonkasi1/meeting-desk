@@ -15,7 +15,6 @@ const CONTROL: &[&str] = &[
     "dictation_dismiss",
     "dictation_copy",
     "dictation_paste",
-    "dictation_undo",
     "dictation_help",
 ];
 

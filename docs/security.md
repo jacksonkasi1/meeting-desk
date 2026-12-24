@@ -182,7 +182,7 @@ Not tested: a real power cut, memory after disposal, whether Time Machine and Sp
 
 ## Risks left to the operating system
 
-- **Dictation into other apps** needs macOS's Accessibility permission, which is broad: it would let the app read and operate others. Meeting Desk uses it for four things only: typing the dictated text, ⌘V and ⌘Z when a person presses Paste or Undo, noticing a lone modifier key, and asking for the *kind* of field that has the cursor (`src-tauri/src/float/access.rs`). It never reads what is in a field. Without the permission dictation still works and the text is copied.
+- **Dictation into other apps** needs macOS's Accessibility permission, which is broad: it would let the app read and operate others. Meeting Desk uses it for four things only: typing the dictated text, ⌘V, ⌘Z and ⌫ when a person chooses Paste or Undo, noticing a lone modifier key, and asking for the *kind* of field that has the cursor (`src-tauri/src/float/access.rs`). It never reads what is in a field. Without the permission dictation still works and the text is copied.
 - Dictated sound and text stay in memory and are never stored or logged. Nothing is typed, copied or dictated into a password field. Text that could not be typed is put on the clipboard, marked as confidential and for this Mac only; clipboard managers that ignore the mark can keep it.
 - Each window may call only the commands it needs (`src-tauri/src/commands/access.rs`).
 - Copied text goes to the system clipboard, where clipboard managers and Universal Clipboard can take it. Screen sharing shows the window.

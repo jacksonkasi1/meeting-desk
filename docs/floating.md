@@ -11,8 +11,12 @@ These come first where they differ from the sections below.
 1. **Listening looks like Handy's bar** (MIT, `references/handy/src/overlay/`; adapt its layout, sizes and timing, keep its notice): a pill 184 wide with a 40 pt row (dot, waveform of the real level, timer, cancel), which opens to 392 pt with a fading text area above the row as soon as there are words, and narrows to 216 pt while finishing. Our colours, our tokens, no italics. Placed at the left or right edge it opens towards the middle of the screen; the text area is above the row there too.
 2. **Dragging.** The resting pill, the open buttons and the bar can be dragged. After 4 pt of movement the screen under the pointer dims a little and shows **three places** as light rounded shapes: left edge, bottom middle, right edge. The one that would be taken is brighter. The control follows the pointer as a small round mark. Letting go puts it in the nearest place, on that screen; Esc puts it back. It is remembered (`FloatingSettings.place`). At the left and right edges the resting pill stands upright and the three buttons form a column, with tooltips towards the middle.
 3. **Copied by itself.** Whenever the text was not typed, it is on the clipboard already and the small card says "Copied", with Copy and Paste.
-4. **Undo.** After typing, the bar shows a tick with **Undo** and **Copy** for 4 s, longer while pointed at. Undo sends ⌘Z to the same app only while it is still in front and no key was pressed since; otherwise the button is not offered. The card has it never.
-5. **Microphone in our own text.** My thoughts, the summary, Quick Notes and the Assistant's field have a microphone. It uses the same dictation, inserts at the cursor of that window, shows its own small bar there and leaves the floating control at rest. It is separate from the meeting's microphone: it never pauses, mutes or stops a recording, and its text goes only to where the cursor is.
+4. **Silent when it worked.** Once the text is typed, nothing is shown. The card comes only when it was not typed, goes by itself after 8 s (at most 30 s under the pointer) and has a close button.
+5. **Undo** is in the menu of the right button, while the same app is in front and nothing else was pressed or clicked since. Simple text is taken back with ⌫, letter by letter, because terminals and other apps do not know ⌘Z. Other scripts and emoji use ⌘Z, since one ⌫ may remove a part of a letter there.
+6. **Looks like Wispr Flow's:** black, a long Dictate button and two round ones, the one that is pointed at lighter, and the name with its keys in a round label. No arrow for more options.
+7. **A middle or side mouse button** can be a shortcut. macOS tells of it without a permission; the app under the pointer gets the click too.
+8. **Sounds** when it starts and stops listening: Handy's two "pop" sounds (MIT). They can be turned off and are silent during a meeting.
+9. **Microphone in our own text.** My thoughts, the summary, Quick Notes and the Assistant's field have a microphone. It uses the same dictation, inserts at the cursor of that window, shows its own small bar there and leaves the floating control at rest. It is separate from the meeting's microphone: it never pauses, mutes or stops a recording, and its text goes only to where the cursor is.
 
 ## 1. Main decisions
 
@@ -184,13 +188,12 @@ pub enum Shortcut {
 pub struct FloatingSettings {            // Settings.floating
     pub show: bool,                      // true
     pub live_words: bool,                // true
+    pub sounds: bool,                    // true
     pub dictate: Option<Shortcut>,       // Modifier { Option }
     pub notetaker: Option<Shortcut>,     // Keys { [Option], 46 }   ⌥M
     pub quick_notes: Option<Shortcut>,   // Keys { [Option], 12 }   ⌥Q
     /// Set by the app: Accessibility was allowed once, so an update took it away.
     pub accessibility_was_allowed: bool, // false
-    /// Set by the app: "also in the meeting" was said.
-    pub meeting_hint_shown: bool,        // false
 }
 
 pub enum FloatAction { Dictate, Notetaker, QuickNotes }
@@ -225,7 +228,7 @@ pub enum DictationStatus {
     Card { id: u32, text: String, copied: bool, why: Option<NotTyped> },
     Failed { id: u32, error: AppError, help: Option<DictationHelp> },
 }
-pub enum NotTyped { NoPermission, UpdateTookPermission, MovedAway, PasswordField, NoTextField, Interrupted, Locked, AlsoInMeeting }
+pub enum NotTyped { NoPermission, UpdateTookPermission, MovedAway, PasswordField, NoTextField, Interrupted, Locked }
 pub enum DictationHelp { AllowMicrophone, ChooseModel }
 
 /// The end of the text only: at most 400 characters together.

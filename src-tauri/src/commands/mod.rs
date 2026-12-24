@@ -143,7 +143,6 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         floating::dictation_dismiss,
         floating::dictation_copy,
         floating::dictation_paste,
-        floating::dictation_undo,
         floating::dictation_help,
         floating::shortcuts,
         floating::set_shortcut,

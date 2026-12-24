@@ -11,6 +11,11 @@
 //! `//window float` as the very first line picks another window than the main
 //! one. `//pointer 20 10` acts as if the pointer were there in the floating
 //! control, and `//pointer` as if it had left.
+//!
+//! `//click 20 10` and `//key 46 option m` give the window the events of a real
+//! mouse and keyboard, which a script in the page cannot imitate: WebKit
+//! decides for itself what gets the keyboard. Nothing else on the Mac sees
+//! them. Without a letter the modifiers alone go down, or up if there is none.
 
 use crate::drops;
 use std::path::{Path, PathBuf};
@@ -57,6 +62,74 @@ fn picture(window: &tauri::WebviewWindow, folder: PathBuf) {
         unsafe {
             let view = &*w.inner().cast::<objc2_web_kit::WKWebView>();
             view.takeSnapshotWithConfiguration_completionHandler(None, &done);
+        }
+    });
+}
+
+fn real_event(window: &tauri::WebviewWindow, line: String) {
+    use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType, NSWindow};
+    use objc2_foundation::{NSPoint, NSString};
+
+    let target = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        let Ok(native) = target.ns_window() else {
+            return;
+        };
+        // SAFETY: Tauri's live window, on the main thread.
+        let native = unsafe { &*native.cast::<NSWindow>() };
+        let number = native.windowNumber();
+        let time = objc2_foundation::NSProcessInfo::processInfo().systemUptime();
+        if let Some(at) = line.strip_prefix("//click ") {
+            let at: Vec<f64> = at.split(' ').filter_map(|n| n.trim().parse().ok()).collect();
+            let [x, y] = at[..] else { return };
+            let Some(content) = native.contentView() else {
+                return;
+            };
+            let at = NSPoint::new(x, content.frame().size.height - y);
+            // To the page itself: a window that is behind ignores the first click.
+            let Some(view) = content.hitTest(at) else {
+                return;
+            };
+            native.makeFirstResponder(Some(&view));
+            for kind in [NSEventType::LeftMouseDown, NSEventType::LeftMouseUp] {
+                let event = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+                    kind, at, NSEventModifierFlags::empty(), time, number, None, 0, 1, 1.0,
+                );
+                match event {
+                    Some(event) if kind == NSEventType::LeftMouseDown => view.mouseDown(&event),
+                    Some(event) => view.mouseUp(&event),
+                    None => {}
+                }
+            }
+            return;
+        }
+        let mut words = line.trim_start_matches("//key ").split_whitespace();
+        let Some(code) = words.next().and_then(|n| n.parse::<u16>().ok()) else {
+            return;
+        };
+        let mut flags = NSEventModifierFlags::empty();
+        let mut letter = None;
+        for word in words {
+            match word {
+                "option" => flags |= NSEventModifierFlags::Option,
+                "control" => flags |= NSEventModifierFlags::Control,
+                "shift" => flags |= NSEventModifierFlags::Shift,
+                "command" => flags |= NSEventModifierFlags::Command,
+                other => letter = Some(NSString::from_str(other)),
+            }
+        }
+        let kinds: &[NSEventType] = match letter {
+            Some(_) => &[NSEventType::KeyDown, NSEventType::KeyUp],
+            None => &[NSEventType::FlagsChanged],
+        };
+        let letter = letter.unwrap_or_default();
+        for kind in kinds {
+            let event = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+                *kind, NSPoint::new(0.0, 0.0), flags, time, number, None, &letter, &letter, false, code,
+            );
+            if let Some(event) = event {
+                native.sendEvent(&event);
+            }
         }
     });
 }
@@ -110,6 +183,10 @@ fn serve(app: &AppHandle, folder: &Path) {
         };
         if script.starts_with("//shot") {
             picture(&window, folder.to_owned());
+            continue;
+        }
+        if script.starts_with("//click ") || script.starts_with("//key ") {
+            real_event(&window, script);
             continue;
         }
         if script.starts_with("//terminate") {

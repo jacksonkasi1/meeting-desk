@@ -31,7 +31,7 @@ const ALL: NSEventModifierFlags = NSEventModifierFlags::Option
     .union(NSEventModifierFlags::Function);
 
 /// Removes itself from macOS when dropped, on the main thread.
-pub struct Watch(Vec<Retained<AnyObject>>);
+pub struct Watch(pub(super) Vec<Retained<AnyObject>>);
 
 impl Drop for Watch {
     fn drop(&mut self) {

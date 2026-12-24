@@ -1,11 +1,12 @@
 import { X } from "lucide-react";
-import { useId } from "react";
+import { useId, useRef } from "react";
 import { IconButton } from "@/components/ui/icon-button";
 import { FIELD } from "@/components/ui/input";
+import { Keycaps } from "@/components/ui/keycaps";
 import { Row } from "@/components/ui/rows";
 import { cn } from "@/lib/cn";
 import type { Shortcut, ShortcutInfo } from "@/types";
-import { shortcutName } from "./shortcut";
+import { shortcutKeys, shortcutName } from "./shortcut";
 import { useShortcutPress } from "./use-shortcut-press";
 
 interface ShortcutFieldProps {
@@ -15,6 +16,8 @@ interface ShortcutFieldProps {
   /** What Rust says about it. Undefined until it has answered. */
   info: ShortcutInfo | undefined;
   allowLone?: boolean;
+  /** Why this one cannot be had. */
+  refuse: (shortcut: Shortcut) => string | null;
   onChange: (shortcut: Shortcut | null) => void;
 }
 
@@ -32,14 +35,15 @@ function problemOf(value: Shortcut, info: ShortcutInfo): string | null {
 }
 
 /** A shortcut, changed by pressing another one. */
-export function ShortcutField({ title, description, value, info, allowLone = false, onChange }: ShortcutFieldProps) {
-  const { waiting, problem, start, stop, handlers } = useShortcutPress({ allowLone, onChoose: onChange });
+export function ShortcutField({ title, description, value, info, allowLone = false, refuse, onChange }: ShortcutFieldProps) {
+  const button = useRef<HTMLButtonElement>(null);
+  const { waiting, problem, held, start, stop } = useShortcutPress({ button, allowLone, refuse, onChoose: onChange });
   const note = useId();
   const wrong = value && info ? problemOf(value, info) : null;
   const name = value ? (info && !info.problem && info.label) || shortcutName(value) : "None";
   // That macOS has not been asked yet is no fault.
   const amiss = waiting ? problem !== null : wrong !== null && info?.problem !== "needs_accessibility";
-  const text = waiting ? (problem ?? "Press the keys. Esc cancels.") : (wrong ?? description);
+  const text = waiting ? (problem ?? (allowLone ? "Press keys, tap ⌥ alone, or press a middle or side mouse button. Esc cancels." : "Press keys together, or a middle or side mouse button. Esc cancels.")) : (wrong ?? (value?.kind === "mouse" ? "The app under the pointer gets the click too." : description));
   return (
     <Row
       title={title}
@@ -57,14 +61,14 @@ export function ShortcutField({ title, description, value, info, allowLone = fal
         </IconButton>
       )}
       <button
+        ref={button}
         type="button"
         aria-label={`${title} shortcut: ${waiting ? "press the keys" : name}`}
         aria-describedby={text ? note : undefined}
         onClick={waiting ? stop : start}
-        {...handlers}
-        className={cn(FIELD, "h-8 w-32 px-2.5 text-label", (waiting || !value) && "text-muted")}
+        className={cn(FIELD, "h-8 w-32 px-1.5 text-label", waiting && "border-accent-solid", (waiting || !value) && "text-muted")}
       >
-        {waiting ? "Press keys…" : name}
+        {waiting ? (held ? <Keycaps keys={[...held]} /> : "Press keys…") : value ? <Keycaps keys={shortcutKeys(value, name)} /> : name}
       </button>
     </Row>
   );
