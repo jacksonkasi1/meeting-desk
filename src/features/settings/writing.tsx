@@ -17,7 +17,7 @@ const MOST = 1000;
 export function WritingSettings({ settings: { writing }, update }: PanelProps) {
   const missing = useSummaryModelMissing();
   const change = (patch: Partial<Writing>) => update({ writing: { ...writing, ...patch } });
-  const { format, fixGrammar, restyle, style, ownStyle, symbols, sendByVoice, appStyles } = writing;
+  const { format, fixGrammar, restyle, style, ownStyle, symbols, sendByVoice, autoSend, appStyles } = writing;
   return (
     <RowGroup
       title="Dictated text"
@@ -36,8 +36,14 @@ export function WritingSettings({ settings: { writing }, update }: PanelProps) {
         <Switch label="Emoji and tags" checked={symbols} onChange={(next) => change({ symbols: next })} />
       </Row>
       <Row
+        title="Send automatically"
+        description="Presses Return after everything you dictate, so messages go off at once. Never in terminals, code editors or password fields."
+      >
+        <Switch label="Send automatically" checked={autoSend} onChange={(next) => change({ autoSend: next })} />
+      </Row>
+      <Row
         title="Send when I say “send it”"
-        description="At the end of what you dictate, it presses Return for you. Never in terminals, code editors or password fields."
+        description="Presses Return only when you end with “send it”, in the same places."
       >
         <Switch label="Send when I say “send it”" checked={sendByVoice} onChange={(next) => change({ sendByVoice: next })} />
       </Row>

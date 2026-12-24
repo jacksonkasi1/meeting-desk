@@ -140,7 +140,7 @@ export const makeSettings = (): Settings => ({
     sounds: true,
     hush: true,
   },
-  writing: { format: true, fixGrammar: false, restyle: false, style: "polished", ownStyle: "", symbols: true, sendByVoice: false, appStyles: [] },
+  writing: { format: true, fixGrammar: false, restyle: false, style: "polished", ownStyle: "", symbols: true, sendByVoice: false, autoSend: false, appStyles: [] },
   dictionary: [],
   voiceShortcuts: [],
   learnWords: true,

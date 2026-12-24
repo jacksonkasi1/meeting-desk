@@ -29,6 +29,10 @@ symbols: boolean,
  */
 sendByVoice: boolean, 
 /**
+ * Return after every dictation, without a word for it.
+ */
+autoSend: boolean, 
+/**
  * Another style where one of these apps is in front.
  */
 appStyles: Array<AppStyle>, };

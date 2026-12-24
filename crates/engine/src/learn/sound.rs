@@ -58,7 +58,8 @@ pub fn sound(word: &str) -> String {
 pub fn is_alike(a: &str, b: &str) -> bool {
     let (one, other) = (sound(a), sound(b));
     let longest = a.chars().count().max(b.chars().count());
-    one.chars().next() == other.chars().next() && distance(a, b) <= (longest / 3).max(1)
+    let apart = distance(a, b).min(distance(&one, &other));
+    one.chars().next() == other.chars().next() && apart <= (longest / 3).max(1)
 }
 
 fn distance(a: &str, b: &str) -> usize {
@@ -110,6 +111,7 @@ mod tests {
         assert!(is_alike("kartik", "karthik"));
         assert!(is_alike("kubectel", "kubectl"));
         assert!(is_alike("cavitha", "kavitha"));
+        assert!(is_alike("cassie", "kasi"));
         assert!(!is_alike("kartik", "priya"));
         assert!(!is_alike("kartik", "martin"));
         assert!(!is_alike("cat", "kitten"));

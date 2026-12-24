@@ -225,3 +225,20 @@ fn a_correction_needs_no_other_english_word() {
         "Let's meet on Tuesday at five.",
     )]);
 }
+
+#[test]
+fn everything_is_sent_if_a_person_wants_that() {
+    let mut settings = settings();
+    settings.writing.send_by_voice = false;
+    let sent = |said: &str, settings: &Settings| {
+        let done = prepared(said, settings).finished(None);
+        (done.text.to_string(), done.send)
+    };
+    assert!(!sent("I will be late.", &settings).1);
+    settings.writing.auto_send = true;
+    let late = ("I will be late.".to_owned(), true);
+    assert_eq!(sent("I will be late.", &settings), late);
+    assert_eq!(sent("I will be late. Send it.", &settings), late);
+    assert_eq!(sent("", &settings), (String::new(), false));
+    assert_eq!(sent("Uh", &settings).1, !sent("Uh", &settings).0.is_empty());
+}

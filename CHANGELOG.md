@@ -2,6 +2,18 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/jacksonkasi1/meeting-desk/releases).
 
+## 0.7.1 (24 December 2026)
+
+### Added
+
+- **Send automatically.** Return is pressed after everything you dictate, so messages go off at once. Turn it on by right-clicking the floating button, or in **Settings › Dictation**. Off until you do, and never in terminals, code editors or password fields.
+
+### Fixed
+
+- **A corrected name is noticed more often:** also when it was heard quite differently ("Cassie" for "Kasi") or as two words, when only its capital was wrong, and when you send the message right after correcting it.
+- **"Send it" also works in apps that don't tell what kind of field they have,** such as WhatsApp. Before, nothing happened there.
+- **The space between two texts** no longer goes missing after you click or type in between. Meeting Desk now looks at the one letter before the cursor.
+
 ## 0.7.0 (24 December 2026)
 
 ### Added

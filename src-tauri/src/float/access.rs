@@ -1,12 +1,14 @@
 //! macOS's Accessibility permission, and the few of its functions used here.
 //!
 //! Of a field in another app, its role is read before anything is typed. What
-//! is in it is read in two cases only, never from a password field, a terminal
+//! is in it is read in three cases only, never from a password field, a terminal
 //! or a password manager, and nothing of it is stored, logged or sent:
 //!
 //! - The selected text, at most 6000 characters, when a person presses the
 //!   shortcut for changing it by voice, and once more right before it is
 //!   replaced. See [`selected`].
+//! - The one letter before the cursor, right before we type, to know whether
+//!   the text needs a space. See [`letter_before`].
 //! - The words we have just typed ourselves, for at most 30 seconds, to notice
 //!   that a person corrects one of them. See [`Watched`] and `learn.rs`. Not if
 //!   "Learn words I correct" is off.
@@ -239,6 +241,41 @@ pub fn selected(pid: i32, most: usize) -> Result<Zeroizing<String>, NotSelected>
         true => Err(NotSelected::TooLong),
         false => Ok(text),
     }
+}
+
+/// What stands right before the cursor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Letter {
+    /// The field begins here.
+    None,
+    Is(char),
+    /// The app does not say, or it is no text field.
+    Unknown,
+}
+
+pub fn letter_before(pid: i32) -> Letter {
+    let read = || {
+        let field = focused(pid).filter(|f| role(f) == Field::Text)?;
+        let from = field.range("AXSelectedTextRange")?.from;
+        if from == 0 {
+            return Some(Letter::None);
+        }
+        // Two units, as an emoji has. Half a letter is not one.
+        let two = (from > 1).then(|| Range {
+            from: from - 2,
+            length: 2,
+        });
+        let one = Range {
+            from: from - 1,
+            length: 1,
+        };
+        let text = [two, Some(one)]
+            .into_iter()
+            .flatten()
+            .find_map(|r| field.text_in(r))?;
+        text.chars().next_back().map(Letter::Is)
+    };
+    read().unwrap_or(Letter::Unknown)
 }
 
 /// The field we have typed into, for as long as it has the cursor.

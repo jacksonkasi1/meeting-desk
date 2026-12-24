@@ -8,15 +8,15 @@ use zeroize::Zeroizing;
 
 /// How long it looks, and how often.
 const LONGEST: Duration = Duration::from_secs(30);
-pub const EVERY: Duration = Duration::from_millis(500);
+pub const EVERY: Duration = Duration::from_millis(250);
 /// Looks without a change after which the correction is finished: one second.
-const CALM: usize = 2;
+const CALM: usize = 4;
 /// A corrected word can be this much longer. In UTF-16 units.
 const LONGER: usize = 40;
 /// A longer text is not looked at.
 const MOST: usize = 4000;
 /// The cursor follows a moment after the text.
-const TRIES: usize = 4;
+const TRIES: usize = 8;
 
 /// A text field of another app. Places are counted in UTF-16 units.
 pub trait Reader {
@@ -48,29 +48,42 @@ pub fn corrected(
         place(field, typed, length)
     })?;
     let mut last = Zeroizing::new(typed.to_owned());
+    // As they corrected it so far. Many send a message right after that.
+    let mut found = None;
     let mut calm = 0;
     let looks = LONGEST.as_millis() / EVERY.as_millis();
     for _ in 0..looks {
         if !next() || !field.is_there() {
-            return None;
+            return found;
         }
-        // What was added, wherever that is, moves the end.
-        let now = field.length()?;
-        let end = (length + now).checked_sub(whole)?;
-        let end = end.min(length + LONGER).min(now.checked_sub(from)?);
-        let text = field.text(from, end)?;
+        let Some(text) = ours(field, from, length, whole) else {
+            return found;
+        };
         // They may go on writing behind it.
-        let ours = Zeroizing::new(first_words(&text, words).to_owned());
-        calm = if ours == last { calm + 1 } else { 0 };
-        last = ours;
-        if calm >= CALM && last.trim() != typed.trim() {
-            let found = rule(typed, &last);
-            if found.is_some() {
-                return found;
-            }
+        let text = Zeroizing::new(first_words(&text, words).trim().to_owned());
+        calm = if text == last { calm + 1 } else { 0 };
+        // Empty once it was sent, or while they write it anew.
+        if calm == 0 && !text.is_empty() {
+            found = rule(typed, &text);
+        }
+        last = text;
+        if calm >= CALM && found.is_some() {
+            return found;
         }
     }
-    None
+    found
+}
+
+/// What stands now where we typed.
+fn ours(field: &dyn Reader, from: usize, length: usize, whole: usize) -> Option<Zeroizing<String>> {
+    // What was added, wherever that is, moves the end.
+    let now = field.length()?;
+    let end = (length + now).saturating_sub(whole);
+    let end = end.min(length + LONGER).min(now.saturating_sub(from));
+    match end {
+        0 => Some(Zeroizing::default()),
+        _ => field.text(from, end),
+    }
 }
 
 /// Where our text begins, and how long everything is. None unless exactly our
@@ -82,7 +95,18 @@ fn place(field: &dyn Reader, typed: &str, length: usize) -> Option<(usize, usize
     let from = field.cursor()?.checked_sub(length)?;
     let whole = field.length()?;
     let ours = field.text(from, length)?;
-    (**ours == *typed).then_some((from, whole))
+    let same = ours.chars().map(plain).eq(typed.chars().map(plain));
+    same.then_some((from, whole))
+}
+
+/// Pages keep some spaces as others, and macOS bends quotes.
+fn plain(c: char) -> char {
+    match c {
+        '\u{a0}' | '\n' => ' ',
+        '‘' | '’' => '\'',
+        '“' | '”' => '"',
+        _ => c,
+    }
 }
 
 fn first_words(text: &str, count: usize) -> &str {
@@ -186,6 +210,32 @@ mod tests {
     }
 
     #[test]
+    fn a_name_corrected_just_before_sending_is_noticed_too() {
+        let typed = "Hello, my name is Cassie.";
+        let right = "Hello, my name is kasi.";
+        // Sent: the field is empty, or something else has the cursor.
+        for (states, until) in [
+            (&[typed, "Hello, my name is ka.", right, ""][..], 99),
+            (&[typed, right, "\n"], 99),
+            (&[typed, right], 2),
+        ] {
+            let found = watch(typed, states, until).0;
+            assert_eq!(found.as_deref(), Some("Cassie kasi"), "{states:?}");
+        }
+        // The only word, written anew. Any word has a capital there, and people
+        // also say "cassie", so only the right name is learned.
+        let (found, _) = watch("Cassie", &["Cassie", "", "k", "kasi"], 99);
+        assert_eq!(found.as_deref(), Some(" kasi"));
+        // As web pages give it.
+        let (found, _) = watch(
+            " Ask Kartikk",
+            &["x\u{a0}Ask Kartikk", "x\u{a0}Ask Karthikk"],
+            99,
+        );
+        assert_eq!(found.as_deref(), Some("Kartikk Karthikk"));
+    }
+
+    #[test]
     fn nothing_is_noticed_otherwise() {
         for states in [
             // Nothing changes, or something else.
@@ -204,12 +254,12 @@ mod tests {
     #[test]
     fn it_ends_when_the_field_is_left_or_the_time_is_over() {
         let states = ["x Ask Kartikk about it.", "x Ask Karthikk about it."];
-        let (found, fake) = watch(TYPED, &states, 2);
+        let (found, fake) = watch(TYPED, &states, 1);
         assert_eq!(found, None);
-        assert!(*fake.read.borrow() <= 2);
+        assert!(*fake.read.borrow() <= 1);
         assert_eq!(*watch(TYPED, &states, 0).1.read.borrow(), 0);
         let (_, fake) = watch(TYPED, &states[..1], 999);
-        assert_eq!(fake.at.get(), 60, "thirty seconds");
+        assert_eq!(fake.at.get(), 120, "thirty seconds");
         // Given up from outside, such as by the next dictation.
         let stopped = corrected(&fake, TYPED, || false, |a, b| corrected_word(a, b, &[]));
         assert!(stopped.is_none());

@@ -2413,7 +2413,7 @@ dependencies = [
 
 [[package]]
 name = "md-ai-apps"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "libc",
  "log",
@@ -2426,7 +2426,7 @@ dependencies = [
 
 [[package]]
 name = "md-audio"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "block2",
  "handy-cpal",
@@ -2446,7 +2446,7 @@ dependencies = [
 
 [[package]]
 name = "md-engine"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "emojis",
  "libc",
@@ -2465,7 +2465,7 @@ dependencies = [
 
 [[package]]
 name = "md-inference"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "libc",
  "log",
@@ -2483,7 +2483,7 @@ dependencies = [
 
 [[package]]
 name = "md-store"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "aes-gcm",
  "flate2",
@@ -2507,7 +2507,7 @@ dependencies = [
 
 [[package]]
 name = "md-types"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -2518,7 +2518,7 @@ dependencies = [
 
 [[package]]
 name = "md-worker-core"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "libc",
  "md-types",
@@ -2529,7 +2529,7 @@ dependencies = [
 
 [[package]]
 name = "md-worker-fluid"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "md-types",
  "md-worker-core",
@@ -2540,7 +2540,7 @@ dependencies = [
 
 [[package]]
 name = "md-worker-gguf"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "md-types",
  "md-worker-core",
@@ -2551,7 +2551,7 @@ dependencies = [
 
 [[package]]
 name = "md-worker-llama"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "libc",
  "llama-cpp-2",
@@ -2566,7 +2566,7 @@ dependencies = [
 
 [[package]]
 name = "meeting-desk"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "base64 0.23.1",
  "block2",

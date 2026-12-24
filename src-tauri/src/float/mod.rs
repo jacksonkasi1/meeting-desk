@@ -38,7 +38,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::{AppHandle, Emitter, Manager};
 use typing::Start;
 use zeroize::Zeroizing;
@@ -279,6 +279,18 @@ pub fn menu(app: &AppHandle, action: Option<FloatAction>) -> tauri::Result<()> {
         menu.append(&item("stop", "Stop Recording")?)?;
         menu.append(&PredefinedMenuItem::separator(app)?)?;
     }
+    let sends = app.state::<App>().engine.store.settings();
+    let sends = sends.is_ok_and(|s| s.writing.auto_send);
+    let text = "Send Automatically";
+    menu.append(&CheckMenuItem::with_id(
+        app,
+        AUTO_SEND,
+        text,
+        true,
+        sends,
+        None::<&str>,
+    )?)?;
+    menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&item("open", "Open Meeting Desk")?)?;
     menu.append(&item(SETTINGS, "Settings…")?)?;
     menu.append(&PredefinedMenuItem::separator(app)?)?;
@@ -287,6 +299,7 @@ pub fn menu(app: &AppHandle, action: Option<FloatAction>) -> tauri::Result<()> {
 }
 
 const SETTINGS: &str = "float-settings";
+const AUTO_SEND: &str = "float-auto-send";
 const HIDE: &str = "float-hide";
 const UNDO: &str = "float-undo";
 const COPY_LAST: &str = "float-copy-last";
@@ -311,6 +324,16 @@ pub fn on_menu(app: &AppHandle, id: &str) {
             std::thread::spawn(move || {
                 std::thread::sleep(MENU);
                 float.send(Msg::PasteLast);
+            });
+        }
+        AUTO_SEND => {
+            let app = app.clone();
+            std::thread::spawn(move || {
+                let store = &app.state::<App>().engine.store;
+                let turn = |s: &mut Settings| s.writing.auto_send = !s.writing.auto_send;
+                if store.change_settings(turn).is_ok() {
+                    let _ = app.emit("settings-changed", ());
+                }
             });
         }
         SETTINGS => windows::open_main(app, Some("settings/dictation")),

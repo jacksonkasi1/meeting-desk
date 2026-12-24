@@ -1,6 +1,6 @@
 //! Where the dictated text goes: the app that was in front when it began.
 
-use super::access::{self, Field, NotSelected, Watched};
+use super::access::{self, Field, Letter, NotSelected, Watched};
 use super::apps::{self, Kind};
 use super::control::Outcome;
 use super::typing::{self, Presses, Start};
@@ -14,7 +14,7 @@ use zeroize::Zeroizing;
 /// Letters of a selected text that is changed by voice.
 pub const LONGEST_SELECTION: usize = 6000;
 /// An app takes in what was typed or pasted a moment later.
-const BEFORE_RETURN: Duration = Duration::from_millis(150);
+const BEFORE_RETURN: Duration = Duration::from_millis(200);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Target {
@@ -176,7 +176,12 @@ pub fn insert(app: &AppHandle, way: &Way, text: &str) -> (Outcome, Option<(Typed
     {
         return (copied(NotTyped::MovedAway), None);
     }
-    let text = &joined(text, before);
+    let kind = apps::kind(way.target.and_then(|t| t.app(app).id).as_deref());
+    let letter = match kind {
+        Kind::Ordinary | Kind::Editor if way.replaces.is_none() => access::letter_before(pid),
+        _ => Letter::Unknown,
+    };
+    let text = &joined(text, before, letter);
     let lines = text.trim().contains('\n');
     // Typed, a line break would send a message in a chat. Pasted, it does not.
     if text.contains('\n') && clipboard::write(text) {
@@ -220,6 +225,7 @@ pub fn send(app: &AppHandle, target: Option<Target>, typed: Option<&Typed>) -> b
         same: front(app) == Some(target.pid),
         app: apps::kind(target.app(app).id.as_deref()),
         field: access::field(target.pid),
+        typed: typed.is_some(),
         untouched: typed
             .is_none_or(|t| t.pid == target.pid && t.after == now.without_scrolls(&t.after)),
     };
@@ -238,6 +244,8 @@ struct Ready {
     field: Field,
     /// No key and no click since.
     untouched: bool,
+    /// We have just typed there.
+    typed: bool,
 }
 
 impl Ready {
@@ -246,17 +254,42 @@ impl Ready {
             && self.same
             && self.untouched
             && self.app == Kind::Ordinary
-            && self.field == Field::Text
+            && match self.field {
+                Field::Text => true,
+                // Some apps never say, such as WhatsApp. What we have typed
+                // there went somewhere, and a password field would say so.
+                Field::Unknown => self.typed,
+                Field::Password | Field::Other => false,
+            }
     }
 }
 
-fn joined(text: &str, before: Option<Before>) -> String {
-    match before {
-        Some(Before::Lines) => format!("\n{text}"),
-        Some(Before::Words) if text.contains('\n') => format!("\n{text}"),
-        Some(Before::Words) => format!(" {text}"),
-        None => text.to_owned(),
+/// With a space or a new line in front, where it would stick to what is there.
+/// `before` is what we typed last, `letter` what the app says itself.
+fn joined(text: &str, before: Option<Before>, letter: Letter) -> String {
+    let new_line = text.contains('\n') || before == Some(Before::Lines);
+    let sticks = match letter {
+        Letter::None => false,
+        Letter::Is(c) => !c.is_whitespace() && (new_line || needs_space(c, text)),
+        Letter::Unknown => before.is_some(),
+    };
+    match sticks {
+        true if new_line => format!("\n{text}"),
+        true => format!(" {text}"),
+        false => text.to_owned(),
     }
+}
+
+/// Not after "(" or "@", not before a comma, and not in Chinese or Japanese.
+fn needs_space(last: char, text: &str) -> bool {
+    let has_none = |c: char| matches!(c, '\u{3000}'..='\u{30ff}' | '\u{3400}'..='\u{9fff}' | '\u{ff00}'..='\u{ff60}');
+    let first = text.chars().next().unwrap_or(' ');
+    let opens = matches!(
+        last,
+        '(' | '[' | '{' | '<' | '@' | '#' | '/' | '-' | '_' | '“' | '‘' | '\u{200b}'
+    );
+    let closes = matches!(first, ',' | '.' | '!' | '?' | ';' | ':' | ')' | ']' | '}');
+    !opens && !closes && !first.is_whitespace() && !has_none(last) && !has_none(first)
 }
 
 /// Into whatever has the cursor now. False when macOS does not allow it.
@@ -307,12 +340,38 @@ mod tests {
 
     #[test]
     fn a_second_dictation_does_not_stick_to_the_first() {
+        let silent = |text, before| joined(text, before, Letter::Unknown);
         let words = Some(Before::Words);
-        assert_eq!(joined("And you?", words), " And you?");
-        assert_eq!(joined("1. A\n2. B", words), "\n1. A\n2. B");
-        assert_eq!(joined("And you?", None), "And you?");
+        assert_eq!(silent("And you?", words), " And you?");
+        assert_eq!(silent("1. A\n2. B", words), "\n1. A\n2. B");
+        assert_eq!(silent("And you?", None), "And you?");
         // It would become a part of the last point.
-        assert_eq!(joined("And you?", Some(Before::Lines)), "\nAnd you?");
+        assert_eq!(silent("And you?", Some(Before::Lines)), "\nAnd you?");
+    }
+
+    #[test]
+    fn a_space_is_put_where_the_text_would_stick() {
+        let after = |c, text| joined(text, None, Letter::Is(c));
+        assert_eq!(after('.', "And you?"), " And you?");
+        assert_eq!(after('ம', "நாளை"), " நாளை");
+        assert_eq!(after('👍', "ok"), " ok");
+        assert_eq!(after('.', "1. A\n2. B"), "\n1. A\n2. B");
+        for (c, text) in [
+            (' ', "ok"),
+            ('\n', "ok"),
+            ('\u{a0}', "ok"),
+            ('(', "ok"),
+            ('@', "ok"),
+            ('d', ", ok"),
+            ('会', "議"),
+        ] {
+            assert_eq!(after(c, text), text, "after {c:?}");
+        }
+        // The message before was sent, so nothing stands there any more.
+        for before in [Before::Words, Before::Lines] {
+            assert_eq!(joined("ok", Some(before), Letter::None), "ok");
+            assert_eq!(joined("ok", Some(before), Letter::Is('\n')), "ok");
+        }
     }
 
     #[test]
@@ -323,8 +382,14 @@ mod tests {
             app: Kind::Ordinary,
             field: Field::Text,
             untouched: true,
+            typed: true,
         };
         assert!(ready().may_send());
+        let silent = Ready {
+            field: Field::Unknown,
+            ..ready()
+        };
+        assert!(silent.may_send(), "an app that never says");
         let refused = [
             Ready {
                 allowed: false,
@@ -364,6 +429,7 @@ mod tests {
             },
             Ready {
                 field: Field::Unknown,
+                typed: false,
                 ..ready()
             },
         ];

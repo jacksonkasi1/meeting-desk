@@ -21,7 +21,7 @@ pub struct Dictated {
     pub text: Zeroizing<String>,
     /// As the rules left it, before a text model improved it.
     pub spoken: Zeroizing<String>,
-    /// "Send it" was said at the end, so Return is to follow. Without a text,
+    /// "Send it" was said at the end, or everything is sent, so Return is to follow. Without a text,
     /// it is meant for what is already there.
     pub send: bool,
 }
@@ -38,12 +38,12 @@ pub struct Prepared {
     stored: Stored,
     dictionary: Dictionary,
     send: bool,
+    auto_send: bool,
 }
 
 pub fn prepared(heard: &str, settings: &Settings) -> Prepared {
     let writing = &settings.writing;
-    let send = writing
-        .send_by_voice
+    let send = (writing.send_by_voice || writing.auto_send)
         .then(|| send::without(heard))
         .flatten();
     let words = send.unwrap_or(heard);
@@ -62,6 +62,7 @@ pub fn prepared(heard: &str, settings: &Settings) -> Prepared {
         stored,
         dictionary,
         send: send.is_some(),
+        auto_send: writing.auto_send,
     }
 }
 
@@ -86,9 +87,10 @@ impl Prepared {
             None => spoken.clone(),
         };
         Dictated {
+            // Nothing was said, so nothing is sent.
+            send: self.send || self.auto_send && !text.trim().is_empty(),
             text,
             spoken,
-            send: self.send,
         }
     }
 }

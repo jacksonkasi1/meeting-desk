@@ -24,6 +24,8 @@ struct Entry {
     to: String,
     /// Already right, so only its capitals may change.
     same: bool,
+    /// Was heard with a capital: a name that may also be an ordinary word.
+    capital: bool,
     /// Stands here only so that nothing inside it is replaced.
     protects: bool,
 }
@@ -38,6 +40,7 @@ impl Dictionary {
                     from: folded(&word.heard),
                     to: word.write.clone(),
                     same: false,
+                    capital: word.heard.starts_with(char::is_uppercase),
                     protects: false,
                 });
             }
@@ -45,6 +48,7 @@ impl Dictionary {
                 from: folded(&word.write),
                 to: word.write.clone(),
                 same: true,
+                capital: false,
                 protects: !is_name,
             });
         }
@@ -100,6 +104,11 @@ impl Dictionary {
         of_letter.iter().find_map(|n| {
             let entry = &self.entries[*n];
             let to = entry.ends(letters, at)?;
+            // "Rose" for "Roz" leaves the flower alone.
+            let is_word = || is_known(&entry.from.iter().collect::<String>());
+            if entry.capital && letters[at].1.is_lowercase() && is_word() {
+                return None;
+            }
             is_edge(letters, to).then_some((entry, to))
         })
     }
@@ -420,6 +429,17 @@ mod tests {
         let began = std::time::Instant::now();
         assert!(d.apply(&text).contains("Name 499 and"));
         assert!(began.elapsed() < std::time::Duration::from_secs(1));
+    }
+
+    #[test]
+    fn a_name_that_is_also_a_word_needs_its_capital() {
+        let word = |heard: &str, write: &str| DictionaryWord {
+            heard: heard.into(),
+            write: write.into(),
+        };
+        let words = Dictionary::new(&[word("Rose", "Roz"), word("Kartik", "Karthik")]);
+        assert_eq!(words.apply("Ask Rose for a rose."), "Ask Roz for a rose.");
+        assert_eq!(words.apply("ask kartik"), "ask Karthik");
     }
 
     #[test]

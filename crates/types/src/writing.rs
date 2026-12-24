@@ -34,6 +34,8 @@ pub struct WritingSettings {
     pub symbols: bool,
     /// "Send it" at the end presses Return.
     pub send_by_voice: bool,
+    /// Return after every dictation, without a word for it.
+    pub auto_send: bool,
     /// Another style where one of these apps is in front.
     pub app_styles: Vec<AppStyle>,
 }
@@ -70,6 +72,7 @@ impl Default for WritingSettings {
             own_style: String::new(),
             symbols: true,
             send_by_voice: false,
+            auto_send: false,
             app_styles: vec![],
         }
     }
@@ -86,6 +89,7 @@ struct Saved {
     own_style: String,
     symbols: bool,
     send_by_voice: bool,
+    auto_send: bool,
     app_styles: Vec<AppStyle>,
 }
 
@@ -99,6 +103,7 @@ impl Default for Saved {
             own_style: String::new(),
             symbols: true,
             send_by_voice: false,
+            auto_send: false,
             app_styles: vec![],
         }
     }
@@ -122,6 +127,7 @@ impl From<Saved> for WritingSettings {
             own_style: saved.own_style,
             symbols: saved.symbols,
             send_by_voice: saved.send_by_voice,
+            auto_send: saved.auto_send,
             app_styles: saved.app_styles,
         }
     }

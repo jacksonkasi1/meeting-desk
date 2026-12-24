@@ -169,6 +169,16 @@ Version 0.4.3 changes how the Assistant reads the answers of a model. The new ca
 
 Version 0.4.2 renews the Accessibility permission after an update and silences other sounds during dictation. The interface and Rust tests passed again, and `cargo test -p md-audio --lib hush -- --ignored` silenced this Mac's real output and set it back. That macOS then asks and typing works needs a person at System Settings and is not covered by a test.
 
+Version 0.7.1, 24 December 2026, the same Mac. No AI model was run:
+
+| Check | Result |
+|---|---|
+| Interface tests | 634 passed. Types and lint clean |
+| Rust workspace | 936 passed, 26 ignored; most of those need real models. Formatting and Clippy clean |
+| `tests/e2e/floating.py` and `tests/e2e/dictation_words.py` in the real app | 15 of 15 and 8 of 8 passed |
+| Which questions the text field of a real app answers, by lengths only | Claude answers all that learning needs; WhatsApp answers none |
+| Noticing a correction, Return and the space before a text, in real apps with a real voice | **Not tested** |
+
 Version 0.7.0, 24 December 2026, the same Mac. No AI model was run:
 
 | Check | Result |

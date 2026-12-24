@@ -31,6 +31,7 @@ it("fixes grammar and uses a style only when a person wants that", async () => {
       ownStyle: "As a short email",
       symbols: true,
       sendByVoice: false,
+      autoSend: false,
       appStyles: [],
     }),
   );
@@ -50,6 +51,9 @@ it("sends by voice only when a person wants that, and gives an app its own style
   expect(toggle("Send when I say “send it”")).not.toBeChecked();
   await user.click(toggle("Send when I say “send it”"));
   await waitFor(() => expect(writing().sendByVoice).toBe(true));
+  expect(toggle("Send automatically")).not.toBeChecked();
+  await user.click(toggle("Send automatically"));
+  await waitFor(() => expect(writing().autoSend).toBe(true));
 
   expect(screen.queryByRole("button", { name: "Add App" })).toBeNull();
   await user.click(toggle("Writing style"));
