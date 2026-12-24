@@ -28,7 +28,7 @@ pub enum ErrorCode {
 /// The one error type that crosses crates and reaches the UI. `message` and
 /// `action` are shown to the user, so they must never hold transcript text,
 /// key material, or a file path beyond a file name.
-#[derive(Debug, Clone, Serialize, serde::Deserialize, TS, thiserror::Error)]
+#[derive(Debug, Clone, Serialize, serde::Deserialize, TS, thiserror::Error, PartialEq)]
 #[error("{message}")]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]

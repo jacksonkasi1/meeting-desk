@@ -4,6 +4,7 @@
 //! Units: `*_at_ms` is Unix epoch milliseconds; every other `*_ms` is an
 //! offset on the meeting timeline, which excludes paused time.
 
+pub mod assistant;
 pub mod audio;
 pub mod error;
 pub mod library;
@@ -14,6 +15,7 @@ pub mod provider;
 pub mod settings;
 pub mod summary;
 
+pub use assistant::*;
 pub use audio::*;
 pub use error::*;
 pub use library::*;

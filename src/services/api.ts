@@ -2,6 +2,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
   AppError,
+  AssistantAsk,
+  AssistantChange,
+  AssistantWriting,
+  ChangeState,
+  Conversation,
+  ConversationInfo,
+  Dragged,
+  Dropped,
   Folder,
   InputDevice,
   Job,
@@ -17,6 +25,9 @@ import type {
   MicPermission,
   ModelInfo,
   NoteBlock,
+  NoteFile,
+  NotesDocument,
+  NotesUndo,
   RecordingStatus,
   Settings,
   SummaryBacklog,
@@ -141,7 +152,46 @@ export const api = {
   /** A data URL. */
   notePicture: (meetingId: string, id: string) =>
     call<string>("note_picture", { meetingId, id }),
+  getNotesDocument: (meetingId: string) =>
+    call<NotesDocument>("get_notes_document", { meetingId }),
+  saveNotesDocument: (meetingId: string, doc: unknown) =>
+    call<unknown>("save_notes_document", { meetingId, doc }),
+  /** Paths that were dropped on the window or chosen in a panel. */
+  addNoteFile: (meetingId: string, path: string) =>
+    call<NoteFile>("add_note_file", { meetingId, path }),
+  pickNoteFiles: () => call<string[]>("pick_note_files"),
+  /** Asks where to save a copy of an attached file. */
+  saveNoteFile: (meetingId: string, id: string) =>
+    call<unknown>("save_note_file", { meetingId, id }),
   openLink: (url: string) => call<unknown>("open_link", { url }),
+
+  // Assistant
+  listConversations: () => call<ConversationInfo[]>("list_conversations"),
+  getConversation: (id: string) => call<Conversation>("get_conversation", { id }),
+  /** Returns at once, with the question and a place for the answer. */
+  askAssistant: (ask: AssistantAsk) => call<Conversation>("ask_assistant", { ask }),
+  /** Answers again, in the place of an answer that failed or was stopped. */
+  retryAssistant: (messageId: string) => call<Conversation>("retry_assistant", { messageId }),
+  stopAssistant: (conversationId: string) => call<unknown>("stop_assistant", { conversationId }),
+  renameConversation: (id: string, title: string) =>
+    call<unknown>("rename_conversation", { id, title }),
+  deleteConversation: (id: string) => call<unknown>("delete_conversation", { id }),
+  /** `skip` holds positions in a library plan that a person does not want. */
+  applyAssistantChange: (messageId: string, changeId: string, skip: number[] = []) =>
+    call<AssistantChange>("apply_assistant_change", { messageId, changeId, skip }),
+  undoAssistantChange: (messageId: string, changeId: string) =>
+    call<AssistantChange>("undo_assistant_change", { messageId, changeId }),
+  rejectAssistantChange: (messageId: string, changeId: string) =>
+    call<AssistantChange>("reject_assistant_change", { messageId, changeId }),
+  /** For what the window does itself. `notes` is what undoing it needs. */
+  settleAssistantChange: (
+    messageId: string,
+    changeId: string,
+    state: ChangeState,
+    notes: NotesUndo | null = null,
+  ) => call<AssistantChange>("settle_assistant_change", { messageId, changeId, state, notes }),
+  notesChangeUndo: (messageId: string, changeId: string) =>
+    call<NotesUndo>("notes_change_undo", { messageId, changeId }),
 
   // Organising the library
   /** Only proposes. `applyLibraryPlan` makes the changes. */
@@ -181,6 +231,11 @@ export interface AppEvents {
   "models-changed": null;
   "settings-changed": null;
   "summaries-changed": null;
+  /** The id of a conversation in which something other than text changed. */
+  "assistant-changed": string;
+  "assistant-writing": AssistantWriting;
+  "files-drag": Dragged | null;
+  "files-dropped": Dropped;
   /** Whether files are being dragged over the window. */
   "audio-drag": boolean;
   /** Paths the backend already allows `importAudio` to read. */
