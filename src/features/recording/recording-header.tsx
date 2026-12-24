@@ -26,7 +26,7 @@ export function RecordingHeader({ status, explanation }: RecordingHeaderProps) {
   const folderId = meeting?.folderId ?? null;
 
   return (
-    <header className="pt-4 pb-1.5">
+    <header className="pt-5 pb-3">
       <div className="flex h-9 items-center justify-between gap-3">
         <BackToMeetings />
         <div className="flex shrink-0 items-center gap-0.5">
@@ -44,18 +44,15 @@ export function RecordingHeader({ status, explanation }: RecordingHeaderProps) {
         ref={title}
         value={status.title}
         onSave={(next) => attempt(() => api.renameMeeting(status.meetingId, next))}
-        className="mt-1 mb-0.5"
+        className="mt-3 mb-1"
       />
-      <div className="flex min-h-8 flex-wrap items-center gap-x-2 text-label text-muted">
+      <div className="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1.5 text-label text-muted">
         <MeetingFacts
           meeting={{ id: status.meetingId, title: status.title, folderId }}
           facts={[dateTime(meeting?.createdAtMs ?? startedAt)]}
         />
         {explanation && (
-          <>
-            <span aria-hidden className="hidden text-muted/50 @xl:inline">·</span>
-            <p role="status" className="min-w-0">{explanation}</p>
-          </>
+          <p role="status" className="min-w-0 text-caption">{explanation}</p>
         )}
       </div>
       <RecordingNotes status={status} onChangeMicrophone={() => setChanging(true)} />

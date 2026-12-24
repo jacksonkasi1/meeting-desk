@@ -72,24 +72,24 @@ impl Drag {
     }
 }
 
-pub fn handle(app: &AppHandle, event: &DragDropEvent) {
+pub fn handle(app: &AppHandle, window: &str, event: &DragDropEvent) {
     // A drag without files may hold a link from a browser.
     match event {
         DragDropEvent::Enter { paths, position } => {
             let link = paths.is_empty().then(link).flatten();
-            entered(app, paths.clone(), link, *position);
+            entered(app, window, paths.clone(), link, *position);
         }
         DragDropEvent::Over { position } => {
             let state = app.state::<App>();
             let mut drag = state.drag();
             if let Some(dragged) = drag.moved((position.x, position.y), Instant::now()) {
-                let _ = app.emit("files-drag", dragged);
+                let _ = app.emit_to(window, "files-drag", dragged);
             }
         }
-        DragDropEvent::Leave => left(app),
+        DragDropEvent::Leave => left(app, window),
         DragDropEvent::Drop { paths, position } => {
             let link = paths.is_empty().then(link).flatten();
-            dropped(app, paths.clone(), link, *position);
+            dropped(app, window, paths.clone(), link, *position);
         }
         _ => {}
     }
@@ -97,12 +97,13 @@ pub fn handle(app: &AppHandle, event: &DragDropEvent) {
 
 fn entered(
     app: &AppHandle,
+    window: &str,
     paths: Vec<PathBuf>,
     link: Option<DroppedItem>,
     at: PhysicalPosition<f64>,
 ) {
     let number = app.state::<App>().drag().start((at.x, at.y));
-    let app = app.clone();
+    let (app, window) = (app.clone(), window.to_owned());
     // A folder may be on a slow drive, and the window must keep moving.
     tauri::async_runtime::spawn_blocking(move || {
         let mut kinds: Vec<DroppedKind> = link.iter().map(|l| l.kind).collect();
@@ -121,27 +122,28 @@ fn entered(
         // Sent while it is held, so that the end of the drag comes after it.
         let mut drag = state.drag();
         if let Some(dragged) = drag.known(number, kinds) {
-            let _ = app.emit("files-drag", dragged);
+            let _ = app.emit_to(&window, "files-drag", dragged);
         }
     });
 }
 
-fn left(app: &AppHandle) {
+fn left(app: &AppHandle, window: &str) {
     let state = app.state::<App>();
     let mut drag = state.drag();
     drag.start((0.0, 0.0));
-    let _ = app.emit("files-drag", None::<Dragged>);
+    let _ = app.emit_to(window, "files-drag", None::<Dragged>);
 }
 
 /// Also used by the end-to-end tests, which cannot fill the pasteboard.
 pub fn dropped(
     app: &AppHandle,
+    window: &str,
     paths: Vec<PathBuf>,
     link: Option<DroppedItem>,
     at: PhysicalPosition<f64>,
 ) {
-    left(app);
-    let app = app.clone();
+    left(app, window);
+    let (app, window) = (app.clone(), window.to_owned());
     tauri::async_runtime::spawn_blocking(move || {
         let (mut items, files) = sort(&paths);
         items.extend(link);
@@ -150,7 +152,8 @@ pub fn dropped(
         }
         if items.len() > MAX_FILES {
             items.truncate(MAX_FILES);
-            let _ = app.emit(
+            let _ = app.emit_to(
+                &window,
                 "notice",
                 AppError::new(
                     ErrorCode::InvalidInput,
@@ -162,7 +165,7 @@ pub fn dropped(
             .picked()
             .add(files.into_iter().take(MAX_FILES));
         let (x, y) = (at.x, at.y);
-        let _ = app.emit("files-dropped", Dropped { items, x, y });
+        let _ = app.emit_to(&window, "files-dropped", Dropped { items, x, y });
     });
 }
 

@@ -3,6 +3,8 @@ import { useOptionCommand } from "@/hooks/use-option-command";
 
 const STORAGE_KEY = "workspace-side-by-side";
 const SPLIT_MIN_PX = 900;
+/** As `--container-wide`. */
+const MOST_PX = 1200;
 
 export interface SideBySide {
   /** True when the workspace is wide enough to offer side-by-side thoughts. */
@@ -12,6 +14,8 @@ export interface SideBySide {
   /** Whether the side-by-side thoughts pane is currently shown. */
   active: boolean;
   toggle: () => void;
+  /** How wide the two parts are together. */
+  room: number;
 }
 
 function readPreference(): boolean {
@@ -26,11 +30,12 @@ function readPreference(): boolean {
 export function useSideBySide(): [(element: HTMLDivElement | null) => void, SideBySide] {
   const [element, measured] = useState<HTMLDivElement | null>(null);
   const [preferred, setPreferred] = useState(readPreference);
-  const [wide, setWide] = useState(true);
+  const [room, setRoom] = useState(MOST_PX);
+  const wide = room >= SPLIT_MIN_PX;
 
   useEffect(() => {
     if (!element) return;
-    const measure = () => setWide(element.clientWidth >= SPLIT_MIN_PX);
+    const measure = () => setRoom(Math.min(element.clientWidth, MOST_PX));
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
@@ -51,5 +56,5 @@ export function useSideBySide(): [(element: HTMLDivElement | null) => void, Side
 
   useOptionCommand("S", wide, toggle);
 
-  return [measured, { wide, preferred, active: wide && preferred, toggle }];
+  return [measured, { wide, preferred, active: wide && preferred, toggle, room }];
 }

@@ -1,0 +1,290 @@
+//! The floating control and dictation into any app. See docs/floating.md.
+
+use crate::{AppError, RecordingPhase};
+use serde::{Deserialize, Serialize};
+use std::fmt;
+use ts_rs::TS;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum ModifierKey {
+    Option,
+    RightOption,
+    Control,
+    Command,
+    Shift,
+    Function,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+#[ts(export)]
+pub enum Shortcut {
+    /// Tapped or held alone. Needs Accessibility.
+    Modifier { key: ModifierKey },
+    /// `code` is the macOS virtual key code: the place of a key, not its
+    /// letter.
+    Keys {
+        modifiers: Vec<ModifierKey>,
+        code: u16,
+    },
+}
+
+/// Where the control rests on a screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum FloatPlace {
+    #[default]
+    Bottom,
+    Left,
+    Right,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct FloatingSettings {
+    pub show: bool,
+    /// Words appear while a person is still speaking.
+    pub live_words: bool,
+    pub place: FloatPlace,
+    pub dictate: Option<Shortcut>,
+    pub notetaker: Option<Shortcut>,
+    pub quick_notes: Option<Shortcut>,
+    /// Set by the app: Accessibility was allowed once, so an update took it
+    /// away.
+    pub accessibility_was_allowed: bool,
+    /// Set by the app: a person was told that a dictation is also in the
+    /// meeting.
+    pub meeting_hint_shown: bool,
+}
+
+impl Default for FloatingSettings {
+    fn default() -> Self {
+        let option = |code| {
+            Some(Shortcut::Keys {
+                modifiers: vec![ModifierKey::Option],
+                code,
+            })
+        };
+        Self {
+            show: true,
+            live_words: true,
+            place: FloatPlace::Bottom,
+            dictate: Some(Shortcut::Modifier {
+                key: ModifierKey::Option,
+            }),
+            notetaker: option(46),   // M
+            quick_notes: option(12), // Q
+            accessibility_was_allowed: false,
+            meeting_hint_shown: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum FloatAction {
+    Dictate,
+    Notetaker,
+    QuickNotes,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum ShortcutProblem {
+    NeedsAccessibility,
+    Taken,
+    Invalid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ShortcutInfo {
+    pub action: FloatAction,
+    /// As on this keyboard, such as "⌥M". Null when none works now.
+    pub label: Option<String>,
+    /// Why the chosen one does not work now.
+    pub problem: Option<ShortcutProblem>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum FloatForm {
+    Rest,
+    /// The three buttons.
+    Open,
+    /// Dictating.
+    Live,
+    Card,
+    /// A small round mark under the pointer.
+    Dragged,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FloatStatus {
+    pub form: FloatForm,
+    pub place: FloatPlace,
+    pub dictation: DictationStatus,
+    /// Seconds change only while the control is open.
+    pub recording: Option<FloatRecording>,
+    pub shortcuts: Vec<ShortcutInfo>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FloatRecording {
+    pub phase: RecordingPhase,
+    pub elapsed_s: u32,
+}
+
+/// Why the text was copied instead of typed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum NotTyped {
+    NoPermission,
+    UpdateTookPermission,
+    MovedAway,
+    PasswordField,
+    NoTextField,
+    Interrupted,
+    Locked,
+    AlsoInMeeting,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum DictationHelp {
+    AllowMicrophone,
+    ChooseModel,
+    AllowTyping,
+}
+
+#[derive(Clone, PartialEq, Serialize, TS)]
+#[serde(
+    tag = "phase",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[ts(export)]
+pub enum DictationStatus {
+    Idle,
+    /// The microphone is not heard yet.
+    Starting {
+        id: u32,
+    },
+    Listening {
+        id: u32,
+        /// Until the key is let go.
+        held: bool,
+        waiting_for_model: bool,
+    },
+    Finishing {
+        id: u32,
+    },
+    Done {
+        id: u32,
+        can_undo: bool,
+    },
+    Card {
+        id: u32,
+        text: String,
+        copied: bool,
+        why: Option<NotTyped>,
+    },
+    Failed {
+        id: u32,
+        error: AppError,
+        help: Option<DictationHelp>,
+    },
+}
+
+/// Never shows what was dictated.
+impl fmt::Debug for DictationStatus {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Idle => f.write_str("Idle"),
+            Self::Starting { id } => write!(f, "Starting({id})"),
+            Self::Listening { id, .. } => write!(f, "Listening({id})"),
+            Self::Finishing { id } => write!(f, "Finishing({id})"),
+            Self::Done { id, .. } => write!(f, "Done({id})"),
+            Self::Card { id, text, why, .. } => {
+                write!(f, "Card({id}, {} bytes, {why:?})", text.len())
+            }
+            Self::Failed { id, error, .. } => write!(f, "Failed({id}, {:?})", error.code),
+        }
+    }
+}
+
+/// The end of the text only: at most 400 characters together.
+#[derive(Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct DictationWords {
+    pub id: u32,
+    pub settled: String,
+    /// May still change.
+    pub partial: String,
+}
+
+impl fmt::Debug for DictationWords {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let bytes = self.settled.len() + self.partial.len();
+        write!(f, "DictationWords({}, {bytes} bytes)", self.id)
+    }
+}
+
+/// In CSS pixels of the control's own page.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct FloatPoint {
+    pub x: f64,
+    pub y: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct AccessibilityState {
+    pub allowed: bool,
+    pub was_allowed: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn debug_text_hides_what_was_dictated() {
+        let card = DictationStatus::Card {
+            id: 1,
+            text: "marker".into(),
+            copied: true,
+            why: None,
+        };
+        let words = DictationWords {
+            id: 1,
+            settled: "marker".into(),
+            partial: "marker".into(),
+        };
+        assert!(!format!("{card:?} {words:?}").contains("marker"));
+    }
+
+    #[test]
+    fn settings_from_before_get_the_defaults() {
+        let old: crate::Settings = serde_json::from_str(r#"{"autoTitle":false}"#).unwrap();
+        assert_eq!(old.floating, FloatingSettings::default());
+        assert!(!old.auto_title);
+    }
+}

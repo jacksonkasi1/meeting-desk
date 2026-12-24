@@ -55,7 +55,7 @@ A fake model recognises a tone as speech. Passing tests with fake models say not
 
 `tests/ui/check-bundle.mjs` runs at the end of `pnpm build`. It fails if sample data, a remote address or an inline script reaches the production files.
 
-**Screenshots** show the screens and states listed in `shots.mjs`, in four window sizes, light and dark. The script reports page errors, steps that failed and sideways scrolling. A person has to look at the pictures.
+**Screenshots** show the screens and states listed in `shots.mjs`, in five window sizes, light and dark. The script reports page errors and steps that failed. It fails if the window, the page or the Assistant can be scrolled by code or holds more than fits. A person has to look at the pictures.
 
 ```sh
 pnpm dev --mode mock
@@ -67,7 +67,7 @@ PLAYWRIGHT_CORE=<path to playwright-core> CHROMIUM=<browser executable> \
 
 ## End-to-end tests
 
-`tests/e2e/desk.py` starts a `dev-harness` build and operates its real window. It can click, type, call commands, take pictures, and end the app abruptly. `tests/e2e/run.py` uses it for one workflow with real models: live words, import, transcription, recording, pause, speakers, editing, search, quitting and a crash while recording, audio removal and a restart. `tests/e2e/first_day.py` does the same for a new user with one small speech model and no speaker model. `tests/e2e/while_recording.py` starts a recording, uses the rest of the app meanwhile and comes back. `tests/e2e/local_models.py` uses every model other apps downloaded, or those of one app. `tests/e2e/mixed_languages.py` transcribes a meeting that mixes languages, with the languages chosen and not; `MD_MODELS=<folder>` picks another speech model. `tests/e2e/two_models.py` checks that a quick model writes the live words while a large one writes the final transcript. `tests/e2e/version_history.py` transcribes a meeting with two models, checks what the history keeps and says, and starts the app without its keys. `tests/e2e/summaries.py` drops a folder of audio, then checks the summaries, titles, notes and a restart with a real summary model. `tests/e2e/assistant.py` asks the Assistant, applies and undoes changes, and drops pictures, files and links on the notes. `tests/e2e/thoughts.py` writes during a recording, stops and restarts; like `while_recording.py` it needs no models. `crates/inference/tests/fluidvoice.rs` times each of FluidVoice's models through the confined worker. `tests/e2e/screens.py` takes pictures of every screen in four sizes, light and dark, and reports content that is cut off or a page that ignores the theme. A person still has to look at the pictures. During the run it also looks for network connections, readable text on disk and transcript text in the log.
+`tests/e2e/desk.py` starts a `dev-harness` build and operates its real window. It can click, type, call commands, take pictures, and end the app abruptly. `tests/e2e/run.py` uses it for one workflow with real models: live words, import, transcription, recording, pause, speakers, editing, search, quitting and a crash while recording, audio removal and a restart. `tests/e2e/first_day.py` does the same for a new user with one small speech model and no speaker model. `tests/e2e/while_recording.py` starts a recording, uses the rest of the app meanwhile and comes back. `tests/e2e/local_models.py` uses every model other apps downloaded, or those of one app. `tests/e2e/mixed_languages.py` transcribes a meeting that mixes languages, with the languages chosen and not; `MD_MODELS=<folder>` picks another speech model. `tests/e2e/two_models.py` checks that a quick model writes the live words while a large one writes the final transcript. `tests/e2e/version_history.py` transcribes a meeting with two models, checks what the history keeps and says, and starts the app without its keys. `tests/e2e/summaries.py` drops a folder of audio, then checks the summaries, titles, notes and a restart with a real summary model. `tests/e2e/assistant.py` asks the Assistant, applies and undoes changes, and drops pictures, files and links on the notes. `tests/e2e/thoughts.py` writes during a recording, stops and restarts; like `while_recording.py` it needs no models. Neither do `tests/e2e/floating.py`, `small_windows.py` and `notetaker.py`, which operate the floating button, Quick Notes and the Notetaker. Their windows come to the front, so do not type meanwhile. `crates/inference/tests/fluidvoice.rs` times each of FluidVoice's models through the confined worker. `tests/e2e/screens.py` takes pictures of every screen in four sizes, light and dark, and reports content that is cut off or a page that ignores the theme. A person still has to look at the pictures. During the run it also looks for network connections, readable text on disk and transcript text in the log.
 
 ```sh
 python3 tests/fixtures/make.py <fixtures>      # board.wav, board.ref and others
@@ -156,6 +156,19 @@ These need a person and real equipment:
 ## Results
 
 23 December 2026, Mac mini M6, 24 GB, macOS 27.2. The long meetings, disk tests, audits and the quality table are from the day before.
+
+Version 0.4.0, 24 December 2026, the same Mac. No AI model was run, because it slows this Mac down for its user:
+
+| Check | Result |
+|---|---|
+| Interface tests | 564 passed. Types and lint clean |
+| Rust workspace | 729 passed, 25 ignored; most of those need real models |
+| `tests/e2e/floating.py`, the real app | 13 of 13 passed, twice. The words came from the test, not from a microphone |
+| `tests/e2e/small_windows.py`, Quick Notes in the real app | 9 of 9 passed, twice |
+| `tests/e2e/notetaker.py`, the real app | 6 of 6 passed |
+| `tests/e2e/while_recording.py` and `thoughts.py` | 7 of 7 and 7 of 7 passed |
+| Typing into other apps, ⌥ alone, Undo and Paste, dragging the button by hand | **Not tested.** They need the Accessibility permission of the person at the Mac |
+| Dictation with a real voice, and the Assistant's answers after its changes | **Not tested.** They need a real model |
 
 Version 0.3.0, 24 December 2026, the same Mac. Tests with real models were stopped early, because this Mac was needed for other work:
 

@@ -6,24 +6,23 @@ use crate::{Event, Events};
 use md_types::*;
 use std::sync::{Arc, Mutex};
 
+/// Where a listener writes its lines.
+pub trait Lines {
+    /// Replaces the line with the same id. An empty text removes it.
+    fn line(&self, line: LiveLine);
+
+    /// Everything said in these lines, and in parts of them, was the person at
+    /// the Mac.
+    fn yours(&self, _lines: &[u32]) {}
+}
+
 pub struct Page {
     pub text: Arc<Mutex<LiveTranscript>>,
     pub events: Events,
 }
 
-impl Page {
-    pub fn state(&self, state: LiveState, message: Option<String>) {
-        let mut text = lock(&self.text);
-        if text.state == state && text.message == message {
-            return;
-        }
-        text.state = state;
-        text.message = message;
-        self.send(&text, vec![]);
-    }
-
-    /// Replaces the line with the same id. An empty text removes it.
-    pub fn line(&self, line: LiveLine) {
+impl Lines for Page {
+    fn line(&self, line: LiveLine) {
         let mut text = lock(&self.text);
         if text.lines.contains(&line) {
             return;
@@ -35,13 +34,23 @@ impl Page {
         self.send(&text, vec![line]);
     }
 
-    /// Everything said in these lines, and in parts of them, was the person at
-    /// the Mac.
-    pub fn yours(&self, lines: &[u32]) {
+    fn yours(&self, lines: &[u32]) {
         let mut text = lock(&self.text);
         let own = text.lines.iter().filter(|l| lines.contains(&whole(l.id)));
         let found: Vec<_> = own.map(|l| (l.id, LiveSpeaker::You)).collect();
         self.name(&mut text, &found);
+    }
+}
+
+impl Page {
+    pub fn state(&self, state: LiveState, message: Option<String>) {
+        let mut text = lock(&self.text);
+        if text.state == state && text.message == message {
+            return;
+        }
+        text.state = state;
+        text.message = message;
+        self.send(&text, vec![]);
     }
 
     /// Divides a line whose parts, each from its start in ms, were said by

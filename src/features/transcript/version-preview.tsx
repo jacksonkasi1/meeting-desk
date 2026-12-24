@@ -6,7 +6,7 @@ import type { DiffPart } from "./diff";
 import { speakerColor, UNKNOWN_LABEL } from "./speakers";
 
 interface VersionPreviewProps {
-  version: TranscriptVersion;
+  version: Pick<TranscriptVersion, "speakers" | "segments">;
   /** Null shows the version as it is. */
   compared: ComparedPassage[] | null;
   otherIs: "before" | "after";

@@ -18,7 +18,7 @@ Marks: `bold`, `italic`, `underline`, `strike`, `code`, `link` (`href`, only `ht
 
 A **block** in the sense of `NotesSpot` is a text block: `paragraph`, `heading` or `codeBlock`, counted from 0 in document order at any depth.
 
-Limits: 200,000 characters, 5,000 nodes, 32 levels, 50 pictures of 10 MB and 20 files of 25 MB per meeting.
+Limits: 200,000 characters, 5,000 nodes, 32 levels, 50 pictures of 10 MB and 20 files of 25 MB per meeting. The same holds for each [quick note](floating.md#10-storage), which has tables of its own (`crates/store/src/notes/place.rs`).
 
 Files that can be attached: PDF, Word (`docx`), PowerPoint (`pptx`), Excel (`xlsx`), `rtf`, `txt`, `md`, `csv`. The Assistant can read those that text can be taken from.
 

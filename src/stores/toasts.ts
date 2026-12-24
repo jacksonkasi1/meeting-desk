@@ -46,6 +46,10 @@ export const notifyHint = (message: string) => push({ tone: "hint", message, act
 export const notifyError = (error: AppError) =>
   push({ tone: "error", message: error.message, action: error.action });
 
+/** Trouble that one press can lead out of. */
+export const notifyFixable = (error: AppError, button: ToastButton) =>
+  push({ tone: "error", message: error.message, action: error.action, button });
+
 /** Runs an action and reports a failure. Resolves to undefined when it fails. */
 export async function attempt<T>(action: () => Promise<T>): Promise<T | undefined> {
   try {

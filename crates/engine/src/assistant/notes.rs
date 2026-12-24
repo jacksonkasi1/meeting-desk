@@ -153,7 +153,8 @@ fn changed(mind: &mut Mind, q: &Question, text: &str) -> Result<Option<String>> 
         r.text
     );
     let written = mind.write(&instructions, material, LONGEST, &mut |_, _| {})?;
-    Ok(clean(&written))
+    // A part of it must never replace all of it.
+    Ok(clean(&written.text).filter(|_| !written.stopped))
 }
 
 const WRITE: &str = "\
@@ -229,7 +230,7 @@ fn new_text(mind: &mut Mind, q: &Question, entry: &LibraryEntry) -> Result<Optio
     }
     let material = format!("<sources>\n{}\n</sources>\n{ending}", sources.text);
     let written = mind.write(&instructions, material, LONGEST, &mut |_, _| {})?;
-    Ok(clean(&without_repeats(&without_numbers(&written))))
+    Ok(clean(&without_repeats(&without_numbers(&written.text))))
 }
 
 /// "Add to my notes: call the bank" needs no model.

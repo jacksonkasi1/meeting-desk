@@ -1,8 +1,9 @@
 import type { Box } from "@/stores/imports";
+import type { TextKey } from "@/stores/texts";
 
 /** The notes on the screen, for what is dragged over them. */
 export interface NotesSurface {
-  meetingId: string;
+  textKey: TextKey;
   /** The part of the page that scrolls them. */
   area: HTMLElement;
   /** Where something dropped here is put, and the line that shows it. */

@@ -47,13 +47,25 @@ function AssistantPane({ full }: { full: boolean }) {
       )}
     >
       {!full && <ResizeHandle label="Width of the Assistant" {...handle} />}
-      {full && column && (
-        <ConversationList className="w-conversations shrink-0 border-r border-line" />
-      )}
-      <div className="flex min-w-0 flex-1 flex-col">
+      {full && column && <SideConversations />}
+      <div className="flex min-w-0 flex-1 flex-col overflow-clip rounded-panel">
         <AssistantHeader full={full} />
         {!full && history ? <ConversationList className="min-h-0 flex-1" /> : <Chat full={full} />}
       </div>
     </section>
   );
 }
+
+/** The earlier conversations beside the one that is open. */
+function SideConversations() {
+  const { width, handle } = useResizable({ key: "conversations-width", ...CONVERSATIONS, side: "right" });
+  return (
+    <div style={{ width }} className="relative flex shrink-0 border-r border-line">
+      <ConversationList className="min-w-0 flex-1" />
+      <ResizeHandle label="Width of the conversations" {...handle} />
+    </div>
+  );
+}
+
+/** At most this wide, the conversation keeps its room in the smallest window. */
+const CONVERSATIONS = { initial: 240, min: 200, max: 360 };

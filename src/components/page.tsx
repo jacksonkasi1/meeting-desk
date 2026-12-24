@@ -6,6 +6,8 @@ import { cn } from "@/lib/cn";
  * screen is a `@container`: beside the Assistant it can be narrow.
  */
 export const COLUMN = "mx-auto w-full max-w-page px-5 @xl:px-8";
+/** The narrower one of a meeting, where lines of text must not get too long. */
+export const READING = "mx-auto w-full max-w-reading px-5 @xl:px-8";
 
 interface PageProps {
   title: string;
@@ -16,11 +18,13 @@ interface PageProps {
   header?: ReactNode;
   /** The part that scrolls. */
   bodyRef?: Ref<HTMLDivElement>;
+  /** Stays below what scrolls. */
+  footer?: ReactNode;
   children: ReactNode;
 }
 
 /** A scrolling screen under a fixed title row (and optional fixed header controls). */
-export function Page({ title, back, actions, header, bodyRef, children }: PageProps) {
+export function Page({ title, back, actions, header, bodyRef, footer, children }: PageProps) {
   return (
     <div className="@container flex h-full flex-col">
       <header className="gutter shrink-0 overflow-hidden">
@@ -43,6 +47,7 @@ export function Page({ title, back, actions, header, bodyRef, children }: PagePr
         {/* The space above keeps a focus ring at the top from being cut off. */}
         <div className={cn(COLUMN, header ? "pt-4" : "pt-1", "pb-10")}>{children}</div>
       </div>
+      {footer}
     </div>
   );
 }

@@ -179,3 +179,29 @@ pub fn paragraph(text: &str) -> Value {
 pub fn document(content: &[Value]) -> Value {
     json!({ "type": "doc", "content": content })
 }
+
+/// The start of a PNG, followed by bytes that tell pictures apart.
+pub fn png(width: u32, height: u32, rest: &[u8]) -> Vec<u8> {
+    let mut data = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+    data.extend(width.to_be_bytes());
+    data.extend(height.to_be_bytes());
+    data.extend(rest);
+    data
+}
+
+pub fn node(file: &NoteFile) -> Value {
+    match file {
+        NoteFile::Picture { id, width, height } => json!({
+            "type": "picture", "attrs": { "id": id, "width": width, "height": height },
+        }),
+        NoteFile::Document { id, name, bytes } => json!({
+            "type": "file", "attrs": { "id": id, "name": name, "bytes": bytes },
+        }),
+    }
+}
+
+pub fn id_of(file: &NoteFile) -> &str {
+    match file {
+        NoteFile::Picture { id, .. } | NoteFile::Document { id, .. } => id,
+    }
+}

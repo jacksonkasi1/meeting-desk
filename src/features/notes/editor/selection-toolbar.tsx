@@ -35,9 +35,10 @@ export function SelectionToolbar({ editor, textKey, onLink }: SelectionToolbarPr
   });
   const key = `${from}-${to}`;
   if (!shown || selecting || closed === key) return null;
-  const ask = () => {
+  const { meetingId } = textOf(textKey);
+  const ask = (about: string) => {
     const text = selectedWords(editor.state);
-    if (text) askAbout({ text, segmentIds: [] }, textOf(textKey).meetingId);
+    if (text) askAbout({ text, segmentIds: [] }, about);
   };
   return (
     <Floating
@@ -67,10 +68,20 @@ export function SelectionToolbar({ editor, textKey, onLink }: SelectionToolbarPr
       <IconButton label="Link" shortcut="⌘K" aria-pressed={linked} onClick={onLink} className={PRESSED}>
         <LinkIcon />
       </IconButton>
-      <Divider />
-      <Button size="sm" variant="ghost" onClick={ask} className="gap-1.5 px-2 text-accent-text hover:text-accent-text">
-        <Sparkles /> Ask AI
-      </Button>
+      {/* The Assistant knows meetings, and not yet a note of its own. */}
+      {meetingId !== null && (
+        <>
+          <Divider />
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => ask(meetingId)}
+            className="gap-1.5 px-2 text-accent-text hover:text-accent-text"
+          >
+            <Sparkles /> Ask AI
+          </Button>
+        </>
+      )}
     </Floating>
   );
 }

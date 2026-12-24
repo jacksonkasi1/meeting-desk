@@ -1,0 +1,232 @@
+/* Layout, sizes, timing and waveform adapted from Handy's recording overlay
+   (src/overlay/RecordingOverlay.css), MIT License, Copyright (c) 2025 CJ Pais.
+   The colours are ours; see THIRD_PARTY_NOTICES.md. */
+.dictation-bar {
+  --morph: 460ms cubic-bezier(0.22, 1, 0.36, 1);
+
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  overflow: hidden;
+  width: var(--spacing-dictation);
+  max-width: 100%;
+  border: 1px solid var(--float-line);
+  border-radius: 24px;
+  background: var(--float);
+  color: var(--float-ink);
+  transform-origin: bottom center;
+  animation: dictation-pop var(--morph);
+  transition:
+    width var(--morph),
+    border-radius var(--morph);
+
+  &[data-size="working"] {
+    width: var(--spacing-dictation-working);
+  }
+
+  &[data-size="open"] {
+    width: var(--spacing-dictation-open);
+    border-radius: 16px;
+  }
+
+  /* The floating control finds out itself what is pointed at. */
+  &:not([data-point]) button:hover {
+    background: var(--float-press);
+    color: var(--float-ink);
+  }
+}
+
+@keyframes dictation-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+
+/* The words open upwards: the row of a grid can grow to a height it finds out itself. */
+.dictation-words {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 440ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 260ms ease;
+
+  [data-size="open"] > & {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+
+  > div {
+    overflow: hidden;
+    min-height: 0;
+  }
+}
+
+.dictation-scroll {
+  display: flex;
+  flex-direction: column;
+  max-height: var(--spacing-dictation-words);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 14px 0;
+  font-size: var(--text-reading);
+  line-height: 1.35;
+  overflow-wrap: break-word;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  > p {
+    margin-top: auto;
+  }
+}
+
+.dictation-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.02em;
+  margin-left: 1px;
+  translate: 0 3px;
+  border-radius: 2px;
+  background: var(--float-accent);
+  animation: dictation-blink 1.05s steps(1) infinite;
+}
+
+@keyframes dictation-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* Equal sides keep the middle in the middle, until the right one needs more. */
+.dictation-row {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(22px, 1fr) auto minmax(max-content, 1fr);
+  align-items: center;
+  height: var(--spacing-dictation-row);
+  padding: 0 10px;
+}
+
+.dictation-dot {
+  width: 7px;
+  height: 7px;
+  margin-left: 5px;
+  border-radius: 50%;
+  background: var(--float-muted);
+  opacity: 0.45;
+  transition:
+    background-color 180ms ease,
+    opacity 180ms ease;
+
+  &[data-ready] {
+    background: var(--float-accent);
+    opacity: 1;
+    animation: dictation-pulse 1.9s infinite;
+  }
+}
+
+@keyframes dictation-pulse {
+  0% {
+    box-shadow: 0 0 0 0 var(--float-accent-soft);
+  }
+  70% {
+    box-shadow: 0 0 0 7px transparent;
+  }
+}
+
+.dictation-wave {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  padding-right: 8px;
+
+  > i {
+    width: 4px;
+    min-height: 3px;
+    border-radius: 2px;
+    background: var(--float-accent);
+    transition:
+      height 80ms linear,
+      background-color 180ms ease,
+      opacity 180ms ease;
+  }
+
+  /* Until there is sound a quiet wave says that the press was seen. */
+  &:not([data-ready]) > i {
+    height: 6px;
+    background: var(--float-muted);
+    opacity: 0.35;
+    animation: dictation-arming 900ms ease-in-out infinite;
+
+    &:is(:nth-child(2), :nth-child(8)) {
+      animation-delay: 75ms;
+    }
+
+    &:is(:nth-child(3), :nth-child(7)) {
+      animation-delay: 150ms;
+    }
+
+    &:is(:nth-child(4), :nth-child(6)) {
+      animation-delay: 225ms;
+    }
+
+    &:nth-child(5) {
+      animation-delay: 300ms;
+    }
+  }
+}
+
+@keyframes dictation-arming {
+  0%,
+  100% {
+    transform: scaleY(0.55);
+    opacity: 0.25;
+  }
+  50% {
+    transform: scaleY(1.5);
+    opacity: 0.7;
+  }
+}
+
+.dictation-spinner {
+  width: 13px;
+  height: 13px;
+  margin-left: 2px;
+  border: 2px solid var(--float-raised);
+  border-top-color: var(--float-accent);
+  border-radius: 50%;
+  animation: dictation-spin 0.7s linear infinite;
+}
+
+@keyframes dictation-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.dictation-still {
+  display: none;
+}
+
+/* A steady dot and a word instead of the level. */
+@media (prefers-reduced-motion: reduce) {
+  .dictation-wave {
+    display: none;
+  }
+
+  .dictation-still {
+    display: block;
+    padding-right: 8px;
+  }
+
+  .dictation-caret {
+    animation: none;
+  }
+}

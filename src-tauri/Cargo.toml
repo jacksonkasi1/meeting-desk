@@ -10,7 +10,7 @@ default-run = "meeting-desk"
 [features]
 # Keeps test data and keys in MEETING_DESK_DATA_DIR instead of the user's
 # library and Keychain. Refused in release builds.
-dev-harness = ["dep:block2", "dep:objc2-app-kit", "dep:objc2-web-kit"]
+dev-harness = ["dep:objc2-web-kit"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -27,17 +27,17 @@ serde.workspace = true
 serde_json.workspace = true
 zeroize.workspace = true
 env_logger = { version = "0.11", default-features = false }
-tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] }
 tauri-plugin-autostart = "2"
 tauri-plugin-dialog = "2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSData", "NSDictionary", "NSError", "NSProcessInfo", "NSString"] }
+objc2-foundation = { version = "0.3", features = ["NSData", "NSDictionary", "NSDistributedNotificationCenter", "NSError", "NSGeometry", "NSNotification", "NSOperation", "NSProcessInfo", "NSString", "NSValue", "block2"] }
+block2 = "0.6"
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSBitmapImageRep", "NSBox", "NSButton", "NSColor", "NSControl", "NSEvent", "NSGraphics", "NSImage", "NSImageRep", "NSPanel", "NSPasteboard", "NSResponder", "NSRunningApplication", "NSScreen", "NSTrackingArea", "NSView", "NSWindow", "NSWorkspace", "block2", "libc"] }
 # Screenshots in end-to-end tests only.
-block2 = { version = "0.6", optional = true }
-objc2-app-kit = { version = "0.3", optional = true, features = ["NSBitmapImageRep", "NSImage", "NSImageRep"] }
 objc2-web-kit = { version = "0.3", optional = true, features = ["WKWebView", "WKSnapshotConfiguration", "block2", "objc2-app-kit"] }
 
 [dev-dependencies]

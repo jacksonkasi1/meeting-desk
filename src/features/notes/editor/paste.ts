@@ -2,8 +2,8 @@ import { Fragment, Slice } from "@tiptap/pm/model";
 import type { EditorView } from "@tiptap/pm/view";
 import { onlyAddress } from "@/lib/links";
 import { pastedPicture, pictureProblem, readPicture } from "@/lib/picture-file";
-import { api } from "@/services/api";
-import type { TextKey } from "@/stores/texts";
+import { placeOf } from "@/services/notes-place";
+import { takesFiles, type TextKey } from "@/stores/texts";
 import { notifyError, notifyHint } from "@/stores/toasts";
 import { attachHere } from "./attach";
 import { fromMarkdown, looksLikeMarkdown } from "./markdown";
@@ -18,13 +18,13 @@ async function sizeOf(file: File): Promise<{ width: number; height: number } | u
   }
 }
 
-async function addPicture(meetingId: string, file: File): Promise<void> {
+async function addPicture(key: TextKey, file: File): Promise<void> {
   const problem = pictureProblem(file);
   if (problem) return notifyError(problem);
-  await attachHere(meetingId, {
+  await attachHere(key, {
     label: "Adding picture…",
     size: sizeOf(file),
-    add: async () => api.addNotePicture(meetingId, await readPicture(file)),
+    add: async () => placeOf(key).addPicture(await readPicture(file)),
   });
 }
 
@@ -57,7 +57,7 @@ export function onPaste(key: TextKey, view: EditorView, event: ClipboardEvent): 
     notifyError({
       code: "invalid_input",
       message: "Files can't be pasted here.",
-      action: "Drag them from the Finder onto My thoughts.",
+      action: `Drag them from the Finder onto ${takesFiles(key) ? "the page" : "My thoughts"}.`,
     });
     return true;
   }

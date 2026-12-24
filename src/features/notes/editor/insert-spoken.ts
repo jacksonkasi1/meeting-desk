@@ -1,0 +1,43 @@
+import type { Editor } from "@tiptap/react";
+import { closeHistory } from "@tiptap/pm/history";
+import type { Node } from "@tiptap/pm/model";
+import { Selection, TextSelection, type Transaction } from "@tiptap/pm/state";
+import { spaced } from "@/features/dictation/spacing";
+import type { TextKey } from "@/stores/texts";
+import { cursorOf, rememberPlaces } from "./places";
+
+/** Where a person writes: the cursor, or the end if there never was one. */
+function placeOf(key: TextKey, { isFocused, state }: Editor): { from: number; to: number } {
+  const { doc, selection } = state;
+  const at = isFocused ? selection.head : cursorOf(key);
+  if (at === null) {
+    const { from } = Selection.atEnd(doc);
+    return { from, to: from };
+  }
+  // Selected words are replaced, as by typing.
+  if (selection instanceof TextSelection && selection.head === at) return { from: selection.from, to: selection.to };
+  // Beside a picture there is no line to write on, but there is one below it.
+  const { from } = Selection.near(doc.resolve(Math.min(at, doc.content.size)));
+  return { from, to: from };
+}
+
+const inLine = (doc: Node, from: number, to: number): string => doc.textBetween(from, to, " ", " ");
+
+function put(tr: Transaction, text: string, { from, to }: { from: number; to: number }): boolean {
+  const [$from, $to] = [tr.doc.resolve(from), tr.doc.resolve(to)];
+  const words = spaced(inLine(tr.doc, $from.start(), from), text, inLine(tr.doc, to, $to.end()));
+  if (words) tr.insertText(words, from, to);
+  return Boolean(words);
+}
+
+/** Puts dictated words where a person writes. ⌘Z takes them back as a whole. */
+export function insertSpoken(key: TextKey, editor: Editor, text: string): void {
+  const { tr } = editor.state;
+  const place = placeOf(key, editor);
+  if (!put(tr, text, place)) return;
+  tr.setSelection(TextSelection.create(tr.doc, tr.mapping.map(place.to)));
+  editor.view.dispatch(closeHistory(tr.scrollIntoView()));
+  // What is typed next is a step of its own.
+  editor.view.dispatch(closeHistory(editor.state.tr));
+  rememberPlaces(key, editor.state.selection);
+}

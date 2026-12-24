@@ -1,13 +1,18 @@
 import { create } from "zustand";
-import { type NoteNode, toBlocks, toDoc } from "@/lib/note-blocks";
+import { type NoteNode, notesText, toBlocks, toDoc } from "@/lib/note-blocks";
 import { toAppError } from "@/services/api";
+import { copyText } from "@/services/clipboard";
+import { claimText, holdsText, releaseText, watchClaims } from "@/stores/claims";
 import { sourceOf } from "@/stores/text-sources";
+import { isShared } from "@/stores/texts";
+import { notify } from "@/stores/toasts";
 import type { AppError } from "@/types";
 
 /**
- * Texts that are open or not saved yet, by their key: My thoughts and
- * summaries (`stores/texts.ts`). This is the only place that saves them, so
- * what is here is always newer than what is saved.
+ * Texts that are open or not saved yet, by their key: My thoughts, summaries
+ * and quick notes (`stores/texts.ts`). This is the only place that saves them,
+ * so what is here is always newer than what is saved, as long as no other
+ * window writes them.
  */
 export interface NotesDraft {
   blocks: NoteNode[];
@@ -19,6 +24,8 @@ export interface NotesDraft {
   loads: number;
   /** Why the last save failed. It is tried again. */
   problem: AppError | null;
+  /** False once another window writes it. A click takes it back. */
+  writable: boolean;
 }
 
 export const useNotesStore = create<{ drafts: Record<string, NotesDraft> }>(() => ({ drafts: {} }));
@@ -32,6 +39,8 @@ interface Work {
   /** Who needs the notes in memory: an editor, or a change being made. */
   holders: number;
   failures: number;
+  /** What is saved, as far as this window knows. */
+  known?: string;
   timer?: ReturnType<typeof setTimeout>;
   /** Saves, one at a time, so that none overtakes another. */
   last: Promise<void>;
@@ -55,11 +64,22 @@ function change(key: string, next: Partial<NotesDraft>): void {
   if (draft) put(key, { ...draft, ...next });
 }
 
+const mayWrite = (key: string) => !isShared(key) || holdsText(key);
+
+/** Rust and this window put the attributes of a node in another order. */
+const printOf = (doc: unknown): string =>
+  JSON.stringify(doc ?? null, (_, value: unknown) =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : value,
+  );
+
 /** Forgets notes that are closed and saved, so they do not stay in memory. */
 function tidy(key: string): void {
   const draft = draftOf(key);
   if (workOf(key).holders > 0 || (draft && draft.edits !== draft.saved)) return;
   works.delete(key);
+  void releaseText(key);
   useNotesStore.setState(({ drafts }) => ({
     drafts: Object.fromEntries(Object.entries(drafts).filter(([id]) => id !== key)),
   }));
@@ -73,12 +93,14 @@ function saveLater(key: string, delay: number): void {
 
 async function save(key: string): Promise<void> {
   const draft = draftOf(key);
-  if (!draft || draft.edits === draft.saved) return;
+  if (!draft || draft.edits === draft.saved || !mayWrite(key)) return;
   const work = workOf(key);
+  const doc = toDoc(draft.blocks);
   change(key, { saving: true });
   try {
-    await sourceOf(key).save(toDoc(draft.blocks));
+    await sourceOf(key).save(doc);
     work.failures = 0;
+    work.known = printOf(doc);
     // More may have been written meanwhile. That is still to be saved.
     change(key, { saving: false, saved: draft.edits, problem: null });
   } catch (cause) {
@@ -99,6 +121,12 @@ export function saveNotes(key: string): Promise<void> {
   return work.last;
 }
 
+/** Whether nothing would be lost by closing it. */
+export function isSaved(key: string): boolean {
+  const draft = draftOf(key);
+  return !draft || draft.edits === draft.saved;
+}
+
 /** Once a save that is under way has ended. */
 export const whenSaved = (key: string): Promise<void> => workOf(key).last;
 
@@ -113,12 +141,89 @@ export function editNotes(key: string, blocks: NoteNode[]): void {
   saveLater(key, SAVE_AFTER_MS);
 }
 
-/** Notes that are not saved yet are shown as they were left. */
-export async function openNotes(key: string): Promise<void> {
-  if (draftOf(key)) return;
-  const doc = await sourceOf(key).load();
-  if (draftOf(key) || workOf(key).holders === 0) return;
-  put(key, { blocks: toBlocks(doc), edits: 0, saved: 0, saving: false, loads: 0, problem: null });
+const opening = new Map<string, Promise<void>>();
+/** Being saved for another window. Only after that can they come back. */
+const leaving = new Map<string, Promise<void>>();
+
+/** Shows what another window has written meanwhile, unless it is the same. */
+function takeOver(key: string, draft: NotesDraft, doc: unknown): void {
+  const unsaved = draft.edits !== draft.saved;
+  if (unsaved && printOf(doc) === workOf(key).known) {
+    change(key, { writable: mayWrite(key) });
+    return saveLater(key, 0);
+  }
+  const { blocks } = draft;
+  replaceDraft(key, toBlocks(doc));
+  change(key, { writable: mayWrite(key) });
+  if (!unsaved) return;
+  notify("This was changed in another window. Your last words were not added.", {
+    label: "Copy Them",
+    run: () => void copyText(notesText(blocks)),
+  });
+}
+
+async function open(key: string): Promise<void> {
+  await leaving.get(key);
+  if (isShared(key)) await claimText(key);
+  try {
+    const doc = await sourceOf(key).load();
+    const draft = draftOf(key);
+    if (draft?.writable) return;
+    if (draft) takeOver(key, draft, doc);
+    else if (workOf(key).holders > 0) {
+      const blocks = toBlocks(doc);
+      put(key, { blocks, edits: 0, saved: 0, saving: false, loads: 0, problem: null, writable: mayWrite(key) });
+    }
+    if (draftOf(key)) workOf(key).known = printOf(doc);
+  } finally {
+    if (!draftOf(key)?.writable) void releaseText(key);
+  }
+}
+
+/** Loads a text to write in it. One that is not saved yet is shown as it was left. */
+export function openNotes(key: string): Promise<void> {
+  if (draftOf(key)?.writable) return Promise.resolve();
+  const under = opening.get(key) ?? open(key).finally(() => opening.delete(key));
+  opening.set(key, under);
+  return under;
+}
+
+/** Saves a text and lets another window write it. Here it can still be read. */
+function handOver(key: string): Promise<void> {
+  change(key, { writable: false });
+  const under = saveNotes(key)
+    .then(() => releaseText(key))
+    .finally(() => leaving.delete(key));
+  leaving.set(key, under);
+  return under;
+}
+
+/** While the window is hidden, nothing in it is written. */
+let away = false;
+
+/** Before the window is hidden. */
+export async function leaveNotes(): Promise<void> {
+  away = true;
+  await Promise.all(Object.keys(useNotesStore.getState().drafts).map(handOver));
+}
+
+/** Once the window is shown again: what is open can be written at once. */
+export async function returnToNotes(): Promise<void> {
+  away = false;
+  const open = Object.keys(useNotesStore.getState().drafts).filter((key) => workOf(key).holders > 0);
+  await Promise.all(open.map((key) => openNotes(key).catch(() => undefined)));
+}
+
+/** Shares texts with the other windows. Once in each. */
+export function followClaims(): () => void {
+  return watchClaims(
+    (key) => void handOver(key),
+    (key) => {
+      const draft = draftOf(key);
+      if (away || !draft || draft.writable || workOf(key).holders === 0) return;
+      void openNotes(key).catch(() => undefined);
+    },
+  );
 }
 
 /** Keeps the notes in memory. Returns a function for when they are not needed any more. */

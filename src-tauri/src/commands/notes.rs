@@ -1,7 +1,7 @@
 use super::blocking;
 use crate::{drops, links::WebLink, platform, state::App};
 use base64::{prelude::BASE64_STANDARD, Engine as _};
-use md_store::{MAX_NOTE_FILE_BYTES, MAX_PICTURE_BYTES};
+use md_store::{NotePicture, SavedNoteFile, MAX_NOTE_FILE_BYTES, MAX_PICTURE_BYTES};
 use md_types::*;
 use serde_json::Value;
 use std::fs::File;
@@ -34,7 +34,7 @@ pub async fn pick_note_files(app: AppHandle) -> Result<Vec<String>> {
         let files = app
             .dialog()
             .file()
-            .set_title("Add to My thoughts")
+            .set_title("Add files")
             .add_filter("Pictures and documents", &kinds)
             .blocking_pick_files()
             .unwrap_or_default();
@@ -48,15 +48,9 @@ pub async fn pick_note_files(app: AppHandle) -> Result<Vec<String>> {
 #[tauri::command]
 pub async fn add_note_file(app: AppHandle, meeting_id: String, path: String) -> Result<NoteFile> {
     blocking(move || {
-        let state = app.state::<App>();
-        let path = Path::new(&path);
-        // The end-to-end test cannot use the system's open panel.
-        if !cfg!(feature = "dev-harness") && !state.picked().allows(path) {
-            return Err(refused("Choose the file with Add Files."));
-        }
-        let name = path.file_name().unwrap_or_default().to_string_lossy();
-        let data = read(path)?;
-        state.engine.store.add_note_file(&meeting_id, &name, data)
+        let (name, data) = chosen_file(&app, Path::new(&path))?;
+        let store = &app.state::<App>().engine.store;
+        store.add_note_file(&meeting_id, &name, data)
     })
     .await
 }
@@ -66,23 +60,8 @@ pub async fn add_note_file(app: AppHandle, meeting_id: String, path: String) -> 
 pub async fn save_note_file(app: AppHandle, meeting_id: String, id: String) -> Result<()> {
     blocking(move || {
         let store = &app.state::<App>().engine.store;
-        let chosen = app
-            .dialog()
-            .file()
-            .set_title("Save a copy")
-            .set_file_name(store.note_file_name(&meeting_id, &id)?)
-            .blocking_save_file();
-        let Some(path) = chosen.and_then(|f| f.into_path().ok()) else {
-            return Ok(());
-        };
-        let file = store.note_file(&meeting_id, &id)?;
-        std::fs::write(path, file.data).map_err(|_| {
-            AppError::new(
-                ErrorCode::StorageUnavailable,
-                "The copy could not be saved there.",
-            )
-            .with_action("Choose another folder, or free some space.")
-        })
+        let name = store.note_file_name(&meeting_id, &id)?;
+        save_copy(&app, &name, || store.note_file(&meeting_id, &id))
     })
     .await
 }
@@ -105,10 +84,7 @@ pub async fn add_note_picture(
 pub async fn note_picture(app: AppHandle, meeting_id: String, id: String) -> Result<String> {
     blocking(move || {
         let store = &app.state::<App>().engine.store;
-        let picture = store.note_picture(&meeting_id, &id)?;
-        let mut url = format!("data:{};base64,", picture.media_type);
-        BASE64_STANDARD.encode_string(&picture.data, &mut url);
-        Ok(url)
+        Ok(address(&store.note_picture(&meeting_id, &id)?))
     })
     .await
 }
@@ -117,6 +93,47 @@ pub async fn note_picture(app: AppHandle, meeting_id: String, id: String) -> Res
 #[tauri::command]
 pub async fn open_link(url: String) -> Result<()> {
     blocking(move || platform::open_in_browser(&WebLink::in_notes(&url)?)).await
+}
+
+/// Name and content of a file that a person dropped or chose, and of no other.
+pub(super) fn chosen_file(app: &AppHandle, path: &Path) -> Result<(String, Vec<u8>)> {
+    // The end-to-end test cannot use the system's open panel.
+    if !cfg!(feature = "dev-harness") && !app.state::<App>().picked().allows(path) {
+        return Err(refused("Choose the file with Add Files."));
+    }
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    Ok((name.into_owned(), read(path)?))
+}
+
+/// Asks where, and only then reads the file and writes it there.
+pub(super) fn save_copy(
+    app: &AppHandle,
+    name: &str,
+    file: impl FnOnce() -> Result<SavedNoteFile>,
+) -> Result<()> {
+    let chosen = app
+        .dialog()
+        .file()
+        .set_title("Save a copy")
+        .set_file_name(name)
+        .blocking_save_file();
+    let Some(path) = chosen.and_then(|f| f.into_path().ok()) else {
+        return Ok(());
+    };
+    std::fs::write(path, file()?.data).map_err(|_| {
+        AppError::new(
+            ErrorCode::StorageUnavailable,
+            "The copy could not be saved there.",
+        )
+        .with_action("Choose another folder, or free some space.")
+    })
+}
+
+/// A picture as an address the page can show.
+pub(super) fn address(picture: &NotePicture) -> String {
+    let mut url = format!("data:{};base64,", picture.media_type);
+    BASE64_STANDARD.encode_string(&picture.data, &mut url);
+    url
 }
 
 /// Never more than a file in the notes may have.
@@ -146,7 +163,7 @@ fn read(path: &Path) -> Result<Vec<u8>> {
     Ok(data)
 }
 
-fn decode(data: &str) -> Result<Vec<u8>> {
+pub(super) fn decode(data: &str) -> Result<Vec<u8>> {
     // Four characters stand for three bytes.
     if data.len() > MAX_PICTURE_BYTES.div_ceil(3) * 4 {
         return Err(refused(

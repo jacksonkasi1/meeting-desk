@@ -1,10 +1,12 @@
 //! What every step of an answer needs: the model, the store and a way to stop.
 
-use super::LiveWords;
+use super::{repeats, LiveWords};
 use crate::text::SPARE_TOKENS;
 use md_store::Store;
 use md_types::*;
 use serde::de::DeserializeOwned;
+use std::sync::mpsc::RecvTimeoutError;
+use std::time::Duration;
 
 /// Tells whoever waits how far it is.
 pub(crate) enum Step<'a> {
@@ -14,6 +16,14 @@ pub(crate) enum Step<'a> {
     Writing,
     /// All of the answer so far, with the sources its numbers name.
     SoFar(&'a str, &'a [AssistantSource]),
+}
+
+/// What a model wrote.
+pub struct Written {
+    pub text: String,
+    /// It began to say the same again and again. `text` is what came before,
+    /// which can be nothing.
+    pub stopped: bool,
 }
 
 /// Gets the text so far and a way to tell it.
@@ -31,6 +41,9 @@ pub(crate) struct Mind<'a> {
 const LARGE: u64 = 6_000_000_000;
 /// Tokens such a model writes in one answer during a recording.
 const BRIEF: u32 = 600;
+
+/// How soon a cancelled answer is noticed.
+const NOTICE: Duration = Duration::from_millis(50);
 
 impl Mind<'_> {
     /// Whether the live words of a recording would wait for this model.
@@ -107,7 +120,7 @@ impl Mind<'_> {
         material: String,
         max_tokens: u32,
         so_far: SoFar,
-    ) -> Result<String> {
+    ) -> Result<Written> {
         let max_tokens = match self.has_to_be_brief() {
             true => max_tokens.min(BRIEF),
             false => max_tokens,
@@ -121,18 +134,49 @@ impl Mind<'_> {
         self.fits(&prompt)?;
         (self.tell)(Step::Writing);
         let mut last = String::new();
+        let mut stopped = false;
         let tell = &mut *self.tell;
+        let enough = CancelToken::default();
         let mut keep = |text: &str| {
-            text.clone_into(&mut last);
-            so_far(text, tell);
+            if stopped {
+                return;
+            }
+            let good = repeats::before(text, false);
+            if good.is_some() {
+                stopped = true;
+                enough.cancel();
+            }
+            good.unwrap_or(text).clone_into(&mut last);
+            so_far(&last, tell);
         };
-        match self.model.generate_live(&prompt, &mut keep, self.cancel) {
+        let model = &mut *self.model;
+        let result = stoppable(self.cancel, &enough, || {
+            model.generate_live(&prompt, &mut keep, &enough)
+        });
+        self.cancel.check()?;
+        if stopped {
+            return Ok(Written {
+                text: last,
+                stopped,
+            });
+        }
+        let text = match result {
             // It had more to say than it may. What there is still helps.
             Err(e) if e.code == ErrorCode::Internal && !last.is_empty() => {
-                Ok(complete_part(&last).into())
+                complete_part(&last).to_owned()
             }
-            other => other,
-        }
+            other => other?,
+        };
+        Ok(match repeats::before(&text, true) {
+            Some(good) => Written {
+                text: good.into(),
+                stopped: true,
+            },
+            None => Written {
+                text,
+                stopped: false,
+            },
+        })
     }
 
     fn fits(&mut self, prompt: &Prompt) -> Result<()> {
@@ -145,6 +189,27 @@ impl Mind<'_> {
         }
         Ok(())
     }
+}
+
+/// Runs `work`, which `enough` ends early. A person who cancels does too.
+fn stoppable<T>(cancel: &CancelToken, enough: &CancelToken, work: impl FnOnce() -> T) -> T {
+    let (done, finished) = std::sync::mpsc::channel::<()>();
+    std::thread::scope(|scope| {
+        scope.spawn(move || {
+            while finished.recv_timeout(NOTICE) == Err(RecvTimeoutError::Timeout) {
+                if cancel.is_cancelled() {
+                    enough.cancel();
+                    break;
+                }
+            }
+        });
+        // Dropped even when `work` panics, which ends the thread.
+        let _done = done;
+        if cancel.is_cancelled() {
+            enough.cancel();
+        }
+        work()
+    })
 }
 
 /// Up to the last sentence or line that is finished.

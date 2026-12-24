@@ -71,6 +71,14 @@ impl Speakers {
         }
     }
 
+    /// For one person alone: nobody asks who spoke.
+    pub fn none() -> Self {
+        Self {
+            jobs: None,
+            yours: vec![],
+        }
+    }
+
     /// Whether there is any use in handing over a line.
     pub fn listens(&self) -> bool {
         self.jobs.is_some()

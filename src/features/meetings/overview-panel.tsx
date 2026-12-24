@@ -21,16 +21,16 @@ export function OverviewPanel({ meeting }: { meeting: Meeting | undefined }) {
       <ResizeHandle label="Width of the preview" {...handle} />
       {meeting && (
         <>
-          <header className="flex shrink-0 items-start gap-2 pt-5 pr-3 pb-4 pl-6">
+          <header className="flex shrink-0 items-start gap-2 border-b border-line pt-7 pr-4 pb-6 pl-6">
             <div className="min-w-0 flex-1 pt-1">
-              <h2 className="line-clamp-3 text-heading leading-snug font-semibold break-words">{meeting.title}</h2>
-              <p className="mt-1 text-caption text-muted tabular-nums">{subtitle(meeting)}</p>
+              <h2 className="line-clamp-3 text-large leading-snug font-semibold break-words">{meeting.title}</h2>
+              <p className="mt-1.5 text-label text-muted tabular-nums">{subtitle(meeting)}</p>
             </div>
             <IconButton label="Open meeting" shortcut="Return" onClick={() => openMeeting(meeting)}>
               <ArrowUpRight />
             </IconButton>
           </header>
-          <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
+          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
             <MeetingOverview key={meeting.id} meeting={meeting} />
           </div>
         </>

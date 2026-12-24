@@ -1,9 +1,11 @@
 import type { AppError } from "@/types";
 import { bus } from "./bus";
 import { assistantCommands, haltAssistant } from "./commands-assistant";
+import { floatingCommands, haltDictation } from "./commands-floating";
 import { folderCommands } from "./commands-folders";
 import { meetingCommands } from "./commands-meetings";
 import { notesCommands } from "./commands-notes";
+import { quickNoteCommands } from "./commands-quick-notes";
 import { halt, recordingCommands } from "./commands-recording";
 import { settingsCommands } from "./commands-settings";
 import { summaryCommands } from "./commands-summary";
@@ -18,11 +20,13 @@ export type Commands = Record<string, (state: State, args: Args) => unknown>;
 const COMMANDS: Commands = {
   ...meetingCommands,
   ...folderCommands,
+  ...floatingCommands,
   ...recordingCommands,
   ...transcriptCommands,
   ...settingsCommands,
   ...summaryCommands,
   ...notesCommands,
+  ...quickNoteCommands,
   ...assistantCommands,
 };
 
@@ -36,6 +40,7 @@ export const backend = {
   reset(scenario: Scenario = "default"): void {
     halt();
     haltAssistant();
+    haltDictation();
     this.state = makeState(scenario);
     this.calls = [];
     this.failures.clear();

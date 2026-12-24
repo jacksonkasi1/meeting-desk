@@ -7,7 +7,7 @@ use crate::db::{json, to_json};
 use crate::error::{invalid, not_found, state, R};
 use crate::meetings;
 use crate::notes::{document as notes, markdown};
-use crate::search::{excerpt, fold};
+use crate::search::{self, excerpt, fold, one_line};
 use crate::store::now_ms;
 use crate::Store;
 use md_types::{Result, Summary, SummaryContent, SummaryDocument, SummarySaved, SummaryVersion};
@@ -186,13 +186,7 @@ fn keep(db: &Connection, meeting_id: &str, old: &Kept) -> R<()> {
 fn opening(doc: &Value) -> String {
     let lines = outline(doc).lines;
     let line = lines.first().map(|l| l.text.trim()).unwrap_or_default();
-    if line.chars().count() <= OPENING {
-        return line.to_owned();
-    }
-    let cut: String = line.chars().take(OPENING).collect();
-    // Between words, because a letter may be several characters.
-    let end = cut.rfind(char::is_whitespace).unwrap_or(cut.len());
-    format!("{}…", cut[..end].trim_end())
+    search::opening(line, OPENING)
 }
 
 fn versions(db: &Connection, meeting_id: &str) -> R<Vec<SummaryVersion>> {
@@ -257,10 +251,7 @@ pub(crate) fn first_match(db: &Connection, meeting_id: &str, needle: &str) -> R<
         )?
         .query_row((meeting_id, needle), |r| r.get::<_, String>(0))
         .optional()?;
-    Ok(text.map(|t| {
-        let line = t.split_whitespace().collect::<Vec<_>>().join(" ");
-        excerpt(&line, needle)
-    }))
+    Ok(text.map(|t| excerpt(&one_line(&t), needle)))
 }
 
 impl Store {

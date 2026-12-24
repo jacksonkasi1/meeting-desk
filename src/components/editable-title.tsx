@@ -46,7 +46,7 @@ export function EditableTitle({ ref, value, onSave, className }: EditableTitlePr
 
   // Both states share identical outer geometry so switching never shifts surrounding controls.
   const box =
-    "box-border block h-10 min-w-0 rounded-control border px-2 text-title leading-none font-semibold";
+    "box-border block h-12 min-w-0 rounded-control border px-2 font-display text-display tracking-tight";
 
   return (
     <div className={cn("min-w-0", className)}>

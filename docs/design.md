@@ -5,8 +5,12 @@ For people who want to record a meeting and read it, and who know nothing about 
 ## Look
 
 - The window has a quiet warm-grey surround. The page is one rounded panel on it.
-- Things are separated by **fill and space**, not by lines or boxes. Never put a border around a control, a row or a card. Never put a card inside a card.
+- Things are separated by **fill and space**, not by lines or boxes. Never put a border around a row or a card. Never put a card inside a card. The two tags under the title of a meeting, its date and its folder, are the only bordered controls besides fields; a dashed one means nothing is chosen yet.
 - One primary (teal) button per screen. Red only for recording and for deleting.
+- The title of a meeting is set in the serif `font-display text-display`, as on a page of notes. Everything else is the system font.
+- What is read (a meeting: words, thoughts, summary) uses the 720 px `READING` column, other screens `COLUMN`. Bubbles, headings and bars all start at its left edge.
+- The time of a passage stands beside the name of the speaker, quietly.
+- A page ends in one row of 48 px pills (`AskBar`): the question field, and Pause and Stop while recording. It stands below what scrolls and never covers it.
 - Text sizes by role: `text-title` page title, `text-heading` section or dialog title, `text-body` default, `text-reading` transcripts, `text-label` supporting text, `text-caption` times and counts.
 
 ## No fixed styles
@@ -27,6 +31,9 @@ Every colour, size, radius and shadow comes from `src/styles/tokens.css` or Tail
 - Movement takes 100 to 180 ms and uses the `animate-…` tokens. With reduced motion there is none.
 - Every screen is a `@container` and works from 420 px, because the Assistant can stand beside it. The Assistant never lies over the page: in a small window the sidebar shrinks to icons to make room (`panelSpace`). Use container queries (`@xl:`), never those of the window.
 - A panel at the side uses `useResizable` with `ResizeHandle`: pointer, arrows, double-click to reset, remembered. The preview of the meetings can be hidden, and gives way to the Assistant.
+
+- The window itself never scrolls; only the lists inside the page and the Assistant do. The header of a meeting stays. `overflow-y-auto` also holds the `sr-only` parts inside it (`index.css`). `screenshots.mjs` fails when something makes the frame taller.
+- Scroll bars are one rule for all, `scroll-bars.css`: nothing at rest, a thin thumb while the pointer is over the list or it moves. Use `overflow-y-auto`, and `gutter` where a header has to line up with a list.
 
 ## Small answers
 

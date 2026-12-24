@@ -1,9 +1,14 @@
 //! Recording sessions, the processing queue, alignment and retention. See
 //! docs/architecture.md.
 
+// So that unit tests can use the fake models of `tests/support`.
+#[cfg(test)]
+extern crate self as md_engine;
+
 pub mod align;
 mod ask;
 mod assistant;
+mod dictation;
 pub mod duplicates;
 mod echo;
 mod engine;
@@ -23,6 +28,7 @@ pub mod voices;
 pub mod windows;
 mod writer;
 
+pub use dictation::DictationEvent;
 pub use engine::{Engine, Event, Events};
 pub use live::supported as live_supported;
 

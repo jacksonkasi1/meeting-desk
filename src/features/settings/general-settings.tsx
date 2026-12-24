@@ -3,6 +3,7 @@ import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { useSettings } from "@/stores/settings";
 import type { Appearance } from "@/types";
+import { FloatingSettings } from "./floating";
 import type { PanelProps } from "./panel";
 
 const APPEARANCES: { value: Appearance; label: string }[] = [
@@ -43,6 +44,7 @@ export function GeneralSettings({ settings, update }: PanelProps) {
           />
         </Row>
       </RowGroup>
+      <FloatingSettings settings={settings} update={update} />
       {version && <p className="px-1 text-caption text-muted">Version {version}</p>}
     </>
   );

@@ -17,6 +17,7 @@ mod notes;
 mod passages;
 mod people;
 mod places;
+mod repeats;
 mod request;
 mod restyle;
 mod rework;
@@ -24,6 +25,7 @@ mod rewrite;
 mod running;
 mod say;
 mod scope;
+mod small_talk;
 mod sources;
 mod summary;
 mod swap;
@@ -146,8 +148,12 @@ impl Question {
 /// or the disk. A request it cannot deal with gets an answer that says so.
 pub(crate) fn answer(mind: &mut Mind, asked: Asked) -> Result<Reply> {
     let request = Request::new(&asked.ask.text);
-    let turns = turns(asked.earlier);
     let live = mind.live.filter(|l| l.running);
+    if let Some(kind) = small_talk::of(&request) {
+        let text = say::small_talk(request.language(), kind, live.is_some());
+        return Ok(Reply::text(text));
+    }
+    let turns = turns(asked.earlier);
     let running = live.map(|l| l.words.meeting_id.as_str());
     let reach = Reach::new(mind.store, &asked.ask, &request, running)?;
     let running = match running {

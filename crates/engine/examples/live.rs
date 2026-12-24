@@ -90,7 +90,7 @@ fn main() {
         Arc::new(providers),
         settings,
         events,
-        |_| (),
+        (),
     );
     // So that loading does not count as a delay.
     while live.text().state == LiveState::Starting {

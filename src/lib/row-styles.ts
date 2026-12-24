@@ -1,6 +1,6 @@
 /** A row of a list that opens as a whole. Pair with `ROW_BUTTON` on its name. */
 export const ROW =
-  "group relative flex items-center gap-3 rounded-card py-2 pr-2 pl-2.5 transition-colors hover:bg-hover has-[[data-nav-item]:active]:bg-press";
+  "group relative flex items-center gap-3 rounded-card py-2.5 pr-2.5 pl-2.5 transition-colors hover:bg-hover has-[[data-nav-item]:active]:bg-press";
 
 /** Covers the row, so clicking anywhere on it works. */
 export const ROW_BUTTON =

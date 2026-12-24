@@ -2,6 +2,36 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/vtshreeram/meeting-desk/releases).
 
+## 0.4.0 (24 December 2026)
+
+### New
+
+- **Talk instead of typing, in any app.** A small floating button stays at the edge of your screen. Press it, or tap **⌥**, and speak. Press again and the text is typed where your cursor is. Hold ⌥ to speak only while you hold it. Esc cancels. It uses the speech model you already have, and nothing leaves your Mac.
+- **Nothing gets lost.** If the text can't be typed, because you clicked somewhere else for example, it is copied and a small card shows it with **Copy** and **Paste**. **Undo** takes back what was just typed.
+- **Put it where you like.** Drag the button. The screen dims and shows three places: left, bottom and right.
+- **A microphone in My thoughts**, in the summary and in the Assistant's question field. It writes for you there and has nothing to do with the meeting's microphone.
+- **Quick Notes.** A small window for a thought in between, with tabs, search, formatting, pictures and earlier versions. Open it from the floating button or with **⌥Q**.
+- **A small Notetaker window.** **⌥M** starts a recording without opening the whole app.
+- Shortcuts can be changed, and the button hidden, in **Settings → General**.
+- While you record: a source in the Assistant's answer goes to that moment, dropped files stay on the recording page, and live words can be copied or asked about.
+- **⌘1**, **⌘2** and **⌘3** switch between My thoughts, Transcript and Summary.
+
+### Better
+
+- **A calmer look.** A meeting has a large title with its date and folder below it. What people said starts at the edge of the page, with the time beside the name. Pause, Stop and the question field stand below the words and no longer cover them.
+- **Ask from the list.** Meetings and every meeting have a question field at the bottom.
+- The preview beside the meetings shows how the summary begins.
+- In a small window the page no longer slides out of place.
+- Scroll bars are thin and appear only when you point at something that scrolls.
+- One icon for AI Models in the sidebar instead of two.
+- The Assistant stops when it starts to repeat itself, and answers a greeting like a greeting.
+
+### Known
+
+- To type into other apps, macOS has to allow Meeting Desk under **Accessibility**. Because the app is not signed with an Apple Developer ID yet, macOS forgets this after every update. Remove Meeting Desk from that list, then add it again.
+- Until you allow it, use **⌥D** instead of ⌥ alone. The text is copied for you to paste.
+- Transforms and the Assistant are not in Quick Notes yet. They work in My thoughts and the summary.
+
 ## 0.3.0 (24 December 2026)
 
 ### New

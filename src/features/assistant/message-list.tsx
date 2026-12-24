@@ -17,9 +17,9 @@ export function MessageList({ messages }: { messages: AssistantMessage[] }) {
         // Can be scrolled with the keys.
         tabIndex={0}
         onScroll={onScroll}
-        className="h-full overflow-y-auto focus-visible:-outline-offset-2"
+        className="gutter h-full overflow-y-auto focus-visible:-outline-offset-2"
       >
-        <ol className="mx-auto w-full max-w-talk space-y-6 px-4 pt-2 pb-6">
+        <ol className="mx-auto w-full max-w-talk space-y-6 px-1.5 pt-2 pb-6">
           {messages.map((message, index) => (
             <li key={message.id} data-message className="animate-fade-in">
               {message.role === "person" ? (

@@ -1,10 +1,12 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, configure } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
+import { useDictationHere } from "@/features/dictation/here";
 import { useFilters } from "@/features/meetings/filters";
 import { useAssistant } from "@/stores/assistant";
 import { useAssistantFocus } from "@/stores/assistant-focus";
 import { useHiddenBacklog } from "@/stores/backlog";
+import { forgetClaims } from "@/stores/claims";
 import { useFolders } from "@/stores/folders";
 import { useImports } from "@/stores/imports";
 import { useJobs } from "@/stores/jobs";
@@ -14,6 +16,7 @@ import { useModels } from "@/stores/models";
 import { useNav } from "@/stores/nav";
 import { useNotesStore } from "@/stores/notes";
 import { useProposals } from "@/stores/proposals";
+import { useQuickNotes } from "@/stores/quick-notes";
 import { useRecording } from "@/stores/recording";
 import { useSettings } from "@/stores/settings";
 import { useSummaryInfo } from "@/stores/text-sources";
@@ -81,6 +84,7 @@ interface Resettable {
 const stores: Resettable[] = [
   useAssistant,
   useAssistantFocus,
+  useDictationHere,
   useFilters,
   useFolders,
   useHiddenBacklog,
@@ -92,6 +96,7 @@ const stores: Resettable[] = [
   useNav,
   useNotesStore,
   useProposals,
+  useQuickNotes,
   useRecording,
   useSettings,
   useSummaryInfo,
@@ -103,6 +108,8 @@ beforeEach(() => {
   system.dark = false;
   localStorage.clear();
   backend.reset();
+  forgetClaims();
+  history.replaceState(null, "", "/");
   for (const store of stores) store.setState(store.getInitialState() as never, true);
 });
 afterEach(cleanup);

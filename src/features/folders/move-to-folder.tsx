@@ -79,7 +79,11 @@ export function MoveToFolder({ meeting, openFolder, alwaysShow }: MoveToFolderPr
             variant="ghost"
             size="sm"
             aria-label={label}
-            className={cn("relative min-w-0 px-2 text-caption font-normal", alwaysShow ? "-mx-2" : "hidden @xl:inline-flex")}
+            className={cn(
+              "relative min-w-0 px-2 text-caption font-normal",
+              alwaysShow ? "h-6.5 border border-line" : "hidden @xl:inline-flex",
+              alwaysShow && !named && "border-dashed border-field-line",
+            )}
           >
             {named ? <FolderIcon className="size-3.5!" /> : <FolderPlus className="size-3.5!" />}
             <span className={cn("max-w-28 truncate", alwaysShow && "sr-only @md:not-sr-only")}>{folder?.name ?? "Add to folder"}</span>

@@ -51,7 +51,7 @@ export function Toaster() {
       ))}
       {/* Never over Stop Recording, the question field or what is done with a selection. */}
       <Radix.Viewport
-        className="fixed right-5 bottom-5 z-60 flex w-sm flex-col gap-2 outline-none in-[body:has([data-bottom-bar])]:bottom-notice"
+        className="fixed right-5 bottom-5 z-60 flex w-sm max-w-dialog-fit flex-col gap-2 outline-none in-[body:has([data-bottom-bar])]:bottom-notice"
       />
     </Radix.Provider>
   );

@@ -27,6 +27,13 @@ for copy in "$vendor/$archive" "target/sherpa-onnx-prebuilt/$archive"; do
 done
 export SHERPA_ONNX_ARCHIVE_DIR="$PWD/$vendor"
 
+# Programs name their source files in messages. The folders of whoever builds
+# the app are nobody else's business.
+cargo_home=${CARGO_HOME:-$HOME/.cargo}
+export RUSTFLAGS="--remap-path-prefix=$HOME=/home --remap-path-prefix=$cargo_home=/cargo --remap-path-prefix=$PWD=/src"
+private="-ffile-prefix-map=$HOME=/home -ffile-prefix-map=$cargo_home=/cargo -ffile-prefix-map=$PWD=/src"
+export CFLAGS="$private" CXXFLAGS="$private"
+
 # whisper.cpp, transcribe.cpp and llama.cpp each contain ggml, so they cannot
 # share a program. These workers sit beside the app's own executable.
 cargo build --release -p md-worker-gguf
@@ -35,7 +42,7 @@ cargo build --release -p md-worker-llama
 # The engine for FluidVoice's own formats, at the version Package.resolved
 # pins. Its GPU code is compiled on each Mac, so the source travels along.
 swift build --package-path native/fluid -c release --scratch-path target/fluid \
-  --force-resolved-versions
+  --force-resolved-versions -Xswiftc -file-prefix-map -Xswiftc "$PWD=/src"
 fluid=$(swift build --package-path native/fluid -c release --scratch-path target/fluid --show-bin-path)
 MD_FLUID_LIB_DIR="$fluid" cargo build --release -p md-worker-fluid
 
@@ -52,9 +59,18 @@ kernels=FluidAudio_CohereV2Metal.bundle
 rm -rf "target/workers/$kernels"
 cp -R "$fluid/$kernels" target/workers/
 
+for worker in md-worker-gguf md-worker-llama md-worker-fluid; do
+  if strings -a "target/release/$worker" | grep -q "$HOME/"; then
+    echo "$worker contains a folder of this Mac." >&2
+    exit 1
+  fi
+done
+
 config='{"bundle":{"externalBin":["../target/workers/md-worker-gguf","../target/workers/md-worker-llama","../target/workers/md-worker-fluid"],"resources":{"../THIRD_PARTY_NOTICES.md":"THIRD_PARTY_NOTICES.md","../target/workers/FluidAudio_CohereV2Metal.bundle":"FluidAudio_CohereV2Metal.bundle"}}}'
 if [ "${1:-}" = "--test" ]; then
-  exec pnpm tauri build --debug --bundles app --features dev-harness --config "$config"
+  # Its own identity, or it would share the layout and theme of the installed app.
+  exec pnpm tauri build --debug --bundles app --features dev-harness --config "$config" \
+    --config '{"identifier":"com.meetingdesk.test"}'
 fi
 # Only the disk image is kept. A second app on this Mac would show up beside
 # the installed one in Spotlight and the launcher.

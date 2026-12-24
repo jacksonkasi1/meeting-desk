@@ -3,9 +3,9 @@ import { Highlight } from "@/components/highlight";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
 import type { Range } from "@/lib/find";
-import { clock } from "@/lib/format";
 import { speakerTint } from "@/lib/speaker-colors";
 import type { Segment, Speaker } from "@/types";
+import { PassageTime } from "./passage-time";
 import { PlayButton } from "./play-button";
 import type { SegmentHandlers } from "./segment-menu";
 import { SegmentEditor } from "./segment-editor";
@@ -39,34 +39,32 @@ export const SegmentRow = memo(function SegmentRow(props: SegmentRowProps) {
   // Without any speakers, a name on every passage would say nothing.
   const name = speaker?.name ?? (speakers.length > 0 ? UNKNOWN_LABEL : null);
   return (
-    <div className={first ? "pt-5" : "pt-1.5"}>
+    <div className={first ? "pt-4" : "pt-1"}>
       {first ? (
-        <div className="mb-1 flex h-7 items-center gap-2 pl-11 @2xl:pl-14">
+        <div className="mb-1 flex h-6 items-center gap-2 pl-1.5">
           {name && (
             <Tooltip content={name}>
               <span
-                className={cn("truncate font-semibold", !speaker && "text-muted")}
+                className={cn("truncate text-label font-semibold", !speaker && "text-muted")}
                 style={speaker ? { color: speakerColor(speaker) } : undefined}
               >
                 {name}
               </span>
             </Tooltip>
           )}
+          <PassageTime ms={segment.startMs} />
           <PlayButton segment={segment} play={handlers.play} playing={playing} tabIndex={tabIndex} />
         </div>
       ) : (
         <span className="sr-only">{name}</span>
       )}
       <div className="relative flex items-start gap-2">
-        <time className="w-9 shrink-0 pt-3 @2xl:w-12 text-caption text-muted tabular-nums opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-          {clock(segment.startMs)}
-        </time>
         <div
           className={cn(
             "min-w-0 rounded-card border border-transparent text-reading outline-focus transition-colors group-focus-visible:outline-2",
-            speaker ? "px-4 py-2.5" : "px-0 py-2.5",
-            (playing || props.marked) && "bg-accent-soft px-4",
-            editing && "flex-1 border-focus bg-raised px-4 ring-2 ring-focus/20",
+            speaker ? "px-3 py-2" : "px-1.5 py-1",
+            (playing || props.marked) && "bg-accent-soft px-3 py-2",
+            editing && "flex-1 border-focus bg-raised px-3 py-2 ring-2 ring-focus/20",
           )}
           style={speaker && !playing && !props.marked && !editing ? speakerTint(speaker.color) : undefined}
         >
@@ -91,7 +89,7 @@ export const SegmentRow = memo(function SegmentRow(props: SegmentRowProps) {
           )}
         </div>
         {editing ? (
-          <p className="hidden w-48 shrink-0 py-3 pl-1.5 text-caption text-muted @3xl:block">
+          <p className="hidden w-48 shrink-0 py-2.5 pl-1.5 text-caption text-muted @3xl:block">
             Return to save, Esc to cancel
           </p>
         ) : (
@@ -107,7 +105,7 @@ export const SegmentRow = memo(function SegmentRow(props: SegmentRowProps) {
         )}
       </div>
       {showReasons && segment.review.length > 0 && (
-        <p className="pt-1 pl-15 text-caption text-warn-text @2xl:pl-18 @3xl:hidden">{reasonsOf(segment)}</p>
+        <p className="pt-1 pl-3 text-caption text-warn-text @3xl:hidden">{reasonsOf(segment)}</p>
       )}
     </div>
   );

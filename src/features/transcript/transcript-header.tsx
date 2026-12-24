@@ -28,7 +28,7 @@ interface TranscriptHeaderProps {
 export function TranscriptHeader({ meeting, tools, searchRef, aside }: TranscriptHeaderProps) {
   const title = useRef<TitleHandle>(null);
   return (
-    <header className="pt-4 pb-1.5">
+    <header className="pt-5 pb-3">
       <div className="flex h-9 items-center justify-between gap-3">
         <BackToMeetings />
         {tools?.search.open ? (
@@ -46,7 +46,7 @@ export function TranscriptHeader({ meeting, tools, searchRef, aside }: Transcrip
         ref={title}
         value={meeting.title}
         onSave={(name) => attempt(() => api.renameMeeting(meeting.id, name))}
-        className="mt-1 mb-0.5"
+        className="mt-3 mb-1"
       />
       <div className="flex min-h-8 items-center justify-between gap-3">
         <MeetingFacts meeting={meeting} facts={facts(meeting, tools !== null)} />

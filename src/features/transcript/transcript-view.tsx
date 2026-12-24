@@ -1,5 +1,5 @@
 import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { COLUMN } from "@/components/page";
+import { READING } from "@/components/page";
 import { TabPanel } from "@/components/ui/tabs";
 import { SummaryPanel } from "@/features/summary/summary-panel";
 import type { Resource } from "@/hooks/use-resource";
@@ -122,7 +122,7 @@ export function TranscriptView(props: TranscriptViewProps) {
       </WorkspaceHead>
       <WorkspaceBody meetingId={meeting.id} view={view} sideBySide={sideBySide}>
         <TabPanel value="summary" className={PANEL}>
-          <div className={`${COLUMN} flex min-h-full flex-col pt-6`}>
+          <div className={`${READING} flex min-h-full flex-col pt-6`}>
             <JobBanner meeting={meeting} />
             <SummaryPanel meetingId={meeting.id} resource={summary} />
           </div>

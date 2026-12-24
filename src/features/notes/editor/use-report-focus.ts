@@ -18,6 +18,8 @@ function turnTo(meetingId: string, part: MeetingPart): boolean {
 export function useReportFocus(editor: Editor, key: TextKey): void {
   useEffect(() => {
     const { meetingId, part } = textOf(key);
+    // A quick note is not a part of a meeting.
+    if (meetingId === null) return;
     const report = () => {
       if (!editor.isFocused || !turnTo(meetingId, part)) return;
       const { focus, select, setNotesBlock } = useAssistantFocus.getState();

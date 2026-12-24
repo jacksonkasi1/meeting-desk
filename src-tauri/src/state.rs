@@ -1,4 +1,5 @@
 use crate::drops::Drag;
+use crate::float::{Float, Msg};
 use crate::{platform, tray};
 use md_audio::{Capture, Player};
 use md_engine::{Engine, Event};
@@ -18,6 +19,7 @@ pub struct App {
     pub engine: Engine,
     pub models: ModelManager,
     pub player: Player,
+    pub float: Float,
     mic_test: Mutex<Option<Capture>>,
     picked: Mutex<Picked>,
     drag: Mutex<Drag>,
@@ -63,7 +65,9 @@ impl App {
             .map_err(|_| AppError::internal("The application could not locate itself."))?;
         let models = ModelManager::new(models_dir, exe)?;
         let early_notices: EarlyNotices = Arc::new(Mutex::new(Some(vec![])));
+        let float = Float::default();
         let events = {
+            let float = float.clone();
             let early = early_notices.clone();
             let handle = handle.clone();
             // Keeps the Mac awake for as long as a recording is active.
@@ -88,8 +92,10 @@ impl App {
                         _ => {}
                     }
                     tray::update(&handle, status.as_ref());
+                    float.recording(status.as_ref());
                     send(&handle, "recording-status", status);
                 }
+                Event::Dictation(event) => float.send(Msg::Dictation(event)),
                 Event::Live(text) => send(&handle, "live-transcript", text),
                 Event::Notice(e) => {
                     let mut early = early.lock().unwrap_or_else(PoisonError::into_inner);
@@ -107,6 +113,7 @@ impl App {
             engine,
             models,
             player: Player::new(),
+            float,
             mic_test: Mutex::default(),
             picked: Mutex::default(),
             drag: Mutex::default(),

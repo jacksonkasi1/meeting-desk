@@ -1,6 +1,7 @@
 @import "tailwindcss" source("../");
 @import "./tokens.css";
 @import "./notes.css";
+@import "./scroll-bars.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -29,8 +30,28 @@ html {
     color-scheme: dark;
   }
 
-  body {
+  /* The window itself never scrolls, not even by code: focus and
+     scrollIntoView can move whatever is `overflow: hidden`, but not `clip`.
+     `html` needs `hidden`, or the window takes the value of `body` for itself.
+     `important` because an open menu or dialog sets both on `body`. */
+  html {
     overflow: hidden;
+  }
+
+  #root {
+    overflow: clip;
+  }
+
+  /* What scrolls also holds its `sr-only` and other absolute parts. Otherwise
+     they stay where they are when it scrolls, and make the window taller. */
+  :where(.overflow-y-auto, .overflow-auto) {
+    position: relative;
+  }
+
+  body {
+    position: fixed !important;
+    inset: 0;
+    overflow: clip !important;
     font-family: var(--font-sans);
     font-size: var(--text-body);
     line-height: var(--text-body--line-height);
@@ -59,10 +80,20 @@ html {
   }
 }
 
-/* Keeps fixed headers aligned with the scrolling content below them, whether
-   macOS shows scroll bars always or only while scrolling. */
+/* Keeps fixed headers aligned with the scrolling content below them: both have
+   the width of a scroll bar on either side. `scrollbar-gutter` would do that,
+   but WebKit takes the system's width for a header and not ours, and Safari
+   knows it only since 18.2. */
 @utility gutter {
-  scrollbar-gutter: stable both-edges;
+  padding-left: var(--scroll-bar);
+
+  &:not(.overflow-hidden) {
+    overflow-y: scroll;
+  }
+
+  &.overflow-hidden {
+    padding-right: var(--scroll-bar);
+  }
 }
 
 @keyframes fade-in {

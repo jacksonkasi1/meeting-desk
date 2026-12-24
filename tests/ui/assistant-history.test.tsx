@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { useAssistant } from "@/stores/assistant";
 import { button, field, openEarlier, openPanel } from "./assistant-helpers";
@@ -27,6 +27,17 @@ it("renames a conversation in its place", async () => {
   await user.click(button("Rename Tidy the folders"));
   await user.keyboard("Folders in June{Enter}");
   expect(await list().findByRole("button", { name: "Folders in June" })).toBeVisible();
+});
+
+it("offers the same with a right-click", async () => {
+  const user = await openPanel();
+  await user.click(await screen.findByRole("button", { name: "Conversations" }));
+  fireEvent.contextMenu(list().getByRole("button", { name: "Tidy the folders" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Rename" }));
+  const name = await screen.findByRole("textbox", { name: "Name of the conversation" });
+  expect(name).toHaveValue("Tidy the folders");
+  // The menu gives the keyboard back when it closes, which must not end this.
+  await waitFor(() => expect(name).toHaveFocus());
 });
 
 it("asks before deleting a conversation", async () => {

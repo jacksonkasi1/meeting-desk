@@ -20,6 +20,7 @@ mod meetings;
 mod notes;
 mod os;
 mod picture;
+mod quick;
 mod schema;
 mod search;
 mod secrets;

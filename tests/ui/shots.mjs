@@ -1,5 +1,8 @@
 // The states captured by screenshots.mjs: a mock scenario and the steps to
 // reach the state.
+import { FLOAT_SHOTS } from "./shots-float.mjs";
+import { SMALL_SHOTS } from "./shots-small.mjs";
+
 const nav = (page, name) => page.getByRole("navigation").getByRole("button", { name }).click();
 const button = (page, name) => page.getByRole("button", { name }).first().click();
 /** The "…" of a row appears when the row is pointed at. */
@@ -71,6 +74,11 @@ const model = (name) => async (page) => {
   await nav(page, "AI Models");
   await button(page, name);
 };
+/** The microphone of a text, some words in. */
+const dictate = (name, wait = 900) => async (page) => {
+  await button(page, name);
+  await page.waitForTimeout(wait);
+};
 const more = (page) => button(page, "More actions");
 
 /** With nothing in progress only the menu bar leads there. */
@@ -83,6 +91,16 @@ const openQueue = (page) => page.evaluate(async () => {
 const beside = async (page) => {
   await page.keyboard.press("Meta+j");
   await page.waitForTimeout(400);
+};
+
+/** More than fits: the hidden words of a long talk once made the window taller. */
+const longTalk = async (page) => {
+  for (let i = 0; i < 4; i += 1) {
+    await page.getByLabel("Ask the Assistant").fill("What did I miss?");
+    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "Stop", exact: true }).last().waitFor();
+    await page.getByRole("button", { name: "Send" }).waitFor();
+  }
 };
 
 export const SHOTS = {
@@ -276,6 +294,12 @@ export const SHOTS = {
   "59g-notes-recording": { scenario: "notes", act: live },
   "59h-notes-recording-empty": { scenario: "live", act: live },
   "59i-notes-recording-sound": { scenario: "recording", act: (p) => button(p, /Board preparation/) },
+  "59j-notes-dictating": { scenario: "notes", act: then(review, notes, dictate("Dictate into my thoughts")) },
+  "59k-notes-dictating-empty": { act: then(review, notes, dictate("Dictate into my thoughts", 180)) },
+  "59l-notes-dictating-recording": { scenario: "live", act: then(live, notes, dictate("Dictate into my thoughts")) },
+  "59m-notes-dictated": { act: then(review, notes, dictate("Dictate into my thoughts", 1600), dictate("Finish dictation", 1500)) },
+  "59n-notes-dictating-narrow": { scenario: "notes", act: then(review, notes, beside, dictate("Dictate into my thoughts")) },
+  "59o-summary-dictating": { scenario: "summary", act: then(review, dictate("Dictate into the summary")) },
   "60-queue": { act: (p) => nav(p, /^Transcribing/) },
   "61-queue-empty": { scenario: "empty", act: openQueue },
   "70-models": { act: (p) => nav(p, "AI Models") },
@@ -298,6 +322,8 @@ export const SHOTS = {
   } },
   "79e-models-summary-details": { act: model(/^Gemma 4 12B/) },
   "80-settings-general": { act: settings("General") },
+  "80b-settings-floating": { act: then(settings("General"), (p) => p.getByText("Type into other apps").scrollIntoViewIfNeeded()) },
+  "80c-settings-shortcut": { act: then(settings("General"), (p) => button(p, /^Notetaker shortcut/), (p) => p.keyboard.press("m")) },
   "81-settings-recording": { act: then(settings("Recording"), (p) => button(p, "Test Microphones")) },
   "81b-settings-call-denied": { scenario: "call-denied", act: settings("Recording") },
   "81c-settings-after-meeting": { scenario: "no-summary-model", act: then(settings("Recording"), (p) => p.getByRole("switch", { name: "Name meetings automatically" }).scrollIntoViewIfNeeded()) },
@@ -315,9 +341,13 @@ export const SHOTS = {
   "91b-beside-transcript": { act: then(review, beside) },
   "91c-beside-summary": { scenario: "summary", act: then(summary, beside) },
   "91d-beside-recording": { scenario: "live", act: then((p) => button(p, /Board preparation/), beside) },
+  "91i-beside-recording-long": { scenario: "live", act: then((p) => button(p, /Board preparation/), beside, longTalk) },
+  "91j-beside-thoughts": { scenario: "notes", act: then(live, (p) => p.getByRole("tab", { name: "My thoughts" }).click(), beside) },
   "91e-beside-models": { act: then((p) => nav(p, "AI Models"), beside) },
   "91f-beside-settings": { act: then(settings("Recording"), beside) },
   "91g-beside-queue": { act: then(openQueue, beside) },
   "91h-beside-selected": { act: then(beside, (p) => p.getByRole("checkbox", { name: "Select Incident review" }).click()) },
   "90-toast": { act: then(model(/^Parakeet v3$/), (p) => button(p, "Use Model")) },
+  ...FLOAT_SHOTS,
+  ...SMALL_SHOTS,
 };

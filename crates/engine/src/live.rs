@@ -3,15 +3,15 @@
 //! replaces it. It listens to a copy of the audio, so it can never delay or
 //! damage the recording itself.
 
-mod language;
-mod listener;
+pub(crate) mod language;
+pub(crate) mod listener;
 mod listening;
 mod mix;
-mod page;
+pub(crate) mod page;
 mod parts;
 mod sides;
-mod speakers;
-mod tee;
+pub(crate) mod speakers;
+pub(crate) mod tee;
 mod voices;
 
 pub use tee::Track;
@@ -34,6 +34,24 @@ pub fn supported() -> bool {
     crate::total_memory() >= 16 << 30
 }
 
+/// The memory a listener needs, and who else has the same model.
+pub trait Room: Send + 'static {
+    /// Called before a speech model is loaded. May block until other work has
+    /// released its own.
+    fn clear(&self, _model: &Choice, _cancel: &CancelToken) {}
+
+    /// Whether nobody else may be giving sound to the same model. One that
+    /// follows speech has only one unfinished line.
+    fn alone(&self) -> bool {
+        true
+    }
+}
+
+impl Room for () {}
+
+/// A speech model and whether it uses the GPU.
+pub type Choice = (String, bool);
+
 pub struct Live {
     text: Arc<Mutex<LiveTranscript>>,
     cancel: CancelToken,
@@ -44,17 +62,16 @@ pub struct Live {
 }
 
 impl Live {
-    /// `make_room` runs first on the preview's own thread and may block until
-    /// other work has released its model. What it returns is dropped when the
-    /// preview ends.
-    pub fn start<R>(
+    /// `room` is used on the preview's own thread and dropped when the preview
+    /// ends.
+    pub fn start(
         meeting_id: &str,
         language: Option<String>,
         tracks: Vec<Track>,
         providers: Arc<dyn Providers>,
         settings: Settings,
         events: Events,
-        make_room: impl FnOnce(&CancelToken) -> R + Send + 'static,
+        room: impl Room,
     ) -> (Self, Vec<Box<dyn BlockWriter>>) {
         let (preview, heard) = sync_channel(CHANNEL_CHUNKS);
         let writers = tee(tracks, 0, &preview);
@@ -75,13 +92,13 @@ impl Live {
             std::thread::Builder::new()
                 .name("live-transcript".into())
                 .spawn(move || {
-                    let _room = make_room(&cancel);
                     let session = Listening {
                         providers: &*providers,
                         settings: &settings,
                         language: &language,
                         heard: &heard,
                         page: &page,
+                        room: &room,
                         cancel: &cancel,
                     };
                     session.run();

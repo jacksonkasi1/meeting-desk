@@ -8,8 +8,8 @@ import { type Ref, useCallback, useImperativeHandle, useRef } from "react";
 import type { Segment } from "@/types";
 
 /** Typical heights, until a row is measured. */
-const WITH_NAME = 96;
-const WITHOUT_NAME = 52;
+const WITH_NAME = 84;
+const WITHOUT_NAME = 44;
 /** Frames to wait for a row far away to be rendered before focusing it. */
 const FOCUS_FRAMES = 20;
 

@@ -3,13 +3,13 @@ import { Download, FileText, X } from "lucide-react";
 import { IconButton } from "@/components/ui/icon-button";
 import { cn } from "@/lib/cn";
 import { bytes as size } from "@/lib/format";
-import { api } from "@/services/api";
+import { placeOf } from "@/services/notes-place";
 import { attempt } from "@/stores/toasts";
 
 /** An attached file: what it is, a way to get it back, and one to remove it. */
 export function FileBlock({ node, selected, extension, deleteNode, editor }: ReactNodeViewProps) {
   const { id, name, bytes } = node.attrs as { id: string; name: string; bytes: number };
-  const save = () => void attempt(() => api.saveNoteFile(extension.options.meetingId as string, id));
+  const save = () => void attempt(() => placeOf(extension.options.textKey as string).saveFile(id));
   const remove = () => {
     deleteNode();
     editor.commands.focus();

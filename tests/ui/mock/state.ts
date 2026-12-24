@@ -1,12 +1,14 @@
-import type { Folder, InputDevice, LiveTranscript, LocalModels, MeetingSummary, MicPermission, RecordingStatus, SummaryBacklog, TrackLevel, TrackSource, Transcript } from "@/types";
+import type { AccessibilityState, DictationStatus, Folder, InputDevice, LiveTranscript, LocalModels, MeetingSummary, MicPermission, RecordingStatus, SummaryBacklog, TrackLevel, TrackSource, Transcript } from "@/types";
 import type { NoteNode } from "@/lib/note-blocks";
 import { computerSource, isComputer } from "@/lib/sources";
 import { makeAssistant } from "./assistant";
+import { makeFloatStatus } from "./commands-floating";
 import type { SavedVersion } from "./commands-transcript";
 import { saidBefore } from "./live";
 import { makeJobs, makeMeetings } from "./meetings";
 import { makeModels, makeSettings, makeSystemInfo } from "./models";
 import { makeNotes, PICTURE, PICTURE_URL } from "./notes";
+import { makeQuick } from "./quick-notes";
 import { SUMMARIES } from "./summaries";
 import { makeTranscript } from "./transcripts";
 
@@ -42,6 +44,7 @@ export type Scenario =
   | "summaries-missing"
   | "summaries-running"
   | "notes"
+  | "quick-notes"
   | "assistant"
   | "assistant-empty"
   | "assistant-writing"
@@ -106,8 +109,15 @@ export function makeState(scenario: Scenario) {
       waiting: scenario === "summaries-running" ? 9 : 0,
     } as SummaryBacklog,
     notes: new Map<string, NoteNode>(scenario === "notes" ? [["m-review", makeNotes()], ["m-live", makeNotes()]] : []),
+    quick: makeQuick(scenario === "quick-notes"),
     pictures: new Map<string, string>([[PICTURE.id, PICTURE_URL]]),
     assistant: makeAssistant(scenario),
+    accessibility: { allowed: false, wasAllowed: false } as AccessibilityState,
+    float: makeFloatStatus(),
+    dictation: { phase: "idle" } as DictationStatus,
+    /** Whether the floating control asked, and not a text of the window. */
+    dictatingFloat: false,
+    said: "",
   };
   const summary = SUMMARIES[scenario]?.();
   if (summary) state.summaries.set(summary.meetingId, summary);

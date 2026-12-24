@@ -6,32 +6,6 @@ use common::*;
 use md_types::*;
 use serde_json::{json, Value};
 
-/// The start of a PNG, followed by bytes that tell pictures apart.
-fn png(width: u32, height: u32, rest: &[u8]) -> Vec<u8> {
-    let mut data = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
-    data.extend(width.to_be_bytes());
-    data.extend(height.to_be_bytes());
-    data.extend(rest);
-    data
-}
-
-fn node(file: &NoteFile) -> Value {
-    match file {
-        NoteFile::Picture { id, width, height } => json!({
-            "type": "picture", "attrs": { "id": id, "width": width, "height": height },
-        }),
-        NoteFile::Document { id, name, bytes } => json!({
-            "type": "file", "attrs": { "id": id, "name": name, "bytes": bytes },
-        }),
-    }
-}
-
-fn id_of(file: &NoteFile) -> &str {
-    match file {
-        NoteFile::Picture { id, .. } | NoteFile::Document { id, .. } => id,
-    }
-}
-
 fn save(f: &Fixture, meeting: &str, content: &[Value]) -> Result<()> {
     f.store.save_notes_document(meeting, &document(content))
 }

@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use uuid::Uuid;
 
 const MAX_FOLDER_NAME: usize = 80;
-/// Characters of transcript in an overview.
+/// Characters of transcript or summary in an overview.
 const OPENING: usize = 300;
 
 const COLUMNS: &str = "f.id, f.name, (SELECT count(*) FROM meetings m WHERE m.folder_id = f.id)";
@@ -141,6 +141,7 @@ impl Store {
             )?;
             Ok((speakers, opening(db, meeting_id)?, bytes))
         })?;
+        let told = beginning(&self.summary_blocks(meeting_id)?);
         let (audio_path, audio_bytes) = match self.audio_folder(meeting_id) {
             Ok(path) => (path.into_os_string().into_string().ok(), recorded),
             // Still on the drive that is not connected.
@@ -151,7 +152,8 @@ impl Store {
         Ok(MeetingOverview {
             meeting_id: meeting_id.to_owned(),
             speakers,
-            opening,
+            summarised: !told.is_empty(),
+            opening: if told.is_empty() { opening } else { told },
             audio_bytes,
             audio_available: audio_path.is_some(),
             audio_path,
@@ -169,6 +171,16 @@ impl Store {
         })?;
         Ok(self.audio_root(root.as_deref()).join(meeting_id))
     }
+}
+
+/// What a summary says before its first heading, as plain words.
+fn beginning(blocks: &[String]) -> String {
+    let words: Vec<String> = blocks
+        .iter()
+        .take_while(|block| !block.starts_with('#'))
+        .map(|block| block.replace("**", ""))
+        .collect();
+    crate::search::opening(words.join(" ").trim(), OPENING)
 }
 
 /// The first words said, cut between words.

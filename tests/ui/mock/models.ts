@@ -127,6 +127,16 @@ export const makeSettings = (): Settings => ({
   transcriptRetentionDays: null,
   blockNetwork: false,
   storagePath: null,
+  floating: {
+    show: true,
+    liveWords: true,
+    place: "bottom",
+    dictate: { kind: "modifier", key: "option" },
+    notetaker: { kind: "keys", modifiers: ["option"], code: 46 },
+    quickNotes: { kind: "keys", modifiers: ["option"], code: 12 },
+    accessibilityWasAllowed: false,
+    meetingHintShown: false,
+  },
 });
 
 export const makeSystemInfo = (): SystemInfo => ({

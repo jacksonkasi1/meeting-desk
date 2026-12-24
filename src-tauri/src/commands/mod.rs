@@ -1,11 +1,14 @@
 //! The complete surface the window can call. Commands that touch disks,
 //! devices or models are async so they never block the interface.
 
+mod access;
 mod assistant;
+mod floating;
 mod folders;
 mod meetings;
 mod models;
 mod notes;
+mod quick_notes;
 mod recording;
 mod settings;
 mod summaries;
@@ -15,7 +18,7 @@ use md_types::{AppError, Result};
 use tauri::ipc::Invoke;
 
 pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![
+    let all: fn(Invoke) -> bool = tauri::generate_handler![
         assistant::list_conversations,
         assistant::get_conversation,
         assistant::ask_assistant,
@@ -110,7 +113,62 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         settings::system_info,
         settings::early_notices,
         settings::choose_storage_folder,
-    ]
+        quick_notes::quick_notes,
+        quick_notes::quick_notes_of,
+        quick_notes::quick_note,
+        quick_notes::new_quick_note,
+        quick_notes::save_quick_note,
+        quick_notes::delete_quick_note,
+        quick_notes::restore_quick_note,
+        quick_notes::attach_quick_note,
+        quick_notes::quick_note_versions,
+        quick_notes::quick_note_version,
+        quick_notes::restore_quick_note_version,
+        quick_notes::quick_desk,
+        quick_notes::save_quick_desk,
+        quick_notes::add_quick_note_file,
+        quick_notes::add_quick_note_picture,
+        quick_notes::quick_note_picture,
+        quick_notes::save_quick_note_file,
+        floating::float_ready,
+        floating::float_settled,
+        floating::float_height,
+        floating::float_press,
+        floating::float_menu,
+        floating::float_drag,
+        floating::dictate_here,
+        floating::dictation_field,
+        floating::dictation_cancel,
+        floating::dictation_keep,
+        floating::dictation_dismiss,
+        floating::dictation_copy,
+        floating::dictation_paste,
+        floating::dictation_undo,
+        floating::dictation_help,
+        floating::shortcuts,
+        floating::set_shortcut,
+        floating::pause_shortcuts,
+        floating::accessibility,
+        floating::request_accessibility,
+        floating::open_main,
+        floating::open_notetaker,
+        floating::open_quick_notes,
+        floating::wanted_quick_note,
+        floating::resize_quick_notes,
+        floating::close_window,
+        floating::claim_notes,
+        floating::release_notes,
+    ];
+    move |invoke| {
+        let label = invoke.message.webview_ref().label();
+        if access::may_call(label, invoke.message.command()) {
+            return all(invoke);
+        }
+        invoke
+            .resolver
+            .reject(AppError::internal("This window may not do that."));
+        true
+    }
 }
 
 /// Runs blocking work off the interface thread.

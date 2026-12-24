@@ -8,8 +8,9 @@ import { attempt } from "@/stores/toasts";
 const SHORTCUTS: [string, string[]][] = [
   ["Start recording", ["⌘", "N"]],
   ["Pause or resume it", ["⌥", "⌘", "P"]],
-  ["Import audio", ["⌘", "O"]],
+  ["Import audio or video", ["⌘", "O"]],
   ["Search", ["⌘", "F"]],
+  ["My thoughts, Transcript or Summary", ["⌘", "1", "2", "3"]],
   ["Ask the Assistant", ["⌘", "J"]],
   ["Show my thoughts beside a meeting", ["⌥", "⌘", "S"]],
   ["Hide or show the sidebar", ["⌘", "B"]],
@@ -33,8 +34,8 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           language, while it runs. Click Stop Recording when you are done.
         </Topic>
         <Topic title="Use a recording you already have">
-          Click Import Audio and choose the files, or drop them on the window.
-          They are added at once.
+          Click Import Audio and choose sound or video files, such as MP3, M4A, MP4 and MOV, or drop
+          them on the window. They are added at once.
         </Topic>
         <Topic title="Write your own notes">
           Use My thoughts, while you record or later in the meeting. You can paste pictures and links.

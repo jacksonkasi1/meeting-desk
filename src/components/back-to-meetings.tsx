@@ -1,17 +1,17 @@
 import { ChevronLeft } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { go } from "@/stores/nav";
 
 /** The way back from a screen that Meetings leads to. */
 export function BackToMeetings() {
   return (
-    <Button
-      variant="ghost"
-      aria-label="Back to meetings"
+    <IconButton
+      label="Back to meetings"
+      variant="secondary"
+      side="bottom"
       onClick={() => go({ name: "meetings" })}
-      className="-ml-2.5 gap-1 px-2"
     >
-      <ChevronLeft /> <span className="hidden @xl:inline">Meetings</span>
-    </Button>
+      <ChevronLeft />
+    </IconButton>
   );
 }

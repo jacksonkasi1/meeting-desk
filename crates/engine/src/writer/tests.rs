@@ -1,5 +1,6 @@
 use super::*;
 use crate::assistant::LiveWords;
+use crate::live::Room;
 use md_store::{MemorySecretStore, NewMeeting, NewSegment};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
@@ -327,7 +328,7 @@ fn live_words_begin_once_the_model_has_left() {
     let b = bench();
     b.write_endlessly();
     let room = b.queue.reserve_for_live();
-    room.clear(&CancelToken::default());
+    room.clear(&("s".into(), true), &CancelToken::default());
     assert!(!b.is_loaded());
     assert!(matches!(b.state(), SummaryState::Waiting));
     drop(room);
@@ -694,7 +695,7 @@ fn a_recording_that_starts_at_any_moment_gets_the_room() {
         // Whoever holds it now has been told to give it back.
         let turn = b.queue.text_turn();
         assert!(!turn.is_held() || turn.is_recalled());
-        assert!(b.queue.text_room().is_none());
+        assert!(b.queue.text_room(true).is_none());
         b.wait("the room", || !b.queue.text_turn().is_held());
         b.queue.set_recording(false);
     }

@@ -16,7 +16,7 @@ const KEEP: Duration = Duration::from_secs(120);
 const KEEP_SHORT: Duration = Duration::from_secs(20);
 
 /// The rest of the Mac keeps a third, as in the worker's own rule.
-fn fit_together(total: u64, speech: u64, text: u64) -> bool {
+pub(crate) fn fit_together(total: u64, speech: u64, text: u64) -> bool {
     total == 0 || speech + text <= total / 3 * 2
 }
 

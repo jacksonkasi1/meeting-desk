@@ -7,7 +7,8 @@ export type SettingsTab = "general" | "recording" | "privacy";
 
 export type Route =
   | { name: "meetings" }
-  | { name: "recording" }
+  /** `part` and `startMs` lead to a place in it, as below. */
+  | { name: "recording"; part?: MeetingPart; startMs?: number }
   /**
    * `find` is what a person searched for when they chose it. `part` and
    * `segmentId` lead to the place in it that a source or a link names.
@@ -34,13 +35,21 @@ interface NavState {
   requestSearch: () => void;
 }
 
+/** Takes a route to another window and says whether it did. */
+export type Navigator = (route: Route) => boolean;
+/** One for the whole page, set when it starts: a small window shows few screens itself. */
+let navigator: Navigator | null = null;
+export const setNavigator = (next: Navigator | null) => void (navigator = next);
+
 export const useNav = create<NavState>((set) => ({
   route: { name: "meetings" },
   before: { name: "meetings" },
   dialog: null,
   searchRequestedAt: null,
-  go: (route) =>
-    set((s) => ({ route, before: s.route.name === "assistant" ? s.before : s.route })),
+  go: (route) => {
+    if (navigator?.(route)) return;
+    set((s) => ({ route, before: s.route.name === "assistant" ? s.before : s.route }));
+  },
   open: (dialog) => set({ dialog }),
   requestSearch: () =>
     set((s) => ({
@@ -51,6 +60,22 @@ export const useNav = create<NavState>((set) => ({
 }));
 
 export const go = (route: Route) => useNav.getState().go(route);
+
+/** The place in a meeting that a source, a link or something dropped leads to. */
+export interface MeetingPlace {
+  part?: MeetingPart | null;
+  segmentId?: string | null;
+  /** Finds it in a recording, whose words have no passages yet. */
+  startMs?: number | null;
+}
+
+/** Opens a meeting, on the recording page while it is being recorded. */
+export function goToMeeting(id: string, { part, segmentId, startMs }: MeetingPlace = {}): void {
+  const where = part ? { part } : {};
+  if (useRecording.getState().status?.meetingId === id) {
+    go({ name: "recording", ...where, ...(typeof startMs === "number" && { startMs }) });
+  } else go({ name: "transcript", id, ...where, ...(segmentId && { segmentId }) });
+}
 
 /** Leaves the full screen of the Assistant for the page it was opened from. */
 export function goBack(): void {

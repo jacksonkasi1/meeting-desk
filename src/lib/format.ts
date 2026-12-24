@@ -1,6 +1,7 @@
 import type { Meeting } from "@/types";
 
 const SECOND = 1000;
+const MINUTE = 60_000;
 const DAY = 86_400_000;
 
 /** 4:05 or 1:04:05, for clocks and transcript timestamps. */
@@ -79,6 +80,16 @@ export function date(ms: number, now = Date.now()): string {
 
 export function dateTime(ms: number, now = Date.now()): string {
   return `${date(ms, now)}, ${time(ms)}`;
+}
+
+/** How long ago, in words, and the date once that says more. */
+export function ago(ms: number, now = Date.now()): string {
+  const minutes = Math.floor((now - ms) / MINUTE);
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return `${plural(minutes, "minute")} ago`;
+  const hours = Math.floor(minutes / 60);
+  if (ms >= startOfDay(now)) return `${plural(hours, "hour")} ago`;
+  return ms >= startOfDay(startOfDay(now) - 1) ? `Yesterday, ${time(ms)}` : date(ms, now);
 }
 
 /** Today, Yesterday, or the weekday and date. */

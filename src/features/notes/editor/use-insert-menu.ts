@@ -1,6 +1,6 @@
 import { type Editor, useEditorState } from "@tiptap/react";
 import { type KeyboardEvent, useMemo, useState } from "react";
-import { type TextKey, textOf } from "@/stores/texts";
+import { takesFiles, type TextKey } from "@/stores/texts";
 import { attempt } from "@/stores/toasts";
 import { chooseFiles } from "./attach";
 import { type BlockStyle, insertions } from "./block-styles";
@@ -13,10 +13,10 @@ const matches = ({ label, also }: BlockStyle, wanted: string) =>
 
 /** What can be put on this line, after typing "/" or a click on "+". */
 export function useInsertMenu(editor: Editor, key: TextKey) {
-  const styles = useMemo(() => {
-    const takesFiles = textOf(key).part === "notes";
-    return insertions(takesFiles && (() => void attempt(() => chooseFiles(key))));
-  }, [key]);
+  const styles = useMemo(
+    () => insertions(takesFiles(key) && (() => void attempt(() => chooseFiles(key)))),
+    [key],
+  );
   const asked = useEditorState({
     editor,
     selector: ({ editor: { state, isFocused, view } }) => {

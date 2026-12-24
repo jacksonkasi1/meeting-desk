@@ -1,8 +1,18 @@
 # The floating control
 
-A contract for building the floating control, dictation, the Notetaker window and Quick Notes. Nothing here is built yet. "Must" is binding; a different choice changes this file first. Items marked **[check]** rest on how macOS or WebKit is known to behave and were not tried here. Package 0 tries them before anything else is built.
+A contract for building the floating control, dictation, the Notetaker window and Quick Notes. "Must" is binding; a different choice changes this file first. Items marked **[check]** rest on how macOS or WebKit is known to behave and were not tried here. Package 0 tries them before anything else is built.
 
 Related: [architecture](architecture.md), [design](design.md), [security](security.md), [notes](notes.md), [the Assistant](assistant.md).
+
+## 0. The owner's later wishes (24 December 2026)
+
+These come first where they differ from the sections below.
+
+1. **Listening looks like Handy's bar** (MIT, `references/handy/src/overlay/`; adapt its layout, sizes and timing, keep its notice): a pill 184 wide with a 40 pt row (dot, waveform of the real level, timer, cancel), which opens to 392 pt with a fading text area above the row as soon as there are words, and narrows to 216 pt while finishing. Our colours, our tokens, no italics. Placed at the left or right edge it opens towards the middle of the screen; the text area is above the row there too.
+2. **Dragging.** The resting pill, the open buttons and the bar can be dragged. After 4 pt of movement the screen under the pointer dims a little and shows **three places** as light rounded shapes: left edge, bottom middle, right edge. The one that would be taken is brighter. The control follows the pointer as a small round mark. Letting go puts it in the nearest place, on that screen; Esc puts it back. It is remembered (`FloatingSettings.place`). At the left and right edges the resting pill stands upright and the three buttons form a column, with tooltips towards the middle.
+3. **Copied by itself.** Whenever the text was not typed, it is on the clipboard already and the small card says "Copied", with Copy and Paste.
+4. **Undo.** After typing, the bar shows a tick with **Undo** and **Copy** for 4 s, longer while pointed at. Undo sends ⌘Z to the same app only while it is still in front and no key was pressed since; otherwise the button is not offered. The card has it never.
+5. **Microphone in our own text.** My thoughts, the summary, Quick Notes and the Assistant's field have a microphone. It uses the same dictation, inserts at the cursor of that window, shows its own small bar there and leaves the floating control at rest. It is separate from the meeting's microphone: it never pauses, mutes or stops a recording, and its text goes only to where the cursor is.
 
 ## 1. Main decisions
 
@@ -259,7 +269,7 @@ pub struct QuickDesk {
 
 **Windows:** `open_main(route)`, `open_quick_notes(id?)`, `open_notetaker()`, `resize_quick_notes(large)`, `close_window()`, `claim_notes(key)`, `release_notes(key)`.
 
-**Quick notes** (`commands/quick_notes.rs`): `quick_notes(query?)`: QuickNoteInfo[], `quick_notes_of(meetingId)`, `quick_note(id)`: QuickNote, `new_quick_note()`: string, `save_quick_note(id, doc, base)`: QuickNoteSaved, `delete_quick_note(id)`, `restore_quick_note(id)`, `attach_quick_note(id, meetingId?)`, `quick_note_versions(id)`, `quick_note_version(id, version)`: doc, `restore_quick_note_version(id, version)`: QuickNote, `quick_desk()`, `save_quick_desk(desk)`, and `add_quick_note_file`, `add_quick_note_picture`, `quick_note_picture`, `save_quick_note_file` like those of a meeting's notes.
+**Quick notes** (`commands/quick_notes.rs`): `quick_notes(query?)`: QuickNoteInfo[], `quick_notes_of(meetingId)`, `quick_note(id)`: QuickNote, `new_quick_note()`: string, `save_quick_note(id, doc, base, keep?)`: QuickNoteSaved, `delete_quick_note(id)`, `restore_quick_note(id)`, `attach_quick_note(id, meetingId?)`, `quick_note_versions(id)`, `quick_note_version(id, version)`: doc, `restore_quick_note_version(id, version)`: QuickNote, `quick_desk()`, `save_quick_desk(desk)`, and `add_quick_note_file(noteId, path)`, `add_quick_note_picture(noteId, data)`, `quick_note_picture(noteId, id)`, `save_quick_note_file(noteId, id)` like those of a meeting's notes. `keep: true` puts the state before into the history; the page sends it when it saves an applied transform, and saves what was typed before that first. Deleting a meeting sends only `meetings-changed`, so whoever shows a note's meeting listens to that too.
 
 | Event | To | Payload |
 |---|---|---|
@@ -287,7 +297,7 @@ Text events must use `emit_to`, never `emit`. Without Accessibility the app does
 | `pointer.rs` | The tracking area |
 | `keys.rs` | Chosen shortcuts → what is registered; names of keys on this keyboard |
 | `hotkey.rs` | Carbon: register, pressed, released |
-| `modifier.rs` | The tap and the pure tap-or-hold decision |
+| `modifier.rs` | Watching modifier keys and the pure tap-or-hold decision |
 | `target.rs` | App in front, focused element, password field |
 | `typing.rs` | Typing text; ⌘V for Paste |
 | `clipboard.rs` | Writing only |
@@ -295,7 +305,7 @@ Text events must use `emit_to`, never `emit`. Without Accessibility the app does
 | `session.rs` | Lock, sleep, user switch |
 | `windows.rs` | Opening, hiding and destroying the note windows |
 
-**Lone modifier.** The tap's mask holds `flagsChanged` and nothing else. `CGEventSourceCounterForEventType` for key, click and scroll events is read when ⌥ goes down and again when it comes up; a difference means that it was not alone. During a hold it is read every 50 ms, never otherwise. If macOS switches the tap off, it is switched on again. The tap exists only with Accessibility and a chosen lone modifier.
+**Lone modifier.** An `NSEvent` monitor for `flagsChanged` and nothing else, not an event tap: macOS never waits for it. `CGEventSourceCounterForEventType` for key, click and scroll events is read when ⌥ goes down and again when it comes up; a difference means that it was not alone. During a hold it is read every 50 ms, never otherwise. It exists only with Accessibility and a chosen lone modifier.
 
 **Target.** At the start: process in front (`NSWorkspace`, no permission) and, with Accessibility, focused window and element, with a time limit of 100 ms per question. Only role and subrole are read. **The contents of a field are never read.** An unknown role counts as text, because many apps report a group or a web area.
 
@@ -315,13 +325,24 @@ impl Engine {
     pub fn is_dictating(&self) -> bool;
 }
 pub enum Event { /* … */ Dictation(DictationEvent) }
-pub enum DictationEvent { Hearing, ModelReady, Words { settled: String, partial: String }, Level(f32), Ended(Option<AppError>) }
+pub enum DictationEvent {
+    Hearing,
+    ModelReady,
+    Words { settled: Zeroizing<String>, partial: Zeroizing<String> },
+    Level(f32), // 0 to 1, twenty times a second
+    Ended(Option<AppError>),
+}
 ```
 
+- **Start** fails at once, with the microphone closed, when there is no speech model (`ModelMissing`), the model does not know the language, or a dictation runs. Everything later, such as a refused microphone, is `Ended(Some(error))`. The engine does not ask macOS for the microphone; the caller does so before.
+- **End:** `Ended` is sent only when it ended by itself; `is_dictating` is then false and `finish_dictation` returns the words, once. An error does not take away the words before it: `Ended(Some(error))` is sent and `finish_dictation` still returns them. It fails only when there are none. After `finish_dictation` or `cancel_dictation` returns, no event of that dictation follows.
+- `Hearing` comes with the first sound that is not pure digital silence, or after 1 s of it: some microphones send that whenever nobody speaks. 8 s without any delivery is an error.
 - **Sound:** `md_audio::Capture` with one microphone: the first connected one of `Settings.sources`, else the default. Its `BlockWriter` drops blocks in `write` and passes on `preview`. Nothing reaches a disk. A second stream on a microphone that a meeting uses is allowed **[check with Bluetooth]**.
-- **Words:** `live.rs` is split so that `Listening` and `Listener` write to a trait (`state`, `line`); the page of a meeting and dictation both implement it. New: `finish`, which reads the rest and settles the last line. `Live::stop` cancels instead, and stays as it is.
+- **Words:** `live.rs` is split so that `Listening` and `Listener` write to a trait. `Listener` writes to `Lines` (`line`, `yours`), which the page of a meeting and dictation both implement. Dictation has a loop of its own instead of `Listening`: it ends when the closed microphone has delivered everything, adds 0.7 s of silence, and reads what is open. `Live::stop` cancels instead, and stays as it is.
 - **Model:** `quickest()` with the language settings, as for live words. Each line gets its own language, so languages can change between sentences. Within one sentence it depends on the model.
-- **During live words of a meeting** both share a worker, whose open line belongs to the meeting. Dictation must then use `transcribe` only, never `listen`, and `Listener.follows` must be tried again at the next line instead of staying false.
+- **During live words of a meeting** both share a worker, whose open line belongs to the meeting. While both listen (`Room::alone` is false) both use `transcribe` only, never `listen`, because each full reading ends the worker's open line. `Listener.follows` is tried again at the next line. A dictation takes the meeting's model if that knows the languages. If not, a second one is loaded only if two thirds of the memory hold both; otherwise starting fails with a reason.
+- **Cancelling** never stops a model in mid-work: that can end the process a meeting uses. The reading, or the loading, runs to its end unheard, and the model is kept for the next dictation. Only quitting stops it.
+- **Without live words** (less than 16 GB, or `live_words` false) each line is read once, when it ends, and no `Words` are sent. Reading everything only at the end could take longer than the 30 s.
 - The text is `Zeroizing`. `Event` derives `Debug`; `DictationEvent` implements it by hand without the text.
 
 ## 9. Memory policy
@@ -333,11 +354,11 @@ pub enum DictationEvent { Hearing, ModelReady, Words { settled: String, partial:
 | Dictation ends | Microphone closed at once. The model stays for `idle_unload_seconds` (60), so the next one starts quickly |
 | Something else needs the memory | It is released at once if idle |
 
-- `queue.rs`: `live: AtomicBool` becomes a **count**, because a meeting and a dictation can both hold a `LiveRoom`; today the first to end would let the queue start.
-- `holding` gets a place for dictation and knows model ids. `LiveRoom::clear` leaves a loaded model alone if it is the one wanted, and does not wait for a running dictation that uses the same.
+- `queue/listeners.rs`: a **list** of who listens instead of `live: AtomicBool`, with the model of each, because a meeting and a dictation can both hold a `LiveRoom`.
+- `holding` knows model ids, and the list knows the model kept after a dictation. `LiveRoom::clear` leaves a loaded model alone if it is the one wanted, and does not wait for a running dictation that uses the same. A transcription begins only once the kept model has left, since it loads other models too.
 - `text_room` counts a kept dictation model as holding and has it released, as it does with the workers' models.
-- The model for summaries is never in memory together with it. A summary being written starts again afterwards. The writer and the queue wait 10 s after a dictation, so that several in a row do not restart it each time.
-- Sound waiting for a model is bounded by the channel of `live.rs` (4,096 pieces, about 3 minutes). When it is full, dictation ends with an error rather than leave words out silently.
+- The model for summaries is never in memory together with it. A summary being written starts again afterwards. The writer and the queue wait 10 s after a dictation, so that several in a row do not restart it each time. What a person waits for, a question or a summary asked for, does not wait.
+- Sound waiting for a model is bounded by the channel of `live.rs` (4,096 pieces, about 3 minutes). When it is full, dictation ends with an error rather than leave words out silently. Sound that waits for a slow model is bounded by the 10 minutes, 19 MB.
 
 ## 10. Storage
 
@@ -359,7 +380,11 @@ CREATE TABLE quick_note_texts (    -- as note_texts
 );
 CREATE TABLE quick_note_versions (
     note_id TEXT NOT NULL REFERENCES quick_notes(id) ON DELETE CASCADE,
-    version INTEGER NOT NULL, saved_at_ms INTEGER NOT NULL, doc TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    saved_at_ms INTEGER NOT NULL,  -- when it was written
+    kept_at_ms INTEGER NOT NULL,   -- when it was replaced; the 10 minutes count from here
+    excerpt TEXT NOT NULL,         -- how it starts, so a list reads no documents
+    doc TEXT NOT NULL,
     PRIMARY KEY (note_id, version)
 );
 -- quick_note_pictures, quick_note_files: as note_pictures and note_files, with note_id
@@ -367,8 +392,9 @@ CREATE TABLE quick_desk (id INTEGER PRIMARY KEY CHECK (id = 1), desk TEXT NOT NU
 ```
 
 - Everything is in the encrypted database. The rules and limits of [notes.md](notes.md) apply through the same `document.rs`; `notes/files.rs` is given the tables as a parameter instead of being copied.
-- **A row exists from the first character.** A note left empty is removed when its tab closes.
-- **Versions:** the state before a change is kept when the last version is older than 10 minutes, and always before a transform, a restore, or a save that removes more than half. At most 50 per note, the oldest go first. Pictures named by a version are kept.
+- **A row exists from the first character.** A note left empty is removed when its tab closes: `save_quick_desk` without its id does it, so the page saves the text first. The desk leaves out notes that are gone and is refused with more than 12.
+- **Title:** empty for a note without text; the page says "Untitled".
+- **Versions:** the state before a change is kept when the last version is older than 10 minutes (without one, when the note is), and always before a transform, a restore, or a save that removes more than half. At most 50 per note, the oldest go first. Pictures named by a version are kept, and count towards the limit of the note. One brought back also stays in the history. An empty state is never kept.
 - **Deleting** sets `deleted_at_ms`. It is removed for good when the store next opens, like pictures taken out of notes.
 - **Deleting a meeting** leaves its quick notes, without the link. The question before deleting says so when there are any. Deleting transcripts by age does the same.
 - `save_quick_note` with an old `base` is refused (`InvalidState`), never merged silently.
@@ -377,6 +403,10 @@ CREATE TABLE quick_desk (id INTEGER PRIMARY KEY CHECK (id = 1), desk TEXT NOT NU
 Each window has its own `stores/notes.ts`, which believes it is always the newest. With two windows that is no longer true. So a document has **one window that may write**. `claim_notes(key)` is called when an editor opens or gets the keyboard. The window that had it gets `notes-claimed`, saves, calls `release_notes` and shows the text read-only until clicked. The new one loads after the release, or after 2 s. Rust keeps the holder; a destroyed window releases by itself.
 
 `NotesKey` is a meeting's id, or `quick:` and a note's id. The shared editor keeps its one string argument; `services/notes-place.ts` picks the commands.
+
+### What the two windows do not have yet
+
+Quick Notes has no Transforms and no Assistant: both need a meeting in Rust. The large window is always 900 × 700. ⌘E makes selected words code, as in every text, and otherwise shows the list. In the Notetaker a finished transcript and summary are only read; they are changed in the main window.
 
 ### Transforms and the Assistant
 Quick Notes needs two things from the owner of the shared editor and the Assistant:
@@ -409,7 +439,7 @@ Package 0 goes first and alone. The others then run side by side. **A file has o
 
 | Package | Owns |
 |---|---|
-| **0 Frame** | The checks in section 13. `crates/types/src/{floating,quick_note,settings,lib}.rs` and generated types; `Cargo.toml`s; `tauri.conf.json`; `capabilities/*`; `src-tauri/src/{main,state,drops,tray}.rs`; `commands/{mod,floating,windows}.rs`; empty `float/mod.rs`; `vite.config.ts`; the three pages and entries; `services/{api,notes-place}.ts`; `stores/nav.ts`; `tokens.css`; mocks. Commands answer "not ready" until their owner fills them |
+| **0 Frame** (types are done) | The checks in section 13. `crates/types/src/{floating,quick_note,settings,lib}.rs` and generated types; `Cargo.toml`s; `tauri.conf.json`; `capabilities/*`; `src-tauri/src/{main,state,drops,tray}.rs`; `commands/{mod,floating,windows}.rs`; empty `float/mod.rs`; `vite.config.ts`; the three pages and entries; `services/{api,notes-place}.ts`; `stores/nav.ts`; `tokens.css`; mocks. Commands answer "not ready" until their owner fills them |
 | **A Panels** | `float/{panel,place,pointer,windows,session}.rs` |
 | **B Keys and typing** | `float/{keys,hotkey,modifier,target,typing,clipboard,access}.rs` |
 | **C Dictation** | `crates/engine/src/dictation/*`, `live.rs`, `queue.rs`, `turns.rs`, `engine.rs`; their tests; `worker-gguf` only if the shared line needs it |

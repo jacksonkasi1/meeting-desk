@@ -1,4 +1,5 @@
 use crate::assistant::LiveWords;
+use crate::dictation::{DictationEvent, Dictations};
 use crate::live::{self, Live};
 use crate::pipeline::ImportSource;
 use crate::queue::Queue;
@@ -22,6 +23,7 @@ pub enum Event {
     AssistantWriting(AssistantWriting),
     Recording(Option<RecordingStatus>),
     Live(LiveTranscript),
+    Dictation(DictationEvent),
     Notice(AppError),
 }
 
@@ -32,8 +34,9 @@ pub type Events = Arc<dyn Fn(Event) + Send + Sync>;
 pub struct Engine {
     pub store: Store,
     events: Events,
-    queue: Queue,
+    pub(crate) queue: Queue,
     pub(crate) writer: Writer,
+    dictations: Dictations,
     session: Arc<Mutex<Option<Session>>>,
     /// Held while a recording starts or stops, so that the two never overlap.
     changing: Arc<Mutex<()>>,
@@ -104,11 +107,18 @@ impl Engine {
             queue.clone(),
             Arc::new(move || seen.lock().unwrap_or_else(PoisonError::into_inner).words()),
         );
+        let dictations = Dictations::new(
+            store.clone(),
+            providers.clone(),
+            events.clone(),
+            queue.clone(),
+        );
         let engine = Self {
             store,
             events,
             queue,
             writer,
+            dictations,
             session: Arc::default(),
             changing: Arc::default(),
             providers,
@@ -182,10 +192,7 @@ impl Engine {
                     self.providers.clone(),
                     settings,
                     self.events.clone(),
-                    move |cancel| {
-                        room.clear(cancel);
-                        room
-                    },
+                    room,
                 );
                 started = Some(live);
                 writers
@@ -337,6 +344,35 @@ impl Engine {
                 Err(TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(10)),
             }
         }
+    }
+
+    // Dictation
+
+    /// Opens the microphone, then gets the model ready. Returns at once; the
+    /// rest is told by [`Event::Dictation`]. Fails without opening anything
+    /// when there is no speech model. It has nothing to do with a recording
+    /// that runs, and leaves it alone.
+    ///
+    /// Without `live_words`, or with too little memory for them, no words are
+    /// sent while speaking.
+    pub fn start_dictation(&self, live_words: bool) -> Result<()> {
+        self.dictations.start(live_words && live::supported())
+    }
+
+    /// Reads what is left and returns all of it. Blocks; at most 30 s. Also
+    /// returns the words of a dictation that ended by itself, once.
+    pub fn finish_dictation(&self) -> Result<zeroize::Zeroizing<String>> {
+        self.dictations.finish()
+    }
+
+    /// Forgets everything. No event of this dictation follows.
+    pub fn cancel_dictation(&self) {
+        self.dictations.cancel();
+    }
+
+    /// Whether one is listening or reading. False once it ended by itself.
+    pub fn is_dictating(&self) -> bool {
+        self.dictations.is_running()
     }
 
     // Import and queue
@@ -548,6 +584,7 @@ impl Engine {
         }
         // One that was already stopping still has audio to save.
         drop(self.changing.lock());
+        self.dictations.shutdown();
         self.queue.shutdown();
         *self
             .retention

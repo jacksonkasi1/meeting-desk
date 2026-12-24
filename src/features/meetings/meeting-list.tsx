@@ -40,8 +40,8 @@ export function MeetingList({ items, query, previewId, onPoint }: MeetingListPro
       <ContextMenu label="Meeting" groupsFor={groupsFor} className="-mx-2.5">
         <div onClickCapture={onClick} onKeyDown={onArrowKeys} onPointerOver={point} onFocus={point}>
           {[...byDay(items)].map(([day, members]) => (
-            <section key={day} aria-label={day} className="mb-4">
-              <h2 className="mb-1 px-2.5 text-caption font-medium text-muted">{day}</h2>
+            <section key={day} aria-label={day} className="mb-6">
+              <h2 className="mb-1.5 px-2.5 text-micro font-semibold tracking-wider text-muted uppercase">{day}</h2>
               <ul className="space-y-0.5">
                 {members.map((item) => (
                   <MeetingRow

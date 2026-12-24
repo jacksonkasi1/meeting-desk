@@ -1,5 +1,5 @@
 import { type KeyboardEvent, type Ref, useMemo } from "react";
-import { COLUMN } from "@/components/page";
+import { READING } from "@/components/page";
 import { ContextMenu } from "@/components/ui/context-menu";
 import { cn } from "@/lib/cn";
 import type { Segment, Speaker } from "@/types";
@@ -67,7 +67,7 @@ export function SegmentList(props: SegmentListProps) {
       data-ask="transcript"
       className="gutter min-h-0 flex-1 overflow-y-auto"
     >
-      <ContextMenu label="Passage" groupsFor={groupsFor} className={cn(COLUMN, "pb-10")}>
+      <ContextMenu label="Passage" groupsFor={groupsFor} className={cn(READING, "pb-10")}>
         <div
           role="list"
           aria-label="Transcript"

@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "float",
+  "description": "The floating control may only listen for events. Everything else goes through its few commands.",
+  "windows": ["float"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

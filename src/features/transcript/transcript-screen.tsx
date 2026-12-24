@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
-import { COLUMN } from "@/components/page";
+import { COLUMN, READING } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { ErrorNote } from "@/components/ui/note";
 import { TabPanel, TabsRoot } from "@/components/ui/tabs";
+import { AskBar } from "@/features/assistant/ask-bar";
 import { NotesPage } from "@/features/notes/notes-page";
 import { useSummary } from "@/features/summary/use-summary";
 import { useResource } from "@/hooks/use-resource";
@@ -13,6 +14,7 @@ import { TranscriptView } from "./transcript-view";
 import { Unwritten } from "./unwritten";
 import { useSideBySide } from "./use-side-by-side";
 import { type MeetingView, useReportView, useTarget, useView } from "./use-view";
+import { useViewKeys } from "./use-view-keys";
 import { PANEL, workspaceColumn } from "./workspace-frame";
 import { dropWorkspaceHandoff, peekWorkspaceHandoff } from "./workspace-handoff";
 
@@ -30,6 +32,7 @@ export function TranscriptScreen({ meetingId, find }: TranscriptScreenProps) {
   const ready = data?.segments.length === 0 || !!summary.data || !!summary.error;
   const target = useTarget(meetingId);
   const [view, setView] = useView(ready, data, summary.data, find, target);
+  useViewKeys(setView);
   const [measured, sideBySide] = useSideBySide();
   // Where the recording was being read when it stopped.
   const place = useRef<TalkPlace | null>(null);
@@ -92,9 +95,10 @@ export function TranscriptScreen({ meetingId, find }: TranscriptScreenProps) {
       {/* Beside both, so that writing goes on when the transcript arrives. */}
       <TabPanel value="notes" className={PANEL}>
         <div className={`${workspaceColumn(sideBySide)} flex min-h-full flex-col pt-6`}>
-          <NotesPage meetingId={meetingId} className="max-w-2xl flex-1 pb-6" />
+          <NotesPage meetingId={meetingId} className="flex-1 pb-6" />
         </div>
       </TabPanel>
+      {written && view !== "notes" && <AskBar suggestion="What was decided?" column={READING} />}
     </TabsRoot>
   );
 }

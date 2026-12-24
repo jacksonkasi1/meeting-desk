@@ -2,6 +2,7 @@ import { Flag } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { REVIEW_LABEL } from "@/lib/labels";
 import type { Segment, Speaker } from "@/types";
+import { PassageTime } from "./passage-time";
 import { PlayButton } from "./play-button";
 import { SegmentActions } from "./segment-actions";
 import type { SegmentHandlers } from "./segment-menu";
@@ -37,12 +38,12 @@ export function SegmentSide(props: SegmentSideProps) {
       {review.length > 0 && !showReasons && (
         <Flag
           aria-hidden
-          className="absolute top-3.5 left-0 size-4 text-warn-text @3xl:left-1.5 group-focus-within:opacity-0 group-hover:opacity-0 group-focus:opacity-0 group-has-aria-expanded:opacity-0"
+          className="absolute top-2.5 left-0 size-4 text-warn-text @3xl:left-1.5 group-focus-within:opacity-0 group-hover:opacity-0 group-focus:opacity-0 group-has-aria-expanded:opacity-0"
         />
       )}
       <div
         className={cn(
-          "absolute -top-6 right-0 flex flex-col items-end @3xl:top-0 @3xl:right-auto @3xl:left-0 @3xl:w-full @3xl:items-start",
+          "absolute -top-6 right-0 flex flex-col items-end @3xl:top-1 @3xl:right-auto @3xl:left-0 @3xl:w-full @3xl:items-start",
           showReasons ? "flex-col-reverse" : !playing && ON_POINT,
         )}
       >
@@ -54,7 +55,12 @@ export function SegmentSide(props: SegmentSideProps) {
         >
           <SegmentActions segment={segment} speakers={speakers} handlers={handlers} tabIndex={tabIndex} />
           {withPlay && (
-            <PlayButton segment={segment} play={handlers.play} playing={playing} tabIndex={tabIndex} />
+            <>
+              <PlayButton segment={segment} play={handlers.play} playing={playing} tabIndex={tabIndex} />
+              <span className="px-1.5">
+                <PassageTime ms={segment.startMs} />
+              </span>
+            </>
           )}
         </div>
         <p className={cn("hidden pl-1.5 text-caption @3xl:block", showReasons && "pt-1.5")}>

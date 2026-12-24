@@ -6,7 +6,7 @@ import { StarterKit } from "@tiptap/starter-kit";
 import { AttachedFile, Picture } from "./attachments";
 import { Link } from "./link";
 import { Marked } from "./marked";
-import { type TextKey, textOf } from "@/stores/texts";
+import { takesFiles, type TextKey } from "@/stores/texts";
 import { Pending } from "./pending";
 import { Proposal } from "./proposal";
 
@@ -19,11 +19,8 @@ const Keys = Extension.create({
   }),
 });
 
-/** Pictures and files belong to the notes of a meeting. */
-function attachments(key: TextKey): Extensions {
-  const { meetingId, part } = textOf(key);
-  return part === "notes" ? [Picture.configure({ meetingId }), AttachedFile.configure({ meetingId })] : [];
-}
+const attachments = (textKey: TextKey): Extensions =>
+  takesFiles(textKey) ? [Picture.configure({ textKey }), AttachedFile.configure({ textKey })] : [];
 
 /** The kinds of docs/notes.md and nothing else. */
 export const extensionsFor = (key: TextKey): Extensions => [

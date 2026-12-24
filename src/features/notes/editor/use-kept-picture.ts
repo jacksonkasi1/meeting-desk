@@ -1,19 +1,20 @@
 import { useEffect, useState } from "react";
-import { api } from "@/services/api";
+import { placeOf } from "@/services/notes-place";
+import type { TextKey } from "@/stores/texts";
 
 /** The contents of a picture in the notes, once they are here. */
-export function useKeptPicture(meetingId: string, id: string) {
+export function useKeptPicture(textKey: TextKey, id: string) {
   const [url, setUrl] = useState<string>();
   const [broken, setBroken] = useState(false);
   useEffect(() => {
     let wanted = true;
-    api.notePicture(meetingId, id).then(
+    placeOf(textKey).picture(id).then(
       (found) => wanted && setUrl(found),
       () => wanted && setBroken(true),
     );
     return () => {
       wanted = false;
     };
-  }, [meetingId, id]);
+  }, [textKey, id]);
   return { url, broken, fail: () => setBroken(true) };
 }

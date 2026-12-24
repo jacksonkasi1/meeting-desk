@@ -1,4 +1,4 @@
-import { Ellipsis } from "lucide-react";
+import { Ellipsis, FolderOpen } from "lucide-react";
 import { useState } from "react";
 import { DeleteMeeting } from "@/components/delete-meeting";
 import { ActionMenu } from "@/components/ui/action-menu";
@@ -10,6 +10,7 @@ import { isOpen } from "@/lib/labels";
 import { api } from "@/services/api";
 import { useMeetingJob } from "@/stores/jobs";
 import { go } from "@/stores/nav";
+import { attempt } from "@/stores/toasts";
 import type { Meeting } from "@/types";
 import type { HeaderTools } from "./header-tools";
 
@@ -32,8 +33,8 @@ export function TranscriptMenu({ meeting, tools, onRename }: TranscriptMenuProps
     meeting.audioState === "available" &&
     HAS_TRANSCRIPT.includes(meeting.status) &&
     !(job && isOpen(job));
-  const groups = () =>
-    meetingActions(meeting, {
+  const groups = () => {
+    const [first = [], second = [], third = [], ...rest] = meetingActions(meeting, {
       rename: onRename,
       editSpeakers: tools?.onEditSpeakers,
       history: tools?.onHistory,
@@ -41,6 +42,14 @@ export function TranscriptMenu({ meeting, tools, onRename }: TranscriptMenuProps
       newFolder: () => setAsking("folder"),
       remove: () => setAsking("delete"),
     });
+    const inFinder = meeting.audioState === "available" && {
+      id: "finder",
+      label: "Show Recording in Finder",
+      icon: <FolderOpen />,
+      run: () => void attempt(() => api.revealMeetingAudio(meeting.id)),
+    };
+    return [first, second, [...third, inFinder], ...rest];
+  };
   return (
     <>
       <ActionMenu

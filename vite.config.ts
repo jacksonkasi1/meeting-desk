@@ -27,8 +27,20 @@ export default defineConfig(({ mode, command }) => {
       strictPort: true,
       watch: { ignored: ["**/src-tauri/**", "**/crates/**", "**/target/**"] },
     },
-    // One local bundle: splitting it would save nothing without a network.
-    build: { target: "safari16", chunkSizeWarningLimit: 800 },
+    // A page for each kind of window. Nothing else is split: without a network it
+    // would save nothing.
+    build: {
+      target: "safari16",
+      chunkSizeWarningLimit: 800,
+      rollupOptions: {
+        input: {
+          main: at("./index.html"),
+          float: at("./float.html"),
+          notetaker: at("./notetaker.html"),
+          quickNotes: at("./quick-notes.html"),
+        },
+      },
+    },
     test: {
       environment: "jsdom",
       include: ["tests/ui/**/*.test.{ts,tsx}"],

@@ -1,10 +1,11 @@
 import { Folder, Mic, SearchX } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/empty-state";
-import { Page } from "@/components/page";
+import { COLUMN, Page } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { ErrorNote } from "@/components/ui/note";
 import { TabList, TabPanel, TabsRoot } from "@/components/ui/tabs";
+import { AskBar } from "@/features/assistant/ask-bar";
 import { FolderHeading } from "@/features/folders/folder-heading";
 import { FolderList } from "@/features/folders/folder-list";
 import { ImportGroup } from "@/features/import/import-group";
@@ -98,6 +99,7 @@ export function MeetingsScreen() {
       >
         <Page
           title="Meetings"
+          footer={<AskBar suggestion="What is still open?" placeholder="Ask anything about your meetings…" column={COLUMN} />}
           actions={<StartButtons />}
           header={
             <div className="flex items-end gap-4 border-b border-line">
@@ -124,7 +126,7 @@ export function MeetingsScreen() {
           </TabPanel>
         </Page>
       </TabsRoot>
-      {preview && room && <OverviewPanel meeting={choosing ? undefined : shown?.meeting} />}
+      {preview && room && !choosing && <OverviewPanel meeting={shown?.meeting} />}
     </div>
   );
 }

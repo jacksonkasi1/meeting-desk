@@ -218,3 +218,117 @@ fn a_large_model_is_brief_during_a_recording() {
     assert_eq!(reply.sources.len(), 10);
     assert!(reply.text.contains("only the last 10"), "{}", reply.text);
 }
+
+#[test]
+fn small_talk_is_answered_without_a_model_and_changes_nothing() {
+    let (mut b, focus) = recording(talk());
+    for request in ["hi", "Helloo", "thanks", "வணக்கம்", "धन्यवाद", "hey, how r u?"]
+    {
+        let on_notes = AssistantFocus {
+            part: Notes,
+            ..focus.clone()
+        };
+        let reply = b.beside(on_notes, request);
+        assert!(
+            reply.changes.is_empty() && !reply.text.is_empty(),
+            "{request}"
+        );
+        assert!(b.model.asked.is_empty(), "{request}");
+    }
+    let reply = b.beside(focus, "hi");
+    assert!(reply.text.contains("What did I miss?"), "{}", reply.text);
+}
+
+#[test]
+fn a_change_the_message_does_not_ask_for_is_never_proposed() {
+    let (mut b, focus) = recording(talk());
+    for request in ["blue sky", "the weather in Salem", "interesting talk today"] {
+        b.earlier.clear();
+        b.expect(SORT_REQUEST, r#"{"kind": "notes"}"#);
+        b.expect(ANSWER, "Nobody said anything about that.");
+        let reply = b.beside(focus.clone(), request);
+        assert!(reply.changes.is_empty(), "{request}");
+    }
+    b.earlier.clear();
+    b.expect(SORT_REQUEST, r#"{"kind": "notes"}"#);
+    b.expect(WRITE, "The keys are with Asha");
+    let reply = b.beside(focus, "Remember for me that the keys are with Asha");
+    assert_eq!(reply.changes.len(), 1);
+}
+
+#[test]
+fn a_vague_question_is_about_what_is_being_said() {
+    for request in [
+        "what u this?",
+        "wat is this",
+        "What's going on?",
+        "இது என்ன?",
+    ] {
+        let (mut b, focus) = recording(talk());
+        b.expect(ANSWER, "- They need the advance by Friday [1].");
+        b.beside(focus, request);
+        let material = &b.model.asked[0].1;
+        assert!(material.contains("What was said in these last minutes?"));
+        assert!(material.contains("advance by Friday") && !material.contains("first delivery"));
+    }
+    let mut b = bed();
+    let reply = b.ask("what u this?");
+    assert!(reply.text.contains("not sure what you mean"));
+}
+
+#[test]
+fn an_answer_that_goes_round_in_circles_is_stopped() {
+    let circle = "I do not know what you are talking about. I do not know what you are doing. \
+                  I do not know what you want. I do not know what you need. ";
+    let (mut b, focus) = recording(talk());
+    b.expect(ANSWER, &circle.repeat(5));
+    let reply = b.beside(focus.clone(), "What about the thing?");
+    assert!(
+        reply.text.contains("not sure what you mean"),
+        "{}",
+        reply.text
+    );
+
+    b.earlier.clear();
+    b.expect(
+        ANSWER,
+        &format!("The advance is due on Friday [2]. {circle}"),
+    );
+    let reply = b.beside(focus, "When is the advance due?");
+    assert!(reply.text.starts_with("The advance is due on Friday [1]."));
+    assert_eq!(
+        reply.text.matches("I do not know").count(),
+        1,
+        "{}",
+        reply.text
+    );
+    assert!(b
+        .seen
+        .iter()
+        .all(|t| t.matches("I do not know").count() < 3));
+}
+
+#[test]
+fn little_that_was_said_is_not_made_into_more() {
+    let (mut b, focus) = recording(vec![line(1, 0, Others, "To learn.")]);
+    let reply = b.beside(focus, "Summarise the discussion so far");
+    assert!(reply.text.contains("Others: To learn."), "{}", reply.text);
+    assert_eq!(reply.sources.len(), 1);
+
+    let (mut b, focus) = recording(talk());
+    b.expect(ANSWER, "- They need the advance by Friday [2].");
+    b.beside(focus, "Summarise the discussion so far");
+    assert!(b.model.asked[0].1.contains("Use one short point."));
+}
+
+#[test]
+fn the_same_question_again_is_asked_in_the_same_way() {
+    let (mut b, focus) = recording(talk());
+    b.expect(ANSWER, "By Friday [2].");
+    b.beside(focus.clone(), "When is the advance due?");
+    let first = b.model.asked[0].1.clone();
+    b.expect(ANSWER, "By Friday [2].");
+    b.beside(focus, "when is the advance due");
+    let second = &b.model.asked[0].1;
+    assert!(!second.contains("<earlier>") && !first.contains("<earlier>"));
+}

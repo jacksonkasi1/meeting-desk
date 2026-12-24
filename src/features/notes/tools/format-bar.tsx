@@ -67,7 +67,7 @@ export function FormatBar({ editor, onLink }: { editor: Editor; onLink: () => vo
       aria-label="Formatting"
       // The text keeps its cursor.
       onMouseDown={(event) => event.preventDefault()}
-      className={cn(BAR, "overflow-x-auto")}
+      className={cn(BAR, "flex-wrap justify-center gap-y-0.5")}
     >
       {GROUPS.map((tools, group) => (
         <div key={group} className="flex shrink-0 items-center gap-0.5">
@@ -87,12 +87,15 @@ export function FormatBar({ editor, onLink }: { editor: Editor; onLink: () => vo
               </IconButton>
             );
           })}
-          <span aria-hidden className="mx-1 h-5 w-px bg-line" />
+          {group < GROUPS.length - 1 ? (
+            <span aria-hidden className="mx-1 hidden h-5 w-px bg-line @md:block" />
+          ) : (
+            <IconButton label="Link" shortcut="⌘K" aria-pressed={states.linked} onClick={onLink} className={PRESSED}>
+              <LinkIcon />
+            </IconButton>
+          )}
         </div>
       ))}
-      <IconButton label="Link" shortcut="⌘K" aria-pressed={states.linked} onClick={onLink} className={PRESSED}>
-        <LinkIcon />
-      </IconButton>
     </div>
   );
 }

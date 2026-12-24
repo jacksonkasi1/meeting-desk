@@ -31,6 +31,9 @@ pub fn of(mind: &mut Mind, q: &Question) -> Result<Kind> {
     }
     let kind = by_model(mind, q)?;
     Ok(match kind {
+        // The smallest model finds a task in anything.
+        Kind::Answer | Kind::Rework | Kind::Open => kind,
+        _ if !may_change(&q.request) => Kind::Answer,
         // There is nothing to put anything into.
         Kind::Summary | Kind::Notes | Kind::Speakers | Kind::Transcript
             if q.reach.target(&q.request).is_none() && q.request.is_question() =>
@@ -39,6 +42,26 @@ pub fn of(mind: &mut Mind, q: &Question) -> Result<Kind> {
         }
         other => other,
     })
+}
+
+/// Whether the words can be a wish to change something. In Tamil and Hindi,
+/// whose verbs take many forms, a whole sentence is given the benefit of the
+/// doubt.
+pub fn may_change(r: &Request) -> bool {
+    let words = [
+        CHANGE, ADD, REMOVE, REWORD, TITLE, FOLDER, SPEAKER, AGAIN, OWNS, TRANSCRIPT, SUMMARY,
+        POINTS,
+    ];
+    words.iter().any(|w| r.has(w)) || r.language() != "English" && r.words().count() > 3
+}
+
+/// "What is this?", which can only be about what is going on.
+pub fn is_vague(r: &Request) -> bool {
+    let count = r.words().count();
+    let asks = r.words().any(|w| VAGUE_ASKS.contains(&w));
+    asks && count <= 7
+        && r.words()
+            .all(|w| VAGUE_ASKS.contains(&w) || VAGUE.contains(&w))
 }
 
 pub fn asks_to_summarise(r: &Request) -> bool {
@@ -66,6 +89,9 @@ fn by_words(q: &Question) -> Option<Kind> {
     let r = &q.request;
     let edits = r.has(REWORD) || r.has(REMOVE);
     let selected = q.selection().is_some();
+    if !selected && is_vague(r) {
+        return Some(Kind::Answer);
+    }
     if q.running.is_some() && !selected && !r.has(NOTES) && (is_recent(r) || r.has(SO_FAR)) {
         return Some(Kind::Answer);
     }

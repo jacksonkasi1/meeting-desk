@@ -22,7 +22,7 @@ export function SelectTile({ icon: Icon, label, checked, selecting }: SelectTile
       aria-checked={checked}
       tabIndex={-1}
       data-select
-      className="group/tile relative z-10 flex size-8 shrink-0 items-center justify-center rounded-control bg-subtle text-muted transition-colors group-hover:bg-press"
+      className="group/tile relative z-10 flex size-9 shrink-0 items-center justify-center rounded-control bg-hover text-ink/80 transition-colors group-hover:bg-press"
     >
       <Icon
         aria-hidden

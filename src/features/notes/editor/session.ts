@@ -3,6 +3,7 @@ import { type NoteNode, toBlocks } from "@/lib/note-blocks";
 import { toAppError } from "@/services/api";
 import { draftOf, editNotes, holdNotes, openNotes, useNotesStore } from "@/stores/notes";
 import { useNav } from "@/stores/nav";
+import { useQuickNotes } from "@/stores/quick-notes";
 import { useRecording } from "@/stores/recording";
 import { TEXT_NAME, type TextKey, textOf } from "@/stores/texts";
 import { extensionsFor } from "./extensions";
@@ -26,8 +27,10 @@ interface Open extends Session {
 
 const sessions = new Map<string, Open>();
 
-/** Whether a person is still in this meeting, on whichever of its pages. */
-function inMeeting(meetingId: string): boolean {
+/** Whether a person is still in the meeting of a text, on whichever of its pages, or has the note open. */
+function isNear(key: TextKey): boolean {
+  const { id, meetingId } = textOf(key);
+  if (meetingId === null) return useQuickNotes.getState().desk?.open.includes(id) ?? false;
   const { route, before } = useNav.getState();
   const at = route.name === "assistant" ? before : route;
   if (at.name === "transcript") return at.id === meetingId;
@@ -36,13 +39,14 @@ function inMeeting(meetingId: string): boolean {
 
 function closeUnused(): void {
   for (const [id, { users, editor, release }] of sessions) {
-    if (users > 0 || inMeeting(textOf(id).meetingId)) continue;
+    if (users > 0 || isNear(id)) continue;
     sessions.delete(id);
     editor.destroy();
     release();
   }
 }
 useNav.subscribe(closeUnused);
+useQuickNotes.subscribe(closeUnused);
 
 /** The last line is always there to write on, also below a picture. */
 const asDoc = (blocks: NoteNode[]): NoteNode => ({
@@ -50,12 +54,17 @@ const asDoc = (blocks: NoteNode[]): NoteNode => ({
   content: blocks.at(-1)?.type === "paragraph" ? blocks : [...blocks, { type: "paragraph" }],
 });
 
-/** Shows a text that was replaced elsewhere, such as a summary written anew. */
-function followLoads(key: TextKey, editor: Editor): () => void {
+/**
+ * Shows a text that was replaced elsewhere, such as a summary written anew.
+ * While another window writes it, it can only be read here.
+ */
+function followDraft(key: TextKey, editor: Editor): () => void {
   let shown = draftOf(key)?.loads ?? 0;
   return useNotesStore.subscribe(({ drafts }) => {
     const draft = drafts[key];
-    if (!draft || draft.loads === shown) return;
+    if (!draft) return;
+    if (draft.writable !== editor.isEditable) editor.setEditable(draft.writable, false);
+    if (draft.loads === shown) return;
     shown = draft.loads;
     showInstead(editor, asDoc(draft.blocks));
   });
@@ -68,6 +77,7 @@ function start(key: TextKey): Open {
   const editor = new Editor({
     extensions: extensionsFor(key),
     content: asDoc(draftOf(key)?.blocks ?? []),
+    editable: draftOf(key)?.writable ?? true,
     injectCSS: false,
     // Never shown as if they were empty, which would replace them.
     enableContentCheck: true,
@@ -85,7 +95,7 @@ function start(key: TextKey): Open {
     },
   });
   followPlaces(key, editor);
-  const [unfollow, forget] = [followLoads(key, editor), holdNotes(key)];
+  const [unfollow, forget] = [followDraft(key, editor), holdNotes(key)];
   const release = () => {
     unfollow();
     forget();

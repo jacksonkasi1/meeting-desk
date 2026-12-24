@@ -1,12 +1,15 @@
 import { create } from "zustand";
 import { api } from "@/services/api";
+import { quickNotes } from "@/services/quick-notes";
+import { revisions } from "@/stores/quick-revisions";
 import { type TextKey, textOf, type WrittenPart } from "@/stores/texts";
 import type { SummaryDocument } from "@/types";
 
 /** Where a text comes from and goes to. Only `stores/notes.ts` uses these. */
 interface TextSource {
-  load: (meetingId: string) => Promise<unknown>;
-  save: (meetingId: string, doc: unknown) => Promise<unknown>;
+  /** `id` is that of the meeting, or of the quick note. */
+  load: (id: string) => Promise<unknown>;
+  save: (id: string, doc: unknown) => Promise<unknown>;
 }
 
 /** What is known about an open summary besides its text. */
@@ -46,12 +49,23 @@ const SOURCES: Record<WrittenPart, TextSource> = {
       useSummaryInfo.setState({ [meetingId]: { ...info, ...next } });
     },
   },
+  quick: {
+    load: async (id) => {
+      const { doc, revision } = await quickNotes.get(id);
+      revisions.set(id, revision);
+      return doc;
+    },
+    save: async (id, doc) => {
+      const { revision } = await quickNotes.save(id, doc, revisions.get(id) ?? 0);
+      revisions.set(id, revision);
+    },
+  },
 };
 
 export function sourceOf(key: TextKey) {
-  const { meetingId, part } = textOf(key);
+  const { id, part } = textOf(key);
   return {
-    load: () => SOURCES[part].load(meetingId),
-    save: (doc: unknown) => SOURCES[part].save(meetingId, doc),
+    load: () => SOURCES[part].load(id),
+    save: (doc: unknown) => SOURCES[part].save(id, doc),
   };
 }

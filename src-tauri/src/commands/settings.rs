@@ -1,4 +1,5 @@
 use super::blocking;
+use crate::float::Msg;
 use crate::{platform, state::App};
 use md_types::*;
 use tauri::{AppHandle, Emitter, Manager};
@@ -22,6 +23,11 @@ pub async fn update_settings(app: AppHandle, settings: Settings) -> Result<Setti
             speaker_model: current.speaker_model,
             summary_model: current.summary_model,
             storage_path: current.storage_path,
+            floating: FloatingSettings {
+                accessibility_was_allowed: current.floating.accessibility_was_allowed,
+                meeting_hint_shown: current.floating.meeting_hint_shown,
+                ..settings.floating
+            },
             max_concurrent_jobs: settings.max_concurrent_jobs.clamp(1, 2),
             ..settings
         };
@@ -40,6 +46,7 @@ pub async fn update_settings(app: AppHandle, settings: Settings) -> Result<Setti
             state.models.cancel_downloads();
         }
         state.engine.settings_changed();
+        state.float.send(Msg::Settings);
         let _ = app.emit("settings-changed", ());
         Ok(settings)
     })

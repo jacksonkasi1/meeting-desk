@@ -65,9 +65,9 @@ class Desk:
         self.wait(lambda: "Settings" in self.text(), 30)
         return self
 
-    def ready(self):
+    def ready(self, window="main"):
         try:
-            return self.js("document.readyState", timeout=2) == "complete"
+            return self.js("document.readyState", f"//window {window}", timeout=2) == "complete"
         except TimeoutError:
             return False
 

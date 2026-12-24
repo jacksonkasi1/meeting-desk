@@ -1,0 +1,34 @@
+import type { ReactNode } from "react";
+import { WindowButtons } from "@/app/window-buttons";
+import { windows } from "@/services/windows";
+import { attempt } from "@/stores/toasts";
+
+interface NotetakerHeaderProps {
+  title: string;
+  /** Where the main window opens. */
+  path: string | null;
+  /** The state of the recording, below the title. */
+  children?: ReactNode;
+}
+
+/** Drags the window. Closing it never ends a recording. */
+export function NotetakerHeader({ title, path, children }: NotetakerHeaderProps) {
+  const expand = () =>
+    void attempt(async () => {
+      await windows.openMain(path);
+      await windows.close();
+    });
+  return (
+    <header data-tauri-drag-region className="shrink-0 px-3">
+      <div data-tauri-drag-region className="flex h-topbar items-center gap-2">
+        <h1 className="pointer-events-none min-w-0 flex-1 truncate text-label font-semibold">{title}</h1>
+        <WindowButtons expandLabel="Open in Meeting Desk" onExpand={expand} />
+      </div>
+      {children && (
+        <div data-tauri-drag-region className="flex items-center gap-2 pb-2">
+          {children}
+        </div>
+      )}
+    </header>
+  );
+}

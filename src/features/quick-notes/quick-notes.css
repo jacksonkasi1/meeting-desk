@@ -1,0 +1,10 @@
+/* The three text sizes of quick notes. The normal one is that of all notes. */
+.quick-page[data-size="0"] .notes {
+  --text-reading: var(--text-body);
+  --text-reading--line-height: var(--text-body--line-height);
+}
+
+.quick-page[data-size="2"] .notes {
+  --text-reading: var(--text-large);
+  --text-reading--line-height: var(--text-large--line-height);
+}

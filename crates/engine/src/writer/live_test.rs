@@ -110,10 +110,7 @@ fn questions_during_a_recording() {
         providers,
         settings,
         events,
-        move |cancel| {
-            room.clear(cancel);
-            room
-        },
+        room,
     );
     *lock(&heard) = Some(live);
     while lock(&heard).as_ref().unwrap().text().state != LiveState::On {

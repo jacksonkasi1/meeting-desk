@@ -15,6 +15,8 @@
   --field: #f6f5f2;
   --field-line: #dedbd3;
   --line-strong: #8b877e;
+  --scroll: rgb(29 28 26 / 0.2); /* scroll bars, and while one is dragged */
+  --scroll-held: rgb(29 28 26 / 0.38);
   --ink: #1d1c1a;
   --muted: #66635c;
 
@@ -74,6 +76,17 @@
   --tab-transcript: #0f766e;
   --tab-summary: #5b4b9e;
 
+  /* The floating control and the dictation bar. Dark in both themes, because
+     they lie over other apps. */
+  --float: #20201f;
+  --float-raised: #3a3a37;
+  --float-press: #4b4b47;
+  --float-line: rgb(255 255 255 / 0.18);
+  --float-ink: #f6f5f2;
+  --float-muted: #b5b2aa;
+  --float-accent: #2cb5a7;
+  --float-accent-soft: rgb(44 181 167 / 0.24);
+  --float-danger: #f25b62;
 
   /* Official provider icon colours (@lobehub/icons-static-svg, MIT). */
   --brand-tile-dark: #232325;
@@ -105,6 +118,8 @@
   --field: #262624;
   --field-line: #40403b;
   --line-strong: #868379;
+  --scroll: rgb(238 237 234 / 0.2);
+  --scroll-held: rgb(238 237 234 / 0.38);
   --ink: #eeedea;
   --muted: #a6a39b;
 
@@ -182,6 +197,7 @@
 
 @theme inline {
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --font-display: ui-serif, "New York", Georgia, serif; /* the title of a meeting */
 
   --color-canvas: var(--canvas);
   --color-preview: var(--preview);
@@ -225,6 +241,14 @@
   --color-tab-thoughts: var(--tab-thoughts);
   --color-tab-transcript: var(--tab-transcript);
   --color-tab-summary: var(--tab-summary);
+  --color-float: var(--float);
+  --color-float-raised: var(--float-raised);
+  --color-float-press: var(--float-press);
+  --color-float-line: var(--float-line);
+  --color-float-ink: var(--float-ink);
+  --color-float-muted: var(--float-muted);
+  --color-float-accent: var(--float-accent);
+  --color-float-danger: var(--float-danger);
 
   --shadow-card: var(--shadow-card);
   --shadow-pop: var(--shadow-pop);
@@ -240,12 +264,16 @@
   --text-body--line-height: 20px;
   --text-reading: 15px;
   --text-reading--line-height: 24px;
+  --text-large: 17px; /* the largest of the three sizes of a quick note */
+  --text-large--line-height: 28px;
   --text-heading: 16px;
   --text-heading--line-height: 22px;
   --text-section: 19px; /* a heading among the notes */
   --text-section--line-height: 26px;
   --text-title: 24px;
   --text-title--line-height: 30px;
+  --text-display: 32px;
+  --text-display--line-height: 40px;
   --text-timer: 32px;
   --text-timer--line-height: 40px;
 
@@ -262,6 +290,7 @@
   --spacing-sheet: 380px;
   --spacing-history: 760px;
   --container-page: 860px; /* every screen shares one column */
+  --container-reading: 784px; /* what is read: a meeting, 720 px of words */
   --container-wide: 1200px; /* a meeting with the thoughts beside it */
   --container-dialog: 480px;
   --spacing-notice: 108px; /* messages stay above the bars and the question field at the bottom */
@@ -272,10 +301,20 @@
 
   /* Movement is quick and small, between 100 and 180 ms. */
   --default-transition-duration: 120ms;
-  --spacing-conversations: 240px; /* earlier conversations beside the Assistant */
   --container-talk: 720px; /* a conversation on the whole page */
-  --spacing-recording-bar: 52px; /* floating bar while recording */
   --container-split: 900px; /* narrowest page width for side-by-side thoughts */
+
+  --spacing-float-edge: 6px; /* between the floating control and the edge of its window */
+  --spacing-float-rest: 40px; /* the resting pill, along the edge of the screen */
+  --spacing-float-rest-thin: 8px;
+  --spacing-float-button: 36px;
+  --spacing-float-words: 90px; /* five lines on the card */
+  /* The dictation bar, as Handy's. */
+  --spacing-dictation: 184px;
+  --spacing-dictation-working: 216px;
+  --spacing-dictation-open: 392px;
+  --spacing-dictation-row: 40px;
+  --spacing-dictation-words: 64px;
 
   --animate-fade-in: fade-in 120ms ease-out;
   --animate-late-in: fade-in 120ms ease-out 150ms backwards; /* "Loading" that is over at once is never seen */
@@ -283,8 +322,16 @@
   --animate-dialog-in: dialog-in 160ms ease-out;
   --animate-rise-in: rise-in 160ms ease-out; /* what appears at the bottom */
   --animate-sheet-in: sheet-in 180ms ease-out;
+  --animate-float-in: float-in 160ms ease-out;
   --animate-indeterminate: indeterminate 1.4s ease-in-out infinite;
   --animate-soft-pulse: soft-pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes float-in {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
 }
 
 @keyframes soft-pulse {

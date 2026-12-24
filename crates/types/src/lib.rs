@@ -7,22 +7,26 @@
 pub mod assistant;
 pub mod audio;
 pub mod error;
+pub mod floating;
 pub mod library;
 pub mod meeting;
 pub mod model;
 pub mod notes;
 pub mod provider;
+pub mod quick_note;
 pub mod settings;
 pub mod summary;
 
 pub use assistant::*;
 pub use audio::*;
 pub use error::*;
+pub use floating::*;
 pub use library::*;
 pub use meeting::*;
 pub use model::*;
 pub use notes::*;
 pub use provider::*;
+pub use quick_note::*;
 pub use settings::*;
 pub use summary::*;
 

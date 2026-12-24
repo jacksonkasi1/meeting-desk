@@ -7,6 +7,10 @@
 //! `//drop` acts as if the files, folders and web addresses named on the
 //! following lines were dropped onto the window. A first of them such as
 //! `@120,300` says where, in CSS pixels.
+//!
+//! `//window float` as the very first line picks another window than the main
+//! one. `//pointer 20 10` acts as if the pointer were there in the floating
+//! control, and `//pointer` as if it had left.
 
 use crate::drops;
 use std::path::{Path, PathBuf};
@@ -76,9 +80,9 @@ fn drop_things(app: &AppHandle, lines: &str) {
     }
     if !paths.is_empty() {
         let paths = paths.clone();
-        drops::handle(app, &DragDropEvent::Enter { paths, position });
+        drops::handle(app, "main", &DragDropEvent::Enter { paths, position });
     }
-    drops::dropped(app, paths, link, position);
+    drops::dropped(app, "main", paths, link, position);
 }
 
 fn serve(app: &AppHandle, folder: &Path) {
@@ -89,7 +93,19 @@ fn serve(app: &AppHandle, folder: &Path) {
             continue;
         };
         let _ = std::fs::remove_file(&input);
-        let Some(window) = app.get_webview_window("main") else {
+        let (label, script) = match script.strip_prefix("//window ") {
+            Some(rest) => rest.split_once('\n').unwrap_or((rest, "")),
+            None => ("main", script.as_str()),
+        };
+        let script = script.to_owned();
+        if let Some(at) = script.strip_prefix("//pointer") {
+            let mut at = at.split_whitespace().filter_map(|n| n.parse().ok());
+            let at = at.next().zip(at.next());
+            let app = app.state::<crate::state::App>();
+            app.float.send(crate::float::Msg::Pointer(at));
+            continue;
+        }
+        let Some(window) = app.get_webview_window(label) else {
             continue;
         };
         if script.starts_with("//shot") {

@@ -10,6 +10,15 @@ use md_types::{AppError, Result};
 
 const TEMPERATURE: f32 = 0.2;
 const SEED: u32 = 7;
+/// Makes a run of tokens less likely that was already written in this answer,
+/// the more so the longer it is. Mild and only from this many tokens on: names,
+/// dates and the beginnings of list items have to come again.
+const AGAIN: f32 = 0.3;
+const AGAIN_GROWS: f32 = 1.5;
+const AGAIN_FROM: i32 = 6;
+const LOOKS_BACK: i32 = 512;
+/// Where a run ends. Rows of a table and lines of a list begin alike.
+const BREAKS: [&str; 4] = ["\n", ":", "|", "["];
 
 pub struct Sampler {
     choice: LlamaSampler,
@@ -23,13 +32,25 @@ impl Sampler {
             .transpose()
             // The library's error could quote the grammar.
             .map_err(|_| AppError::internal("The form of the answer is not valid"))?;
-        let steps = [
+        let mut steps = vec![];
+        // A fixed form repeats its own signs.
+        if grammar.is_none() {
+            steps.push(LlamaSampler::dry(
+                model,
+                AGAIN,
+                AGAIN_GROWS,
+                AGAIN_FROM,
+                LOOKS_BACK,
+                BREAKS,
+            ));
+        }
+        steps.extend([
             LlamaSampler::top_k(40),
             LlamaSampler::top_p(0.95, 1),
             LlamaSampler::min_p(0.05, 1),
             LlamaSampler::temp(TEMPERATURE),
             LlamaSampler::dist(SEED),
-        ];
+        ]);
         Ok(Self {
             choice: LlamaSampler::chain_simple(steps),
             grammar,
@@ -53,6 +74,9 @@ impl Sampler {
             }
             // Accepting a token the grammar refuses would end the process.
             grammar.accept(found?);
+        } else if let Some(token) = found {
+            // So that it notices when something comes again.
+            self.choice.accept(token);
         }
         found
     }

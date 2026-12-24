@@ -1,4 +1,4 @@
-import { AudioLines, CircleHelp, Cpu, type LucideIcon, Settings, Sparkles } from "lucide-react";
+import { AudioLines, CircleHelp, Cpu, type LucideIcon, Settings, Sparkles, StickyNote } from "lucide-react";
 import { ActiveRecordingLink } from "@/app/active-recording-link";
 import { ProcessingStatus } from "@/app/processing-status";
 import { AppIcon } from "@/components/app-icon";
@@ -6,8 +6,10 @@ import { IconButton } from "@/components/ui/icon-button";
 import { useRail } from "@/features/assistant/use-panel-space";
 import { onArrowKeys } from "@/hooks/use-arrow-keys";
 import { cn } from "@/lib/cn";
+import { windows } from "@/services/windows";
 import { expandAssistant } from "@/stores/assistant";
 import { type Route, useNav } from "@/stores/nav";
+import { attempt } from "@/stores/toasts";
 
 /** Meetings first; everything a person rarely needs sits at the bottom. */
 export function Sidebar() {
@@ -45,6 +47,9 @@ export function Sidebar() {
         </NavItem>
         <NavItem icon={Sparkles} current={route === "assistant"} onClick={expandAssistant}>
           Assistant
+        </NavItem>
+        <NavItem icon={StickyNote} onClick={() => void attempt(() => windows.openQuickNotes(null))}>
+          Quick Notes
         </NavItem>
         <div className="flex-1 py-4">
           <ActiveRecordingLink />

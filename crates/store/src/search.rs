@@ -29,6 +29,22 @@ pub(crate) fn needle(query: Option<&str>) -> Option<String> {
     (!folded.is_empty()).then_some(folded)
 }
 
+/// All of `text` on one line.
+pub(crate) fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The start of a line, up to so many characters.
+pub(crate) fn opening(line: &str, most: usize) -> String {
+    if line.chars().count() <= most {
+        return line.to_owned();
+    }
+    let cut: String = line.chars().take(most).collect();
+    // Between words, because a letter may be several characters.
+    let end = cut.rfind(char::is_whitespace).unwrap_or(cut.len());
+    format!("{}…", cut[..end].trim_end())
+}
+
 /// A few words of `text` around the first match of `needle`.
 pub(crate) fn excerpt(text: &str, needle: &str) -> String {
     let at = fold(text).find(needle).unwrap_or(0);

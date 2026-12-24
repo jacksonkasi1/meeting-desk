@@ -7,20 +7,31 @@ import type { AppError } from "@/types";
 import { WritingTools } from "../tools/writing-tools";
 import { InsertButton } from "./insert-button";
 import { InsertMenu } from "./insert-menu";
+import { Elsewhere } from "./elsewhere";
 import { LinkCard, openAddress } from "./link-card";
 import { LinkEditor } from "./link-editor";
 import { onPaste } from "./paste";
+import { cursorOf } from "./places";
 import { SelectionToolbar } from "./selection-toolbar";
 import { keepSession, sessionOf } from "./session";
+import { useDictation } from "./use-dictation";
 import { useInsertMenu } from "./use-insert-menu";
 import { useLinkEditing } from "./use-link-editing";
 import { useReportFocus } from "./use-report-focus";
 import { useSurface } from "./use-surface";
+import { useWritable } from "./use-writable";
 
 interface NotesEditorProps {
   textKey: TextKey;
   className?: string;
   children?: ReactNode;
+  /** More tools for a text of this kind. */
+  tools?: ReactNode;
+  /**
+   * Gives the text the keyboard when it opens, and again whenever this changes.
+   * The cursor is where it was, or at the end.
+   */
+  asked?: number;
 }
 
 /** A blank page to write on. Its text is in memory already. */
@@ -46,11 +57,19 @@ function editorOf(key: TextKey): Editor | null {
   }
 }
 
-function Page({ editor, textKey, className, children }: NotesEditorProps & { editor: Editor }) {
+function Page({ editor, textKey, className, children, tools, asked }: NotesEditorProps & { editor: Editor }) {
   const menu = useInsertMenu(editor, textKey);
   const editing = useLinkEditing(editor);
+  const { writable, takeBack } = useWritable(editor, textKey);
   useReportFocus(editor, textKey);
   useSurface(editor, textKey);
+  useDictation(editor, textKey);
+  useEffect(() => {
+    if (asked === undefined || !editor.isEditable) return;
+    const cursor = cursorOf(textKey);
+    // A text that is opened for the first time is shown from its beginning.
+    editor.commands.focus(cursor ?? "end", { scrollIntoView: cursor !== null });
+  }, [asked, editor, textKey]);
 
   /** Before the editor sees it. */
   const onKeyDownCapture = (event: KeyboardEvent) => {
@@ -65,6 +84,7 @@ function Page({ editor, textKey, className, children }: NotesEditorProps & { edi
     if (event.metaKey && event.defaultPrevented) event.stopPropagation();
   };
   const onClickCapture = (event: MouseEvent) => {
+    if (!writable) return takeBack(event);
     const href = (event.target as HTMLElement).closest<HTMLElement>("a[data-href]")?.dataset.href;
     if (href && event.metaKey) openAddress(href);
   };
@@ -83,15 +103,25 @@ function Page({ editor, textKey, className, children }: NotesEditorProps & { edi
       />
       {children}
       {/* The rest of the page. The keyboard reaches the text itself. */}
-      <div aria-hidden onClick={() => editor.commands.focus("end")} className="min-h-10 flex-1 cursor-text" />
-      <InsertButton editor={editor} />
-      <InsertMenu editor={editor} menu={menu} />
-      {!editing.link && <SelectionToolbar editor={editor} textKey={textKey} onLink={editing.start} />}
-      {!editing.link && <LinkCard editor={editor} onEdit={editing.start} />}
-      {editing.link && (
-        <LinkEditor editor={editor} link={editing.link} onSave={editing.save} onClose={editing.close} />
+      <div
+        aria-hidden
+        onClick={() => (writable ? editor.commands.focus("end") : takeBack())}
+        className="min-h-10 flex-1 cursor-text"
+      />
+      {writable ? (
+        <>
+          <InsertButton editor={editor} />
+          <InsertMenu editor={editor} menu={menu} />
+          {!editing.link && <SelectionToolbar editor={editor} textKey={textKey} onLink={editing.start} />}
+          {!editing.link && <LinkCard editor={editor} onEdit={editing.start} />}
+          {editing.link && (
+            <LinkEditor editor={editor} link={editing.link} onSave={editing.save} onClose={editing.close} />
+          )}
+          <WritingTools editor={editor} textKey={textKey} onLink={editing.start} more={tools} />
+        </>
+      ) : (
+        <Elsewhere onTakeBack={takeBack} />
       )}
-      <WritingTools editor={editor} textKey={textKey} onLink={editing.start} />
     </div>
   );
 }

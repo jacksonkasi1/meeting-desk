@@ -6,7 +6,7 @@ use crate::error::invalid;
 use md_types::{AppError, Result};
 use serde_json::{json, Map, Value};
 
-/// Characters in the notes of one meeting.
+/// Characters in one document.
 const MAX_TEXT: usize = 200_000;
 const MAX_NODES: usize = 5000;
 /// Also keeps the recursion far from the end of the stack.
@@ -58,7 +58,7 @@ fn refused() -> AppError {
 }
 
 fn too_long() -> AppError {
-    invalid("These notes are too long. A meeting can have up to 200,000 characters.")
+    invalid("These notes are too long. There can be up to 200,000 characters.")
 }
 
 /// Null stands for notes from which everything was taken out.

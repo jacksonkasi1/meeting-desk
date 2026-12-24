@@ -1,6 +1,8 @@
 //! What the application itself says in an answer, in the person's language as
 //! far as it knows it, and otherwise in English.
 
+use super::small_talk::SmallTalk;
+
 fn pick(language: &str, english: String, tamil: String, hindi: String) -> String {
     match language {
         "Tamil" => tamil,
@@ -47,6 +49,44 @@ say!(nothing_heard()
     "I have no words of this recording to read yet. They come from the live transcript: if it is on, ask again in a moment, and otherwise after the recording."
     "இந்தப் பதிவில் படிக்க இன்னும் சொற்கள் இல்லை. அவை நேரடி உரையிலிருந்து வருகின்றன: அது இயக்கத்தில் இருந்தால் சிறிது நேரத்தில், இல்லையென்றால் பதிவுக்குப் பிறகு மீண்டும் கேளுங்கள்."
     "इस रिकॉर्डिंग के शब्द अभी पढ़ने को नहीं हैं। वे लाइव ट्रांसक्रिप्ट से आते हैं: वह चालू हो तो थोड़ी देर में, नहीं तो रिकॉर्डिंग के बाद फिर पूछें।");
+say!(only_a_few_words()
+    "Only a few words were heard so far:"
+    "இதுவரை சில சொற்கள் மட்டுமே கேட்டன:"
+    "अब तक बस कुछ शब्द सुनाई दिए:");
+say!(unsure()
+    "I am not sure what you mean. Ask about something in your meetings, such as “What was decided?”"
+    "நீங்கள் கேட்பது புரியவில்லை. கூட்டத்தில் பேசியதைப் பற்றிக் கேளுங்கள், எடுத்துக்காட்டாக “என்ன முடிவு எடுத்தார்கள்?”"
+    "मैं समझ नहीं पाया। मीटिंग की किसी बात के बारे में पूछें, जैसे “क्या तय हुआ?”");
+say!(hello()
+    "Hi!"
+    "வணக்கம்!"
+    "नमस्ते!");
+say!(welcome()
+    "You're welcome. Ask me whenever you need something from your meetings."
+    "மகிழ்ச்சி. உங்கள் கூட்டங்களைப் பற்றி எப்போது வேண்டுமானாலும் கேளுங்கள்."
+    "खुशी हुई। अपनी मीटिंग के बारे में जब चाहें पूछें।");
+say!(can_do()
+    "I can answer questions about your meetings, write a follow-up, and change summaries, notes and titles when you ask."
+    "உங்கள் கூட்டங்களைப் பற்றிய கேள்விகளுக்குப் பதிலளிப்பேன், மின்னஞ்சல் எழுதுவேன், நீங்கள் கேட்டால் சுருக்கம், குறிப்புகள், தலைப்புகளை மாற்றுவேன்."
+    "मैं आपकी मीटिंग के सवालों के जवाब दे सकता हूँ, ईमेल लिख सकता हूँ, और आपके कहने पर सारांश, नोट्स और शीर्षक बदल सकता हूँ।");
+say!(can_do_now()
+    "I follow this recording. Ask “What did I miss?”, or tell me what to write in your notes."
+    "இந்தப் பதிவை நான் கவனிக்கிறேன். “நான் என்ன தவறவிட்டேன்?” என்று கேளுங்கள், அல்லது குறிப்புகளில் என்ன எழுத வேண்டும் என்று சொல்லுங்கள்."
+    "मैं इस रिकॉर्डिंग को सुन रहा हूँ। पूछें “मुझसे क्या छूट गया?”, या बताएँ कि नोट्स में क्या लिखना है।");
+
+/// To "hi" and "thanks", with a hint at what can be asked.
+pub fn small_talk(language: &str, kind: SmallTalk, recording: bool) -> String {
+    let can = match recording {
+        true => can_do_now(language),
+        false => can_do(language),
+    };
+    match kind {
+        SmallTalk::Greeting => format!("{} {can}", hello(language)),
+        SmallTalk::Thanks => welcome(language),
+        SmallTalk::Help => can,
+    }
+}
+
 say!(which_meeting()
     "Which meeting do you mean? Open it, or write its title, and ask again."
     "எந்தக் கூட்டம்? அதைத் திறந்து அல்லது அதன் தலைப்பை எழுதி மீண்டும் கேளுங்கள்."

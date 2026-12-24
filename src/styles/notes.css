@@ -319,11 +319,6 @@
 }
 
 /* Floats over the lower edge of the page, and stands below the last line. */
-/* The recording bar floats over the page too. */
-:has(> footer[data-bottom-bar]) {
-  --tools-bottom: 76px;
-}
-
 .writing-tools {
   position: sticky;
   bottom: var(--tools-bottom, 12px);

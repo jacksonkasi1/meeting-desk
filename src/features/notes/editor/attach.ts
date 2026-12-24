@@ -1,10 +1,12 @@
 import type { Node, Schema } from "@tiptap/pm/model";
 import { api, toAppError } from "@/services/api";
+import { placeOf } from "@/services/notes-place";
 import { saveNotes } from "@/stores/notes";
+import type { TextKey } from "@/stores/texts";
 import { notifyError } from "@/stores/toasts";
 import type { DroppedItem, NoteFile } from "@/types";
 import { endOf, insertBlock, roomAtCursor } from "./insert-block";
-import { givePlaceUp, keepPlace, placeOf, type Waiting } from "./pending";
+import { givePlaceUp, keepPlace, placeOf as keptAt, type Waiting } from "./pending";
 import { type Session, withNotes } from "./session";
 
 export interface Addition {
@@ -23,7 +25,7 @@ const nodeOf = (schema: Schema, { kind, ...attrs }: NoteFile): Node =>
 async function fill({ editor }: Session, key: string, add: Addition["add"]): Promise<void> {
   try {
     const node = nodeOf(editor.schema, await add());
-    const pos = placeOf(editor.state, key) ?? endOf(editor.state.doc);
+    const pos = keptAt(editor.state, key) ?? endOf(editor.state.doc);
     editor.view.dispatch(givePlaceUp(insertBlock(editor.state.tr, pos, node), key));
   } catch (cause) {
     editor.view.dispatch(givePlaceUp(editor.state.tr, key).setMeta("addToHistory", false));
@@ -37,7 +39,7 @@ async function attach(session: Session, pos: number, additions: Addition[]): Pro
     const key = `added-${++made}`;
     editor.view.dispatch(keepPlace(editor.state.tr, pos, { key, label }));
     void measured?.then((size) => {
-      const place = editor.isDestroyed || !size ? undefined : placeOf(editor.state, key);
+      const place = editor.isDestroyed || !size ? undefined : keptAt(editor.state, key);
       if (place !== undefined) editor.view.dispatch(keepPlace(editor.state.tr, place, { key, label, size }));
     });
     return { key, add };
@@ -48,8 +50,8 @@ async function attach(session: Session, pos: number, additions: Addition[]): Pro
 }
 
 /** Adds something where the cursor is. */
-export const attachHere = (meetingId: string, addition: Addition): Promise<void> =>
-  withNotes(meetingId, (session) => {
+export const attachHere = (key: TextKey, addition: Addition): Promise<void> =>
+  withNotes(key, (session) => {
     const { state, view } = session.editor;
     const tr = state.tr;
     const pos = roomAtCursor(tr);
@@ -57,14 +59,14 @@ export const attachHere = (meetingId: string, addition: Addition): Promise<void>
     return attach(session, pos, [addition]);
   });
 
-const asAddition = (meetingId: string, { kind, name, path }: Omit<DroppedItem, "kind"> & { kind?: DroppedItem["kind"] }): Addition => ({
+const asAddition = (key: TextKey, { kind, name, path }: Omit<DroppedItem, "kind"> & { kind?: DroppedItem["kind"] }): Addition => ({
   label: kind === "picture" ? "Adding picture…" : `Adding ${name}…`,
-  add: () => api.addNoteFile(meetingId, path),
+  add: () => placeOf(key).addFile(path),
 });
 
 /** Adds dropped pictures, documents and links at a place, or at the end. */
-export const addDropped = (meetingId: string, items: DroppedItem[], at: number | null): Promise<void> =>
-  withNotes(meetingId, async (session) => {
+export const addDropped = (key: TextKey, items: DroppedItem[], at: number | null): Promise<void> =>
+  withNotes(key, async (session) => {
     const { editor } = session;
     const { schema } = editor;
     let pos = at ?? endOf(editor.state.doc);
@@ -77,19 +79,19 @@ export const addDropped = (meetingId: string, items: DroppedItem[], at: number |
       pos += lines.reduce((size, line) => size + line.nodeSize, 0);
     }
     const files = items.filter(({ kind }) => kind !== "link");
-    await attach(session, pos, files.map((item) => asAddition(meetingId, item)));
+    await attach(session, pos, files.map((item) => asAddition(key, item)));
   });
 
 /** Lets a person choose pictures and documents, and adds them at the cursor. */
-export async function chooseFiles(meetingId: string): Promise<void> {
+export async function chooseFiles(key: TextKey): Promise<void> {
   const paths = await api.pickNoteFiles();
   if (paths.length === 0) return;
-  await withNotes(meetingId, (session) => {
+  await withNotes(key, (session) => {
     const { state, view } = session.editor;
     const tr = state.tr;
     const pos = roomAtCursor(tr);
     if (tr.docChanged) view.dispatch(tr);
     const named = paths.map((path) => ({ path, name: path.split("/").at(-1) ?? path }));
-    return attach(session, pos, named.map((item) => asAddition(meetingId, item)));
+    return attach(session, pos, named.map((item) => asAddition(key, item)));
   });
 }

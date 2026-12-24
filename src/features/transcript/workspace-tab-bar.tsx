@@ -19,7 +19,8 @@ export function WorkspaceTabBar({
   summarising = false,
   sideBySide,
 }: WorkspaceTabBarProps) {
-  const tabs: TabItem[] = VIEWS.map((view) => {
+  const tabs: TabItem[] = VIEWS.map((item, index) => {
+    const view = { ...item, shortcut: `⌘${index + 1}` };
     if (view.id === "notes") {
       return {
         ...view,
@@ -46,7 +47,7 @@ export function WorkspaceTabBar({
 
   return (
     <div className="flex items-end justify-between gap-2 border-b border-line">
-      <TabList label="Meeting" tabs={tabs} className="min-w-0 flex-1 border-none" />
+      <TabList label="Meeting" tabs={tabs} className="min-w-0 flex-1 gap-3 border-none @sm:gap-6" />
       {sideBySide.wide && (
         <IconButton
           label="Show side by side"

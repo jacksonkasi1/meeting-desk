@@ -6,20 +6,10 @@ import { useFolders } from "@/stores/folders";
 import { useJobs } from "@/stores/jobs";
 import { useModels } from "@/stores/models";
 import { followImports } from "@/stores/imports";
-import { go, useNav } from "@/stores/nav";
-import { useRecording } from "@/stores/recording";
+import { followRecording } from "@/stores/follow-recording";
+import { followClaims } from "@/stores/notes";
 import { useSettings } from "@/stores/settings";
 import { notifyError } from "@/stores/toasts";
-import type { RecordingStatus } from "@/types";
-
-/** Leaves the recording screen when a recording ends, however it was stopped. */
-function onRecordingStatus(status: RecordingStatus | null): void {
-  const ended = status === null ? useRecording.getState().status : null;
-  useRecording.getState().apply(status);
-  if (ended && useNav.getState().route.name === "recording") {
-    go({ name: "transcript", id: ended.meetingId });
-  }
-}
 
 /** Loads the shared state and keeps it current. Returns a cleanup function. */
 export function connect(): () => void {
@@ -34,11 +24,12 @@ export function connect(): () => void {
     on("meetings-changed", () => void folders()),
     on("models-changed", () => void models()),
     on("settings-changed", () => void settings()),
-    on("recording-status", onRecordingStatus),
+    followRecording(),
     on("notice", notifyError),
     on("navigate", openRoute),
     followImports(),
     followAssistant(),
+    followClaims(),
   ];
   // Such as a recording recovered while the app was starting.
   void api.earlyNotices().then((notices) => notices.forEach(notifyError));
@@ -46,6 +37,5 @@ export function connect(): () => void {
   void jobs();
   void folders();
   void models();
-  void useRecording.getState().load();
   return () => subscriptions.forEach((unsubscribe) => unsubscribe());
 }

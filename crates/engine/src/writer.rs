@@ -7,7 +7,7 @@ mod beside;
 mod questions;
 mod rest;
 
-pub(crate) use self::beside::LiveView;
+pub(crate) use self::beside::{fit_together, LiveView};
 use self::questions::Questions;
 use self::rest::{Choice, Rest, Trouble, FIRST_DELAY};
 use crate::queue::Queue;
@@ -313,11 +313,15 @@ impl Inner {
                 }
             }
             if let Some(task) = self.next(recording) {
+                let awaited = match &task {
+                    Task::Answer(_) => true,
+                    Task::Summary(waiting) => waiting.asked && !waiting.backlog,
+                };
                 if desk.is_none() {
                     desk = if recording {
                         self.desk_beside()
                     } else {
-                        self.queue.text_room().map(|room| Desk {
+                        self.queue.text_room(awaited).map(|room| Desk {
                             model: None,
                             room,
                             beside: false,

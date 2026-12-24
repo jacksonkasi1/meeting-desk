@@ -21,11 +21,14 @@ export function MeetingOverview({ meeting }: { meeting: Meeting }) {
   const { opening, speakers } = overview;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {opening ? (
-        <p data-selectable className="text-label leading-relaxed text-ink/90 break-words">
-          {opening}
-        </p>
+        <section>
+          <h3 className="mb-3 text-micro font-semibold tracking-wider text-muted uppercase">
+            {overview.summarised ? "Summary" : "First words"}
+          </h3>
+          <p data-selectable className="text-body leading-relaxed break-words text-ink/90">{opening}</p>
+        </section>
       ) : (
         <p className="text-label text-muted">No transcript yet.</p>
       )}

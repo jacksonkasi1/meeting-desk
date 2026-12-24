@@ -1,0 +1,53 @@
+/* Scroll bars as in shadcn/ui's Scroll Area: nothing at rest, a thin thumb
+   while the pointer is over what scrolls or it moves. One rule for all of
+   them, so scrolling stays the system's own. They always take the same narrow
+   space, so nothing moves or is covered when they appear.
+
+   WebKit has no transitions on the bar itself. The colour is a registered
+   property of the element, which can fade; before Safari 16.4 it switches. */
+@property --thumb {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+:root {
+  --scroll-bar: 10px;
+}
+
+@layer base {
+  :where(.overflow-y-auto, .overflow-x-auto, .overflow-auto, textarea, pre) {
+    --thumb: transparent;
+    transition: --thumb 160ms ease-out;
+  }
+
+  /* `data-scrolling` is set by `watchScrolling` in src/lib/scrolling.ts. */
+  :where(.overflow-y-auto, .overflow-x-auto, .overflow-auto, textarea, pre):is(:hover, [data-scrolling]) {
+    --thumb: var(--scroll);
+  }
+}
+
+::-webkit-scrollbar {
+  width: var(--scroll-bar);
+  height: var(--scroll-bar);
+  background: transparent;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* The clear edge is part of the thumb, which makes it easier to grab. */
+::-webkit-scrollbar-thumb {
+  min-width: 32px;
+  min-height: 32px;
+  border: 2px solid transparent;
+  border-radius: 5px;
+  background-color: var(--thumb);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:active {
+  background-color: var(--scroll-held);
+}

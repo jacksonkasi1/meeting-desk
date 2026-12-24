@@ -1,10 +1,15 @@
 //! The persistent background queue. Jobs live in the database; this module
 //! only decides when to run them.
 
+mod listeners;
+
+use crate::live::Choice;
 use crate::pipeline::{Pipeline, Progress};
 use crate::retention::{self, is_open};
 use crate::turns::{TextRoom, TextTurn, Trying};
 use crate::{writer, Event, Events, Providers};
+pub use listeners::LiveRoom;
+use listeners::{Kind, Listeners};
 use md_store::{JobUpdate, Store};
 use md_types::*;
 use std::collections::{HashMap, HashSet};
@@ -27,17 +32,17 @@ struct Inner {
     running: Mutex<HashMap<String, (String, CancelToken)>>,
     wake: Condvar,
     recording: AtomicBool,
-    /// The live preview has the models to itself.
-    live: AtomicBool,
+    /// They have the models to themselves.
+    listeners: Listeners,
     /// Jobs interrupted to make room, to be queued again.
     gave_way: Mutex<HashSet<String>>,
-    /// Which workers keep a speech model loaded.
-    holding: [AtomicBool; MAX_WORKERS as usize],
+    /// The speech model each worker keeps loaded between jobs.
+    holding: Mutex<[Option<Choice>; MAX_WORKERS as usize]>,
     text: TextTurn,
     stopping: AtomicBool,
 }
 
-type Loaded = Option<(String, bool, Box<dyn SpeechToTextProvider>)>;
+type Loaded = Option<(Choice, Box<dyn SpeechToTextProvider>)>;
 
 impl Queue {
     pub fn new(store: Store, providers: Arc<dyn Providers>, events: Events) -> Self {
@@ -48,7 +53,7 @@ impl Queue {
             running: Mutex::default(),
             wake: Condvar::new(),
             recording: AtomicBool::new(false),
-            live: AtomicBool::new(false),
+            listeners: Listeners::default(),
             gave_way: Mutex::default(),
             holding: Default::default(),
             text: TextTurn::default(),
@@ -183,22 +188,13 @@ impl Queue {
         self.wake();
     }
 
-    /// No work starts from now until the returned value is dropped.
-    pub fn reserve_for_live(&self) -> LiveRoom {
-        // The same lock as in `set_recording`, for the same reason.
-        let _running = self.0.running();
-        self.0.live.store(true, Ordering::Release);
-        self.0.text.recall();
-        LiveRoom(self.clone())
-    }
-
     pub fn is_running(&self) -> bool {
         !self.0.running().is_empty()
     }
 
     /// During a recording or its live words only questions are answered.
     pub(crate) fn is_recording(&self) -> bool {
-        self.0.recording.load(Ordering::Acquire) || self.0.live.load(Ordering::Acquire)
+        self.0.recording.load(Ordering::Acquire) || self.is_live()
     }
 
     pub(crate) fn is_stopping(&self) -> bool {
@@ -211,9 +207,10 @@ impl Queue {
 
     /// Room for the text model, once nothing else needs the memory. Idle
     /// speech models are asked to leave; try again after [`Self::pause`].
-    pub(crate) fn text_room(&self) -> Option<TextRoom> {
+    /// What nobody waits for also rests a while after a dictation.
+    pub(crate) fn text_room(&self, awaited: bool) -> Option<TextRoom> {
         let running = self.0.running();
-        let busy = self.is_busy(&running);
+        let busy = self.is_busy(&running) || !awaited && self.0.listeners.rests();
         self.0.text.want(!busy);
         if busy || self.0.text.is_trying() {
             return None;
@@ -227,9 +224,9 @@ impl Queue {
         Some(TextRoom(self.clone()))
     }
 
-    /// Live words are shown, or about to be.
+    /// Live words of a meeting are shown, or about to be.
     pub(crate) fn is_live(&self) -> bool {
-        self.0.live.load(Ordering::Acquire)
+        self.0.listeners.has(Kind::Meeting)
     }
 
     /// Room for the text model while a meeting is recorded. Only a job, or a
@@ -242,7 +239,8 @@ impl Queue {
             || !self.is_live()
                 && settings.process_while_recording
                 && self.0.store.job_is_waiting().unwrap_or(true);
-        let busy = job || self.is_stopping() || self.0.text.is_trying();
+        let dictating = self.0.listeners.has(Kind::Dictation);
+        let busy = job || dictating || self.is_stopping() || self.0.text.is_trying();
         self.0.text.want(!busy);
         if busy || self.0.text.is_held() {
             return None;
@@ -282,6 +280,7 @@ impl Queue {
     fn is_busy(&self, running: &HashMap<String, (String, CancelToken)>) -> bool {
         !running.is_empty()
             || self.is_recording()
+            || self.0.listeners.has(Kind::Dictation)
             || self.is_stopping()
             || self.0.store.job_is_waiting().unwrap_or(true)
     }
@@ -300,7 +299,12 @@ impl Queue {
         self.0.stopping.store(true, Ordering::Release);
         let mut running = self.0.running();
         let deadline = Instant::now() + Duration::from_secs(5);
-        while (!running.is_empty() || self.0.text.is_held()) && Instant::now() < deadline {
+        while (!running.is_empty()
+            || self.0.text.is_held()
+            || self.0.listeners.has(Kind::Dictation)
+            || self.0.listeners.is_keeping())
+            && Instant::now() < deadline
+        {
             running.values().for_each(|(_, token)| token.cancel());
             self.0.text.recall();
             self.0.wake.notify_all();
@@ -332,7 +336,11 @@ impl Inner {
     }
 
     fn is_holding(&self) -> bool {
-        self.holding.iter().any(|h| h.load(Ordering::Acquire))
+        self.holding().iter().any(Option::is_some) || self.listeners.is_keeping()
+    }
+
+    fn holding(&self) -> MutexGuard<'_, [Option<Choice>; MAX_WORKERS as usize]> {
+        self.holding.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn work(&self, index: u32) {
@@ -341,8 +349,9 @@ impl Inner {
         while !self.stopping.load(Ordering::Acquire) {
             let next = self.claim(index);
             if let Some((job, token)) = next {
-                self.holding[index as usize].store(true, Ordering::Release);
                 self.process(&job, &token, &mut speech);
+                // Before the job is gone, so that nobody misses it.
+                self.holding()[index as usize] = speech.as_ref().map(|s| s.0.clone());
                 self.running().remove(&job.id);
                 self.wake.notify_all();
                 (self.events)(Event::JobsChanged);
@@ -352,13 +361,12 @@ impl Inner {
             }
             let keep = self.store.settings().map_or(0, |s| s.idle_unload_seconds);
             let idle = idle_since.elapsed() >= Duration::from_secs(keep.into());
-            if idle || self.live.load(Ordering::Acquire) || self.text.is_wanted() {
-                if let Some((_, _, mut model)) = speech.take() {
-                    model.unload();
-                }
-            }
-            let was_holding = self.holding[index as usize].swap(speech.is_some(), Ordering::AcqRel);
-            if was_holding && speech.is_none() {
+            let leaves = |model: &Choice| {
+                idle || self.text.is_wanted() || self.listeners.need_other_than(model)
+            };
+            if let Some((_, mut model)) = speech.take_if(|s| leaves(&s.0)) {
+                model.unload();
+                self.holding()[index as usize] = None;
                 self.wake.notify_all();
             }
             let guard = self.running();
@@ -373,13 +381,23 @@ impl Inner {
             return None;
         }
         let mut running = self.running();
-        let live = self.live.load(Ordering::Acquire);
-        if live || self.recording.load(Ordering::Acquire) && !settings.process_while_recording {
+        if self.listeners.count() > 0
+            || self.listeners.rests()
+            || self.recording.load(Ordering::Acquire) && !settings.process_while_recording
+        {
             return None;
         }
         if self.text.is_held() {
             if self.store.job_is_waiting().unwrap_or(false) {
                 self.text.recall();
+                self.wake.notify_all();
+            }
+            return None;
+        }
+        if self.listeners.is_keeping() {
+            // A job also loads other models, so it starts with free memory.
+            if self.store.job_is_waiting().unwrap_or(false) {
+                self.listeners.release_kept();
                 self.wake.notify_all();
             }
             return None;
@@ -444,7 +462,7 @@ impl Inner {
             Err(e) => {
                 log::warn!("processing failed: {:?}", e.code);
                 // A model that failed is reloaded from scratch next time.
-                if let Some((_, _, mut model)) = speech.take() {
+                if let Some((_, mut model)) = speech.take() {
                     model.unload();
                 }
                 self.finish(job, JobState::Failed, MeetingStatus::Failed, Some(e))
@@ -466,18 +484,18 @@ impl Inner {
         let meeting = self.store.meeting(&job.meeting_id)?;
         self.store
             .set_meeting_status(&meeting.id, MeetingStatus::Processing)?;
-        let wanted = (&settings.speech_model, settings.hardware_acceleration);
-        if loaded
-            .as_ref()
-            .is_none_or(|(id, gpu, _)| (id, *gpu) != wanted)
-        {
-            if let Some((_, _, mut old)) = loaded.take() {
+        let wanted = (
+            settings.speech_model.clone(),
+            settings.hardware_acceleration,
+        );
+        if loaded.as_ref().is_none_or(|(choice, _)| *choice != wanted) {
+            if let Some((_, mut old)) = loaded.take() {
                 old.unload();
             }
-            let model = self.providers.speech(wanted.0, wanted.1)?;
-            *loaded = Some((wanted.0.clone(), wanted.1, model));
+            let model = self.providers.speech(&wanted.0, wanted.1)?;
+            *loaded = Some((wanted, model));
         }
-        let Some((_, _, speech)) = loaded.as_mut() else {
+        let Some((_, speech)) = loaded.as_mut() else {
             return Err(AppError::internal("The speech model is not available."));
         };
         Pipeline {
@@ -540,41 +558,6 @@ impl Inner {
             }
         };
         self.store.set_meeting_status(&job.meeting_id, status)
-    }
-}
-
-/// Held by the live preview, which needs the models to itself.
-pub struct LiveRoom(Queue);
-
-impl LiveRoom {
-    /// Puts running work back in the queue and waits until its model is
-    /// unloaded. Checkpoints keep everything already done.
-    pub fn clear(&self, cancel: &CancelToken) {
-        let inner = &self.0 .0;
-        let deadline = Instant::now() + Duration::from_secs(20);
-        while !cancel.is_cancelled() && Instant::now() < deadline {
-            let running = inner.running();
-            for (job, (_, token)) in running.iter() {
-                // One the user has cancelled stays cancelled.
-                if !token.is_cancelled() {
-                    inner.gave_way().insert(job.clone());
-                    token.cancel();
-                }
-            }
-            inner.text.recall();
-            if running.is_empty() && !inner.is_holding() && !inner.text.is_held() {
-                return;
-            }
-            inner.wake.notify_all();
-            drop(inner.wake.wait_timeout(running, Duration::from_millis(100)));
-        }
-    }
-}
-
-impl Drop for LiveRoom {
-    fn drop(&mut self) {
-        self.0 .0.live.store(false, Ordering::Release);
-        self.0.wake();
     }
 }
 

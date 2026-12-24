@@ -50,6 +50,19 @@ fn no_file_holds_plaintext() {
     f.store
         .add_note_file(&m.id, &format!("{MARKER}.txt"), MARKER.into())
         .unwrap();
+    let note = f.store.new_quick_note().unwrap();
+    for (base, text) in [MARKER.to_owned(), format!("{MARKER} again")]
+        .iter()
+        .enumerate()
+    {
+        let doc = document(&[paragraph(text)]);
+        f.store
+            .save_quick_note(&note, &doc, base as u32, true)
+            .unwrap();
+    }
+    f.store
+        .add_quick_note_file(&note, &format!("{MARKER}.txt"), MARKER.into())
+        .unwrap();
     let ask = AssistantAsk {
         conversation_id: None,
         text: MARKER.into(),

@@ -1,7 +1,7 @@
 //! The meeting being recorded now. Its words are a draft held in memory, with
 //! guesses about who speaks, until the full transcript replaces them.
 
-use super::kind::{RECENT, TRANSLATE};
+use super::kind::{is_vague, RECENT, TRANSLATE};
 use super::material::{heading, numbered, Material};
 use super::request::{appears, Request};
 use super::sources::{cite, excerpt, Piece};
@@ -17,6 +17,8 @@ const PIECE: usize = 400;
 /// Passages translated for one request. More takes minutes.
 const MOST_TRANSLATED: usize = 25;
 const MOST_BRIEF: usize = 10;
+/// Words below which nothing is summed up.
+const FEW: usize = 6;
 
 #[derive(Debug, Clone)]
 pub(crate) struct LiveWords {
@@ -104,6 +106,48 @@ pub fn is_recent(r: &Request) -> bool {
     r.has(RECENT) || last && r.has(&["minute*", "mins", "நிமிட", "मिनट"])
 }
 
+/// "What is this?" beside a recording means what is being said.
+pub fn wants_recent(q: &Question) -> bool {
+    let vague = q.selection().is_none() && is_vague(&q.request);
+    q.running.is_some() && q.selection().is_none() && (is_recent(&q.request) || vague)
+}
+
+fn said(pieces: &[Piece]) -> usize {
+    let words = |p: &Piece| {
+        let name = p.source.speaker.as_ref().map_or(0, |n| n.len() + 1);
+        p.text[name..].split_whitespace().count()
+    };
+    pieces.iter().map(words).sum()
+}
+
+/// How long a list of what was said may be. Asked for more than there is, a
+/// small model makes it up.
+pub fn points(pieces: &[Piece]) -> &'static str {
+    match said(pieces) {
+        0..30 => "one short point",
+        30..80 => "one or two short points",
+        80..200 => "at most three short points",
+        _ => "two to five short points",
+    }
+}
+
+/// A few words are shown as they are: there is nothing to sum up.
+pub fn hardly_anything(q: &Question, pieces: &[Piece]) -> Option<Reply> {
+    if pieces.is_empty() || said(pieces) >= FEW {
+        return None;
+    }
+    let lines: Vec<_> = pieces
+        .iter()
+        .map(|p| format!("- {} [{}]", p.text, p.source.number))
+        .collect();
+    let (text, sources) = cite(&lines.join("\n"), pieces);
+    Some(Reply {
+        text: format!("{}\n\n{text}", say::only_a_few_words(q.language)),
+        sources,
+        changes: vec![],
+    })
+}
+
 /// "The last 10 minutes": the number right before the word.
 fn minutes(r: &Request) -> i64 {
     let words: Vec<&str> = r.words().collect();
@@ -117,7 +161,7 @@ fn minutes(r: &Request) -> i64 {
 
 /// The end of the talk, when the request is about just that.
 pub fn recent(mind: &mut Mind, q: &Question, room: u32) -> Result<Option<Material>> {
-    let Some(entry) = q.running.as_ref().filter(|_| is_recent(&q.request)) else {
+    let Some(entry) = q.running.as_ref().filter(|_| wants_recent(q)) else {
         return Ok(None);
     };
     let Some(live) = draft(mind, &entry.meeting_id) else {

@@ -15,11 +15,13 @@ function refuseDuplicate(state: State, name: string, except?: string): void {
 function overview(state: State, id: string): MeetingOverview {
   const meeting = found(state.meetings.find((m) => m.id === id));
   const transcript = transcriptOf(state, id);
+  const told = state.summaries.get(id)?.summary?.overview;
   const audioAvailable = meeting.audioState === "available";
   return {
     meetingId: id,
     speakers: transcript?.speakers.map((s) => s.name) ?? [],
-    opening: transcript?.segments.slice(0, 4).map((s) => s.text).join(" ") ?? "",
+    opening: told ?? transcript?.segments.slice(0, 4).map((s) => s.text).join(" ") ?? "",
+    summarised: !!told,
     audioBytes: audioAvailable ? meeting.durationMs * 32 : 0,
     audioAvailable,
     audioPath: audioAvailable

@@ -17,7 +17,7 @@ const TOOL = "size-7 bg-raised shadow-card [&_svg]:size-4";
 /** A picture among the words: a click selects it, a double click shows it larger. */
 export function PictureBlock({ node, selected, extension, deleteNode, editor }: ReactNodeViewProps) {
   const { id, width, height } = node.attrs as { id: string; width: number; height: number };
-  const { url, broken, fail } = useKeptPicture(extension.options.meetingId as string, id);
+  const { url, broken, fail } = useKeptPicture(extension.options.textKey as string, id);
   const [large, setLarge] = useState(false);
   const remove = () => {
     deleteNode();

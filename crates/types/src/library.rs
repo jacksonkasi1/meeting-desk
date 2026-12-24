@@ -19,8 +19,10 @@ pub struct MeetingOverview {
     pub meeting_id: String,
     /// In the order they first speak.
     pub speakers: Vec<String>,
-    /// The first words of the transcript; empty without one.
+    /// How the summary begins, or the transcript without one; empty without both.
     pub opening: String,
+    /// The opening is that of the summary.
+    pub summarised: bool,
     /// Size of the encrypted audio.
     #[ts(type = "number")]
     pub audio_bytes: u64,

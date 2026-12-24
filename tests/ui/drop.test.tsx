@@ -10,7 +10,7 @@ import { setSummary } from "./mock/commands-summary";
 import { lines, openNotes, page } from "./notes-editor";
 import { button, openTranscript, renderApp } from "./render-app";
 
-const COVER = "Import audio";
+const COVER = "Import sound or video";
 const over = (...kinds: DroppedKind[]) => act(async () => bus.emit("files-drag", { kinds, x: 10, y: 10 }));
 const leave = () => act(async () => bus.emit("files-drag", null));
 const KINDS: Record<string, DroppedKind> = { png: "picture", pdf: "document", zip: "unsupported" };
@@ -297,7 +297,7 @@ it("puts pictures, documents and links into the notes they are dropped on, and i
   await openNotes();
   pointAtNotes();
   await over("picture", "audio");
-  expect(screen.getByText("Add to notes and import audio")).toBeVisible();
+  expect(screen.getByText("Add to notes and import sound or video")).toBeVisible();
   await drop("chart.png", "plan.pdf", "https://a.example/x", "call.m4a");
   await waitFor(() => expect(notes().map(({ type }) => type).sort()).toEqual(["file", "paragraph", "picture"]));
   expect(notesText(notes())).toContain("https://a.example/x");

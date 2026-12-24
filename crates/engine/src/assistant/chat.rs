@@ -1,11 +1,11 @@
 //! Answers in words: questions, ideas, comparisons, drafts and translations.
 
-use super::kind::{ACTIONS, DRAFT, SO_FAR};
+use super::kind::{self, ACTIONS, DRAFT, SO_FAR};
 use super::material::{gather, Material};
 use super::request::{words, Request};
 use super::sources::{attribute, cite, without_numbers, Piece};
 use super::tidy::{without_gaps, without_made_up_years, without_repeats};
-use super::{language, running, say, Mind, Question, Reply, Step};
+use super::{language, running, say, Mind, Question, Reply, Step, Turn};
 use crate::text::{day, plain};
 use md_types::*;
 
@@ -41,7 +41,11 @@ const IDEAS: &str = "\
 - The person wants ideas. You may add your own, and say which facts come from the meetings by giving the number of the source, such as [3].";
 
 const DRAFTY: &str = "
-- One meeting is still being recorded. Its words are a rough draft with mistakes, and who speaks is only a guess: \"You\" is the person who asks. Do not mention this.";
+- One meeting is still being recorded. Its words are a rough draft with mistakes, and who speaks is only a guess: \"You\" is the person who asks. Do not mention this.
+- When you cannot tell what the question means, ask back in one short sentence and write nothing else.";
+
+/// Small models fill up a summary with what people might have meant.
+const SO_FAR_ONLY: &str = "Each point is a plain fact that somebody said, such as \"- Ravi sends the invoice today [2].\" Leave out greetings, half sentences and what is unclear. Never say what people want, plan or ask unless they said it. No point twice, and none only to fill up the list.";
 
 const ACTION: &str = "An action item is something that somebody said they or someone else will do or has to do. Give each one in a line of its own: who, what, and until when, as far as it was said.";
 
@@ -75,7 +79,11 @@ pub fn answer(mind: &mut Mind, q: &Question) -> Result<Reply> {
         if q.running.is_some() { DRAFTY } else { "" },
         in_language(language)
     );
-    let recent = q.running.is_some() && running::is_recent(r) && q.selection().is_none();
+    let vague = q.selection().is_none() && kind::is_vague(r);
+    if vague && q.running.is_none() && q.reach.target(r).is_none() && q.last().is_none() {
+        return Ok(Reply::text(say::unsure(q.language)));
+    }
+    let recent = running::wants_recent(q);
     let mut ending = ending(q, language, recent);
     if !draft && r.has(ACTIONS) {
         ending = format!("{ACTION}\n{ending}");
@@ -88,8 +96,20 @@ pub fn answer(mind: &mut Mind, q: &Question) -> Result<Reply> {
     if material.pieces.is_empty() && q.running.is_some() {
         return Ok(Reply::text(say::nothing_heard(q.language)));
     }
+    let sums_up = q.running.is_some()
+        && !draft
+        && q.selection().is_none()
+        && (r.has(SO_FAR) || kind::asks_to_summarise(r) || r.starts_with(&["summar*"]));
+    if recent || sums_up {
+        if let Some(reply) = running::hardly_anything(q, &material.pieces) {
+            return Ok(reply);
+        }
+    }
+    let points = running::points(&material.pieces);
     let ending = if recent {
-        format!("These are the last minutes of a meeting that is still going on. Tell what was said in them in two to five short points. Each point is a plain fact, such as \"- Ravi sends the invoice today [2].\"\n{ending}")
+        format!("These are the last minutes of a meeting that is still going on. Tell what was said in them in {points}. {SO_FAR_ONLY}\n{ending}")
+    } else if sums_up && !material.partly {
+        format!("The meeting is still going on. Use {points}. {SO_FAR_ONLY}\n{ending}")
     } else if material.partly {
         // Otherwise it would claim that something was never said.
         format!("These are only the parts that fit the question best.\n{ending}")
@@ -99,6 +119,9 @@ pub fn answer(mind: &mut Mind, q: &Question) -> Result<Reply> {
     let text = format!("<sources>\n{}\n</sources>\n{ending}", material.text);
     let pieces = &material.pieces;
     let written = write(mind, &instructions, text, pieces)?;
+    if !written.chars().any(char::is_alphanumeric) {
+        return Ok(Reply::text(say::unsure(q.language)));
+    }
     if draft {
         let written = without_gaps(&without_numbers(&written));
         return Ok(Reply::text(without_made_up_years(&written, &material.text)));
@@ -156,10 +179,13 @@ fn ending(q: &Question, language: &str, recent: bool) -> String {
             plain(&s.text)
         ));
     }
-    if !q.turns.is_empty() {
+    // The same question again should not be answered by way of its old answer.
+    let asked = |t: &&Turn| !Request::new(&t.request).words().eq(q.request.words());
+    let turns: Vec<_> = q.turns.iter().filter(asked).collect();
+    if !turns.is_empty() {
         out.push_str("<earlier>\n");
-        for (i, turn) in q.turns.iter().enumerate() {
-            let last = i + 1 == q.turns.len();
+        for (i, turn) in turns.iter().enumerate() {
+            let last = i + 1 == turns.len();
             let most = if last { SHOWN_LAST } else { SHOWN_OLDER };
             let answer = without_numbers(&turn.answer.text);
             out.push_str(&format!(
@@ -173,6 +199,8 @@ fn ending(q: &Question, language: &str, recent: bool) -> String {
     // A small model takes "miss" at its word and lists what is missing.
     let question = if recent && q.request.words().count() < 8 {
         "What was said in these last minutes?"
+    } else if q.last().is_none() && q.selection().is_none() && kind::is_vague(&q.request) {
+        "What is this meeting about, in one or two sentences?"
     } else {
         &q.request.text
     };
@@ -212,6 +240,7 @@ pub fn write(
         let (text, sources) = cite(text, pieces);
         tell(Step::SoFar(&text, &sources));
     })
+    .map(|written| written.text)
 }
 
 const EMPTY: &[&str] = &[

@@ -1,7 +1,7 @@
 import { chooseAudio } from "@/features/import/receive";
 import { useFilters } from "@/features/meetings/filters";
 import { useAssistant } from "@/stores/assistant-state";
-import { go, startRecording, useNav } from "@/stores/nav";
+import { go, goToMeeting, startRecording, useNav } from "@/stores/nav";
 import type { AppPlace, AssistantSource } from "@/types";
 
 /** The conversation goes on beside the page it leads to. */
@@ -9,9 +9,9 @@ function besidePage(): void {
   if (useNav.getState().route.name === "assistant") useAssistant.setState({ open: true });
 }
 
-export function openSource({ meetingId, part, segmentId }: AssistantSource): void {
+export function openSource({ meetingId, part, segmentId, startMs }: AssistantSource): void {
   besidePage();
-  go({ name: "transcript", id: meetingId, part, ...(segmentId && { segmentId }) });
+  goToMeeting(meetingId, { part, segmentId, startMs });
 }
 
 export function openPlace(place: AppPlace): void {
@@ -21,13 +21,7 @@ export function openPlace(place: AppPlace): void {
   }
   besidePage();
   if (place.kind === "meeting") {
-    const { meeting, part, segmentId } = place;
-    go({
-      name: "transcript",
-      id: meeting.meetingId,
-      ...(part && { part }),
-      ...(segmentId && { segmentId }),
-    });
+    goToMeeting(place.meeting.meetingId, place);
   } else if (place.kind === "folder") {
     useFilters.getState().show("folders", place.id);
     go({ name: "meetings" });

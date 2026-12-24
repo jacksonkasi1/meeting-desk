@@ -19,6 +19,8 @@ export interface LiveGroup {
   hasUnsettled: boolean;
 }
 
+export const textOfBlock = ({ lines }: LiveBlock): string => lines.map(({ text }) => text.trim()).join(" ");
+
 export function startsNewBlock(
   blockStartMs: number,
   previousStartMs: number,

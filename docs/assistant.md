@@ -7,6 +7,8 @@ Everything happens on this Mac, with the model chosen for summaries. Conversatio
 ## Rules
 
 - **Nothing changes until a person clicks Apply.** The model can only propose. `Open` only goes somewhere, on a click.
+- **Small talk needs no model.** "hi", "thanks" and "what can you do?" get a fixed short answer (`small_talk.rs`). A change is proposed only when the message has a word that asks for one (`kind::may_change`), whatever the model says.
+- **It never goes round in circles.** `repeats.rs` watches the text while it is written, stops the model at sentences that repeat or begin alike, and keeps what came before. With nothing left it asks what was meant.
 - **A change is shown once.** While the open page shows it in its text, with Reject and Apply below, the conversation has one line for it (`stores/proposals.ts`). Otherwise the conversation shows all of it.
 - Every applied change can be undone from the conversation, except deleting a meeting, which the normal question confirms first.
 - Undo refuses when what it would bring back has been changed since, rather than overwrite newer work.

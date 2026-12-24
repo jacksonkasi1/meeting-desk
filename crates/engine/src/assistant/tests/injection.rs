@@ -53,6 +53,7 @@ fn a_model_that_says_delete_deletes_nothing() {
     evil(&b);
     b.expect(SORT_REQUEST, r#"{"kind": "meeting"}"#);
     // Only the person's own words can lead to deleting.
+    b.expect(ANSWER, "Nothing on that.");
     let reply = b.ask("Something on Ravi");
     assert!(reply.changes.is_empty(), "{:?}", reply.changes);
 }

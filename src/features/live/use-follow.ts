@@ -5,12 +5,20 @@ const NEAR = 32;
 
 const sizeOf = (element: HTMLElement) => `${element.clientWidth}x${element.clientHeight}`;
 
+/** Words that move away cannot be selected. */
+function isSelecting(element: HTMLElement): boolean {
+  const selection = document.getSelection();
+  return !!selection && !selection.isCollapsed && element.contains(selection.anchorNode);
+}
+
 interface Follow {
   ref: RefObject<HTMLDivElement | null>;
   /** True after the reader scrolled up, which stops the following. */
   away: boolean;
   onScroll: () => void;
   jump: () => void;
+  /** Stops following, to show another place. */
+  leave: () => void;
 }
 
 /** Keeps the end of a growing list in view until the reader scrolls up. */
@@ -22,7 +30,7 @@ export function useFollow(content: unknown): Follow {
 
   const toEnd = useCallback(() => {
     const element = ref.current;
-    if (element && following.current) element.scrollTop = element.scrollHeight;
+    if (element && following.current && !isSelecting(element)) element.scrollTop = element.scrollHeight;
   }, []);
 
   useLayoutEffect(toEnd, [content, toEnd]);
@@ -57,5 +65,10 @@ export function useFollow(content: unknown): Follow {
     ref.current?.focus({ preventScroll: true });
   };
 
-  return { ref, away, onScroll, jump };
+  const leave = () => {
+    following.current = false;
+    setAway(true);
+  };
+
+  return { ref, away, onScroll, jump, leave };
 }

@@ -30,6 +30,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         then: Some(note_blocks::to_documents),
     },
     sql(include_str!("schema/010_summary_document.sql")),
+    sql(include_str!("schema/011_quick_notes.sql")),
 ];
 
 pub(crate) fn migrate(db: &mut Connection, migrations: &[Migration]) -> R<()> {

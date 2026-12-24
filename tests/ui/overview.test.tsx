@@ -48,3 +48,10 @@ it("has the same details in the menu, for a narrow window", async () => {
   await user.click(button("Close"));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
+
+it("shows how the summary begins, and the first words where there is none", async () => {
+  const user = await renderApp("summary");
+  expect(await panel().findByRole("heading", { name: "Summary" })).toBeVisible();
+  await user.hover(await screen.findByRole("button", { name: "Weekly operations sync" }));
+  expect(await panel().findByRole("heading", { name: "First words" })).toBeVisible();
+});

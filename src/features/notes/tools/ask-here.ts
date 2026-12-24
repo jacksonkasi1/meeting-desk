@@ -20,13 +20,14 @@ async function prepare(editor: Editor, key: TextKey): Promise<string | null> {
   const words = selectedWords(editor.state);
   await saveNotes(key);
   const { focus, title, look } = useAssistantFocus.getState();
-  if (focus?.meetingId === meetingId && focus.part !== part) look(meetingId, title ?? "", part);
+  if (part !== "quick" && focus?.meetingId === meetingId && focus.part !== part) look(meetingId, title ?? "", part);
   return words;
 }
 
 /** Asks for a change in the one conversation there is, without leaving the text. */
 export async function transformHere(editor: Editor, key: TextKey, ask: NonNullable<Transform["ask"]>): Promise<void> {
   const { meetingId, part } = textOf(key);
+  if (meetingId === null) return;
   const words = await prepare(editor, key);
   if (!covers(scopeFor(get().scope, inView()), meetingId)) newConversation();
   const selection = words ? { text: words, segmentIds: [] } : null;
@@ -39,7 +40,9 @@ export async function transformHere(editor: Editor, key: TextKey, ask: NonNullab
 
 /** A question of a person's own. The answer needs room, so the Assistant opens. */
 export async function askHere(editor: Editor, key: TextKey, question: string): Promise<void> {
+  const { meetingId } = textOf(key);
+  if (meetingId === null) return;
   const words = await prepare(editor, key);
-  if (words) askAbout({ text: words, segmentIds: [] }, textOf(key).meetingId, { text: question, send: true });
+  if (words) askAbout({ text: words, segmentIds: [] }, meetingId, { text: question, send: true });
   else askAssistant(question);
 }

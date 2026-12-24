@@ -1,4 +1,4 @@
-import type { WrittenPart } from "@/stores/texts";
+import type { MeetingPart } from "@/types";
 
 export interface Transform {
   label: string;
@@ -23,4 +23,4 @@ export const TRANSFORMS: Transform[][] = [
 ];
 
 /** Says what is meant, for the words are also read in the conversation. */
-export const WHOLE: Record<WrittenPart, string> = { notes: "all my notes", summary: "the summary" };
+export const WHOLE: Record<Exclude<MeetingPart, "transcript">, string> = { notes: "all my notes", summary: "the summary" };

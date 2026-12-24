@@ -1,16 +1,34 @@
-import { Pencil, Trash2 } from "lucide-react";
+import { ArrowUpRight, Pencil, Trash2 } from "lucide-react";
 import { type KeyboardEvent, useState } from "react";
 import { Confirm } from "@/components/ui/confirm";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import type { MenuGroups } from "@/components/ui/menu-items";
 import { cn } from "@/lib/cn";
 import { deleteConversation, openConversation, renameConversation } from "@/stores/assistant-talk";
 import type { ConversationInfo } from "@/types";
 
 const TOOL = "size-6 [&_svg]:size-3.5";
 
-export function ConversationRow({ info, current }: { info: ConversationInfo; current: boolean }) {
-  const [doing, setDoing] = useState<"rename" | "delete" | null>(null);
+export type Doing = "rename" | "delete";
+
+/** The same for the right-click menu and the buttons in the row. */
+export const conversationActions = (info: ConversationInfo, start: (doing: Doing) => void): MenuGroups => [
+  [
+    { id: "open", label: "Open", icon: <ArrowUpRight />, shortcut: "Return", run: () => void openConversation(info.id) },
+    { id: "rename", label: "Rename", icon: <Pencil />, run: () => start("rename") },
+  ],
+  [{ id: "delete", label: "Delete…", icon: <Trash2 />, danger: true, run: () => start("delete") }],
+];
+
+interface ConversationRowProps {
+  info: ConversationInfo;
+  current: boolean;
+  doing: Doing | null;
+  setDoing: (doing: Doing | null) => void;
+}
+
+export function ConversationRow({ info, current, doing, setDoing }: ConversationRowProps) {
   const [back, setBack] = useState(false);
   const done = (keyboard: boolean) => {
     setBack(keyboard);
@@ -19,6 +37,7 @@ export function ConversationRow({ info, current }: { info: ConversationInfo; cur
   if (doing === "rename") return <Rename info={info} onDone={done} />;
   return (
     <li
+      data-conversation-id={info.id}
       className={cn(
         "group/row relative flex h-8 items-center rounded-control pr-1 transition-colors",
         current ? "bg-press" : "hover:bg-hover",

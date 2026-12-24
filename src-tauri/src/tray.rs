@@ -44,7 +44,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
             "open" => show_window(app),
             "record" => {
                 show_window(app);
-                let _ = app.emit("navigate", "record");
+                let _ = app.emit_to("main", "navigate", "record");
             }
             "pause" => toggle_pause(app),
             "stop" => self::stop(app),

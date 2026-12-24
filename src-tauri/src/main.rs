@@ -4,6 +4,7 @@ mod commands;
 #[cfg(feature = "dev-harness")]
 mod driver;
 mod drops;
+mod float;
 mod links;
 mod platform;
 mod state;
@@ -37,25 +38,34 @@ fn main() {
                     Err(_) => std::process::exit(1),
                 }
             };
+            app.manage(float::windows::Windows::default());
             app.manage(state);
             tray::create(app.handle())?;
+            app.state::<App>().float.start(app.handle());
             platform::confirm_quit(app.handle());
             #[cfg(feature = "dev-harness")]
             driver::start(app.handle());
             Ok(())
         })
+        .on_menu_event(|app, event| float::on_menu(app, event.id().as_ref()))
         .on_window_event(|window, event| match event {
             WindowEvent::CloseRequested { api, .. } => {
                 let app = window.app_handle();
-                // Closing the window never ends a recording.
+                // Closing a window never ends a recording.
                 api.prevent_close();
-                if app.state::<App>().keeps_running() {
+                if window.label() != "main" {
+                    if let Some(window) = app.get_webview_window(window.label()) {
+                        float::windows::close(&window);
+                    }
+                } else if app.state::<App>().keeps_running() {
                     let _ = window.hide();
                 } else {
                     tray::request_quit(app);
                 }
             }
-            WindowEvent::DragDrop(event) => drops::handle(window.app_handle(), event),
+            WindowEvent::DragDrop(event) => {
+                drops::handle(window.app_handle(), window.label(), event)
+            }
             _ => {}
         })
         .invoke_handler(commands::handler())

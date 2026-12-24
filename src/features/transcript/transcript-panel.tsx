@@ -1,7 +1,7 @@
 import { Filter } from "lucide-react";
 import type { ComponentProps } from "react";
 import { EmptyState } from "@/components/empty-state";
-import { COLUMN } from "@/components/page";
+import { READING } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import type { Meeting } from "@/types";
 import { Banners } from "./banners";
@@ -21,7 +21,7 @@ export function TranscriptPanel({ meeting, filter, ...list }: TranscriptPanelPro
   return (
     <>
       <div className="gutter shrink-0 overflow-hidden">
-        <div className={`${COLUMN} pt-3 pb-2`}>
+        <div className={`${READING} pt-3 pb-2`}>
           <Banners meeting={meeting} />
           <SpeakerStrip speakers={list.speakers} filter={filter} />
         </div>

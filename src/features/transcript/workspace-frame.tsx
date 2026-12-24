@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { COLUMN } from "@/components/page";
+import { READING } from "@/components/page";
 import { cn } from "@/lib/cn";
 import { ThoughtsSidePane } from "./thoughts-side-pane";
 import type { SideBySide } from "./use-side-by-side";
@@ -7,9 +7,9 @@ import type { MeetingView } from "./use-view";
 
 export const PANEL = "gutter min-h-0 flex-1 overflow-y-auto outline-none animate-fade-in";
 
-/** Side by side takes more width. Its left edge is that of the words below: they get 9/16 of it. */
+/** Side by side takes more width. Its left edge is that of the words below. */
 export const workspaceColumn = ({ active }: SideBySide): string =>
-  cn(COLUMN, active && "max-w-wide @xl:px-5 @5xl:px-8");
+  cn(READING, active && "max-w-wide @xl:px-5 @5xl:px-8");
 
 /** The part of a meeting that stays above what scrolls. */
 export function WorkspaceHead({ sideBySide, children }: { sideBySide: SideBySide; children: ReactNode }) {
@@ -34,7 +34,7 @@ export function WorkspaceBody({ meetingId, view, sideBySide, children }: Workspa
   return (
     <div className={cn("flex min-h-0 flex-1", split && "mx-auto w-full max-w-wide", view === "notes" && "hidden")}>
       <div className="@container flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
-      {split && view !== "notes" && <ThoughtsSidePane meetingId={meetingId} />}
+      {split && view !== "notes" && <ThoughtsSidePane meetingId={meetingId} room={sideBySide.room} />}
     </div>
   );
 }

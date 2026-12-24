@@ -2,18 +2,19 @@
 
 use super::language::Languages;
 use super::mix::Mix;
-use super::page::Page;
+use super::page::Lines;
 use super::parts;
 use super::sides::{Sides, Turn};
 use super::speakers::{Speakers, Spoken};
 use super::tee::Heard;
+use super::Room;
 use crate::reader::{ms_to_samples, samples_to_ms};
 use crate::speakers::Side;
 use crate::{align, legible, windows};
 use md_types::*;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 /// Silence that ends a sentence.
 const PAUSE_MS: i64 = 600;
@@ -36,6 +37,18 @@ const BUSY_MS: i64 = 15_000;
 pub struct Models<'a> {
     pub vad: &'a mut dyn VoiceActivityProvider,
     pub speech: &'a mut dyn SpeechToTextProvider,
+    pub room: &'a dyn Room,
+}
+
+impl Models<'_> {
+    /// Loads both. Unlike `load`, this can be cancelled, so stopping a
+    /// recording never waits for a large model.
+    pub fn warm_up(&mut self, options: &TranscribeOptions, cancel: &CancelToken) -> Result<()> {
+        let silence = [0; SAMPLE_RATE as usize];
+        self.vad.detect(&silence, cancel)?;
+        self.speech.transcribe(&silence, options, cancel)?;
+        Ok(())
+    }
 }
 
 pub struct Listener {
@@ -45,6 +58,11 @@ pub struct Listener {
     /// Nothing more is coming for now, so what there is becomes final.
     pub settle: bool,
     pub last_heard: Instant,
+    /// Whether unfinished lines are shown.
+    pub drafts: bool,
+    /// Where the last speech ended, or listening began, and up to where the
+    /// sound was searched for speech, both in ms.
+    searched: Option<(i64, i64)>,
     /// What each track of the group holds.
     tracks: Arc<[Side]>,
     sides: Sides,
@@ -62,6 +80,8 @@ pub struct Listener {
     /// How much of the unfinished line the model has been given, if it is one
     /// that follows speech.
     followed_ms: Option<i64>,
+    /// False while this line has to be read as a whole each time: the model
+    /// cannot follow speech, or somebody else uses it too.
     follows: bool,
     /// What it wrote for that line so far.
     draft: Zeroizing<String>,
@@ -76,6 +96,8 @@ impl Listener {
             language: Languages::default(),
             settle: false,
             last_heard: Instant::now(),
+            drafts: true,
+            searched: None,
             tracks: Arc::new([]),
             sides: Sides::new(),
             speakers,
@@ -89,6 +111,28 @@ impl Listener {
             draft: Zeroizing::default(),
             last_cost: Duration::ZERO,
         }
+    }
+
+    /// How long nobody has spoken.
+    pub fn silence_ms(&self) -> i64 {
+        self.searched.map_or(0, |(spoke, until)| until - spoke)
+    }
+
+    /// Hears what follows, also after a gap or from other microphones.
+    pub fn follow(
+        &mut self,
+        heard: &Heard,
+        models: &mut Models,
+        page: &dyn Lines,
+        cancel: &CancelToken,
+    ) -> Result<()> {
+        if heard.group > self.group || self.mix.is_after_gap(heard.start_us) {
+            self.settle = true;
+            self.step(models, page, cancel)?;
+            self.restart();
+        }
+        self.hear(heard);
+        Ok(())
     }
 
     pub fn hear(&mut self, heard: &Heard) {
@@ -119,23 +163,38 @@ impl Listener {
         self.line += parts::MOST;
         self.shown_ms = 0;
         self.followed_ms = None;
+        self.follows = true;
         self.language.line = None;
     }
 
-    pub fn step(&mut self, models: &mut Models, page: &Page, cancel: &CancelToken) -> Result<()> {
+    pub fn step(
+        &mut self,
+        models: &mut Models,
+        page: &dyn Lines,
+        cancel: &CancelToken,
+    ) -> Result<()> {
         // Another line may already be waiting behind a change of side.
         while self.line(models, page, cancel)? {}
         Ok(())
     }
 
     /// True when a line ended and more may already be waiting behind it.
-    fn line(&mut self, models: &mut Models, page: &Page, cancel: &CancelToken) -> Result<bool> {
+    fn line(
+        &mut self,
+        models: &mut Models,
+        page: &dyn Lines,
+        cancel: &CancelToken,
+    ) -> Result<bool> {
         let mut total = self.mix.ready_ms().min(windows::MAX_WINDOW_MS);
         if total < LEAST_MS {
             return Ok(false);
         }
         let mut pcm = self.mix.all(0..ms_to_samples(total));
         let mut spans = models.vad.detect(&pcm, cancel)?;
+        let from = self.mix.start_ms();
+        let spoke = spans.last().map(|s| from + s.end_ms);
+        let before = self.searched.map_or(from, |s| s.0);
+        self.searched = Some((spoke.unwrap_or(before), from + total));
         let turn = self.turn(total);
         // Only in front of speech: a change may lie in what is not speech.
         let change = turn.change.map(samples_to_ms);
@@ -169,7 +228,10 @@ impl Listener {
             (false, false) => total,
         };
         let start = (first.start_ms - 200).clamp(0, end);
-        if !settled && self.follows {
+        if !settled && !self.drafts {
+            return Ok(false);
+        }
+        if !settled && self.follows && models.room.alone() {
             let from = self.followed_ms.unwrap_or(start);
             if end <= from {
                 return Ok(false);
@@ -177,7 +239,9 @@ impl Listener {
             let new = &pcm[ms_to_samples(from)..ms_to_samples(end)];
             let new_line = self.followed_ms.is_none();
             let options = self.language.options();
-            if let Some(text) = models.speech.listen(new, &options, new_line, cancel)? {
+            let line = models.speech.listen(new, &options, new_line, cancel)?;
+            // Whoever came in between has taken the line's beginning away.
+            if let Some(text) = line.filter(|_| models.room.alone()) {
                 self.followed_ms = Some(end);
                 if self.shown_ms > 0 || !text.trim().is_empty() {
                     self.draft = Zeroizing::new(text.trim().to_owned());
@@ -187,6 +251,8 @@ impl Listener {
                 }
                 return Ok(false);
             }
+        }
+        if !settled {
             self.follows = false;
         }
         // An unfinished sentence is only shown while there is time for it.
@@ -214,11 +280,14 @@ impl Listener {
             .filter(|s| !align::is_noise(s))
             .filter_map(legible::keep)
             .collect();
-        let mut text = said
-            .iter()
-            .map(|s| s.text.trim().to_owned())
-            .collect::<Vec<_>>()
-            .join(" ");
+        let length = said.iter().map(|s| s.text.len() + 1).sum();
+        let mut text = String::with_capacity(length);
+        for s in &said {
+            if !text.is_empty() {
+                text.push(' ');
+            }
+            text.push_str(s.text.trim());
+        }
         let known = self.shown_ms > 0;
         // A draft that went on into the next line's words is not this one.
         let whole = self.shown_ms <= total;
@@ -235,7 +304,7 @@ impl Listener {
             return Ok(false);
         }
         if has_words {
-            self.settled(&spans, start..end, words(said), turn.side, page);
+            self.settled(&spans, start..end, self.words(said), turn.side, page);
         }
         self.mix.consume(end);
         self.next_line();
@@ -262,7 +331,7 @@ impl Listener {
         shown: std::ops::Range<i64>,
         words: Vec<Word>,
         side: Option<Side>,
-        page: &Page,
+        page: &dyn Lines,
     ) {
         let both = self.tracks.contains(&Side::Call);
         if side == Some(Side::Call) && !self.call {
@@ -311,7 +380,26 @@ impl Listener {
         });
     }
 
-    fn show(&self, start_ms: i64, text: String, settled: bool, side: Option<Side>, page: &Page) {
+    /// Wanted only to divide a line among those who spoke.
+    fn words(&self, mut said: Vec<SpeechSegment>) -> Vec<Word> {
+        if self.speakers.listens() {
+            return words(said);
+        }
+        for s in &mut said {
+            s.text.zeroize();
+            s.words.iter_mut().for_each(|w| w.text.zeroize());
+        }
+        vec![]
+    }
+
+    fn show(
+        &self,
+        start_ms: i64,
+        text: String,
+        settled: bool,
+        side: Option<Side>,
+        page: &dyn Lines,
+    ) {
         page.line(LiveLine {
             id: self.line,
             start_ms: self.mix.start_ms() + start_ms,

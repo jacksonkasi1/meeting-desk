@@ -1,7 +1,7 @@
 import { NotebookPen } from "lucide-react";
 import type { RefObject } from "react";
 import { EmptyState } from "@/components/empty-state";
-import { COLUMN } from "@/components/page";
+import { READING } from "@/components/page";
 import { TabPanel } from "@/components/ui/tabs";
 import type { Meeting } from "@/types";
 import { Draft } from "./draft";
@@ -36,12 +36,12 @@ export function Unwritten({ meeting, view, sideBySide, placeRef }: UnwrittenProp
           onScroll={(event) => (placeRef.current = readPlace(event.currentTarget))}
           className={PANEL}
         >
-          <div className={`${COLUMN} pt-3`}>
+          <div className={`${READING} pt-3`}>
             {pending ? <Draft meeting={meeting} place={placeRef} /> : <NoTranscript meeting={meeting} />}
           </div>
         </TabPanel>
         <TabPanel value="summary" className={PANEL}>
-          <div className={`${COLUMN} pt-6`}>
+          <div className={`${READING} pt-6`}>
             <EmptyState icon={NotebookPen} title="Your summary is written once the transcript is ready" />
           </div>
         </TabPanel>

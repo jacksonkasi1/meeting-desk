@@ -1,4 +1,5 @@
 import { Confirm } from "@/components/ui/confirm";
+import { useAttachedCount } from "@/hooks/use-attached-notes";
 import { plural } from "@/lib/format";
 import { canDelete } from "@/lib/labels";
 import { api } from "@/services/api";
@@ -13,6 +14,7 @@ interface DeleteMeetingsProps {
 /** One question, however many there are. */
 export function DeleteMeetings({ meetings, onDeleted, onClose }: DeleteMeetingsProps) {
   const [first] = meetings;
+  const attached = useAttachedCount(meetings);
   const several = meetings.length > 1;
   const recording = meetings.some((meeting) => !canDelete(meeting));
   if (!first) return null;
@@ -33,6 +35,12 @@ export function DeleteMeetings({ meetings, onDeleted, onClose }: DeleteMeetingsP
           ? "Their transcripts, notes and any remaining audio are deleted from this Mac. You can't undo this."
           : "The transcript, your notes and any remaining audio are deleted from this Mac. You can't undo this."}
       </p>
+      {attached > 0 && (
+        <p>
+          {attached === 1 ? "The quick note" : `The ${attached} quick notes`} added to{" "}
+          {several ? "them" : "it"} {attached === 1 ? "is" : "are"} kept in Quick Notes.
+        </p>
+      )}
       {several && recording && <p>The meeting that is being recorded is kept.</p>}
     </Confirm>
   );

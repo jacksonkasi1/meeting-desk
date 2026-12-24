@@ -6,9 +6,13 @@ export type MeetingOverview = { meetingId: string,
  */
 speakers: Array<string>, 
 /**
- * The first words of the transcript; empty without one.
+ * How the summary begins, or the transcript without one; empty without both.
  */
 opening: string, 
+/**
+ * The opening is that of the summary.
+ */
+summarised: boolean, 
 /**
  * Size of the encrypted audio.
  */

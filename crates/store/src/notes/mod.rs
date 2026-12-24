@@ -2,35 +2,49 @@
 //! deleted, whatever happens to the audio or the transcript.
 
 pub(crate) mod document;
-mod files;
+pub(crate) mod files;
 pub(crate) mod links;
 pub(crate) mod markdown;
+pub(crate) mod place;
 
 pub use files::{NotePicture, SavedNoteFile, MAX_NOTE_FILE_BYTES, MAX_PICTURE_BYTES};
 
 use crate::db::json;
 use crate::error::R;
 use crate::meetings;
-use crate::search::{excerpt, fold};
+use crate::search::{excerpt, fold, one_line};
 use crate::Store;
 use document::Document;
 use md_types::{NotesDocument, Result};
+use place::{Place, MEETING};
 use rusqlite::{Connection, OptionalExtension};
 use serde_json::Value;
 
-/// The first piece of the notes that matches, as one line.
+/// The first stretch of text that matches.
+pub(crate) fn matching(
+    db: &Connection,
+    place: &Place,
+    owner: &str,
+    needle: &str,
+) -> R<Option<String>> {
+    let Place {
+        texts,
+        owner: column,
+        ..
+    } = place;
+    Ok(db
+        .prepare_cached(&format!(
+            "SELECT text FROM {texts} WHERE {column} = ?1 AND instr(text_search, ?2) > 0
+             ORDER BY position LIMIT 1"
+        ))?
+        .query_row((owner, needle), |r| r.get(0))
+        .optional()?)
+}
+
+/// The first piece of a meeting's notes that matches, as one line.
 pub(crate) fn first_match(db: &Connection, meeting_id: &str, needle: &str) -> R<Option<String>> {
-    let text = db
-        .prepare_cached(
-            "SELECT text FROM note_texts WHERE meeting_id = ?1 AND instr(text_search, ?2) > 0
-             ORDER BY position LIMIT 1",
-        )?
-        .query_row((meeting_id, needle), |r| r.get::<_, String>(0))
-        .optional()?;
-    Ok(text.map(|t| {
-        let line = t.split_whitespace().collect::<Vec<_>>().join(" ");
-        excerpt(&line, needle)
-    }))
+    let text = matching(db, &MEETING, meeting_id, needle)?;
+    Ok(text.map(|t| excerpt(&one_line(&t), needle)))
 }
 
 /// Checks notes that are kept for later, such as for undoing a change. Null
@@ -47,28 +61,33 @@ fn load(db: &Connection, meeting_id: &str) -> R<Option<Value>> {
         .optional()?)
 }
 
-/// Replaces the notes of a meeting and what search finds in them.
-pub(crate) fn write_document(db: &Connection, meeting_id: &str, document: &Document) -> R<()> {
-    for table in ["notes", "note_texts"] {
-        db.execute(
-            &format!("DELETE FROM {table} WHERE meeting_id = ?1"),
-            [meeting_id],
-        )?;
-    }
-    if document.blank {
-        return Ok(());
-    }
-    db.execute(
-        "INSERT INTO notes (meeting_id, doc) VALUES (?1, ?2)",
-        (meeting_id, &document.json),
-    )?;
-    let mut insert = db.prepare_cached(
-        "INSERT INTO note_texts (meeting_id, position, text, text_search) VALUES (?1, ?2, ?3, ?4)",
-    )?;
-    for (position, text) in document.runs.iter().enumerate() {
-        insert.execute((meeting_id, position, text, fold(text)))?;
+/// Replaces what search finds in a document.
+pub(crate) fn write_texts(db: &Connection, place: &Place, owner: &str, runs: &[String]) -> R<()> {
+    let Place {
+        texts,
+        owner: column,
+        ..
+    } = place;
+    db.execute(&format!("DELETE FROM {texts} WHERE {column} = ?1"), [owner])?;
+    let mut insert = db.prepare_cached(&format!(
+        "INSERT INTO {texts} ({column}, position, text, text_search) VALUES (?1, ?2, ?3, ?4)"
+    ))?;
+    for (position, text) in runs.iter().enumerate() {
+        insert.execute((owner, position, text, fold(text)))?;
     }
     Ok(())
+}
+
+/// Replaces the notes of a meeting and what search finds in them.
+pub(crate) fn write_document(db: &Connection, meeting_id: &str, document: &Document) -> R<()> {
+    db.execute("DELETE FROM notes WHERE meeting_id = ?1", [meeting_id])?;
+    if !document.blank {
+        db.execute(
+            "INSERT INTO notes (meeting_id, doc) VALUES (?1, ?2)",
+            (meeting_id, &document.json),
+        )?;
+    }
+    write_texts(db, &MEETING, meeting_id, &document.runs)
 }
 
 impl Store {
@@ -88,7 +107,7 @@ impl Store {
         let document = document::check_or_none(doc)?;
         self.0.write(|tx| {
             meetings::load(tx, meeting_id)?;
-            files::check_exist(tx, meeting_id, &document)?;
+            files::check_exist(tx, &MEETING, meeting_id, &document)?;
             write_document(tx, meeting_id, &document)
         })
     }

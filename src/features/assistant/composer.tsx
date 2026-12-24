@@ -2,6 +2,7 @@ import { ArrowUp, Square } from "lucide-react";
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef } from "react";
 import { IconButton } from "@/components/ui/icon-button";
 import { ErrorNote } from "@/components/ui/note";
+import { DictateButton } from "@/features/dictation/dictate-button";
 import { useAssistant } from "@/stores/assistant";
 import { isAnswering } from "@/stores/assistant-state";
 import { send, stop } from "@/stores/assistant-talk";
@@ -32,7 +33,7 @@ export function Composer() {
   };
 
   return (
-    <div data-bottom-bar className="space-y-2">
+    <div data-bottom-bar className="relative space-y-2">
       {error && <ErrorNote error={error} />}
       <div className="rounded-card border border-field-line bg-field transition-colors focus-within:border-focus">
         <QuoteLine />
@@ -48,6 +49,8 @@ export function Composer() {
         />
         <div className="flex items-center justify-between gap-2 p-1.5">
           <ScopeChip />
+          <span className="flex-1" />
+          <DictateButton field={field} label="Dictate your question" className={SEND} />
           {answering ? (
             <IconButton label="Stop" variant="secondary" onClick={stop} className={SEND}>
               <Square className="fill-current" />

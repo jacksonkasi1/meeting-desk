@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { listenHere } from "@/services/listen";
 import type {
   AppError,
   AssistantAsk,
@@ -52,7 +52,7 @@ export function toAppError(value: unknown): AppError {
   };
 }
 
-async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+export async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   try {
     return await invoke<T>(command, args);
   } catch (cause) {
@@ -243,6 +243,15 @@ export interface AppEvents {
   "live-transcript": LiveTranscript;
   notice: AppError;
   navigate: string;
+  "quick-notes-changed": null;
+  /** To a small window: it is shown, for the first time or again. */
+  "window-opened": null;
+  /** To a small window: it was hidden, and its page ends later. */
+  "window-closed": null;
+  /** `window` may write the text `key` from now on. */
+  "notes-claimed": { key: string; window: string };
+  /** The key of a text that no window holds any more, or that is handed over. */
+  "notes-released": string;
 }
 
 export type ChangeEvent =
@@ -250,21 +259,9 @@ export type ChangeEvent =
   | "jobs-changed"
   | "models-changed"
   | "settings-changed"
-  | "summaries-changed";
+  | "summaries-changed"
+  | "quick-notes-changed";
 
 /** Subscribes to a backend event and returns a synchronous unsubscribe. */
-export function on<K extends keyof AppEvents>(
-  event: K,
-  handler: (payload: AppEvents[K]) => void,
-): () => void {
-  let active = true;
-  const pending = listen<AppEvents[K]>(event, ({ payload }) => {
-    if (active) handler(payload);
-  });
-  // Without a backend there is nothing to unsubscribe from.
-  pending.catch(() => undefined);
-  return () => {
-    active = false;
-    void pending.then((unlisten) => unlisten()).catch(() => undefined);
-  };
-}
+export const on = <K extends keyof AppEvents>(event: K, handler: (payload: AppEvents[K]) => void): (() => void) =>
+  listenHere(event, handler);

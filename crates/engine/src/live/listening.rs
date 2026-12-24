@@ -3,10 +3,10 @@
 
 use super::language::{quickest, Languages};
 use super::listener::{Listener, Models, LINE_MS};
-use super::lock;
 use super::page::Page;
 use super::speakers::Speakers;
 use super::tee::Heard;
+use super::{lock, Room};
 use crate::{languages, Providers};
 use md_types::*;
 use std::sync::mpsc::Receiver;
@@ -24,6 +24,7 @@ pub struct Listening<'a> {
     pub language: &'a Mutex<Option<String>>,
     pub heard: &'a Receiver<Heard>,
     pub page: &'a Page,
+    pub room: &'a dyn Room,
     pub cancel: &'a CancelToken,
 }
 
@@ -81,6 +82,7 @@ impl Listening<'_> {
             settings,
             heard,
             page,
+            room,
             cancel,
             ..
         } = *self;
@@ -93,20 +95,19 @@ impl Listening<'_> {
         if let Some(m) = installed.iter().find(|m| m.id == model) {
             languages::check(m, language.as_deref())?;
         }
+        room.clear(&(model.clone(), settings.hardware_acceleration), cancel);
+        cancel.check()?;
         let mut vad = providers.vad()?;
         let mut speech = providers.speech(&model, settings.hardware_acceleration)?;
         listener.language = Languages::new(language.clone(), settings.candidate_languages.clone());
-        // Loads both models before saying that words will appear. Unlike
-        // `load`, this can be cancelled, so stopping a recording never waits
-        // for a large model.
-        let silence = [0; SAMPLE_RATE as usize];
-        vad.detect(&silence, cancel)?;
-        speech.transcribe(&silence, &listener.language.options(), cancel)?;
-        page.state(LiveState::On, None);
         let mut models = Models {
             vad: vad.as_mut(),
             speech: speech.as_mut(),
+            room,
         };
+        // Before saying that words will appear.
+        models.warm_up(&listener.language.options(), cancel)?;
+        page.state(LiveState::On, None);
         let result = loop {
             if let Err(e) = cancel.check() {
                 break Err(e);
@@ -158,12 +159,7 @@ impl Listening<'_> {
                 // A microphone the user has just switched away from.
                 continue;
             }
-            if h.group > listener.group || listener.mix.is_after_gap(h.start_us) {
-                listener.settle = true;
-                listener.step(models, self.page, self.cancel)?;
-                listener.restart();
-            }
-            listener.hear(&h);
+            listener.follow(&h, models, self.page, self.cancel)?;
         }
         Ok(())
     }

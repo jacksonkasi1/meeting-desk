@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { cn } from "@/lib/cn";
+import { windowLabel } from "@/services/window-label";
 import { type Box, type Drag, useImports } from "@/stores/imports";
 
 const at = ({ left, top, width, height }: Box): CSSProperties => ({ left, top, width, height });
@@ -11,13 +12,15 @@ const sentence = (parts: string[]) => {
 
 /** What letting go will do. */
 function promise({ kinds, place }: Drag): string {
-  const sound = kinds.includes("audio");
+  const sound = kinds.includes("audio") && windowLabel() === "main";
   const other = kinds.some((kind) => kind !== "audio" && kind !== "unsupported");
-  if (!sound && !other) return "This can't be added";
+  if (!sound && !other) {
+    return kinds.includes("audio") ? "Drop sound and video on the main window" : "This can't be added";
+  }
   if (!sound && place === "window") return "Open a meeting first to add this to its notes";
   return sentence([
     ...(other && place !== "window" ? [place === "notes" ? "add to notes" : "add to this meeting's notes"] : []),
-    ...(sound ? ["import audio"] : []),
+    ...(sound ? ["import sound or video"] : []),
   ]);
 }
 

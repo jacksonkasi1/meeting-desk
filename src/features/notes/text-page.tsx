@@ -12,15 +12,19 @@ interface TextPageProps {
   className?: string;
   /** Below what is written. */
   children?: ReactNode;
+  /** More tools for a text of this kind. */
+  tools?: ReactNode;
+  /** Gives the text the keyboard when it opens, and again whenever this changes. */
+  asked?: number;
 }
 
 /** Any text of `stores/texts.ts` on a page of its own, with its tools. */
-export const TextPage = memo(function TextPage({ textKey, className, children }: TextPageProps) {
+export const TextPage = memo(function TextPage({ textKey, children, ...page }: TextPageProps) {
   const { ready, error, reload } = useNotes(textKey);
   if (ready) {
     return (
       <Suspense>
-        <NotesEditor textKey={textKey} className={className}>
+        <NotesEditor textKey={textKey} {...page}>
           {children}
         </NotesEditor>
       </Suspense>

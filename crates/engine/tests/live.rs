@@ -51,7 +51,7 @@ impl Room {
                     seen.lock().unwrap().push(t);
                 }
             }),
-            |_| (),
+            (),
         );
         let writer = writers.remove(0);
         Self {

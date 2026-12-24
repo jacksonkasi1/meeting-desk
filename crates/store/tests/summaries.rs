@@ -333,3 +333,15 @@ fn all_that_were_never_summarised_wait_behind_the_others() {
         assert!(f.store.waiting_summary(id).unwrap().is_some());
     }
 }
+
+#[test]
+fn an_overview_begins_with_the_summary_once_there_is_one() {
+    let f = Fixture::new();
+    let id = transcribed(&f, "Good morning.");
+    let before = f.store.meeting_overview(&id).unwrap();
+    assert!(!before.summarised && before.opening.starts_with("Good morning."));
+    write(&f, &id, None);
+    let after = f.store.meeting_overview(&id).unwrap();
+    assert!(after.summarised);
+    assert_eq!(after.opening, "They agreed.");
+}

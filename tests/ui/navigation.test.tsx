@@ -20,7 +20,7 @@ const setJobs = (change: () => void) =>
 it("lists the few places there are, and marks the current one", async () => {
   const user = await renderApp("empty");
   const names = sidebar().getAllByRole("button").map((b) => b.textContent);
-  expect(names).toEqual(["Meetings", "Assistant", "AI Models", "Settings", "Help"]);
+  expect(names).toEqual(["Meetings", "Assistant", "Quick Notes", "AI Models", "Settings", "Help"]);
   expect(entry("Meetings")).toHaveAttribute("aria-current", "page");
   await user.click(entry("AI Models"));
   expect(entry("AI Models")).toHaveAttribute("aria-current", "page");
@@ -55,26 +55,15 @@ it("says how many meetings wait when none is running, and goes when all are done
   expect(await sidebar().findByRole("button", { name: "2 meetings waiting" })).toBeVisible();
   await setJobs(() => backend.state.jobs.forEach((job) => Object.assign(job, { state: "completed" })));
   await waitFor(() => expect(sidebar().queryByText(/waiting/)).toBeNull());
-  expect(sidebar().getAllByRole("button")).toHaveLength(5);
+  expect(sidebar().getAllByRole("button")).toHaveLength(6);
 });
 
-it("points to the models when there is none to transcribe with", async () => {
+it("shows one way to the models, also when there is none to transcribe with", async () => {
   const user = await renderApp("no-model");
-  await user.click(await sidebar().findByRole("button", { name: /Choose a model/ }));
+  const toModels = await sidebar().findAllByRole("button", { name: /model/i });
+  expect(toModels).toHaveLength(1);
+  await user.click(screen.getByRole("button", { name: "AI Models" }));
   expect(route().name).toBe("models");
-});
-
-it("does not ask for a model while the chosen one is being checked", async () => {
-  await renderApp();
-  await sidebar().findByRole("button", { name: /^Transcribing/ });
-  const before = backend.called("list_models").length;
-  await act(async () => {
-    const active = backend.state.models.find((m) => m.active);
-    Object.assign(active ?? {}, { status: { kind: "verifying" } });
-    bus.emit("models-changed");
-  });
-  await waitFor(() => expect(backend.called("list_models").length).toBeGreaterThan(before));
-  expect(sidebar().queryByRole("button", { name: /Choose a model/ })).toBeNull();
 });
 
 it("offers a way to try again when the work in progress cannot be read", async () => {
