@@ -6,7 +6,7 @@ import { hidePanel, useSidePanel } from "@/stores/side-panel";
 
 /** As `--spacing-sidebar`, `--spacing-rail` and the gaps between the page and the panel. */
 const SIDEBAR = 224;
-const RAIL = 64;
+const RAIL = 44;
 const GAPS = 0;
 /** What a page keeps beside the panel: comfortable, and the least that works. */
 const PAGE = 520;

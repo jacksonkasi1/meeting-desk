@@ -2,6 +2,12 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/jacksonkasi1/meeting-desk/releases).
 
+## 0.10.1 (25 December 2026)
+
+### Changed
+
+- **A thinner sidebar.** With its names hidden (⌘B), it takes about a third less width, without the empty space beside the icons. During a long recording it shows the time as 1h12.
+
 ## 0.10.0 (25 December 2026)
 
 ### Added

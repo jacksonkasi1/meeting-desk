@@ -37,7 +37,7 @@ export function Sidebar() {
       <nav
         aria-label="Main"
         onKeyDown={onArrowKeys}
-        className={cn("flex min-h-0 flex-1 flex-col gap-0.5 pt-4 pb-2", collapsed ? "px-2" : "px-2.5")}
+        className={cn("flex min-h-0 flex-1 flex-col gap-0.5 pt-4 pb-2", collapsed ? "px-1" : "px-2.5")}
       >
         <SearchButton />
         <NavItem
@@ -53,7 +53,7 @@ export function Sidebar() {
           onClick={() => void attempt(() => windows.openQuickNotes(null))}
         />
         {/* Many folders scroll by themselves; the places above and below stay. */}
-        <div className={cn("min-h-0 flex-1 overflow-y-auto", collapsed ? "no-scrollbar -mx-2 px-2" : "-mx-2.5 px-2.5")}>
+        <div className={cn("min-h-0 flex-1 overflow-y-auto", collapsed ? "no-scrollbar -mx-1 px-1" : "-mx-2.5 px-2.5")}>
           <FolderNav />
         </div>
         <div className="py-1 empty:hidden">

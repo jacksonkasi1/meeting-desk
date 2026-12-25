@@ -42,7 +42,7 @@ function StatusLink({ title, detail, children }: StatusLinkProps) {
         side="right"
         data-nav-item
         onClick={() => go({ name: "queue" })}
-        className="mx-auto mb-2 size-9"
+        className="mx-auto mb-2 size-8"
       >
         <LoaderCircle />
       </IconButton>

@@ -24,7 +24,7 @@ export function NavItem({ icon, label, current = false, dense, aside, onClick }:
         label={label}
         side="right"
         {...shared}
-        className={cn("mx-auto flex size-9 text-muted hover:text-ink [&_svg]:size-4", current && "bg-press text-ink hover:bg-press")}
+        className={cn("mx-auto flex size-8 text-muted hover:text-ink [&_svg]:size-4", current && "bg-press text-ink hover:bg-press")}
       >
         {icon}
       </IconButton>

@@ -331,7 +331,7 @@
   --spacing-history-start: 132px; /* Back and Forward when only the icons of the sidebar show */
   --spacing-footer: 52px; /* the strip at the bottom of the sidebar and of a page */
   --spacing-time: 72px; /* the time in front of a meeting */
-  --spacing-rail: 64px; /* the sidebar with icons only */
+  --spacing-rail: 44px; /* the sidebar with icons only */
   --spacing-overview: 300px; /* the panel beside the meetings */
   --spacing-sheet: 380px;
   --spacing-history: 760px;
