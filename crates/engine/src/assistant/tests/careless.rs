@@ -228,3 +228,25 @@ fn good_titles_are_said_to_be_good() {
     assert!(reply.changes.is_empty());
     assert!(reply.text.contains("already say"), "{}", reply.text);
 }
+
+#[test]
+fn a_question_about_deleting_deletes_nothing() {
+    let asked = |text: &str| {
+        let mut b = bed();
+        b.expect(ANSWER, "I do not know.");
+        let reply = b.ask(text);
+        assert!(reply.changes.is_empty(), "{text}");
+    };
+    asked("Somebody said to drop the Salem meeting, who?");
+    asked("Anyone say we should delete the Salem recording?");
+
+    for wish in [
+        "Delete the Salem meeting",
+        "Can you delete the Salem meeting?",
+        "The Salem meeting, could you delete it?",
+    ] {
+        let reply = bed().ask(wish);
+        let deletes = matches!(&reply.changes[..], [ProposedChange::DeleteMeeting { .. }]);
+        assert!(deletes, "{wish}");
+    }
+}
