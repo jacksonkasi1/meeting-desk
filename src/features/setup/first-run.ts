@@ -20,15 +20,15 @@ export const usesItAlready = (settings: Settings, models: ModelInfo[]) => connec
  * is remembered yet, so whoever has a model, a connection or a meeting is left alone.
  */
 async function decide(settings: Settings, models: ModelInfo[] | null): Promise<void> {
-  const { known, show, finish, leaveOpen } = useSetup.getState();
+  const { known, show, leaveAlone, leaveOpen } = useSetup.getState();
   if (known) return;
   // Without the models nobody can tell, and nobody is put through it by mistake.
   if (!models) return leaveOpen();
-  if (usesItAlready(settings, models)) return finish();
+  if (usesItAlready(settings, models)) return leaveAlone();
   try {
     const meetings = await api.listMeetings(ANY);
     if (useSetup.getState().known) return;
-    if (meetings.length > 0) finish();
+    if (meetings.length > 0) leaveAlone();
     else show("welcome");
   } catch {
     leaveOpen();

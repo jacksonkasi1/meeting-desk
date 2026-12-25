@@ -72,7 +72,7 @@ it("offers what can be done with live words, and marks who speaks", async () => 
 
 it("switches the views with ⌘1, ⌘2 and ⌘3", async () => {
   await openLive();
-  for (const [key, name] of [["2", "My notes"], ["3", "Summary"], ["1", "Transcript"]] as const) {
+  for (const [key, name] of [["1", "My notes"], ["3", "Summary"], ["2", "Transcript"]] as const) {
     fireEvent.keyDown(document.body, { key, metaKey: true });
     expect(tab(name)).toHaveAttribute("aria-selected", "true");
   }

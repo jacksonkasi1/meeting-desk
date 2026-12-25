@@ -28,7 +28,10 @@ pub fn import(
 ) -> Result<(Entry, bool)> {
     let cancel = CancelToken::default();
     let sources = list(source)?;
-    let known = identify(&sources, catalogue, &cancel)?;
+    let mut known = identify(&sources, catalogue, &cancel)?;
+    if sources.iter().any(|path| path == source) {
+        beside(source, catalogue, &mut known, &cancel)?;
+    }
 
     let mut first = None;
     let mut incomplete = None;
@@ -61,7 +64,7 @@ pub fn import(
         let total = entry.descriptor.files.len();
         return Err(
             refused(format!("{} needs {total} files", entry.descriptor.name))
-                .with_action("Choose the folder that holds all of them"),
+                .with_action("Put all of them in one folder and choose one of them"),
         );
     }
     for entry in catalogue {
@@ -125,6 +128,35 @@ fn identify(
         }
     }
     Ok(known)
+}
+
+/// The open panel gives one file, so the other parts of the models it belongs
+/// to are looked for in its folder. Nothing else there is read.
+fn beside(
+    given: &Path,
+    catalogue: &[Entry],
+    known: &mut HashMap<String, PathBuf>,
+    cancel: &CancelToken,
+) -> Result<()> {
+    let mut wanted = Vec::new();
+    for entry in catalogue.iter().filter(|e| !e.descriptor.bundled) {
+        let parts = &entry.descriptor.files;
+        if parts.iter().any(|f| known.contains_key(&f.sha256)) {
+            wanted.extend(parts.iter().filter(|f| !known.contains_key(&f.sha256)));
+        }
+    }
+    let folder = given.parent().filter(|_| !wanted.is_empty());
+    // A folder that cannot be listed leaves the file as it was given.
+    for path in folder.and_then(|f| list(f).ok()).unwrap_or_default() {
+        let size = fs::metadata(&path).map_or(0, |m| m.len());
+        if path != given && wanted.iter().any(|f| f.bytes == size) {
+            let hash = sha256(&path, cancel)?;
+            if wanted.iter().any(|f| f.sha256 == hash) {
+                known.entry(hash).or_insert(path);
+            }
+        }
+    }
+    Ok(())
 }
 
 pub fn install(
@@ -382,6 +414,22 @@ mod tests {
         assert!(trusted);
         assert_eq!(s.files.state(&entry), OnDisk::Installed);
         s.files.verify(&entry, &CancelToken::default()).unwrap();
+    }
+
+    /// The open panel cannot choose a folder.
+    #[test]
+    fn one_chosen_file_brings_the_parts_beside_it() {
+        for chosen in [0, 1] {
+            let s = setup();
+            fs::write(s.source.join("a.onnx"), PARTS[0].1).unwrap();
+            fs::write(s.source.join("b.onnx"), PARTS[1].1).unwrap();
+            fs::write(s.source.join("notes.txt"), "frist").unwrap();
+            let picked = s.source.join(["a.onnx", "b.onnx"][chosen]);
+            let (entry, trusted) = import(&s.files, &s.catalogue, &picked, None, &nothing).unwrap();
+            assert!(trusted);
+            assert_eq!(entry.descriptor.files.len(), 2);
+            s.files.verify(&entry, &CancelToken::default()).unwrap();
+        }
     }
 
     #[test]

@@ -2,6 +2,8 @@ import { FileText, Search } from "lucide-react";
 import { Dialog as Radix } from "radix-ui";
 import { type KeyboardEvent, type ReactNode, useId, useState } from "react";
 import { Highlight } from "@/components/highlight";
+import { Button } from "@/components/ui/button";
+import { ErrorNote } from "@/components/ui/note";
 import { FolderGlyph } from "@/features/folders/folder-glyph";
 import { useFilters } from "@/features/meetings/filters";
 import { openMeeting } from "@/features/meetings/open-meeting";
@@ -12,7 +14,7 @@ import { date } from "@/lib/format";
 import { useFolders } from "@/stores/folders";
 import { go } from "@/stores/nav";
 import { ACTIONS } from "./actions";
-import { useSearchAll } from "./use-search-all";
+import { type SearchAll, useSearchAll } from "./use-search-all";
 
 interface Result {
   id: string;
@@ -30,7 +32,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
   const [active, setActive] = useState(0);
   const listId = useId();
   const returnFocus = useReturnFocus(true);
-  const { results, loading } = useResults(text);
+  const { results, loading, error, retry } = useResults(text);
   const at = Math.min(active, results.length - 1);
   const pattern = matcher(text);
 
@@ -81,6 +83,13 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
               className="h-12 min-w-0 flex-1 bg-transparent text-body outline-none placeholder:text-muted"
             />
           </div>
+          {error && (
+            <ErrorNote
+              error={error}
+              className="mx-2 mt-2 shrink-0"
+              action={<Button size="sm" onClick={retry}>Try again</Button>}
+            />
+          )}
           <div id={listId} role="listbox" aria-label="Results" className="max-h-results min-h-0 overflow-y-auto p-2 empty:hidden">
             {results.map((result, index) => (
               <div key={result.id}>
@@ -116,7 +125,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
               </div>
             ))}
           </div>
-          {results.length === 0 && !loading && (
+          {results.length === 0 && !loading && !error && (
             <p role="status" className="px-6 py-8 text-center text-label text-muted">Nothing found. Try another word.</p>
           )}
         </Radix.Content>
@@ -125,8 +134,13 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-function useResults(text: string): { results: Result[]; loading: boolean } {
-  const meetings = useSearchAll(text);
+interface Results extends Pick<SearchAll, "error" | "retry"> {
+  results: Result[];
+  loading: boolean;
+}
+
+function useResults(text: string): Results {
+  const { found: meetings, error, retry } = useSearchAll(text);
   const folders = useFolders((s) => s.folders) ?? [];
   const wanted = text.trim().toLowerCase();
   const named = (name: string) => name.toLowerCase().includes(wanted);
@@ -159,5 +173,5 @@ function useResults(text: string): { results: Result[]; loading: boolean } {
       run,
     })),
   ];
-  return { results, loading: meetings === null };
+  return { results, loading: meetings === null, error, retry };
 }

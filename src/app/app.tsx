@@ -10,6 +10,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { DictationWindow } from "@/features/dictation/dictation-window";
 import { useFirstRun } from "@/features/setup/first-run";
 import { Setup } from "@/features/setup/setup";
+import { SetupReminder } from "@/features/setup/setup-reminder";
+import { useAutoUse } from "@/features/setup/use-auto-use";
 import { useTheme } from "@/hooks/use-theme";
 import { watchScrolling } from "@/lib/scrolling";
 import { useSettings } from "@/stores/settings";
@@ -21,6 +23,7 @@ export function App() {
   const load = useSettings((s) => s.load);
   const setup = useFirstRun();
   useEffect(connect, []);
+  useAutoUse();
   useEffect(watchScrolling, []);
   useTheme(settings?.appearance ?? "system");
 
@@ -44,7 +47,12 @@ export function App() {
           <Setup step={setup} />
         </ScreenGuard>
       ) : (
-        <Desk />
+        <div className="flex h-full flex-col">
+          <div className="min-h-0 flex-1">
+            <Desk />
+          </div>
+          <SetupReminder />
+        </div>
       )}
       <DictationWindow />
       <Toaster />
