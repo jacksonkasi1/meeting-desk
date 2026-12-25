@@ -50,9 +50,12 @@ pub fn period(request: &Request, now: i64) -> Option<(i64, i64)> {
         // Good enough: what a person means is seldom a calendar month.
         Some((today - 45 * DAY_MS, later))
     } else if request.has(&["this month*", "இந்த மாத", "इस महीने"]) {
+        // "2026-12-24 Thu": the weekday follows the day.
         let date = crate::text::day(now);
-        let days = date.rsplit('-').next()?.parse::<i64>().ok()? - 1;
-        Some((today - days * DAY_MS, later))
+        let days = date.get(8..10)?.parse::<i64>().ok()? - 1;
+        // Midnight again, also when the clocks changed since the first.
+        let first = crate::text::start_of_day(today - days * DAY_MS + DAY_MS / 2);
+        Some((first, later))
     } else {
         since_weekday(request, today, weekday, later)
     }
@@ -184,5 +187,15 @@ mod tests {
         assert_eq!(days("The work takes 3 days, who does it?"), None);
         assert_eq!(days("What is due by Monday?"), None);
         assert!(days("What happened since Monday?").is_some());
+    }
+
+    #[test]
+    fn this_month_begins_on_its_first_day() {
+        let now = crate::retention::now_ms();
+        let (from, to) = period(&Request::new("What did we decide this month?"), now)
+            .expect("a month is a time");
+        assert!(crate::text::day(from).contains("-01 "));
+        assert_eq!(crate::text::day(from)[..7], crate::text::day(now)[..7]);
+        assert!(from <= now && now < to);
     }
 }
