@@ -68,11 +68,14 @@ impl Store {
         result
     }
 
-    /// Meetings without a transcript whose only audio key is in memory. They
-    /// are lost when the process ends. Not those a person has deleted.
+    /// Meetings without a transcript, or with a part that is not in it yet,
+    /// whose only audio key is in memory. They are lost when the process ends.
+    /// Not those a person has deleted.
     pub fn lost_on_exit(&self) -> Result<usize> {
         let ids: Vec<String> = lock(&self.0.memory_keys).keys().cloned().collect();
-        let sql = "SELECT count(*) FROM meetings WHERE speech_model IS NULL
+        let sql = "SELECT count(*) FROM meetings
+                   WHERE (speech_model IS NULL
+                          OR id IN (SELECT meeting_id FROM unwritten_parts))
                    AND trashed_at_ms IS NULL AND id IN (SELECT value FROM json_each(?1))";
         self.0
             .read(|db| Ok(db.query_row(sql, [to_json(&ids)?], |r| r.get(0))?))

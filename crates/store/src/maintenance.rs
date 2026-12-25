@@ -28,10 +28,12 @@ pub struct Holdings {
 const TRANSCRIBED: &str = "m.trashed_at_ms IS NULL
     AND EXISTS (SELECT 1 FROM audio_chunks c WHERE c.meeting_id = m.id)
     AND EXISTS (SELECT 1 FROM transcript_segments s WHERE s.meeting_id = m.id)";
-/// Nothing records or reads their audio, or still will.
+/// Nothing records or reads their audio, or still will. A part whose words
+/// are not written yet has no other record than its audio.
 const AT_REST: &str = "m.status <> 'recording' AND NOT EXISTS
     (SELECT 1 FROM processing_jobs j WHERE j.meeting_id = m.id
-     AND j.state NOT IN ('completed', 'failed', 'cancelled'))";
+     AND j.state NOT IN ('completed', 'failed', 'cancelled'))
+    AND NOT EXISTS (SELECT 1 FROM unwritten_parts u WHERE u.meeting_id = m.id)";
 
 /// Rewriting the database holds a copy of it in memory, so a larger one is
 /// left as it is.

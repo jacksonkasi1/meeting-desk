@@ -35,6 +35,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     sql(include_str!("schema/013_dictations.sql")),
     sql(include_str!("schema/014_meanings.sql")),
     sql(include_str!("schema/015_voice_keys.sql")),
+    sql(include_str!("schema/016_parts.sql")),
 ];
 
 pub(crate) fn migrate(db: &mut Connection, migrations: &[Migration]) -> R<()> {
@@ -326,6 +327,129 @@ mod tests {
             .query_row("SELECT count(*) FROM meaning_meetings", [], |r| r.get(0))
             .unwrap();
         assert_eq!(left, 0);
+    }
+
+    /// A meeting as version 15 left it: recorded, finished and transcribed,
+    /// with a saved version and an edit that can be undone.
+    const BEFORE_PARTS: &str = r#"
+        INSERT INTO meetings (id, title, title_search, origin, created_at_ms, duration_ms, status,
+            recovery, speech_model)
+        VALUES ('m', 'Board', 'board', 'recorded', 5, 20000, 'needs_review', 'recoverable', 'small');
+        INSERT INTO meeting_tracks (id, meeting_id, track_index, label, writer_used, expected_blocks)
+        VALUES ('t0', 'm', 0, 'Mic', 1, 2), ('t1', 'm', 1, 'Computer sound', 1, 1);
+        INSERT INTO audio_keys VALUES ('m', x'0102');
+        INSERT INTO audio_chunks (meeting_id, track_index, seq, start_us, end_us, samples,
+            gap_before, bytes)
+        VALUES ('m', 0, 0, 0, 10000000, 160000, 0, 320076),
+               ('m', 0, 1, 10000000, 20000000, 160000, 0, 320076),
+               ('m', 1, 0, 0, 10000000, 160000, 0, 320076);
+        INSERT INTO speakers (id, meeting_id, name, color) VALUES ('p', 'm', 'Ana', 0);
+        INSERT INTO transcript_segments (id, meeting_id, position, track_index, start_ms, end_ms,
+            speaker_id, original_speaker_id, text, text_search, edited, review)
+        VALUES ('s', 'm', 0, 1, 10, 20, 'p', 'p', 'Hello', 'hello', 1, '[]');
+        INSERT INTO transcript_versions (meeting_id, at_ms, label, is_original, snapshot)
+        VALUES ('m', 5, 'Original transcript', 1,
+                '{"speakers":[],"segments":[],"speech_model":"small","speaker_model":null}');
+        INSERT INTO transcript_revisions (meeting_id, at_ms, before) VALUES ('m', 6, '{}');
+        INSERT INTO processing_jobs (id, meeting_id, state, position, created_at_ms)
+        VALUES ('j', 'm', 'completed', 1, 5);"#;
+
+    /// Everything a person could lose, read the same way before and after.
+    fn held(db: &Connection) -> Vec<String> {
+        [
+            "SELECT group_concat(id || title || status || duration_ms || audio_state
+                 || recovery || speech_model, ';') FROM meetings",
+            "SELECT group_concat(id || track_index || label || writer_used || expected_blocks, ';')
+             FROM (SELECT * FROM meeting_tracks ORDER BY track_index)",
+            "SELECT hex(wrapped) FROM audio_keys",
+            "SELECT group_concat(track_index || '-' || seq || '-' || start_us || '-' || end_us
+                 || '-' || bytes || '-' || damaged, ';')
+             FROM (SELECT * FROM audio_chunks ORDER BY track_index, seq)",
+            "SELECT group_concat(id || track_index || speaker_id || text || edited, ';')
+             FROM transcript_segments",
+            "SELECT group_concat(id || name || color, ';') FROM speakers",
+            "SELECT group_concat(label || snapshot, ';') FROM transcript_versions",
+            "SELECT group_concat(id || before, ';') FROM transcript_revisions",
+            "SELECT group_concat(id || state, ';') FROM processing_jobs",
+        ]
+        .iter()
+        .map(|sql| db.query_row(sql, [], |r| r.get(0)).unwrap())
+        .collect()
+    }
+
+    #[test]
+    fn meetings_from_before_parts_are_one_part_with_all_their_audio() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.pragma_update(None, "foreign_keys", true).unwrap();
+        migrate(&mut db, &MIGRATIONS[..15]).unwrap();
+        db.execute_batch(BEFORE_PARTS).unwrap();
+        let before = held(&db);
+        migrate(&mut db, MIGRATIONS).unwrap();
+        assert_eq!(held(&db), before);
+        let tracks: (i64, i64, i64) = db
+            .query_row(
+                "SELECT count(*), sum(part), sum(erased) FROM meeting_tracks",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(tracks, (2, 0, 0), "one part, nothing erased");
+        let waiting: i64 = db
+            .query_row("SELECT count(*) FROM unwritten_parts", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(waiting, 0, "no meeting waits for words it already has");
+        // What goes with the meeting does not stay behind.
+        db.execute_batch(
+            "INSERT INTO unwritten_parts VALUES ('m', 1, 'ready', 20000);
+             DELETE FROM meetings;",
+        )
+        .unwrap();
+        let left: i64 = db
+            .query_row("SELECT count(*) FROM unwritten_parts", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(left, 0);
+    }
+
+    #[test]
+    fn an_upgrade_to_parts_that_stops_halfway_loses_nothing() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.pragma_update(None, "foreign_keys", true).unwrap();
+        migrate(&mut db, &MIGRATIONS[..15]).unwrap();
+        db.execute_batch(BEFORE_PARTS).unwrap();
+        let before = held(&db);
+        // Every statement of the step ran, and then it could not finish.
+        let cut_off = Migration {
+            sql: MIGRATIONS[15].sql,
+            then: Some(|db| {
+                db.execute("UPDATE meeting_tracks SET erased = 1, part = 4", [])?;
+                Err(state("The disk is full.").into())
+            }),
+        };
+        let mut steps: Vec<Migration> = MIGRATIONS[..15]
+            .iter()
+            .map(|m| Migration {
+                sql: m.sql,
+                then: m.then,
+            })
+            .collect();
+        steps.push(cut_off);
+        assert!(migrate(&mut db, &steps).is_err());
+        assert_eq!(version(&db), 15, "still the version before");
+        assert_eq!(held(&db), before);
+        assert!(db.prepare("SELECT part FROM meeting_tracks").is_err());
+        assert!(db.prepare("SELECT * FROM unwritten_parts").is_err());
+        // The next start does the whole step.
+        migrate(&mut db, MIGRATIONS).unwrap();
+        assert_eq!(version(&db), MIGRATIONS.len());
+        assert_eq!(held(&db), before);
+        let erased: i64 = db
+            .query_row(
+                "SELECT sum(erased) + sum(part) FROM meeting_tracks",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(erased, 0);
     }
 
     #[test]

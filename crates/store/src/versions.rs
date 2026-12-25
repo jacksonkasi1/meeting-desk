@@ -36,6 +36,10 @@ pub(crate) struct Snapshot {
     pub speech_model: Option<String>,
     #[serde(default)]
     pub speaker_model: Option<String>,
+    /// How many parts of the meeting it holds. One when it is not said: it is
+    /// from before a meeting could be recorded further.
+    #[serde(default)]
+    pub parts: Option<u32>,
 }
 
 impl Snapshot {
@@ -73,18 +77,45 @@ pub(crate) fn capture_snapshot(db: &Connection, meeting_id: &str) -> R<Snapshot>
         segments: load_segments(db, meeting_id)?,
         speech_model: meeting.speech_model,
         speaker_model: meeting.speaker_model,
+        parts: Some(crate::audio::written_parts(db, meeting_id)?),
     })
 }
 
+/// Puts a saved transcript back. What was recorded after it was saved is not
+/// in it and stays: the passages of later parts, and whoever speaks in them.
 pub(crate) fn apply_snapshot(db: &Connection, meeting_id: &str, snapshot: &Snapshot) -> R<()> {
+    let held = snapshot.parts.unwrap_or(1);
     db.execute(
-        "DELETE FROM transcript_segments WHERE meeting_id = ?1",
+        "DELETE FROM transcript_segments WHERE meeting_id = ?1 AND track_index NOT IN
+             (SELECT track_index FROM meeting_tracks WHERE meeting_id = ?1 AND part >= ?2)",
+        (meeting_id, held),
+    )?;
+    db.execute(
+        "DELETE FROM speakers WHERE meeting_id = ?1 AND id NOT IN
+             (SELECT speaker_id FROM transcript_segments
+              WHERE meeting_id = ?1 AND speaker_id IS NOT NULL
+              UNION SELECT original_speaker_id FROM transcript_segments
+              WHERE meeting_id = ?1 AND original_speaker_id IS NOT NULL)",
         [meeting_id],
     )?;
-    db.execute("DELETE FROM speakers WHERE meeting_id = ?1", [meeting_id])?;
+    // Those of later parts alone come after the others.
+    let ids: Vec<&str> = snapshot.speakers.iter().map(|s| s.id.as_str()).collect();
+    let next = snapshot.speakers.iter().map(|s| s.color + 1).max();
+    let later: Vec<String> = db
+        .prepare(
+            "SELECT id FROM speakers WHERE meeting_id = ?1
+             AND id NOT IN (SELECT value FROM json_each(?2)) ORDER BY color, id",
+        )?
+        .query_map((meeting_id, to_json(&ids)?), |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (color, id) in (next.unwrap_or(0)..).zip(&later) {
+        db.execute("UPDATE speakers SET color = ?2 WHERE id = ?1", (id, color))?;
+    }
     let mut insert_speaker = db.prepare_cached(
         "INSERT INTO speakers (id, meeting_id, name, renamed, color, merged_into)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT (id) DO UPDATE SET name = excluded.name, renamed = excluded.renamed,
+             color = excluded.color, merged_into = excluded.merged_into",
     )?;
     for s in &snapshot.speakers {
         insert_speaker.execute(params![
@@ -118,6 +149,23 @@ pub(crate) fn apply_snapshot(db: &Connection, meeting_id: &str, snapshot: &Snaps
             seg.language,
             to_json(&seg.review)?
         ])?;
+    }
+    // In this version two people may be one whom a later part tells apart.
+    // Bounded, should a chain ever lead back to itself.
+    for _ in 0..snapshot.speakers.len() {
+        let moved = db.execute(
+            "UPDATE transcript_segments SET speaker_id =
+                 (SELECT merged_into FROM speakers WHERE id = speaker_id)
+             WHERE meeting_id = ?1 AND speaker_id IN
+                 (SELECT s.id FROM speakers s JOIN speakers t ON t.id = s.merged_into
+                  WHERE s.meeting_id = ?1)
+               AND track_index IN (SELECT track_index FROM meeting_tracks
+                                   WHERE meeting_id = ?1 AND part >= ?2)",
+            (meeting_id, held),
+        )?;
+        if moved == 0 {
+            break;
+        }
     }
     if snapshot.speech_model.is_some() {
         set_models(

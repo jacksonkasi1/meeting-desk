@@ -23,11 +23,14 @@ pub struct BlockInfo {
 
 impl Store {
     /// A track's readable blocks in order. Fails if any block recorded by
-    /// `finish_audio` has no row.
+    /// `finish_audio` has no row. A track whose audio went with an earlier key
+    /// has none.
     pub fn blocks(&self, meeting_id: &str, track_index: u32) -> Result<Vec<BlockInfo>> {
         self.audio_key(meeting_id)?;
         self.0.read(|db| {
-            let expected = Self::require_track(db, meeting_id, track_index)?;
+            let Some(expected) = Self::require_track(db, meeting_id, track_index)? else {
+                return Ok(vec![]);
+            };
             let mut statement = db.prepare_cached(
                 "SELECT seq, start_us, end_us, samples, gap_before, damaged FROM audio_chunks
                  WHERE meeting_id = ?1 AND track_index = ?2 ORDER BY seq",

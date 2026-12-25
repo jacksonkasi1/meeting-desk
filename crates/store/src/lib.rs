@@ -21,6 +21,7 @@ mod meaning;
 mod meetings;
 mod notes;
 mod os;
+mod parts;
 mod people;
 mod picture;
 mod quick;
@@ -36,7 +37,7 @@ mod versions;
 mod voice_keys;
 
 pub use assistant::{FinishedAnswer, FoundPassage};
-pub use audio::{BlockInfo, RecoveredAudio};
+pub use audio::{Addition, BlockInfo, NewPart, RecoveredAudio};
 pub use jobs::JobUpdate;
 #[cfg(target_os = "macos")]
 pub use keychain::KeychainStore;
@@ -47,6 +48,7 @@ pub use meetings::{NewMeeting, NewTrack};
 pub use notes::{
     NotePicture, PlacedPicture, SavedNoteFile, MAX_NOTE_FILE_BYTES, MAX_PICTURE_BYTES,
 };
+pub use parts::PartSpeaker;
 pub use people::Person;
 pub use secrets::{MemorySecretStore, SecretStore};
 pub use store::Store;

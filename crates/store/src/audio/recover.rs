@@ -70,13 +70,20 @@ impl Store {
     /// Repairs a meeting after a crash and finishes its audio. Every block is
     /// authenticated: files the database missed are adopted, and unreadable
     /// or missing ones are left out of `blocks`, marked as a gap.
+    ///
+    /// Of a meeting that was recorded further, only the part recorded last is
+    /// looked at. The parts before it were finished, and what `finish_audio`
+    /// wrote down about them stays, so that a loss there is still noticed.
     pub fn recover_audio(&self, meeting_id: &str) -> Result<RecoveredAudio> {
         if lock(&self.0.writers).any(meeting_id) {
             return Err(state("This meeting is still recording."));
         }
-        let (record, tracks) = self
-            .0
-            .read(|db| Ok((record(db, meeting_id)?, load_tracks(db, meeting_id)?)))?;
+        let (record, tracks, last) = self.0.read(|db| {
+            let last = super::part::last_part(db, meeting_id)?;
+            let mut tracks = load_tracks(db, meeting_id)?;
+            tracks.retain(|t| last.contains(&t.index));
+            Ok((record(db, meeting_id)?, tracks, last))
+        })?;
         let key = self.key_of(&record, meeting_id)?;
         let root = self.audio_root(record.root.as_deref());
         if !root.is_dir() {
@@ -153,22 +160,30 @@ impl Store {
             for (track, rows, check) in &checks {
                 apply(tx, meeting_id, *track, rows, check)?;
             }
-            let end_us: i64 = tx.query_row(
-                "SELECT coalesce(max(end_us), 0) FROM audio_chunks WHERE meeting_id = ?1",
+            // An earlier part may end later than anything saved of this one,
+            // and its audio may be gone.
+            let duration_ms: i64 = tx.query_row(
+                "SELECT max(coalesce((SELECT max(end_us) FROM audio_chunks
+                                      WHERE meeting_id = ?1), 0) / 1000,
+                            (SELECT coalesce(duration_before_ms, 0) FROM meetings
+                             LEFT JOIN unwritten_parts ON meeting_id = id WHERE id = ?1))",
                 [meeting_id],
                 |r| r.get(0),
             )?;
             tx.execute(
                 "UPDATE meetings SET duration_ms = ?2 WHERE id = ?1",
-                (meeting_id, end_us / 1000),
+                (meeting_id, duration_ms),
             )?;
-            tx.execute(
-                "UPDATE meeting_tracks SET expected_blocks = NULL WHERE meeting_id = ?1",
-                [meeting_id],
-            )?;
+            for track in &last {
+                tx.execute(
+                    "UPDATE meeting_tracks SET expected_blocks = NULL
+                     WHERE meeting_id = ?1 AND track_index = ?2",
+                    (meeting_id, track),
+                )?;
+            }
             let detail = format!("blocks={blocks} problems={}", problems.len());
             crate::maintenance::record(tx, "audio_recovered", Some(meeting_id), &detail)?;
-            Ok(end_us / 1000)
+            Ok(duration_ms)
         })?;
         self.finish_audio(meeting_id)?;
         for path in found.unfinished {
