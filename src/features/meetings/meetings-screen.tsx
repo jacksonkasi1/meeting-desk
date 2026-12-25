@@ -2,10 +2,10 @@ import { Folder, Mic, SearchX } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { COLUMN, Page } from "@/components/page";
-import { PageTools } from "@/components/page-tools";
 import { Button } from "@/components/ui/button";
 import { ErrorNote } from "@/components/ui/note";
 import { AskBar } from "@/features/assistant/ask-bar";
+import { CalendarSide } from "@/features/calendar/calendar-side";
 import { FolderHeading } from "@/features/folders/folder-heading";
 import { ImportGroup } from "@/features/import/import-group";
 import { SummariseAll } from "@/features/summary/summarise-all";
@@ -67,7 +67,7 @@ export function MeetingsScreen() {
       <div className="@container flex h-full">
         <div className="min-w-0 flex-1">
           <Page title="Meetings">
-            <EmptyState icon={Mic} title="Record your first meeting" actions={<StartButtons named />}>
+            <EmptyState icon={Mic} title="Record your first meeting" actions={<StartButtons />}>
               You get a written transcript, {service ? `written by ${service} and` : "made and"} kept on this Mac.
             </EmptyState>
           </Page>
@@ -84,9 +84,6 @@ export function MeetingsScreen() {
           footer={<AskBar column={COLUMN} />}
           actions={<FilterBar />}
         >
-          <PageTools>
-            <StartButtons />
-          </PageTools>
           {error && (
             <ErrorNote
               error={error}
@@ -101,6 +98,7 @@ export function MeetingsScreen() {
         </Page>
       </div>
       {preview && room && <OverviewPanel meeting={shown?.meeting} />}
+      <CalendarSide />
     </div>
   );
 }

@@ -48,7 +48,7 @@ try:
         check("the installed model can be used", ok, str(answer))
 
     began = time.time()
-    d.click("Start Recording", "main button")
+    d.click("Start Recording", "button")
     d.wait(lambda: d.js("!!document.querySelector('[role=timer]')"), 15, "recording did not start")
     started = time.time() - began
     status = d.call("recording_status")[1]
