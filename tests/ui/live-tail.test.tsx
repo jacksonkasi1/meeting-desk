@@ -42,6 +42,8 @@ const ROW = 50;
 async function openLong() {
   const user = await renderApp("live", () => {
     if (backend.state.live) backend.state.live.lines = Array.from({ length: MANY }, (_, id) => line(id));
+    // Only the test speaks: the mock adds a word whenever its clock is at a full step, which it now never is.
+    if (backend.state.recording) backend.state.recording.elapsedMs += 1;
   });
   await user.click(await screen.findByRole("button", { name: /Board preparation/ }));
   const feed = await screen.findByRole("log");
