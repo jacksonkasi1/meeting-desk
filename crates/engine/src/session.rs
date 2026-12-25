@@ -171,21 +171,34 @@ impl Session {
             Ok(r) => r.duration_ms,
             Err(_) => self.shared.capture.elapsed_ms(),
         };
-        store.set_meeting_duration(id, duration)?;
-        store.finish_audio(id)?;
-        if let Ok(r) = &report {
-            let detail = format!(
+        let detail = report.as_ref().ok().map(|r| {
+            format!(
                 "duration_ms={} dropped_frames={} gaps={} drift_ppm={:?}",
                 r.duration_ms, r.dropped_frames, r.gaps, r.drift_ppm
-            );
-            store.audit("recording_finished", Some(id), &detail)?;
-        }
+            )
+        });
+        let unsaved = close(store, id, duration, detail.as_deref())?;
         Ok(Stopped {
             has_audio: self.shared.capture.blocks_written() > 0,
             // Reported even when it happens while saving the last block.
-            fault: self.shared.capture.fault(),
+            fault: self.shared.capture.fault().or(unsaved),
         })
     }
+}
+
+/// Saves how a recording ended. The audio is closed whatever else could not be
+/// saved, or the meeting would stay a recording until the next launch. Returns
+/// what went wrong with the rest.
+fn close(
+    store: &Store,
+    id: &str,
+    duration_ms: i64,
+    detail: Option<&str>,
+) -> Result<Option<AppError>> {
+    let length = store.set_meeting_duration(id, duration_ms);
+    store.finish_audio(id)?;
+    let noted = detail.map_or(Ok(()), |d| store.audit("recording_finished", Some(id), d));
+    Ok(length.and(noted).err())
 }
 
 /// The microphones of a running recording.
@@ -307,4 +320,40 @@ impl Shared {
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use md_store::MemorySecretStore;
+
+    #[test]
+    fn the_audio_is_closed_when_the_length_cannot_be_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let secrets = Arc::new(MemorySecretStore::new());
+        let store = Store::open(&dir.path().join("data"), secrets).unwrap();
+        let track = || NewTrack {
+            label: "Mic".into(),
+            participant: None,
+        };
+        let new = NewMeeting {
+            title: "Board".into(),
+            origin: MeetingOrigin::Recorded,
+            source_name: None,
+            language: None,
+            expected_speakers: None,
+        };
+        let (meeting, _) = store
+            .create_meeting(new, RecoveryPolicy::Recoverable, &[track()])
+            .unwrap();
+        let id = &meeting.id;
+        store
+            .set_meeting_status(id, MeetingStatus::Recording)
+            .unwrap();
+        // A length that the store refuses stands for any failure to save it.
+        let unsaved = close(&store, id, -1, Some("duration_ms=-1")).unwrap();
+        assert!(unsaved.is_some(), "the person is told");
+        let ended = store.add_tracks(id, &[track()]).unwrap_err();
+        assert_eq!(ended.code, ErrorCode::InvalidState);
+    }
 }
