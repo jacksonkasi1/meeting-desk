@@ -14,6 +14,11 @@ pub(crate) fn day(ms: i64) -> String {
     )
 }
 
+/// Days since Monday.
+pub(crate) fn weekday(ms: i64) -> i64 {
+    (i64::from(local(ms).tm_wday) + 6).rem_euclid(7)
+}
+
 /// Midnight before this moment.
 pub(crate) fn start_of_day(ms: i64) -> i64 {
     let time = local(ms);

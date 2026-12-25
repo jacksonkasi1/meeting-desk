@@ -14,8 +14,8 @@ enum Unit {
 /// From and until, in milliseconds.
 pub fn period(request: &Request, now: i64) -> Option<(i64, i64)> {
     let today = crate::text::start_of_day(now);
-    // 1970 began on a Thursday. Half a day keeps clear of changes of the clock.
-    let weekday = ((today + DAY_MS / 2).div_euclid(DAY_MS) + 3).rem_euclid(7);
+    // As this Mac counts it: far ahead of UTC, the day there is another one.
+    let weekday = crate::text::weekday(now);
     let monday = today - weekday * DAY_MS;
     let later = now + DAY_MS;
     if let Some(found) = counted(request, now, today, monday) {
@@ -197,5 +197,32 @@ mod tests {
         assert!(crate::text::day(from).contains("-01 "));
         assert_eq!(crate::text::day(from)[..7], crate::text::day(now)[..7]);
         assert!(from <= now && now < to);
+    }
+
+    /// Far ahead of UTC, midnight here is still the day before there. Run in a
+    /// process of its own, because the time zone belongs to the whole process.
+    #[test]
+    fn a_week_begins_on_monday_far_ahead_of_utc() {
+        const ZONE: &str = "Pacific/Kiritimati";
+        if std::env::var("TZ").as_deref() != Ok(ZONE) {
+            let name = concat!(module_path!(), "::a_week_begins_on_monday_far_ahead_of_utc");
+            let name = name.split_once("::").map_or(name, |(_, rest)| rest);
+            let again = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", name])
+                .env("TZ", ZONE)
+                .output()
+                .unwrap();
+            let said = String::from_utf8_lossy(&again.stdout);
+            assert!(said.contains("1 passed"), "{said}");
+            return;
+        }
+        let now = crate::retention::now_ms();
+        let today = crate::text::start_of_day(now);
+        let begins = |text: &str| period(&Request::new(text), now).unwrap().0;
+        let monday = begins("What did we decide this week?");
+        assert!(crate::text::day(monday).ends_with("Mon"));
+        assert!((0..7).contains(&((today - monday) / DAY_MS)));
+        assert_eq!(begins("What did we decide last week?"), monday - 7 * DAY_MS);
+        assert!(crate::text::day(begins("What happened since Friday?")).ends_with("Fri"));
     }
 }
