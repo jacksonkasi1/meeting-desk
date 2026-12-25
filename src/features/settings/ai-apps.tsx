@@ -3,14 +3,15 @@ import { ErrorNote } from "@/components/ui/note";
 import { Row, RowGroup } from "@/components/ui/rows";
 import { Switch } from "@/components/ui/switch";
 import { OnlineModels } from "@/features/models/online-models";
+import { VoiceToText } from "@/features/models/voice-to-text";
 import { dateTime } from "@/lib/format";
 import { useSettings } from "@/stores/settings";
 import type { AiAppsAccess, ConnectedAiApp } from "@/types";
 import { useAiApps } from "./use-ai-apps";
 
 /**
- * Both ways of working with other AI apps: their models answer in here, or
- * they read the meetings themselves.
+ * All ways of working with other AI apps: their models answer in here, a
+ * service writes down what is said, or they read the meetings themselves.
  */
 export function AiAppsSettings() {
   const access = useSettings((s) => s.settings?.aiApps);
@@ -20,6 +21,7 @@ export function AiAppsSettings() {
   return (
     <>
       <OnlineModels blocked={blocked} />
+      <VoiceToText blocked={blocked} />
       <Access access={access} busy={busy} onChange={setAccess} />
       {access.read && error && <ErrorNote error={error} className="mb-7" />}
       {access.read && info && (

@@ -52,6 +52,8 @@ import type {
   TranscriptVersion,
   TranscriptVersionInfo,
   TrashedMeeting,
+  VoiceService,
+  VoiceServiceInfo,
 } from "@/types";
 
 /** Commands reject with AppError; anything else is a fault in the bridge. */
@@ -258,8 +260,17 @@ export const api = {
   /** Null is the model on this Mac. */
   chooseOnlineModel: (model: OnlineModel | null) => call<Settings>("choose_online_model", { model }),
   setOnlineSummaries: (on: boolean) => call<Settings>("set_online_summaries", { on }),
+  setOnlinePictures: (on: boolean) => call<Settings>("set_online_pictures", { on }),
   /** Opens the app or its sign-in page, so that the person can sign in. */
   openOnlineApp: (app: OnlineApp) => call<unknown>("open_online_app", { app }),
+
+  // Who turns speech into words. A key goes in and never comes back.
+  voiceServices: () => call<VoiceServiceInfo[]>("voice_services"),
+  /** Null is this Mac. Ask the person first: sound is sent from then on. */
+  chooseVoiceService: (service: VoiceService | null) => call<Settings>("choose_voice_service", { service }),
+  /** Asks the service whether the key works. Rejects, and saves nothing, if not. */
+  saveVoiceKey: (service: VoiceService, key: string) => call<unknown>("save_voice_key", { service, key }),
+  removeVoiceKey: (service: VoiceService) => call<Settings>("remove_voice_key", { service }),
 
   // Settings
   getSettings: () => call<Settings>("get_settings"),

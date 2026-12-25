@@ -33,6 +33,7 @@ mod summaries;
 mod transcript;
 mod trash;
 mod versions;
+mod voice_keys;
 
 pub use assistant::{FinishedAnswer, FoundPassage};
 pub use audio::{BlockInfo, RecoveredAudio};
@@ -43,7 +44,9 @@ pub use library::LibraryEntry;
 pub use maintenance::{Holdings, Sizes};
 pub use meaning::{NearPiece, UnreadMeeting};
 pub use meetings::{NewMeeting, NewTrack};
-pub use notes::{NotePicture, SavedNoteFile, MAX_NOTE_FILE_BYTES, MAX_PICTURE_BYTES};
+pub use notes::{
+    NotePicture, PlacedPicture, SavedNoteFile, MAX_NOTE_FILE_BYTES, MAX_PICTURE_BYTES,
+};
 pub use people::Person;
 pub use secrets::{MemorySecretStore, SecretStore};
 pub use store::Store;

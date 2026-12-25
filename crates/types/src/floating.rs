@@ -1,6 +1,6 @@
 //! The floating control and dictation into any app. See docs/floating.md.
 
-use crate::{AppError, CallNotice, RecordingPhase};
+use crate::{AppError, CallNotice, RecordingPhase, VoiceService};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use ts_rs::TS;
@@ -155,6 +155,8 @@ pub struct FloatStatus {
     pub dictation: DictationStatus,
     /// What is said now changes the selected text.
     pub rewrites: bool,
+    /// Who turns dictated sound into words, if not this Mac.
+    pub voice: Option<VoiceService>,
     pub learn: Option<LearnOffer>,
     /// Seconds change only while the control is open.
     pub recording: Option<FloatRecording>,

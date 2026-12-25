@@ -12,7 +12,7 @@ interface DictationViewProps {
 }
 
 /** One dictation from its first sound to its end. */
-export function DictationView({ status: { place, dictation, rewrites }, pointed, stage }: DictationViewProps) {
+export function DictationView({ status: { place, dictation, voice, rewrites }, pointed, stage }: DictationViewProps) {
   const shared = { place, pointed, onHeight: useHeight(stage) };
   switch (dictation.phase) {
     case "card":
@@ -20,6 +20,6 @@ export function DictationView({ status: { place, dictation, rewrites }, pointed,
     case "failed":
       return <FailedCard {...shared} status={dictation} />;
     default:
-      return <LiveBar {...shared} status={dictation} rewrites={rewrites} />;
+      return <LiveBar {...shared} status={dictation} voice={voice} rewrites={rewrites} />;
   }
 }

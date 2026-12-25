@@ -5,6 +5,7 @@ use crate::live::language::quickest;
 use crate::live::listener::Models;
 use crate::live::{Choice, Room};
 use crate::queue::Queue;
+use crate::voice::{self, Speech};
 use crate::writer::fit_together;
 use crate::Providers;
 use md_types::*;
@@ -71,6 +72,9 @@ fn no_model(e: AppError) -> AppError {
 /// The model the live words of a meeting would use, or the one they are using
 /// now if it knows the languages: then nothing has to be loaded.
 pub fn choose(providers: &dyn Providers, queue: &Queue, settings: &Settings) -> Result<Choice> {
+    if let Some(service) = voice::chosen(settings, Speech::Live)? {
+        return Ok(service);
+    }
     let installed = providers.installed_speech();
     let spoken = match &settings.default_language {
         Some(language) => vec![language.clone()],
@@ -84,7 +88,9 @@ pub fn choose(providers: &dyn Providers, queue: &Queue, settings: &Settings) -> 
         all || !spoken.is_empty() && spoken.iter().all(each)
     };
     let own_choice = (own.clone(), settings.hardware_acceleration);
-    if let Some(theirs) = queue.meeting_model().filter(|m| *m != own_choice) {
+    let theirs = queue.meeting_model().filter(|m| *m != own_choice);
+    // A service listens to a meeting only as long as it is chosen.
+    if let Some(theirs) = theirs.filter(|m| !voice::is_online(&m.0)) {
         if find(&theirs.0).is_none_or(knows) {
             return Ok(theirs);
         }

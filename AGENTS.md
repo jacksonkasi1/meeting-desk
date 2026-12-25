@@ -5,7 +5,7 @@ Offline macOS app for recording and transcribing confidential meetings. Read [do
 ## Always
 
 - Rust owns audio, encryption, storage, models and the queue. The frontend shows state and sends typed commands; it never receives raw audio.
-- The app works with networking disabled. The only network code is the user-started model download in `md-inference`, and `Settings.block_network` turns that off.
+- The app works with networking disabled. The only network code is the user-started model download in `md-inference` and the online services a person chose in `md-online`. `Settings.block_network` turns both off.
 - Encrypt audio before it touches a disk. No WAV, temporary or cache file may hold application-managed audio, in tests' production paths either.
 - Never log or put in an error: transcript text, meeting titles, participant names, key material, audio, or full paths.
 - Models are catalogue data plus a runtime adapter. Outside `md-inference`, only the defaults in `Settings` may name a model.

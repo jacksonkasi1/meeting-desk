@@ -82,6 +82,12 @@ pub trait SpeechToTextProvider: ModelProvider {
         Ok(None)
     }
 
+    /// Whether an unfinished line may be given again and again to show it
+    /// sooner. False where each time costs the person money.
+    fn may_repeat(&self) -> bool {
+        true
+    }
+
     /// The language of one short phrase and its probability, chosen among
     /// `candidates` unless that is empty. None when the model cannot tell.
     ///
@@ -170,6 +176,31 @@ impl VoiceScale {
     }
 }
 
+/// Pictures that go along with one request, and their bytes together. An app
+/// may send a request back in one line, and lines have a limit.
+pub const MOST_PICTURES: usize = 6;
+pub const MOST_PICTURE_BYTES: u64 = 8 * 1024 * 1024;
+/// What one picture takes of the room for text, whatever its size: a careful
+/// guess, because models count differently and make large ones smaller.
+pub const PICTURE_TOKENS: u32 = 3000;
+
+/// A picture for a model to look at. What it shows is material, like
+/// [`Prompt::material`].
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PromptPicture {
+    /// What the material calls it, such as "[4]".
+    pub label: String,
+    pub media_type: String,
+    pub data: Vec<u8>,
+}
+
+/// Without what it shows, so that it cannot end up in a log.
+impl std::fmt::Debug for PromptPicture {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "PromptPicture({} bytes)", self.data.len())
+    }
+}
+
 /// One request to a language model.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Prompt {
@@ -180,6 +211,9 @@ pub struct Prompt {
     /// A GBNF grammar the answer must follow, so it can always be read.
     pub grammar: Option<String>,
     pub max_tokens: u32,
+    /// Only for a model that [sees them](TextProvider::sees_pictures).
+    #[serde(default)]
+    pub pictures: Vec<PromptPicture>,
 }
 
 /// Writes text on this Mac. What to write is decided by the engine.
@@ -187,6 +221,10 @@ pub trait TextProvider: ModelProvider {
     /// How many tokens a prompt and its answer may have together.
     fn context_tokens(&self) -> u32;
     fn count_tokens(&mut self, text: &str, cancel: &CancelToken) -> Result<u32>;
+    /// Known once the model is loaded.
+    fn sees_pictures(&self) -> bool {
+        false
+    }
     /// Fails rather than cutting off a prompt that is too long.
     fn generate(&mut self, prompt: &Prompt, cancel: &CancelToken) -> Result<String>;
 
@@ -226,3 +264,18 @@ pub trait MeaningProvider: ModelProvider {
 
 /// Numbers kept of each vector. The first ones say most.
 pub const MEANING_SIZE: usize = 256;
+
+#[cfg(test)]
+mod picture_tests {
+    use super::*;
+
+    #[test]
+    fn a_prompt_can_be_printed_without_its_pictures() {
+        let picture = PromptPicture {
+            label: "secret".into(),
+            media_type: "image/png".into(),
+            data: vec![7; 3],
+        };
+        assert_eq!(format!("{picture:?}"), "PromptPicture(3 bytes)");
+    }
+}

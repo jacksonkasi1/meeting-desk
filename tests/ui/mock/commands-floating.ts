@@ -23,6 +23,7 @@ export const makeFloatStatus = (): FloatStatus => ({
   recording: null,
   call: null,
   rewrites: false,
+  voice: null,
   learn: null,
   shortcuts: [
     { action: "dictate", label: "⌥", problem: null },

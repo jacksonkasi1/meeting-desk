@@ -215,6 +215,7 @@ impl Inner {
             cancel: &cancel,
             tell: &mut |_| {},
             near: &mut |_| vec![],
+            may_see: false,
         };
         let new = match &work {
             Work::Tidy(wish) => assistant::spoken::tidy(&mut mind, &text, wish)?,

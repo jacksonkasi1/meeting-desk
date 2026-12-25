@@ -11,8 +11,23 @@ md-types.workspace = true
 log.workspace = true
 serde_json.workspace = true
 uuid.workspace = true
+zeroize.workspace = true
+# Pictures go to an app inside a line of JSON.
+base64 = "0.23"
+# One HTTPS request for each phrase, as in md-inference.
+ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
 # Ends a program together with what it started.
 libc = "0.2"
+# The live connection of Codex's voice (WebRTC), without a thread or a socket
+# of its own. MIT or Apache-2.0.
+str0m = { version = "=0.26.0", default-features = false, features = ["rust-crypto"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# The Mac's own encoder for the sound of that connection. MIT.
+objc2-audio-toolbox = { version = "0.3.2", default-features = false, features = [
+    "std", "AudioConverter", "objc2-core-audio-types",
+] }
+objc2-core-audio-types = "0.3.2"
 
 [dev-dependencies]
 tempfile.workspace = true

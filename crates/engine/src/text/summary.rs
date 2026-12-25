@@ -1,6 +1,6 @@
 //! The summary of one meeting, and a title for it.
 
-use super::{answer_tokens, ask, plain, room_for_material, shape, split};
+use super::{answer_tokens, ask, plain, room_for_material, shape, split, Seen};
 use md_types::*;
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -76,6 +76,7 @@ pub(crate) fn enough_words(transcript: &Transcript) -> bool {
 pub(crate) fn write(
     model: &mut dyn TextProvider,
     transcript: &Transcript,
+    seen: Seen,
     cancel: &CancelToken,
     progress: &mut dyn FnMut(f32),
 ) -> Result<Written> {
@@ -83,9 +84,11 @@ pub(crate) fn write(
     let instructions = |task: &str, source: &str, form: &str| {
         format!("{task}\n\n{source}\n\n{RULES}\n{language}\n{form}")
     };
+    let extra = seen.rules();
     // The longest instructions leave the least room.
     let longest = instructions(NOTES, FROM_TRANSCRIPT, SUMMARY_FORM);
-    let room = room_for_material(model, &longest, cancel)?;
+    // The pictures come with the last step, whose text must leave them room.
+    let room = room_for_material(model, &longest, cancel)?.saturating_sub(seen.tokens());
     let max_tokens = answer_tokens(model);
     let mut source = FROM_TRANSCRIPT;
     let mut lines = split::spoken_lines(transcript);
@@ -93,11 +96,13 @@ pub(crate) fn write(
         let mut parts = split::parts(model, &lines, room, cancel)?;
         if parts.len() <= 1 {
             let text = parts.pop().unwrap_or_default();
+            let source = format!("{source}{extra}");
             let prompt = Prompt {
-                instructions: instructions(SUMMARY, source, SUMMARY_FORM),
-                material: material(&text),
+                instructions: instructions(SUMMARY, &source, SUMMARY_FORM),
+                material: format!("{}{}", material(&text), seen.names()),
                 grammar: Some(shape::summary()),
                 max_tokens,
+                pictures: seen.pictures,
             };
             return ask(model, prompt, cancel, |w| check_summary(w, &text));
         }
@@ -113,6 +118,7 @@ pub(crate) fn write(
                 material: material(text),
                 grammar: Some(shape::notes()),
                 max_tokens,
+                pictures: vec![],
             };
             let notes = ask(model, prompt, cancel, |n| check_notes(n, text))?;
             lines.extend(note_lines(notes));

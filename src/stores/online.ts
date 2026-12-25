@@ -1,7 +1,8 @@
 import { create } from "zustand";
+import { VOICE_SERVICES, writesTranscripts } from "@/lib/voice-services";
 import { api, toAppError } from "@/services/api";
 import { useSettings } from "@/stores/settings";
-import type { AppError, ModelInfo, OnlineApp, OnlineAppInfo, OnlineModel, Settings } from "@/types";
+import type { AppError, ModelInfo, OnlineApp, OnlineAppInfo, OnlineModel, Settings, VoiceService } from "@/types";
 
 interface OnlineState {
   /** Null until they were asked for the first time. */
@@ -58,7 +59,7 @@ export const connectOnline = async (app: OnlineApp) => keep(await api.connectOnl
 
 export const disconnectOnline = async (app: OnlineApp) => keep(await api.disconnectOnlineApp(app));
 
-/** With a model of another app, summaries are written on this Mac again. */
+/** With a model of another app, summaries are written on this Mac again, and it gets no pictures. */
 export const answerOnline = async (model: OnlineModel) => keep(await api.chooseOnlineModel(model));
 
 /** Goes back to this Mac, and to the model named, if any. */
@@ -68,3 +69,18 @@ export async function answerHere(model?: ModelInfo): Promise<void> {
 }
 
 export const setOnlineSummaries = async (on: boolean) => keep(await api.setOnlineSummaries(on));
+
+export const setOnlinePictures = async (on: boolean) => keep(await api.setOnlinePictures(on));
+
+/** Only after the person has read that sound is sent there. Null is this Mac. */
+export const chooseVoice = async (service: VoiceService | null) => keep(await api.chooseVoiceService(service));
+
+/** The name of the service that writes finished transcripts, or null for this Mac. */
+export const useTranscriptService = () =>
+  useSettings((s) => {
+    const voice = s.settings?.online.voice;
+    return voice && writesTranscripts(voice) ? VOICE_SERVICES[voice].name : null;
+  });
+
+/** This Mac listens again if that service was in use. */
+export const removeVoiceKey = async (service: VoiceService) => keep(await api.removeVoiceKey(service));

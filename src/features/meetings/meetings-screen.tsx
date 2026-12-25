@@ -12,6 +12,7 @@ import { SummariseAll } from "@/features/summary/summarise-all";
 import { useDebounced } from "@/hooks/use-debounced";
 import { useFolder } from "@/stores/folders";
 import { useImports } from "@/stores/imports";
+import { useTranscriptService } from "@/stores/online";
 import { newestFirst } from "./by-day";
 import { FilterBar } from "./filter-bar";
 import { FilterChips } from "./filter-menu";
@@ -30,6 +31,7 @@ export function MeetingsScreen() {
   const { data, error, reload } = useMeetings();
   const { folderId, text, show } = useFilters();
   const folder = useFolder(folderId);
+  const service = useTranscriptService();
   const [pointed, setPointed] = useState<string | null>(null);
   const settled = useDebounced(pointed, POINT_MS);
 
@@ -66,7 +68,7 @@ export function MeetingsScreen() {
         <div className="min-w-0 flex-1">
           <Page title="Meetings">
             <EmptyState icon={Mic} title="Record your first meeting" actions={<StartButtons named />}>
-              You get a written transcript, made and kept on this Mac.
+              You get a written transcript, {service ? `written by ${service} and` : "made and"} kept on this Mac.
             </EmptyState>
           </Page>
         </div>

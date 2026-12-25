@@ -15,6 +15,7 @@ import { ModelGroups } from "./model-groups";
 import { foundIn, type ModelSection, modelSections, sectionOf } from "./model-sections";
 import { OnlineModels } from "./online-models";
 import { useLocalModels } from "./use-local-models";
+import { VoiceToText } from "./voice-to-text";
 
 const DOT = <span className="ml-1.5 inline-block size-1.5 rounded-full bg-accent align-middle" />;
 
@@ -95,6 +96,7 @@ export function ModelsScreen({ show }: { show?: ModelSection }) {
         )}
         {sections.map((section) => (
           <TabPanel key={section.id} value={section.id} className="outline-none">
+            {section.id === "speech" && <VoiceToText blocked={blocked} />}
             <LocalModels
               models={foundIn(section, found?.models ?? [])}
               onlyThere={section.id === "speech" ? found?.unusableFrom : undefined}

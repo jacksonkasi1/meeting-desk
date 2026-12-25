@@ -4,6 +4,7 @@
 use super::Queue;
 use crate::live::{Choice, Room};
 use crate::turns::TextRoom;
+use crate::voice::is_online;
 use md_types::CancelToken;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -58,6 +59,15 @@ impl Listeners {
 
     pub fn count(&self) -> usize {
         self.state().now.len()
+    }
+
+    /// Whether nobody else uses the model of this one. Everybody has an
+    /// online voice for themselves.
+    fn shares_none(&self, id: u64) -> bool {
+        let state = self.state();
+        let apart = |l: &&Listener| l.model.as_ref().is_some_and(|m| is_online(&m.0));
+        let own = state.now.iter().find(|l| l.id == id);
+        own.as_ref().is_some_and(apart) || state.now.iter().all(|l| l.id == id || apart(&l))
     }
 
     pub fn has(&self, kind: Kind) -> bool {
@@ -251,7 +261,7 @@ impl Room for LiveRoom {
     }
 
     fn alone(&self) -> bool {
-        self.queue.0.listeners.count() < 2
+        self.queue.0.listeners.shares_none(self.id)
     }
 }
 

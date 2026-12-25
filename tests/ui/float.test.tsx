@@ -183,3 +183,10 @@ it("says that the words change the selected text, and why that did not begin", a
   expect(screen.getByText("Select text first.")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Try Again" })).toBeNull();
 });
+
+it("shows when a service hears the dictation", async () => {
+  await open(live(LISTENING));
+  expect(screen.queryByText(/Sound goes to/)).toBeNull();
+  await show({ ...live(LISTENING), voice: "openai" });
+  expect(screen.getByText("Sound goes to OpenAI")).toBeInTheDocument();
+});

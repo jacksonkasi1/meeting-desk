@@ -279,6 +279,7 @@ impl Inner {
             cancel: &cancel,
             tell: &mut tell,
             near: &mut near,
+            may_see: may_see(&settings, Use::Answer),
         };
         let reply = assistant::answer(&mut mind, Asked { ask, earlier })?;
         Ok(FinishedAnswer {

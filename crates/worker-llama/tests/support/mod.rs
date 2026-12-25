@@ -23,6 +23,7 @@ pub fn prompt(material: &str, grammar: Option<&str>, max_tokens: u32) -> Prompt 
         material: material.into(),
         grammar: grammar.map(String::from),
         max_tokens,
+        pictures: vec![],
     }
 }
 

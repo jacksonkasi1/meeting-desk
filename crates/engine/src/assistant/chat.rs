@@ -2,11 +2,14 @@
 
 use super::kind::{self, ACTIONS, DRAFT, SO_FAR};
 use super::material::{gather, Known, Material};
+use super::pictures::{self, Along};
 use super::request::{words, Request};
 use super::sources::{attribute, cite, without_numbers, Piece};
 use super::tidy::{without_gaps, without_made_up_years, without_repeats};
 use super::{language, running, say, Mind, Question, Reply, Step, Turn};
+use crate::pictures::RULE as PICTURES;
 use crate::text::{day, plain};
+use md_store::LibraryEntry;
 use md_types::*;
 
 /// Enough for a page, also in scripts that need more tokens.
@@ -62,7 +65,17 @@ pub fn answer(mind: &mut Mind, q: &Question) -> Result<Reply> {
     if let Some(reply) = running::translated(mind, q)? {
         return Ok(reply);
     }
+    let entries = entries(q);
+    if let Some(reply) = pictures::unseen(mind, q, entries)? {
+        return Ok(reply);
+    }
     let r = &q.request;
+    let recent = running::wants_recent(q);
+    let along = match recent {
+        // The last minutes of talk, and nothing else.
+        true => Along::default(),
+        false => pictures::choose(mind, q, entries)?,
+    };
     let draft = r.has(DRAFT);
     let ideas = r.has(&[
         "idea*",
@@ -81,7 +94,12 @@ pub fn answer(mind: &mut Mind, q: &Question) -> Result<Reply> {
     };
     let language = r.wanted_language().unwrap_or(q.language);
     let instructions = format!(
-        "{task}\n\nRules:\n{form}\n{RULES}{}{}\n- {}",
+        "{task}\n\nRules:\n{form}\n{RULES}{}{}{}\n- {}",
+        if along.is_empty() {
+            String::new()
+        } else {
+            format!("\n{PICTURES}")
+        },
         // The smallest ones then mix up the two.
         if mind.is_small() || draft { "" } else { BEYOND },
         if q.running.is_some() { DRAFTY } else { "" },
@@ -91,16 +109,18 @@ pub fn answer(mind: &mut Mind, q: &Question) -> Result<Reply> {
     if vague && q.running.is_none() && q.reach.target(r).is_none() && q.last().is_none() {
         return Ok(Reply::text(say::unsure(q.language)));
     }
-    let recent = running::wants_recent(q);
     let mut ending = ending(q, language, recent);
     if !draft && r.has(ACTIONS) {
         ending = format!("{ACTION}\n{ending}");
     }
+    ending.insert_str(0, &along.missing());
     let max_tokens = mind.answer_tokens(LONGEST);
     let room = mind.room(&instructions, max_tokens)?;
     let room = room.saturating_sub(mind.count(&ending)?);
 
-    let material = material(mind, q, room.saturating_sub(40))?;
+    let room = room.saturating_sub(40 + along.tokens());
+    let mut material = material(mind, q, entries, room)?;
+    let seen = along.join(mind, entries, q.reach.this.as_ref(), &mut material)?;
     if material.pieces.is_empty() && q.running.is_some() {
         return Ok(Reply::text(say::nothing_heard(q.language)));
     }
@@ -128,7 +148,7 @@ pub fn answer(mind: &mut Mind, q: &Question) -> Result<Reply> {
     let pieces = &material.pieces;
     let before = say::names_alike(q.language, q.names_now());
     let before = if draft { String::new() } else { before };
-    let written = write(mind, &instructions, text, pieces, &before)?;
+    let written = write(mind, &instructions, text, seen, pieces, &before)?;
     if !written.chars().any(char::is_alphanumeric) {
         return Ok(Reply::text(say::unsure(q.language)));
     }
@@ -139,7 +159,11 @@ pub fn answer(mind: &mut Mind, q: &Question) -> Result<Reply> {
     let known = format!("{}\n{}", material.text, q.request.text);
     let written = without_made_up_years(&without_repeats(&written), &known);
     let written = attribute(&written, pieces);
-    let (text, sources) = cite(&written, pieces);
+    let (mut text, sources) = cite(&written, pieces);
+    if along.left_out > 0 && pictures::is_asked(r) {
+        let more = say::pictures_left_out(q.language, along.left_out);
+        text = format!("{}\n\n{more}", text.trim_end());
+    }
     Ok(Reply {
         text: format!("{before}{text}"),
         sources,
@@ -147,19 +171,27 @@ pub fn answer(mind: &mut Mind, q: &Question) -> Result<Reply> {
     })
 }
 
-/// The selection alone when there is one, and otherwise the meetings.
-fn material(mind: &mut Mind, q: &Question, room: u32) -> Result<Material> {
+/// The meetings to read. With a selection, the one it is in.
+fn entries(q: &Question) -> &[LibraryEntry] {
+    if let (Some(this), true) = (&q.reach.this, q.selection().is_some()) {
+        return std::slice::from_ref(this);
+    }
+    match q.running.as_ref().filter(|_| q.request.has(SO_FAR)) {
+        Some(running) => std::slice::from_ref(running),
+        None => q.reach.to_read(&q.request),
+    }
+}
+
+fn material(
+    mind: &mut Mind,
+    q: &Question,
+    entries: &[LibraryEntry],
+    room: u32,
+) -> Result<Material> {
     if q.selection().is_none() {
         if let Some(recent) = running::recent(mind, q, room)? {
             return Ok(recent);
         }
-    }
-    let mut entries = q.reach.to_read(&q.request);
-    if let Some(running) = q.running.as_ref().filter(|_| q.request.has(SO_FAR)) {
-        entries = std::slice::from_ref(running);
-    }
-    if let (Some(this), true) = (&q.reach.this, q.selection().is_some()) {
-        entries = std::slice::from_ref(this);
     }
     let search = search_words(q);
     let foreign = q.request.language() != "English";
@@ -248,10 +280,11 @@ pub fn write(
     mind: &mut Mind,
     instructions: &str,
     text: String,
+    pictures: Vec<PromptPicture>,
     pieces: &[Piece],
     before: &str,
 ) -> Result<String> {
-    mind.write(instructions, text, LONGEST, &mut |text, tell| {
+    mind.write_seeing(instructions, text, pictures, LONGEST, &mut |text, tell| {
         let (text, sources) = cite(text, pieces);
         tell(Step::SoFar(&format!("{before}{text}"), &sources));
     })

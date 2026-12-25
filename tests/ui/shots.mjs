@@ -54,6 +54,11 @@ const connectOnline = (page) => mock(page, `
   const [assistant] = backend.state.onlineApps[0].models;
   backend.state.settings = { ...backend.state.settings, online: { connected: ["codex"], assistant, summaries: false } };
   bus.emit("settings-changed");`);
+const voice = (service) => (page) => mock(page, `
+  backend.state.voiceKeys.add("deepgram");
+  const { settings } = backend.state;
+  backend.state.settings = { ...settings, online: { ...settings.online, connected: ["codex"], voice: ${JSON.stringify(service)} } };
+  bus.emit("settings-changed");`);
 const summaryModels = async (page) => {
   await nav(page, "AI Models");
   await page.getByRole("tab", { name: "Summaries and Assistant" }).click();
@@ -461,6 +466,13 @@ export const SHOTS = {
   "92b-online-connect": { act: then(summaryModels, (p) => button(p, "Connect")) },
   "92c-online-connected": { act: then(connectOnline, summaryModels) },
   "92d-online-blocked": { scenario: "offline", act: summaryModels },
+  "93-voice": { act: (p) => nav(p, "AI Models") },
+  "93b-voice-key": { act: then((p) => nav(p, "AI Models"), (p) => button(p, "Add Key")) },
+  "93c-voice-deepgram": { act: then(voice("deepgram"), (p) => nav(p, "AI Models"), (p) => p.waitForTimeout(300)) },
+  "93d-voice-ask-codex": { act: then(voice(null), (p) => nav(p, "AI Models"), (p) => p.waitForTimeout(300), (p) => button(p, "Use")) },
+  "93e-voice-blocked": { scenario: "offline", act: then(voice("deepgram"), (p) => nav(p, "AI Models"), (p) => p.waitForTimeout(300)) },
+  "93f-voice-recording": { scenario: "live", act: then(voice("deepgram"), live) },
+  "93g-voice-beside": { act: then((p) => nav(p, "AI Models"), beside) },
   "90-toast": { act: then(model(/^Parakeet v3$/), (p) => button(p, "Use Model")) },
   ...FLOAT_SHOTS,
   ...SMALL_SHOTS,

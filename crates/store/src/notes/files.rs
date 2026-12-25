@@ -1,6 +1,7 @@
 //! Pictures and files kept with the notes of a meeting or with a quick note.
 
 use super::document::Document;
+use super::markdown;
 use super::place::{Place, MEETING, QUICK};
 use crate::attachment;
 use crate::error::{invalid, R};
@@ -24,6 +25,16 @@ pub const MAX_NOTE_FILE_BYTES: usize = 25 * 1024 * 1024;
 pub struct NotePicture {
     pub media_type: String,
     pub data: Vec<u8>,
+}
+
+/// Where a picture stands in the notes, without the picture itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlacedPicture {
+    pub id: String,
+    /// Text blocks before it, counted like [`Store::notes_blocks`].
+    pub block: usize,
+    pub media_type: String,
+    pub bytes: u64,
 }
 
 /// A file as it was added.
@@ -263,6 +274,30 @@ impl Store {
 
     pub fn note_picture(&self, meeting_id: &str, id: &str) -> Result<NotePicture> {
         self.picture_of(&MEETING, meeting_id, id)
+    }
+
+    /// The pictures in the notes, in reading order.
+    pub fn notes_pictures(&self, meeting_id: &str) -> Result<Vec<PlacedPicture>> {
+        self.0.read(|db| {
+            let doc = super::load(db, meeting_id)?;
+            let named = doc.as_ref().map(markdown::pictures).unwrap_or_default();
+            let mut find = db.prepare_cached(
+                "SELECT media_type, length(data) FROM note_pictures
+                 WHERE id = ?1 AND meeting_id = ?2",
+            )?;
+            let mut found = vec![];
+            for (id, block) in named {
+                let (media_type, bytes) =
+                    find.query_row((&id, meeting_id), |r| Ok((r.get(0)?, r.get(1)?)))?;
+                found.push(PlacedPicture {
+                    id,
+                    block,
+                    media_type,
+                    bytes,
+                });
+            }
+            Ok(found)
+        })
     }
 
     /// Keeps a picture or a file, whichever its content says it is. The text

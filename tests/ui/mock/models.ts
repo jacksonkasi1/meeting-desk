@@ -135,7 +135,7 @@ export const makeSettings = (): Settings => ({
   recovery: "recoverable",
   transcriptRetentionDays: null,
   blockNetwork: false,
-  online: { connected: [], assistant: null, summaries: false },
+  online: { connected: [], assistant: null, summaries: false, pictures: false, voice: null },
   storagePath: null,
   floating: {
     show: true,

@@ -42,6 +42,13 @@ fn notes_come_back_as_written() {
         f.store.notes_blocks(&m.id).unwrap(),
         ["  Ask வணக்கம் 👩‍👩‍👧  ", "", "### [**Then**](https://a.example)"]
     );
+    let placed = f.store.notes_pictures(&m.id).unwrap();
+    let [placed] = placed.as_slice() else {
+        panic!("one picture");
+    };
+    assert_eq!((placed.id.as_str(), placed.block), (id_of(&picture), 1));
+    assert_eq!(placed.media_type, "image/png");
+    assert_eq!(placed.bytes, data.len() as u64);
     let kept = f.store.note_picture(&m.id, id_of(&picture)).unwrap();
     assert_eq!((kept.media_type.as_str(), kept.data), ("image/png", data));
 
@@ -49,6 +56,7 @@ fn notes_come_back_as_written() {
     save(&f, &m.id, &[json!({ "type": "paragraph" })]).unwrap();
     assert_eq!(saved(&f, &m.id), None);
     assert!(f.store.notes_blocks(&m.id).unwrap().is_empty());
+    assert!(f.store.notes_pictures(&m.id).unwrap().is_empty());
 }
 
 /// The window sends null once everything was taken out.

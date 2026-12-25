@@ -8,6 +8,8 @@ interface OnlineAppFacts {
   comesWith: string;
   /** Who receives what is asked. */
   company: string;
+  /** Whether it can be given the pictures in the notes. */
+  seesPictures: boolean;
   /** What else to know before anything is sent. */
   terms: string;
 }
@@ -18,6 +20,7 @@ export const ONLINE_APPS: Record<OnlineApp, OnlineAppFacts> = {
     gives: "Answers with your ChatGPT plan.",
     comesWith: "the ChatGPT app",
     company: "OpenAI",
+    seesPictures: true,
     terms: "It uses your ChatGPT plan's allowance.",
   },
   antigravity: {
@@ -25,6 +28,7 @@ export const ONLINE_APPS: Record<OnlineApp, OnlineAppFacts> = {
     gives: "Answers with your Google account.",
     comesWith: "Antigravity",
     company: "Google",
+    seesPictures: false,
     terms:
       "Google may use this text to improve its products, and people at Google may read it. You can change this in Antigravity's settings.",
   },

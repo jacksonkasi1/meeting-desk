@@ -20,6 +20,7 @@ mod mind;
 mod notes;
 mod passages;
 mod people;
+mod pictures;
 mod places;
 mod ranking;
 mod repeat;

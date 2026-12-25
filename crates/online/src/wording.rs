@@ -1,6 +1,6 @@
 //! What is asked and how the answer is cleaned.
 
-use md_types::Prompt;
+use md_types::{Prompt, PICTURE_TOKENS};
 
 /// Said to both apps, whose models are used to working on a computer.
 pub const TEXT_ONLY: &str =
@@ -30,6 +30,14 @@ pub fn answer<'a>(text: &'a str, prompt: &Prompt) -> &'a str {
         (Some(start), Some(end)) if is_object && start < end => &text[start..=end],
         _ => text,
     }
+}
+
+/// About all that is sent with a question, pictures included.
+pub fn size(prompt: &Prompt) -> u32 {
+    let pictures = u32::try_from(prompt.pictures.len()).unwrap_or(u32::MAX);
+    tokens(&instructions(prompt))
+        .saturating_add(tokens(&prompt.material))
+        .saturating_add(pictures.saturating_mul(PICTURE_TOKENS))
 }
 
 /// A careful guess: the apps do not say how they count. Letters outside

@@ -5,6 +5,7 @@ use crate::child::Child;
 use crate::folder::Folder;
 use crate::provider::{allowance_used, no_answer, signed_out, wanted_more, Teller};
 use crate::wording;
+use base64::{engine::general_purpose::STANDARD, Engine};
 use md_types::*;
 use serde_json::{json, Map, Value};
 use std::path::Path;
@@ -45,10 +46,12 @@ const HARMLESS: &[&str] = &[
 
 pub struct Codex {
     child: Child,
-    folder: String,
+    pub(crate) folder: String,
     last_id: u64,
     /// For each thread: the tools off, and the person's own MCP servers.
-    config: Value,
+    pub(crate) config: Value,
+    /// Ids of the models that can look at pictures.
+    seeing: Vec<String>,
 }
 
 fn start(program: &Path) -> Result<Codex> {
@@ -65,6 +68,7 @@ fn start(program: &Path) -> Result<Codex> {
         folder: path,
         last_id: 0,
         config: Value::Null,
+        seeing: vec![],
     };
     let client = json!({"name": "meeting_desk", "version": env!("CARGO_PKG_VERSION")});
     codex.call(
@@ -104,6 +108,13 @@ pub fn models(program: &Path) -> Result<Option<Vec<OnlineModel>>> {
     Ok(Some(models.into_iter().map(|(_, m)| m).collect()))
 }
 
+/// An app that does not say what its models take is older than those that take
+/// text alone, as its own description of the list has it.
+fn takes_pictures(model: &Value) -> bool {
+    let kinds = model["inputModalities"].as_array();
+    kinds.is_none_or(|kinds| kinds.iter().any(|kind| kind == "image"))
+}
+
 impl Codex {
     pub fn new(program: &Path) -> Result<Self> {
         let mut codex = start(program)?;
@@ -127,13 +138,28 @@ impl Codex {
         Ok(codex)
     }
 
+    /// Asks which models take pictures. Without an answer none does, which is
+    /// no reason to fail.
+    pub fn learn_what_sees(&mut self) {
+        let list = self.call("model/list", json!({})).unwrap_or_default();
+        let models = list["data"].as_array().into_iter().flatten();
+        self.seeing = models
+            .filter(|m| takes_pictures(m))
+            .filter_map(|m| m["id"].as_str().map(Into::into))
+            .collect();
+    }
+
+    pub fn sees_pictures(&self, model: &str) -> bool {
+        self.seeing.iter().any(|id| id == model)
+    }
+
     /// Only the kind of account is looked at.
     fn has_plan(&mut self) -> Result<bool> {
         let account = self.call("account/read", json!({"refreshToken": false}))?;
         Ok(account["account"]["type"] == "chatgpt")
     }
 
-    fn request(&mut self, method: &str, params: Value) -> Result<u64> {
+    pub(crate) fn request(&mut self, method: &str, params: Value) -> Result<u64> {
         self.last_id += 1;
         let id = self.last_id;
         self.child
@@ -141,7 +167,7 @@ impl Codex {
         Ok(id)
     }
 
-    fn call(&mut self, method: &str, params: Value) -> Result<Value> {
+    pub(crate) fn call(&mut self, method: &str, params: Value) -> Result<Value> {
         let id = self.request(method, params)?;
         let until = Instant::now() + START;
         loop {
@@ -156,7 +182,7 @@ impl Codex {
     }
 
     /// The next message that is not a wish of Codex. Those are all refused.
-    fn next(&mut self, cancel: &CancelToken, until: Instant) -> Result<Value> {
+    pub(crate) fn next(&mut self, cancel: &CancelToken, until: Instant) -> Result<Value> {
         loop {
             let message = self.child.next(cancel, until)?;
             if message.get("id").is_none() || message.get("method").is_none() {
@@ -191,7 +217,7 @@ impl Codex {
         let thread = thread["thread"]["id"]
             .as_str()
             .ok_or_else(|| no_answer(APP))?;
-        let input = json!([{"type": "text", "text": prompt.material, "text_elements": []}]);
+        let input = input(prompt);
         // The questions are easy for these models, and a person waits.
         let turn = self.request(
             "turn/start",
@@ -247,6 +273,21 @@ impl Codex {
             }
         }
     }
+}
+
+/// Pictures go from memory, each behind the name the text has for it. The
+/// question stays at the end.
+fn input(prompt: &Prompt) -> Value {
+    let text = |text: &str| json!({"type": "text", "text": text, "text_elements": []});
+    let mut parts = vec![];
+    for picture in &prompt.pictures {
+        let data = STANDARD.encode(&picture.data);
+        let url = format!("data:{};base64,{data}", picture.media_type);
+        parts.push(text(&picture.label));
+        parts.push(json!({"type": "image", "url": url}));
+    }
+    parts.push(text(&prompt.material));
+    Value::Array(parts)
 }
 
 fn reason(info: &Value) -> AppError {

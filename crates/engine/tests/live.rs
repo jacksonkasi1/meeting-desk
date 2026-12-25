@@ -38,6 +38,10 @@ impl Room {
     }
 
     fn with(bench: Bench) -> Self {
+        Self::set(bench, Settings::default())
+    }
+
+    fn set(bench: Bench, settings: Settings) -> Self {
         let events: Arc<Mutex<Vec<LiveTranscript>>> = Arc::default();
         let seen = events.clone();
         let (live, mut writers) = Live::start(
@@ -45,7 +49,7 @@ impl Room {
             None,
             vec![track(Side::Room)],
             Arc::new(FakeProviders(bench.fakes.clone())),
-            Settings::default(),
+            settings,
             Arc::new(move |e| {
                 if let Event::Live(t) = e {
                     seen.lock().unwrap().push(t);
@@ -410,4 +414,31 @@ fn a_computer_that_plays_nothing_does_not_make_it_a_call() {
         t.lines.len() == 2 && t.lines[1].speaker == voice(1)
     });
     assert_eq!(text.lines[0].speaker, Some(LiveSpeaker::You), "{text:?}");
+}
+
+#[test]
+fn this_mac_goes_on_when_the_voice_service_is_switched_off() {
+    let bench = Bench::new();
+    bench.fakes.sign_text.store(true, Ordering::SeqCst);
+    let mut settings = Settings::default();
+    settings.online.voice = Some(VoiceService::Deepgram);
+    let own = settings.speech_model.clone();
+    let mut room = Room::set(bench, settings);
+    room.hear(2000, 20_000);
+    room.hear(1000, 0);
+    let text = room.wait("first line", |t| t.lines.iter().any(|l| l.settled));
+    assert_eq!(text.lines[0].text, "voice0 online:deepgram.");
+
+    // As the real one does, the service then refuses any more sound.
+    room.bench
+        .fakes
+        .service_is_off
+        .store(true, Ordering::SeqCst);
+    room.hear(2000, 20_000);
+    room.hear(1000, 0);
+    let text = room.wait("second line", |t| {
+        t.lines.iter().filter(|l| l.settled).count() == 2
+    });
+    assert_eq!(text.lines[1].text, format!("voice0 {own}."));
+    assert_ne!(text.state, LiveState::Off);
 }

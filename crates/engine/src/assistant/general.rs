@@ -4,7 +4,7 @@
 use super::kind;
 use super::request::Request;
 use super::tidy::without_repeats;
-use super::{fetch, say, Mind, Question, Reply, Step};
+use super::{fetch, pictures, say, Mind, Question, Reply, Step};
 use crate::text::day;
 use md_types::*;
 
@@ -182,7 +182,8 @@ fn by_words(q: &Question) -> Option<bool> {
         || !q.names.is_empty()
         || q.last().is_none() && kind::is_vague(r)
         || q.running.is_some() && (kind::is_recent(r) || r.has(kind::SO_FAR))
-        || fetch::asks(r);
+        || fetch::asks(r)
+        || q.reach.this.is_some() && pictures::is_asked(r);
     meetings.then_some(false)
 }
 

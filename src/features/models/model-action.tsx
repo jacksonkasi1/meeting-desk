@@ -1,8 +1,12 @@
-import { Check, Download } from "lucide-react";
+import { Download } from "lucide-react";
 import { Button, type ButtonProps } from "@/components/ui/button";
 import { useAction } from "@/hooks/use-action";
+import { writesTranscripts } from "@/lib/voice-services";
 import { api } from "@/services/api";
+import { useSettings } from "@/stores/settings";
 import type { ModelInfo } from "@/types";
+import { InUse } from "./in-use";
+import { isSpeech } from "./model-facts";
 
 interface ModelActionProps {
   model: ModelInfo;
@@ -17,6 +21,7 @@ export function ModelAction({ model, blocked, describedBy, variant = "secondary"
   const { descriptor, status, active, unverified } = model;
   const { id, name } = descriptor;
   const { busy, run } = useAction();
+  const voice = useSettings((s) => s.settings?.online.voice);
   const shared = { "aria-describedby": describedBy, size: "sm" as const, variant };
 
   switch (status.kind) {
@@ -38,13 +43,7 @@ export function ModelAction({ model, blocked, describedBy, variant = "secondary"
         </Button>
       );
     case "installed":
-      if (active) {
-        return (
-          <span className="inline-flex h-8 items-center gap-1.5 px-2 text-label font-medium text-accent-text">
-            <Check aria-hidden className="size-3.5" /> In Use
-          </span>
-        );
-      }
+      if (active) return <InUse resting={isSpeech(model) && !!voice && writesTranscripts(voice)} />;
       return (
         <Button {...shared} disabled={busy} onClick={() => void run(() => api.activateModel(id), `${name} is in use`)}>
           {busy ? "Switching…" : "Use Model"}

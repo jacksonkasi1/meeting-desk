@@ -37,6 +37,7 @@ it("opens on the model in use, without listing bundled ones", async () => {
 it("groups the others compactly: installed first, then available", async () => {
   await openModels();
   expect(within(screen.getByRole("main")).getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
+    "Voice to text",
     "Active model",
     "Installed",
     "Available",

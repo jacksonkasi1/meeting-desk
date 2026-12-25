@@ -6,8 +6,9 @@ use super::listener::{Listener, Models, LINE_MS};
 use super::page::Page;
 use super::speakers::Speakers;
 use super::tee::Heard;
-use super::{lock, Room};
+use super::{lock, Choice, Room};
 use crate::dictionary::Dictionary;
+use crate::voice::{self, Speech};
 use crate::{languages, Providers};
 use md_types::*;
 use std::sync::mpsc::Receiver;
@@ -48,11 +49,14 @@ impl Listening<'_> {
     }
 
     fn listen_on(&self, mut listener: Listener) {
+        // Once a service is switched off, this Mac goes on by itself.
+        let mut service = voice::chosen(self.settings, Speech::Live);
         loop {
             let language = lock(self.language).clone();
-            match self.listen(language.clone(), &mut listener) {
+            match self.listen(language.clone(), &service, &mut listener) {
                 Ok(LanguageChanged) => {}
                 Err(_) if self.cancel.is_cancelled() => return,
+                Err(_) if self.was_switched_off(&service) => service = Ok(None),
                 Err(e) => {
                     log::warn!("live transcript stopped: {:?}", e.code);
                     let another_language_may_work = e.code == ErrorCode::InvalidInput;
@@ -63,6 +67,10 @@ impl Listening<'_> {
                 }
             }
         }
+    }
+
+    fn was_switched_off(&self, service: &Result<Option<Choice>>) -> bool {
+        matches!(service, Ok(Some((id, _))) if !self.providers.may_hear(id))
     }
 
     /// False when the recording ended first.
@@ -77,7 +85,12 @@ impl Listening<'_> {
         false
     }
 
-    fn listen(&self, language: Option<String>, listener: &mut Listener) -> Result<LanguageChanged> {
+    fn listen(
+        &self,
+        language: Option<String>,
+        service: &Result<Option<Choice>>,
+        listener: &mut Listener,
+    ) -> Result<LanguageChanged> {
         let Self {
             providers,
             settings,
@@ -92,14 +105,17 @@ impl Listening<'_> {
         let spoken = language
             .as_ref()
             .map_or(settings.candidate_languages.clone(), |l| vec![l.clone()]);
-        let model = quickest(&settings.speech_model, &installed, &spoken);
-        if let Some(m) = installed.iter().find(|m| m.id == model) {
+        let choice = service.clone()?.unwrap_or_else(|| {
+            let model = quickest(&settings.speech_model, &installed, &spoken);
+            (model, settings.hardware_acceleration)
+        });
+        if let Some(m) = installed.iter().find(|m| m.id == choice.0) {
             languages::check(m, language.as_deref())?;
         }
-        room.clear(&(model.clone(), settings.hardware_acceleration), cancel);
+        room.clear(&choice, cancel);
         cancel.check()?;
         let mut vad = providers.vad()?;
-        let mut speech = providers.speech(&model, settings.hardware_acceleration)?;
+        let mut speech = providers.speech(&choice.0, choice.1)?;
         listener.language = Languages::new(language.clone(), settings.candidate_languages.clone());
         listener.language.hints = Dictionary::new(&settings.dictionary).hints();
         let mut models = Models {

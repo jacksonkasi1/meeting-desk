@@ -254,6 +254,9 @@ impl Listener {
         }
         if !settled {
             self.follows = false;
+            if !models.speech.may_repeat() {
+                return Ok(false);
+            }
         }
         // An unfinished sentence is only shown while there is time for it.
         let instant = !self.last_cost.is_zero() && self.last_cost < INSTANT;

@@ -1,4 +1,4 @@
-import type { ConnectedAiApp, AccessibilityState, Dictation, DictationStatus, DictionaryWord, Folder, InputDevice, Job, LiveTranscript, LocalModels, ModelInfo, MeetingSummary, MicPermission, RecordingStatus, SummaryBacklog, TrackLevel, TrackSource, Transcript, TrashedMeeting } from "@/types";
+import type { ConnectedAiApp, AccessibilityState, Dictation, DictationStatus, DictionaryWord, Folder, InputDevice, Job, LiveTranscript, LocalModels, ModelInfo, MeetingSummary, MicPermission, RecordingStatus, SummaryBacklog, TrackLevel, TrackSource, Transcript, TrashedMeeting, VoiceService } from "@/types";
 import type { NoteNode } from "@/lib/note-blocks";
 import { computerSource, isComputer } from "@/lib/sources";
 import { makeAssistant } from "./assistant";
@@ -105,6 +105,8 @@ export function makeState(scenario: Scenario) {
     settings: makeSettings(),
     aiApps: [] as ConnectedAiApp[],
     onlineApps: makeOnlineApps(),
+    /** Services whose key is saved. */
+    voiceKeys: new Set<VoiceService>(),
     info: makeSystemInfo(),
     devices: structuredClone(DEVICES),
     permission: "granted" as MicPermission,

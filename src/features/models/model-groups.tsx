@@ -2,9 +2,10 @@ import { Button } from "@/components/ui/button";
 import { Note } from "@/components/ui/note";
 import { RowGroup } from "@/components/ui/rows";
 import { onArrowKeys } from "@/hooks/use-arrow-keys";
+import { VOICE_SERVICES, writesTranscripts } from "@/lib/voice-services";
 import { useSpeakerModelMissing } from "@/stores/models";
 import { useSettings } from "@/stores/settings";
-import type { ModelInfo, OnlineSettings } from "@/types";
+import type { ModelInfo, OnlineSettings, VoiceService } from "@/types";
 import {
   arrangeByUse,
   arrangeSpeechModels,
@@ -43,6 +44,15 @@ function summaryHint(online?: OnlineSettings): string {
     : `${name} answers in the Assistant, online. The model in use here writes the summaries. Small ones make more mistakes.`;
 }
 
+/** What the speech model of this Mac still does while a service listens. */
+function speechHint(voice?: VoiceService | null): string | undefined {
+  if (!voice) return undefined;
+  const { name } = VOICE_SERVICES[voice];
+  return writesTranscripts(voice)
+    ? `Not used while ${name} writes your words.`
+    : `Writes the finished transcripts. ${name} writes dictations and live words.`;
+}
+
 const SEARCH_HINT =
   "Helps the Assistant find what was said by its meaning, even when other words were used.";
 
@@ -54,13 +64,15 @@ interface Arranged {
 }
 
 /** What one kind of model needs on the screen. */
-function arrange(section: ModelSection, models: ModelInfo[], macBytes?: number, speechName?: string | null): Arranged {
+function arrange(section: ModelSection, models: ModelInfo[], macBytes?: number, speechName?: string | null, voice?: VoiceService | null): Arranged {
   const recommended = ({ descriptor }: ModelInfo) => descriptor.recommended;
   switch (section) {
     case "speech": {
       const best = (model: ModelInfo) => isSpeech(model) && model.descriptor.name === speechName;
       const { main, groups } = arrangeSpeechModels(models, best, macBytes);
-      const first = main && { title: isInUse(main) ? "Active model" : "Start here", models: [main] };
+      // Beside a service it is not the one that is active.
+      const used = voice ? "Model on this Mac" : "Active model";
+      const first = main && { title: isInUse(main) ? used : "Start here", hint: speechHint(voice), models: [main] };
       return { main, groups: first ? [first, ...groups] : groups, recommended: best };
     }
     case "speakers":
@@ -87,7 +99,7 @@ function arrange(section: ModelSection, models: ModelInfo[], macBytes?: number, 
 export function ModelGroups({ section, models, blocked, openId, onOpen, onGo }: ModelGroupsProps) {
   const info = useSettings((s) => s.info);
   const online = useSettings((s) => s.settings?.online);
-  const { groups, main, recommended } = arrange(section, models, info?.memoryBytes, info?.recommendedSpeechModel);
+  const { groups, main, recommended } = arrange(section, models, info?.memoryBytes, info?.recommendedSpeechModel, online?.voice);
   // Said beside the speech model while it is the one thing left to add.
   const speakersMissing = useSpeakerModelMissing() && main !== undefined && isInUse(main);
 

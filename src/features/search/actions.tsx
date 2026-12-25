@@ -1,4 +1,4 @@
-import { Cpu, FileUp, MessageCircle, Mic, Plug, Settings, StickyNote, Trash2 } from "lucide-react";
+import { AudioLines, Cpu, FileUp, MessageCircle, Mic, Plug, Settings, StickyNote, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { chooseAudio } from "@/features/import/receive";
 import { windows } from "@/services/windows";
@@ -23,5 +23,6 @@ export const ACTIONS: SearchAction[] = [
   { id: "models", label: "AI Models", icon: <Cpu />, run: () => go({ name: "models" }) },
   { id: "trash", label: "Trash", icon: <Trash2 />, run: () => go({ name: "trash" }) },
   { id: "connect-online", label: "Connect Codex or Antigravity", icon: <Plug />, run: () => go({ name: "settings", tab: "apps" }) },
+  { id: "voice", label: "Voice to Text", icon: <AudioLines />, run: () => go({ name: "models", show: "speech" }) },
   { id: "settings", label: "Settings", icon: <Settings />, shortcut: "⌘,", run: () => go({ name: "settings" }) },
 ];

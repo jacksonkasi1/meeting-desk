@@ -51,6 +51,7 @@ pub fn changed(mind: &mut Mind, text: &str, request: &str) -> Result<Option<Stri
         grammar: None,
         // One that is longer fails, rather than lose its end.
         max_tokens: mind.answer_tokens(letters * 2 + 400),
+        pictures: vec![],
     };
     let new = mind.once(&prompt)?;
     let new = translate::without_opening(new.trim(), text).trim();

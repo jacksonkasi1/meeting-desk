@@ -27,6 +27,12 @@ fn online(settings: &Settings, what: Use) -> Option<&OnlineModel> {
     })
 }
 
+/// Whether the pictures in the notes may go to the model for this. One on
+/// this Mac needs nobody's consent.
+pub(super) fn may_see(settings: &Settings, what: Use) -> bool {
+    online(settings, what).is_none() || settings.online.pictures
+}
+
 /// "Block internet access" counts for these models too.
 pub(super) fn allowed(settings: &Settings, what: Use) -> Result<()> {
     if settings.block_network && online(settings, what).is_some() {
@@ -94,6 +100,11 @@ mod tests {
         settings.online.summaries = true;
         assert!(is_online(&settings, Use::Summary));
         assert!(!is_online(&settings, Use::Dictation));
+
+        assert!(may_see(&Settings::default(), Use::Answer), "stays here");
+        assert!(!may_see(&settings, Use::Answer) && !may_see(&settings, Use::Summary));
+        settings.online.pictures = true;
+        assert!(may_see(&settings, Use::Answer) && may_see(&settings, Use::Summary));
 
         settings.block_network = true;
         assert!(allowed(&settings, Use::Answer).is_err());

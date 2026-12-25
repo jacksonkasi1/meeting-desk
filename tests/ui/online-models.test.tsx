@@ -9,6 +9,7 @@ import { button, renderApp } from "./render-app";
 const ASTRA = { app: "codex", id: "gpt-6.3-astra", name: "GPT-6.3-Astra" } as const;
 const GEMINI = { app: "antigravity", id: "gemini-9", name: "Gemini 9" } as const;
 const SUMMARIES = "Write summaries and titles with it";
+const PICTURES = "Let it see pictures in your notes";
 
 const online = () => backend.state.settings.online;
 const group = () => within(screen.getByRole("region", { name: "Connect Codex or Antigravity" }));
@@ -27,7 +28,7 @@ async function openSummaries(prepare?: () => void, scenario?: Scenario) {
 }
 
 const connected = (summaries = false) => () => {
-  backend.state.settings.online = { connected: ["codex"], assistant: ASTRA, summaries };
+  Object.assign(backend.state.settings.online, { connected: ["codex"], assistant: ASTRA, summaries });
 };
 
 beforeEach(() => useOnline.setState({ apps: null, checking: false, error: null, icons: null }));
@@ -37,9 +38,10 @@ it("says what is sent, and to whom, before it connects", async () => {
   await user.click(await press("Connect", "Codex"));
   const dialog = screen.getByRole("alertdialog", { name: "Connect Codex?" });
   expect(dialog).toHaveTextContent(
-    "What you ask, and the parts of your meetings, notes and names needed to answer, are sent to OpenAI. Recordings (sound) are never sent.",
+    "What you ask, and the parts of your meetings, notes and names needed to answer, are sent to OpenAI. This sends no sound: voice to text is a separate choice.",
   );
   expect(dialog).toHaveTextContent("It also writes the summaries and titles of new meetings, so their words are sent too.");
+  expect(dialog).toHaveTextContent("The pictures in your notes of a meeting are sent too");
   expect(dialog).toHaveTextContent("It uses your ChatGPT plan's allowance.");
   expect(dialog).toHaveTextContent("Check that your organisation allows this before you use it for confidential meetings.");
   await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -48,7 +50,7 @@ it("says what is sent, and to whom, before it connects", async () => {
   await user.click(await press("Connect", "Codex"));
   await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Connect" }));
   expect(await press("Disconnect", "Codex")).toBeVisible();
-  await waitFor(() => expect(online()).toEqual({ connected: ["codex"], assistant: ASTRA, summaries: true }));
+  await waitFor(() => expect(online()).toMatchObject({ connected: ["codex"], assistant: ASTRA, summaries: true, pictures: true }));
   expect(screen.queryByRole("alertdialog")).toBeNull();
 });
 
@@ -58,6 +60,7 @@ it("says what Google may do with the text", async () => {
   const dialog = screen.getByRole("alertdialog", { name: "Connect Antigravity?" });
   expect(dialog).toHaveTextContent("are sent to Google.");
   expect(dialog).toHaveTextContent("people at Google may read it");
+  expect(dialog).toHaveTextContent("Pictures in your notes are not sent");
 });
 
 it("keeps the question open when connecting fails", async () => {
@@ -91,7 +94,7 @@ it("goes back to this Mac when the app is disconnected", async () => {
   const user = await openSummaries(connected(true));
   await user.click(await press("Disconnect", "Codex"));
   expect(await press("Connect", "Codex")).toBeVisible();
-  expect(online()).toEqual({ connected: [], assistant: null, summaries: false });
+  expect(online()).toMatchObject({ connected: [], assistant: null, summaries: false, pictures: false });
   expect(group().queryByRole("switch")).toBeNull();
 });
 
@@ -100,9 +103,19 @@ it("sends whole meetings only once that is switched on", async () => {
   const toggle = group().getByRole("switch", { name: SUMMARIES });
   expect(toggle).not.toBeChecked();
   expect(group().getByText("The words of every new meeting are sent there.")).toBeVisible();
-  expect(group().getByText(/Dictation always stays on this Mac/)).toBeVisible();
+  expect(group().getByText(/Who writes down what you say is chosen under Voice to text/)).toBeVisible();
   await user.click(toggle);
   await waitFor(() => expect(toggle).toBeChecked());
+  expect(online().summaries).toBe(true);
+});
+
+it("sends no pictures for those who connected before, until they agree", async () => {
+  const user = await openSummaries(connected(true));
+  const toggle = group().getByRole("switch", { name: PICTURES });
+  expect(toggle).not.toBeChecked();
+  await user.click(toggle);
+  await waitFor(() => expect(toggle).toBeChecked());
+  expect(backend.called("set_online_pictures")).toEqual([{ on: true }]);
   expect(online().summaries).toBe(true);
 });
 
@@ -110,11 +123,14 @@ it("does not carry that over to a model of another company", async () => {
   await openSummaries(() => {
     connected(true)();
     backend.state.settings.online.connected = ["codex", "antigravity"];
+    backend.state.settings.online.pictures = true;
     setState("antigravity", "ready");
   });
   await answerOnline(GEMINI);
   expect(online().assistant).toEqual(GEMINI);
   expect(online().summaries).toBe(false);
+  expect(online().pictures).toBe(false);
+  await waitFor(() => expect(group().queryByRole("switch", { name: PICTURES })).toBeNull());
 });
 
 it("shows the icons of the apps", async () => {

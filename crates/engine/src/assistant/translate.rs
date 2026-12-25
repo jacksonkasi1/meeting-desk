@@ -181,6 +181,7 @@ pub fn one(
         material: format!("<text>\n{}\n</text>", plain(&text.replace(['<', '>'], ""))),
         grammar: Some(format!("root ::= {class}{{1,{most}}}\n")),
         max_tokens: mind.answer_tokens((length * 2 + 100) as u32),
+        pictures: vec![],
     };
     let new = mind.once(&prompt)?;
     let new = without_opening(new.trim(), text);

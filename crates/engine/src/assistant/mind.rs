@@ -1,6 +1,7 @@
 //! What every step of an answer needs: the model, the store and a way to stop.
 
 use super::{repeats, LiveWords};
+use crate::pictures::tokens;
 use crate::text::{from_json, is_nothing, SPARE_TOKENS};
 use md_store::{NearPiece, Store};
 use md_types::*;
@@ -37,6 +38,8 @@ pub(crate) struct Mind<'a> {
     pub tell: &'a mut dyn FnMut(Step),
     /// Finds by meaning. Nothing when that is off or not possible now.
     pub near: &'a mut dyn FnMut(&Near) -> Vec<NearPiece>,
+    /// Whether this model may get pictures, if it can see them at all.
+    pub may_see: bool,
 }
 
 /// What to look for by meaning.
@@ -106,6 +109,7 @@ impl Mind<'_> {
             material,
             grammar: Some(grammar),
             max_tokens: self.answer_tokens(max_tokens),
+            pictures: vec![],
         };
         self.fits(&prompt)?;
         for _ in 0..2 {
@@ -138,6 +142,18 @@ impl Mind<'_> {
         max_tokens: u32,
         so_far: SoFar,
     ) -> Result<Written> {
+        self.write_seeing(instructions, material, vec![], max_tokens, so_far)
+    }
+
+    /// The same, with pictures the material names.
+    pub fn write_seeing(
+        &mut self,
+        instructions: &str,
+        material: String,
+        pictures: Vec<PromptPicture>,
+        max_tokens: u32,
+        so_far: SoFar,
+    ) -> Result<Written> {
         let max_tokens = match self.has_to_be_brief() {
             true => max_tokens.min(BRIEF),
             false => max_tokens,
@@ -147,6 +163,7 @@ impl Mind<'_> {
             material,
             grammar: None,
             max_tokens: self.answer_tokens(max_tokens),
+            pictures,
         };
         self.fits(&prompt)?;
         (self.tell)(Step::Writing);
@@ -204,7 +221,7 @@ impl Mind<'_> {
 
     fn fits(&mut self, prompt: &Prompt) -> Result<()> {
         let room = self.room(&prompt.instructions, prompt.max_tokens)?;
-        if self.count(&prompt.material)? > room {
+        if self.count(&prompt.material)? + tokens(prompt.pictures.len()) > room {
             return Err(AppError::new(
                 ErrorCode::InvalidInput,
                 "This is too long for the chosen summary model.",

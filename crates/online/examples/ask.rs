@@ -12,6 +12,7 @@ fn main() {
             .into(),
         grammar: None,
         max_tokens: 100,
+        pictures: vec![],
     };
     for info in md_online::apps() {
         let Some(model) = info.models.first() else {

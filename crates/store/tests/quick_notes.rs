@@ -367,7 +367,7 @@ fn everything(f: &Fixture) -> Vec<(String, String, Vec<String>)> {
             "SELECT name, sql FROM sqlite_master WHERE type = 'table'
              AND name NOT LIKE 'quick_%' AND name NOT LIKE 'sqlite_%'
              AND name NOT LIKE 'meaning_%'
-             AND name NOT IN ('trash_clock', 'dictations') ORDER BY name",
+             AND name NOT IN ('trash_clock', 'dictations', 'voice_keys') ORDER BY name",
         )
         .unwrap();
     let tables: Vec<(String, String)> = tables
@@ -445,7 +445,7 @@ fn a_database_from_0_3_0_opens_unchanged() {
                DROP TRIGGER meaning_notes_removed;
                DROP TABLE meaning_vectors; DROP TABLE meaning_pieces;
                DROP TABLE meaning_meetings;
-               DROP TABLE trash_clock; DROP TABLE dictations; DROP INDEX meetings_trashed;
+               DROP TABLE voice_keys; DROP TABLE trash_clock; DROP TABLE dictations; DROP INDEX meetings_trashed;
                ALTER TABLE meetings DROP COLUMN trashed_at_ms;
                ALTER TABLE meetings DROP COLUMN trashed_count_ms;
                ALTER TABLE folders DROP COLUMN icon;

@@ -4,14 +4,14 @@ import { ErrorNote, Note } from "@/components/ui/note";
 import { Row, RowGroup } from "@/components/ui/rows";
 import { Switch } from "@/components/ui/switch";
 import { useAction } from "@/hooks/use-action";
-import { ONLINE_APP_IDS } from "@/lib/online-apps";
+import { ONLINE_APPS, ONLINE_APP_IDS } from "@/lib/online-apps";
 import { go } from "@/stores/nav";
-import { setOnlineSummaries, useOnline } from "@/stores/online";
+import { setOnlinePictures, setOnlineSummaries, useOnline } from "@/stores/online";
 import { useSettings } from "@/stores/settings";
 import { OnlineAppRow } from "./online-app-row";
 
 const HINT =
-  "Use their models for questions, changes, summaries and titles, with the account you already have. This needs the internet. Dictation always stays on this Mac.";
+  "Use their models for questions, changes, summaries and titles, with the account you already have. This needs the internet. Who writes down what you say is chosen under Voice to text.";
 
 /** The AI apps whose online models may answer in place of the one on this Mac. */
 export function OnlineModels({ blocked }: { blocked: boolean }) {
@@ -63,6 +63,19 @@ export function OnlineModels({ blocked }: { blocked: boolean }) {
             checked={online.summaries}
             disabled={busy}
             onChange={(on) => void run(() => setOnlineSummaries(on))}
+          />
+        </Row>
+      )}
+      {online.assistant && ONLINE_APPS[online.assistant.app].seesPictures && (
+        <Row
+          title="Let it see pictures in your notes"
+          description="They are sent with questions about a meeting and for its summary."
+        >
+          <Switch
+            label="Let it see pictures in your notes"
+            checked={online.pictures}
+            disabled={busy}
+            onChange={(on) => void run(() => setOnlinePictures(on))}
           />
         </Row>
       )}

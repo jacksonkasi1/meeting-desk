@@ -2,6 +2,17 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/jacksonkasi1/meeting-desk/releases).
 
+## 0.10.0 (25 December 2026)
+
+### Added
+
+- **Choose who turns speech into words.** **Voice to text** is now the first thing under **AI Models**, **Speech**: this Mac as before, Codex with your ChatGPT plan, or Deepgram or OpenAI with your own key. It is in **Settings**, **AI apps** and in the search (⌘K) too.
+- Nothing changes until you choose. Before a service is used, the app says that the sound of your dictations and recordings is sent there, and what it costs. On this Mac, no sound is sent.
+- A key is checked without sending sound, kept encrypted on your Mac and never shown again. **Remove Key** deletes it.
+- Choose **On this Mac** at any time, even while you record: no more sound is sent from then on.
+- While a service is chosen, a small cloud shows it as you dictate, and a line says so while you record. Speakers are always told apart on your Mac.
+- **Codex can see the pictures in your notes.** Ask what a slide or a whiteboard in **My notes** shows, and the answer names the picture it comes from. New summaries use them too. If you connected Codex before, switch on **Let it see pictures in your notes** in **AI Models** first; until then none is sent. Models on your Mac and Antigravity cannot see pictures, and say so when you ask about one.
+
 ## 0.9.1 (25 December 2026)
 
 ### Changed

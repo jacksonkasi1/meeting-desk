@@ -19,6 +19,7 @@ mod learn;
 mod legible;
 pub mod live;
 mod pauses;
+mod pictures;
 pub mod pipeline;
 mod queue;
 pub mod reader;
@@ -28,6 +29,7 @@ pub mod speakers;
 mod storage;
 mod text;
 mod turns;
+mod voice;
 pub mod voices;
 pub mod windows;
 mod writer;
@@ -66,6 +68,19 @@ pub trait Providers: Send + Sync {
         ))
     }
 
+    /// A voice service that a person chose, with their own key if it needs
+    /// one: the sound it is given leaves the Mac.
+    fn voice(
+        &self,
+        _service: VoiceService,
+        _key: Option<zeroize::Zeroizing<String>>,
+    ) -> Result<Box<dyn SpeechToTextProvider>> {
+        Err(AppError::new(
+            ErrorCode::ModelMissing,
+            "This voice service is not available.",
+        ))
+    }
+
     /// Fails without loading anything when the model is not installed.
     fn meaning(&self, _id: &str, _gpu: bool) -> Result<Box<dyn MeaningProvider>> {
         Err(AppError::new(
@@ -83,6 +98,12 @@ pub trait Providers: Send + Sync {
     /// The measure of the voice prints [`Self::embedder`] gives.
     fn voice_scale(&self, _id: &str) -> VoiceScale {
         VoiceScale::default()
+    }
+
+    /// Whether this speech model may be given sound now. An online one only as
+    /// long as it is chosen.
+    fn may_hear(&self, _id: &str) -> bool {
+        true
     }
 
     /// Installed speech models, for choosing one quick enough for live words.
@@ -117,6 +138,13 @@ impl Providers for md_inference::ModelManager {
     }
     fn online(&self, model: &OnlineModel) -> Result<Box<dyn TextProvider>> {
         md_online::provider(model)
+    }
+    fn voice(
+        &self,
+        service: VoiceService,
+        key: Option<zeroize::Zeroizing<String>>,
+    ) -> Result<Box<dyn SpeechToTextProvider>> {
+        md_online::voice::provider(service, key)
     }
     fn meaning(&self, id: &str, gpu: bool) -> Result<Box<dyn MeaningProvider>> {
         self.meaning(id, gpu)

@@ -3,11 +3,13 @@
 //! in a meeting reaches it only as material.
 
 mod day;
+mod seen;
 mod shape;
 mod split;
 mod summary;
 
 pub(crate) use day::{day, start_of_day};
+pub(crate) use seen::Seen;
 pub(crate) use shape::{CHAR, FOLDER, LINE, OVERVIEW, OWNER, POINTS, TITLE};
 pub(crate) use summary::{enough_words, write, FEWEST_LETTERS};
 

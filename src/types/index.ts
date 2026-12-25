@@ -116,6 +116,8 @@ export type { ConnectedAiApp } from "./generated/ConnectedAiApp";
 export type { OnlineApp } from "./generated/OnlineApp";
 export type { OnlineAppInfo } from "./generated/OnlineAppInfo";
 export type { OnlineModel } from "./generated/OnlineModel";
+export type { VoiceService } from "./generated/VoiceService";
+export type { VoiceServiceInfo } from "./generated/VoiceServiceInfo";
 export type { OnlineSettings } from "./generated/OnlineSettings";
 export type { OnlineState } from "./generated/OnlineState";
 export type { WritingSettings } from "./generated/WritingSettings";

@@ -75,13 +75,39 @@ impl Online {
         let session = match self.session.take() {
             Some(session) => session,
             None => match self.model.app {
-                OnlineApp::Codex => Session::Codex(Codex::new(&self.program)?),
+                OnlineApp::Codex => {
+                    let mut codex = Codex::new(&self.program)?;
+                    codex.learn_what_sees();
+                    Session::Codex(codex)
+                }
                 OnlineApp::Antigravity => {
                     Session::Antigravity(Antigravity::new(&self.program, &self.model.id)?)
                 }
             },
         };
         Ok(self.session.insert(session))
+    }
+
+    /// What goes out has a limit, whoever put it together, and a picture is
+    /// never dropped without a word.
+    fn check(&self, prompt: &Prompt) -> Result<()> {
+        let bytes = prompt.pictures.iter().map(|p| p.data.len() as u64);
+        let too_much = wording::size(prompt) > CONTEXT
+            || prompt.pictures.len() > MOST_PICTURES
+            || bytes.sum::<u64>() > MOST_PICTURE_BYTES;
+        if too_much {
+            return Err(AppError::new(
+                ErrorCode::InvalidInput,
+                "This is too much for one question to an online model.",
+            ));
+        }
+        if !prompt.pictures.is_empty() && !self.sees_pictures() {
+            return Err(
+                AppError::new(ErrorCode::InvalidInput, "This model cannot see pictures.")
+                    .with_action("Choose another model."),
+            );
+        }
+        Ok(())
     }
 }
 
@@ -111,6 +137,15 @@ impl TextProvider for Online {
         CONTEXT
     }
 
+    fn sees_pictures(&self) -> bool {
+        match &self.session {
+            Some(Session::Codex(codex)) => codex.sees_pictures(&self.model.id),
+            // Its standard input takes text only, and a file would leave a
+            // readable picture on the disk.
+            Some(Session::Antigravity(_)) | None => false,
+        }
+    }
+
     fn count_tokens(&mut self, text: &str, cancel: &CancelToken) -> Result<u32> {
         cancel.check()?;
         Ok(wording::tokens(text))
@@ -129,6 +164,8 @@ impl TextProvider for Online {
         cancel.check()?;
         let model = self.model.id.clone();
         let mut teller = Teller { so_far, last: None };
+        self.session()?;
+        self.check(prompt)?;
         let result = match self.session()? {
             Session::Codex(codex) => codex.ask(&model, prompt, &mut teller, cancel),
             Session::Antigravity(agy) => agy.ask(prompt, &mut teller, cancel),

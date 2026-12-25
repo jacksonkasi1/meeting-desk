@@ -123,6 +123,18 @@ pub fn names_alike<'a>(language: &str, names: impl Iterator<Item = &'a Alike>) -
         })
         .collect()
 }
+say!(pictures_unseen(model: &str)
+    "{model} cannot see pictures, so I can't tell what the pictures in your notes show. The models of Codex can: choose one in the menu below the question field and ask again. The pictures are then sent to OpenAI."
+    "{model} மாடலால் படங்களைப் பார்க்க முடியாது, அதனால் உங்கள் குறிப்புகளில் உள்ள படங்கள் எதைக் காட்டுகின்றன என்று சொல்ல முடியவில்லை. Codex மாடல்களால் முடியும்: கேள்விப் பெட்டிக்குக் கீழே உள்ள மெனுவில் ஒன்றைத் தேர்ந்தெடுத்து மீண்டும் கேளுங்கள். அப்போது படங்கள் OpenAI-க்கு அனுப்பப்படும்."
+    "{model} तस्वीरें नहीं देख सकता, इसलिए मैं नहीं बता सकता कि आपके नोट्स की तस्वीरों में क्या है। Codex के मॉडल देख सकते हैं: सवाल के बॉक्स के नीचे के मेन्यू में एक चुनें और फिर पूछें। तब तस्वीरें OpenAI को भेजी जाती हैं।");
+say!(pictures_not_allowed()
+    "I may not look at the pictures in your notes yet. In AI Models, turn on “Let it see pictures in your notes”, then ask again."
+    "உங்கள் குறிப்புகளில் உள்ள படங்களைப் பார்க்க எனக்கு இன்னும் அனுமதி இல்லை. AI Models-இல் “Let it see pictures in your notes” என்பதை இயக்கி மீண்டும் கேளுங்கள்."
+    "मुझे अभी आपके नोट्स की तस्वीरें देखने की अनुमति नहीं है। AI Models में “Let it see pictures in your notes” चालू करें, फिर पूछें।");
+say!(pictures_left_out(n: usize)
+    "I did not look at {n} more picture(s) in the notes: too many or too large at once, or GIFs."
+    "குறிப்புகளில் மேலும் {n} படங்களை நான் பார்க்கவில்லை: ஒரே நேரத்தில் மிக அதிகம் அல்லது மிகப் பெரியவை, அல்லது GIF."
+    "नोट्स की {n} और तस्वीरें मैंने नहीं देखीं: एक बार में बहुत ज़्यादा या बहुत बड़ी, या GIF।");
 say!(nothing_said()
     "There is no transcript to read yet."
     "படிக்க இன்னும் உரைப்பதிவு இல்லை."

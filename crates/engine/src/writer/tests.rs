@@ -19,6 +19,9 @@ struct Model {
     says: Mutex<String>,
     /// Loading fails with this.
     broken: Mutex<Option<ErrorCode>>,
+    sees: AtomicBool,
+    /// Pictures that came with the last request.
+    pictures: Mutex<Vec<PromptPicture>>,
     /// What its description says it needs.
     memory: AtomicU64,
     /// Every model that was loaded or could not be.
@@ -55,6 +58,9 @@ impl TextProvider for Fake {
     fn context_tokens(&self) -> u32 {
         8192
     }
+    fn sees_pictures(&self) -> bool {
+        self.0.sees.load(Ordering::SeqCst)
+    }
     fn count_tokens(&mut self, text: &str, _: &CancelToken) -> Result<u32> {
         if !self.0.loaded.load(Ordering::SeqCst) {
             lock(&self.0.tried).push(self.1.id.clone());
@@ -80,7 +86,8 @@ impl TextProvider for Fake {
         so_far(&text);
         Ok(text)
     }
-    fn generate(&mut self, _: &Prompt, cancel: &CancelToken) -> Result<String> {
+    fn generate(&mut self, prompt: &Prompt, cancel: &CancelToken) -> Result<String> {
+        prompt.pictures.clone_into(&mut lock(&self.0.pictures));
         self.0.asked.fetch_add(1, Ordering::SeqCst);
         while self.0.endless.load(Ordering::SeqCst) {
             cancel.check()?;

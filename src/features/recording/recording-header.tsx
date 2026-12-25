@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { EditableTitle, type TitleHandle } from "@/components/editable-title";
+import { OnlineVoice } from "@/components/online-voice";
 import { PageTools } from "@/components/page-tools";
 import { MeetingFacts } from "@/features/transcript/meeting-facts";
 import { dateTime } from "@/lib/format";
@@ -46,6 +47,7 @@ export function RecordingHeader({ status, explanation }: RecordingHeaderProps) {
           meeting={{ id: status.meetingId, title: status.title, folderId }}
           facts={[dateTime(meeting?.createdAtMs ?? startedAt)]}
         />
+        <OnlineVoice />
         {explanation && (
           <p role="status" className="min-w-0 text-caption">{explanation}</p>
         )}

@@ -13,7 +13,8 @@ const online = () => backend.state.settings.online;
 const modelChip = () => screen.getByRole("button", { name: /^Model: / });
 
 const connect = (assistant: typeof ASTRA | null = ASTRA) => {
-  backend.state.settings = { ...backend.state.settings, online: { connected: ["codex"], assistant, summaries: false } };
+  const online = { ...backend.state.settings.online, connected: ["codex" as const], assistant, summaries: false };
+  backend.state.settings = { ...backend.state.settings, online };
   act(() => bus.emit("settings-changed"));
 };
 

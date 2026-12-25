@@ -3,7 +3,7 @@
 
 use super::blocking;
 use crate::app_icon;
-use crate::float::on_main;
+use crate::float::{on_main, Msg};
 use crate::state::App;
 use md_types::*;
 use std::collections::HashMap;
@@ -35,7 +35,7 @@ fn bundles(app: OnlineApp) -> &'static [&'static str] {
     }
 }
 
-fn change(handle: &AppHandle, how: impl Fn(&mut OnlineSettings)) -> Result<Settings> {
+pub(super) fn change(handle: &AppHandle, how: impl Fn(&mut OnlineSettings)) -> Result<Settings> {
     let state = handle.state::<App>();
     let saved = state.engine.store.change_settings(|settings| {
         let mut online = std::mem::take(&mut settings.online);
@@ -43,21 +43,28 @@ fn change(handle: &AppHandle, how: impl Fn(&mut OnlineSettings)) -> Result<Setti
         settings.online = online.checked();
     })?;
     state.engine.online_changed();
+    // It shows where dictated sound goes.
+    state.float.send(Msg::Settings);
     let _ = handle.emit("settings-changed", ());
     Ok(saved)
+}
+
+/// Fails while the person blocks the internet.
+pub(super) fn check_internet(handle: &AppHandle) -> Result<()> {
+    if handle.state::<App>().engine.store.settings()?.block_network {
+        return Err(
+            AppError::new(ErrorCode::Network, "Internet access is blocked.")
+                .with_action("Allow it in Settings, under Privacy."),
+        );
+    }
+    Ok(())
 }
 
 /// The person was told what is sent, and agreed.
 #[tauri::command]
 pub async fn connect_online_app(handle: AppHandle, app: OnlineApp) -> Result<Settings> {
     blocking(move || {
-        let blocked = handle.state::<App>().engine.store.settings()?.block_network;
-        if blocked {
-            return Err(
-                AppError::new(ErrorCode::Network, "Internet access is blocked.")
-                    .with_action("Allow it in Settings, under Privacy."),
-            );
-        }
+        check_internet(&handle)?;
         let info = md_online::info(app);
         let first = match (info.state, info.models.into_iter().next()) {
             (OnlineState::Ready, Some(first)) => first,
@@ -71,8 +78,9 @@ pub async fn connect_online_app(handle: AppHandle, app: OnlineApp) -> Result<Set
             if !settings.connected.contains(&app) {
                 settings.connected.push(app);
             }
-            // The dialog named this app and this use of it.
+            // The dialog named this app and these uses of it.
             settings.summaries = true;
+            settings.pictures = true;
             settings.assistant = Some(first.clone());
         })
     })
@@ -98,13 +106,14 @@ pub async fn choose_online_model(
 ) -> Result<Settings> {
     blocking(move || {
         // Another model may be sent to another company, so the consent for
-        // summaries does not go along.
+        // summaries and pictures does not go along.
         change(&handle, |s| {
             let same_app = match (&s.assistant, &model) {
                 (Some(old), Some(new)) => old.app == new.app,
                 _ => false,
             };
             s.summaries &= same_app;
+            s.pictures &= same_app;
             s.assistant.clone_from(&model);
         })
     })
@@ -114,6 +123,12 @@ pub async fn choose_online_model(
 #[tauri::command]
 pub async fn set_online_summaries(handle: AppHandle, on: bool) -> Result<Settings> {
     blocking(move || change(&handle, |s| s.summaries = on)).await
+}
+
+/// The pictures in the notes of the meetings it is asked about.
+#[tauri::command]
+pub async fn set_online_pictures(handle: AppHandle, on: bool) -> Result<Settings> {
+    blocking(move || change(&handle, |s| s.pictures = on)).await
 }
 
 /// Opens the app's own sign-in page in the browser.

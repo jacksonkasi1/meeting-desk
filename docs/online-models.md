@@ -10,12 +10,13 @@ Related: [assistant](assistant.md), [security](security.md), [model management](
 |---|---|---|
 | Connect an app, in Settings › AI apps or AI Models | Off | Its first model answers and writes summaries. A dialog says before what is sent, and to whom |
 | The Assistant's model | On this Mac | Questions, and the parts of meetings, notes and names needed to answer |
+| Let it see pictures in your notes (Codex) | On after connecting, as the dialog says. Off for those who connected before 0.10.0, whose dialog did not say it | The pictures in the notes of the meetings a question or a summary is about. Ends when a model of another app is chosen |
 | Write summaries and titles with it | On after connecting, as the dialog says | The words of every new meeting. Ends when a model of another app is chosen |
 
 - **Dictated and selected text stays on this Mac**, whatever is chosen (`crates/engine/src/writer/chosen.rs`).
 - **No model steps in for another.** If an online model fails, the answer says so. A local one is never replaced by an online one, or the other way round.
 - **Block internet access** in Settings also stops these models.
-- Sound is never sent.
+- These models never get sound. Who hears it is a separate choice, see [Voice to text](#voice-to-text).
 
 ## How it works
 
@@ -26,7 +27,40 @@ Related: [assistant](assistant.md), [security](security.md), [model management](
 - **Antigravity** runs as `agy -p`, one program for each question. It cannot be started without tools, so a hook refuses each one and its sandbox is on. Its own files, which hold the conversation, are in the private folder. Its setting for sharing usage data is off there.
 - **A tool ends the answer.** If either app begins to use one all the same, it is ended and the person is told.
 - **At most 48,000 tokens** go out with one request, by a careful estimate.
+- **Pictures** in the notes go to Codex as data in the same line as the question, from memory and never through a file. Only models whose entry in `model/list` takes images get any. Antigravity gets none: its standard input accepts text blocks only, and a file would leave a readable picture on the disk.
+- **At most 6 pictures and 8 MB** go with one request, in PNG, JPEG or WebP. Each counts as 3,000 of the 48,000 tokens. What does not fit is left out, and the answer to a question about pictures says so. Pictures are not made smaller, because the app has no decoder for them.
 - An online model is told the form of an answer that a program reads. It cannot be held to it as a local one is, so every such answer is checked as always.
+
+## Voice to text
+
+Who turns speech into words is one choice (`OnlineSettings.voice`), at the top of AI Models › Speech and in Settings › AI apps. While nothing is chosen, the speech model on this Mac does it and no sound is sent.
+
+| | Codex | Deepgram | OpenAI |
+|---|---|---|---|
+| Needs | The connected app | The person's key | The person's key |
+| Costs | The ChatGPT plan's allowance | Billed per minute | Billed per minute |
+| Dictation and live words | Yes | Yes | Yes |
+| Finished transcript | No, this Mac writes it | Yes | Yes |
+| Times of words | No | Yes | No, so each phrase goes to one speaker |
+| Model | See `voice/codex` | `nova-3` | `gpt-transcribe` |
+
+- **A dialog first.** It says that the sound of dictations and recordings is sent, to whom, and who pays. Connecting Codex and sending it sound are two questions. Saving a key switches nothing on.
+- **What is sent** to a key service: each phrase as a WAV file from memory, the language or the likely ones, and names from the dictionary. Silence is not sent. Not sent: titles, speakers, notes. Speech is found and speakers are told apart on this Mac.
+- **One request for each phrase** (`crates/online/src/voice/keyed`), over HTTPS to one fixed address, without redirects. It is sent once more only if the connection failed, never after a refusal or a slow answer, which could be paid twice. A phrase is never given again just to show it sooner.
+- **Codex** (`crates/online/src/voice/codex`) arranges a live voice call by itself (`thread/realtime/start`), and the sound goes straight to OpenAI over an encrypted connection (WebRTC). No sign-in passes through Meeting Desk. The interface is marked experimental by its maker.
+  - It hears only as fast as people speak, so it does not write finished transcripts. Pauses are not sent as speech; after 15 seconds of silence it hangs up, and the next words start a new call after about 3 seconds.
+  - It is a conversation, so a model also replies after a pause. Its voice and words are dropped, but may count towards the allowance. No setting was found that turns them off.
+  - It gives no word times and no certainty, and names from the dictionary are only advice to it.
+- **Deepgram** is asked not to use the sound for training (`mip_opt_out`, which may change the price) and to leave names out of its usage records (`redact_usage`). Languages: a chosen one if it knows it, otherwise it tells some 55 apart by itself, among them English, Hindi and Tamil. Others, such as Malayalam and Punjabi, have to be chosen.
+- **OpenAI** says it neither keeps the sound of this request nor trains on it. It names no list of languages. One it refuses as a hint is left out, and it finds out by itself.
+- **The key** is checked by asking for the projects (Deepgram) or the model (OpenAI). A key limited to transcription may not be allowed to look those up; it is then accepted, and a problem shows at the first use.
+- **Switching off counts at once.** The saved choice and "Block network" are checked before each piece of sound is sent (`crates/engine/src/voice.rs`). Live words then go on with the model on this Mac. A dictation or transcript that was being sent stops and says that the service is no longer chosen. What was sent before cannot be taken back.
+- **No other service steps in.** If the chosen one fails, the app says so.
+- **Antigravity** offers no voice to other apps.
+
+What the key services do was read in their documentation on 25 December 2026. Nothing of it was tried with a real key.
+
+Codex was tried on 25 December 2026 with three invented recordings in computer voices, 6 to 11 seconds long, on an Apple Silicon Mac with a ChatGPT plan: two in English, one with a pause of two seconds, and one in Tamil. No word was wrong or missing. It connected after 2.8 to 3.8 seconds, and the last words were there 1.0 to 1.4 seconds after the sound. Real rooms, accents, several people and long calls were not measured.
 
 ## Limits
 
@@ -37,4 +71,4 @@ Related: [assistant](assistant.md), [security](security.md), [model management](
 
 ## Tests
 
-`crates/online/src/tests.rs` uses small scripts in place of the programs, so nothing is sent. `cargo run -p md-online --example apps` lists the real apps and their models, without asking a model anything. `cargo run -p md-online --example ask` sends one made-up question to each of them, which counts towards the allowance.
+`crates/online/src/voice/keyed/tests.rs` uses a small server on this Mac in place of the services, and `voice/codex/tests.rs` a second connection on this Mac in place of OpenAI. `cargo run -p md-online --example voice -- talk.wav` sends one recording through the real Codex, which counts towards the allowance. `crates/online/src/tests.rs` uses small scripts in place of the programs, so nothing is sent. `cargo run -p md-online --example apps` lists the real apps and their models, without asking a model anything. `cargo run -p md-online --example ask` sends one made-up question to each of them, which counts towards the allowance.

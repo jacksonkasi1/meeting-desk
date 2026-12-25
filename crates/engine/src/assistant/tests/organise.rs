@@ -221,6 +221,7 @@ fn a_small_context_makes_smaller_batches() {
         cancel: &cancel,
         tell: &mut |_| {},
         near: &mut |_| vec![],
+        may_see: false,
     };
     let reply = answer(
         &mut mind,

@@ -126,6 +126,7 @@ impl Default for Float {
                     place: FloatPlace::Bottom,
                     dictation: DictationStatus::Idle,
                     rewrites: false,
+                    voice: None,
                     learn: None,
                     recording: None,
                     call: None,
@@ -485,6 +486,8 @@ struct Desk {
     float: Float,
     control: Control,
     settings: FloatingSettings,
+    /// Who turns sound into words, if not this Mac.
+    voice: Option<VoiceService>,
     tasks: Sender<Task>,
     timers: Vec<(Instant, u32, Timer)>,
     shortcuts: Vec<ShortcutInfo>,
@@ -536,6 +539,7 @@ impl Desk {
             float,
             control: Control::default(),
             settings: FloatingSettings::default(),
+            voice: None,
             tasks,
             timers: vec![],
             shortcuts: vec![],
@@ -1045,6 +1049,7 @@ impl Desk {
     fn reload(&mut self) {
         if let Ok(settings) = self.app.state::<App>().engine.store.settings() {
             self.learns = settings.learn_words;
+            self.voice = settings.online.voice;
             if !self.learns {
                 self.float.end_watching();
                 self.offer = None;
@@ -1177,6 +1182,7 @@ impl Desk {
             place: self.settings.place,
             dictation: self.control.shown(),
             rewrites: self.control.rewrites(),
+            voice: self.voice,
             learn: self.offer.as_ref().map(Offer::shown),
             recording: self.recording,
             call: self.call.clone(),

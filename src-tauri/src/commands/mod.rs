@@ -19,6 +19,7 @@ mod storage;
 mod summaries;
 mod transcript;
 mod trash;
+mod voice;
 
 pub use meetings::rename as rename_meeting;
 
@@ -139,7 +140,12 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         online::disconnect_online_app,
         online::choose_online_model,
         online::set_online_summaries,
+        online::set_online_pictures,
         online::open_online_app,
+        voice::voice_services,
+        voice::choose_voice_service,
+        voice::save_voice_key,
+        voice::remove_voice_key,
         quick_notes::quick_notes,
         quick_notes::quick_notes_of,
         quick_notes::quick_note,

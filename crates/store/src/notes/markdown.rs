@@ -17,6 +17,26 @@ pub(crate) fn blocks(doc: &Value) -> Vec<String> {
     out
 }
 
+/// The id of each picture in reading order, and how many text blocks come
+/// before it. One that was pasted twice counts once.
+pub(crate) fn pictures(doc: &Value) -> Vec<(String, usize)> {
+    fn look(node: &Value, blocks: &mut usize, out: &mut Vec<(String, usize)>) {
+        match node["type"].as_str().unwrap_or_default() {
+            "paragraph" | "heading" | "codeBlock" => *blocks += 1,
+            "picture" => {
+                let id = node["attrs"]["id"].as_str().unwrap_or_default();
+                if !out.iter().any(|(known, _)| known == id) {
+                    out.push((id.to_owned(), *blocks));
+                }
+            }
+            _ => children(node).iter().for_each(|n| look(n, blocks, out)),
+        }
+    }
+    let mut out = vec![];
+    look(doc, &mut 0, &mut out);
+    out
+}
+
 fn children(node: &Value) -> &[Value] {
     node["content"].as_array().map_or(&[], Vec::as_slice)
 }
@@ -139,6 +159,7 @@ mod tests {
                 { "type": "text", "text": "https://c.d", "marks": [{ "type": "link", "attrs": { "href": "https://c.d" } }] },
             ]},
         ]});
+        assert_eq!(pictures(&doc), [("x".to_owned(), 7)]);
         assert_eq!(
             blocks(&doc),
             [

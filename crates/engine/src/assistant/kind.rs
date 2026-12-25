@@ -8,7 +8,7 @@ pub use words::*;
 
 use super::request::Request;
 pub use super::running::is_recent;
-use super::{fetch, general, Mind, Question, Turn};
+use super::{fetch, general, pictures, Mind, Question, Turn};
 use md_types::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,6 +32,10 @@ pub enum Kind {
 pub fn of(mind: &mut Mind, q: &Question) -> Result<Kind> {
     if let Some(kind) = by_words(q) {
         return Ok(kind);
+    }
+    // "Describe the picture" asks for no change.
+    if pictures::is_asked(&q.request) && !may_change(&q.request) {
+        return Ok(Kind::Answer);
     }
     let kind = by_model(mind, q)?;
     Ok(match kind {

@@ -7,7 +7,9 @@ pub(crate) mod links;
 pub(crate) mod markdown;
 pub(crate) mod place;
 
-pub use files::{NotePicture, SavedNoteFile, MAX_NOTE_FILE_BYTES, MAX_PICTURE_BYTES};
+pub use files::{
+    NotePicture, PlacedPicture, SavedNoteFile, MAX_NOTE_FILE_BYTES, MAX_PICTURE_BYTES,
+};
 
 use crate::db::json;
 use crate::error::R;

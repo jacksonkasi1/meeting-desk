@@ -172,6 +172,17 @@ Version 0.4.3 changes how the Assistant reads the answers of a model. The new ca
 
 Version 0.4.2 renews the Accessibility permission after an update and silences other sounds during dictation. The interface and Rust tests passed again, and `cargo test -p md-audio --lib hush -- --ignored` silenced this Mac's real output and set it back. That macOS then asks and typing works needs a person at System Settings and is not covered by a test.
 
+Version 0.10.0, 25 December 2026, the same Mac. No AI model of this Mac was run:
+
+| Check | Result |
+|---|---|
+| Interface tests | 689 passed. Types and lint clean |
+| Rust workspace | 1,097 passed, 29 ignored; most of those need real models. Formatting and Clippy clean |
+| Voice to text with the real Codex, through `md-online` | Three invented recordings in computer voices, 6 to 11 seconds, English and Tamil: no word wrong or missing |
+| The same in the app: a real microphone, several people, a long meeting | **Not tested** |
+| Deepgram and OpenAI with a real key | **Not tested**, only against a server on this Mac |
+| How well Codex reads a picture in the notes | **Not tested** |
+
 Version 0.8.0, 25 December 2026, the same Mac. No AI model was run:
 
 | Check | Result |

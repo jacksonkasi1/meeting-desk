@@ -41,6 +41,10 @@ pub struct Fakes {
     pub follows: AtomicBool,
     /// Sound it was given for the line it is following.
     pub followed: Mutex<Vec<i16>>,
+    /// Voice services that were asked for, with the key they were given.
+    pub services: Mutex<Vec<(VoiceService, Option<String>)>>,
+    /// The person switched the voice service off.
+    pub service_is_off: AtomicBool,
     speech_loaded: AtomicBool,
     pub writer: FakeWriter,
 }
@@ -161,6 +165,11 @@ impl SpeechToTextProvider for Fake {
         options: &TranscribeOptions,
         cancel: &CancelToken,
     ) -> Result<Vec<SpeechSegment>> {
+        if VoiceService::of_model(&self.1.id).is_some()
+            && self.0.service_is_off.load(Ordering::SeqCst)
+        {
+            return Err(AppError::new(ErrorCode::ModelMissing, "Off."));
+        }
         self.saw(pcm);
         cancel.check()?;
         if self.0.slow.load(Ordering::SeqCst) {
@@ -390,7 +399,13 @@ impl FakeProviders {
 
 impl Providers for FakeProviders {
     fn speech(&self, id: &str, _: bool) -> Result<Box<dyn SpeechToTextProvider>> {
+        if VoiceService::of_model(id).is_some() && !self.may_hear(id) {
+            return Err(AppError::new(ErrorCode::ModelMissing, "Off."));
+        }
         Ok(self.make(id, ModelPurpose::SpeechToText))
+    }
+    fn may_hear(&self, id: &str) -> bool {
+        VoiceService::of_model(id).is_none() || !self.0.service_is_off.load(Ordering::SeqCst)
     }
     fn diarizer(&self, id: &str) -> Result<Box<dyn SpeakerDiarizationProvider>> {
         if self.0.no_speaker_model.load(Ordering::SeqCst) {
@@ -408,6 +423,15 @@ impl Providers for FakeProviders {
     }
     fn vad(&self) -> Result<Box<dyn VoiceActivityProvider>> {
         Ok(self.make("vad", ModelPurpose::VoiceActivity))
+    }
+    fn voice(
+        &self,
+        service: VoiceService,
+        key: Option<zeroize::Zeroizing<String>>,
+    ) -> Result<Box<dyn SpeechToTextProvider>> {
+        let key = key.map(|k| k.to_string());
+        self.0.services.lock().unwrap().push((service, key));
+        Ok(self.make(service.model_id(), ModelPurpose::SpeechToText))
     }
     fn text(&self, id: &str, _: bool) -> Result<Box<dyn TextProvider>> {
         if self.0.writer.answer.lock().unwrap().is_none() {

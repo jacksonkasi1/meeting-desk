@@ -1,10 +1,11 @@
 // Adapted from Handy's recording overlay (src/overlay/RecordingOverlay.tsx),
 // MIT License, Copyright (c) 2025 CJ Pais. See THIRD_PARTY_NOTICES.md.
-import { Check, X } from "lucide-react";
+import { Check, Cloud, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { clock } from "@/lib/format";
-import type { DictationStatus } from "@/types";
+import { VOICE_SERVICES } from "@/lib/voice-services";
+import type { DictationStatus, VoiceService } from "@/types";
 import { BarButton } from "./bar-button";
 import "./dictation-bar.css";
 import { LevelWave } from "./level-wave";
@@ -27,12 +28,14 @@ interface DictationBarProps {
   pointed?: string | null;
   /** The height it grows or shrinks to, before it does. */
   onHeight?: (height: number) => void;
+  /** Who hears this, if not only this Mac. */
+  voice?: VoiceService | null;
   className?: string;
 }
 
 /** A pill with the level that opens into a panel once there are words. */
 export function DictationBar(props: DictationBarProps) {
-  const { status, onCancel, onFinish, showFinish, pointed, onHeight, className } = props;
+  const { status, onCancel, onFinish, showFinish, pointed, onHeight, voice, className } = props;
   const { phase } = status;
   const words = useWords("id" in status ? status.id : 0);
   const elapsed = useElapsed(phase === "listening");
@@ -75,10 +78,15 @@ export function DictationBar(props: DictationBarProps) {
         notice={slow && !hasWords ? "Getting ready…" : undefined}
       />
       <span role="status" className="sr-only">{PHASE_NAME[phase]}</span>
+      {voice && <span className="sr-only">Sound goes to {VOICE_SERVICES[voice].name}</span>}
       <div ref={row} className="dictation-row">
         {listening ? (
           <>
-            <span aria-hidden data-ready={phase === "listening" || undefined} className="dictation-dot" />
+            {voice ? (
+              <Cloud aria-hidden data-voice={voice} className="ml-0.5 size-3 text-float-accent" strokeWidth={2.5} />
+            ) : (
+              <span aria-hidden data-ready={phase === "listening" || undefined} className="dictation-dot" />
+            )}
             <LevelWave ready={phase === "listening"} />
             <div className="flex items-center gap-1.5 justify-self-end">
               {/* In the small pill there is room for one of the two. */}

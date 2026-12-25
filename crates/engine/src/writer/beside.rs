@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::assistant::LiveWords;
+use crate::voice::{self, Speech};
 
 /// The words of the running recording, or of the last one until its full
 /// transcript is there.
@@ -49,6 +50,10 @@ impl Inner {
     }
 
     pub(super) fn speech_memory(&self, settings: &Settings) -> u64 {
+        if let Ok(Some(_)) = voice::chosen(settings, Speech::Live) {
+            // It listens elsewhere.
+            return 0;
+        }
         // Which one listens depends on the language, so the largest counts.
         let speech = self.providers.installed_speech().into_iter();
         let speech = speech

@@ -70,6 +70,9 @@ fn no_file_holds_plaintext() {
         focus: None,
     };
     f.store.ask_question(&ask).unwrap();
+    f.store
+        .set_voice_key(VoiceService::Deepgram, Some(MARKER))
+        .unwrap();
     let job = f.store.enqueue(&m.id).unwrap();
     f.store
         .save_checkpoint(&job.id, "stt", "0", MARKER.as_bytes())
@@ -644,4 +647,23 @@ fn settings_changed_at_the_same_time_all_stay() {
         });
     });
     assert_eq!(f.store.settings().unwrap().speech_model, "50");
+}
+
+#[test]
+fn each_voice_service_keeps_its_own_key_until_it_is_removed() {
+    let f = Fixture::new();
+    let (deepgram, openai) = (VoiceService::Deepgram, VoiceService::OpenAi);
+    assert!(f.store.voice_key(deepgram).unwrap().is_none());
+    f.store.set_voice_key(deepgram, Some("one")).unwrap();
+    f.store.set_voice_key(openai, Some("two")).unwrap();
+    f.store.set_voice_key(deepgram, Some("three")).unwrap();
+    let f = f.reopen();
+    let key = |s| f.store.voice_key(s).unwrap().map(|k| k.to_string());
+    assert_eq!(key(deepgram).as_deref(), Some("three"));
+    // Settings go to the page, a key never does.
+    let settings = serde_json::to_string(&f.store.settings().unwrap()).unwrap();
+    assert!(!settings.contains("three"));
+    f.store.set_voice_key(deepgram, None).unwrap();
+    f.store.set_voice_key(deepgram, None).unwrap();
+    assert_eq!((key(deepgram), key(openai).as_deref()), (None, Some("two")));
 }

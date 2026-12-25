@@ -58,6 +58,7 @@ fn measure() {
         material: file("MD_TEXT").unwrap_or_else(|| TALK.into()),
         grammar: file("MD_GRAMMAR"),
         max_tokens: 1,
+        pictures: vec![],
     };
     // The first request also compiles what the model needs of the GPU code.
     let _ = text.generate(&request, &never());

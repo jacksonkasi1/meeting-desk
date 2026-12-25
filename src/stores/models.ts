@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { latestOnly } from "@/lib/latest";
+import { writesTranscripts } from "@/lib/voice-services";
 import { api, toAppError } from "@/services/api";
 import { useSettings } from "@/stores/settings";
 import type { AppError, ModelInfo, ModelPurpose } from "@/types";
@@ -32,8 +33,17 @@ const usable = ({ status }: ModelInfo) => status.kind === "installed" || status.
 const noneInUse = (models: ModelInfo[] | null, purpose: ModelPurpose) =>
   models !== null && !models.some((m) => m.descriptor.purpose === purpose && m.active && usable(m));
 
-/** True once models are known and no usable speech model is active. */
-export const useSpeechModelMissing = () => useModels((s) => noneInUse(s.models, "speech_to_text"));
+/**
+ * True once models are known and nothing can write a transcript: no usable
+ * speech model is active, and no service that does it is chosen.
+ */
+export function useSpeechModelMissing(): boolean {
+  const online = useSettings((s) => {
+    const voice = s.settings?.online.voice;
+    return !!voice && writesTranscripts(voice);
+  });
+  return useModels((s) => noneInUse(s.models, "speech_to_text")) && !online;
+}
 
 /** The same for the model on this Mac that writes. Dictated text is only ever given to this one. */
 export const useLocalWriterMissing = () => useModels((s) => noneInUse(s.models, "summary"));

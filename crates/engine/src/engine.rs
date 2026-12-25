@@ -4,6 +4,7 @@ use crate::live::{self, Live};
 use crate::pipeline::ImportSource;
 use crate::queue::Queue;
 use crate::session::Session;
+use crate::voice::WithServices;
 use crate::writer::Writer;
 use crate::{retention, Providers};
 use md_store::{Moment, NewMeeting, Store};
@@ -130,6 +131,10 @@ impl Preview {
 impl Engine {
     /// Recovers interrupted work, then starts the background queue.
     pub fn start(store: Store, providers: Arc<dyn Providers>, events: Events) -> Result<Self> {
+        let providers: Arc<dyn Providers> = Arc::new(WithServices {
+            inner: providers,
+            store: store.clone(),
+        });
         let queue = Queue::new(store.clone(), providers.clone(), events.clone());
         let live: Arc<Mutex<Preview>> = Arc::default();
         let seen = live.clone();

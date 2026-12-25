@@ -64,9 +64,9 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           Make sure Meeting Desk is turned on in your Mac's microphone settings.
         </Topic>
         <Topic title="Your privacy">
-          Recordings are encrypted, and the sound never leaves this Mac. The internet is used only
-          when you download an AI model, or if you connect an online one. Then what you ask, and the
-          words needed to answer, are sent to its maker.
+          Recordings are encrypted. The internet is used only when you download an AI model, or if
+          you choose an online one. Then what you ask, and the words needed to answer, are sent to
+          its maker. Sound leaves this Mac only while you use an online service for voice to text.
         </Topic>
         <Disclosure label="Keyboard shortcuts">
           <Shortcuts />

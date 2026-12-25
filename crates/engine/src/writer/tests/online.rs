@@ -12,6 +12,7 @@ fn connect(b: &Bench, summaries: bool) {
                 name: "M".into(),
             }),
             summaries,
+            ..OnlineSettings::default()
         }
     });
 }
@@ -41,6 +42,37 @@ fn the_assistant_goes_online_and_summaries_stay_here_until_asked_for() {
         let summary = b.writer.summary(&b.meeting).unwrap().summary;
         summary.is_some_and(|s| s.model.id == "online-m")
     });
+}
+
+#[test]
+fn pictures_of_the_notes_are_sent_only_after_the_person_agreed() {
+    let b = bench();
+    b.model.sees.store(true, Ordering::SeqCst);
+    let mut data = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+    data.extend([0, 0, 0, 2, 0, 0, 0, 2]);
+    let added = b.store().add_note_picture(&b.meeting, &data).unwrap();
+    let NoteFile::Picture { id, width, height } = added else {
+        panic!("expected a picture");
+    };
+    let picture = serde_json::json!({ "type": "picture",
+        "attrs": { "id": id, "width": width, "height": height } });
+    let doc = serde_json::json!({ "type": "doc", "content": [picture] });
+    b.store().save_notes_document(&b.meeting, &doc).unwrap();
+    let sent = |b: &Bench| {
+        b.writer.ask(&b.meeting).unwrap();
+        let begun = b.asked();
+        b.wait("a summary", || b.asked() > begun && !b.writer.is_writing());
+        let labels: Vec<_> = lock(&b.model.pictures)
+            .iter()
+            .map(|p| (p.label.clone(), p.data.clone()))
+            .collect();
+        labels
+    };
+
+    connect(&b, true);
+    assert_eq!(sent(&b), []);
+    b.change(|s| s.online.pictures = true);
+    assert_eq!(sent(&b), [("Picture 1 in the notes".to_owned(), data)]);
 }
 
 #[test]

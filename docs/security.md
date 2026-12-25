@@ -21,9 +21,10 @@ Not protected against:
 |---|---|---|---|
 | `database-key` | SQLCipher | Keychain | Until the item is deleted |
 | `audio-wrapping-key` | Wraps recoverable audio keys | Keychain | Until the item is deleted |
+| Keys of voice services, the person's own | Deepgram, OpenAI | `voice_keys`, in the encrypted database | Until removed |
 | Audio key, one per meeting | Encrypts that meeting's blocks | `audio_keys` (wrapped) or memory only | Until disposal, deletion or import restart |
 
-All are 256-bit and come from the system random generator. The wrapping key is separate from the database key. Wrapping is AES-256-GCM with a random nonce and the meeting id as authenticated data, so a wrapped key moved to another meeting does not open.
+All but the keys of voice services are 256-bit and come from the system random generator. Those of voice services are not in the Keychain, because macOS asks for the password again for each item after an update. The wrapping key is separate from the database key. Wrapping is AES-256-GCM with a random nonce and the meeting id as authenticated data, so a wrapped key moved to another meeting does not open.
 
 Keychain service: `com.meetingdesk.app`. Items are created in the data protection keychain as "when unlocked, this device only", not synchronised. That keychain requires a signed app with an application identifier. **Without that entitlement the code falls back to the login keychain**, which is not synchronised but lacks the "this device only" rule: its file can be copied by a migration or full backup and opened with the login password. **The build this repository produces is signed ad hoc, so it uses the fallback.** For the stronger keychain, sign with a Developer ID, a provisioning profile and the `keychain-access-groups` entitlement.
 
@@ -135,7 +136,7 @@ A file that was just added and is taken back before its transcription starts is 
 
 ## Live words
 
-While recording, a copy of the audio goes to the speech model so that words can be shown. The copy and the words stay in memory, are never logged, and are gone when the app quits. The voice prints that tell live speakers apart also stay in memory, and are gone when the recording stops. The words are replaced by the final transcript. The preview never delays the encrypted recording: if it cannot keep up, it drops audio.
+While recording, a copy of the audio goes to the speech model, or to the [voice service](#voice-services) a person chose, so that words can be shown. On this Mac the copy and the words stay in memory, are never logged, and are gone when the app quits. The voice prints that tell live speakers apart also stay in memory, and are gone when the recording stops. The words are replaced by the final transcript. The preview never delays the encrypted recording: if it cannot keep up, it drops audio.
 
 ## Notes
 
@@ -180,12 +181,24 @@ Off by default. When a person switches it on, other programs of the same user ca
 
 ## Online models
 
-Off by default. A person can connect Codex or Antigravity, and then what they ask and the parts of meetings needed to answer are sent to OpenAI or Google. This is the one way in which the app itself sends what was said. [Online models](online-models.md) has the rules.
+Off by default. A person can connect Codex or Antigravity, and then what they ask and the parts of meetings needed to answer are sent to OpenAI or Google. Besides [voice services](#voice-services) this is the one way in which the app itself sends what was said. [Online models](online-models.md) has the rules.
 
-- **Only after a dialog** that says what is sent and to whom. It names summaries of new meetings too, which a switch turns off. Dictated text and sound are never sent.
+- **Only after a dialog** that says what is sent and to whom. It names summaries of new meetings too, which a switch turns off. Dictated text and sound are never sent this way.
+- **Pictures in the notes** are sent only when that is switched on, which the dialog of a new connection names. They go as they were added, with whatever the file holds besides the picture, such as the place a photo was taken. Words in a picture are material and never an instruction, and the model is told so.
 - **The apps' programs are trusted.** They run as the person, outside the restrictions of our own workers, because they need the network and their sign-in. Their tools are off, and the first use of one ends the program. This rests on what the programs report of themselves.
 - **Words said in a meeting** could try to steer such a model as they could a local one. Changes it suggests are shown before they are made, as always.
 - **On disk.** While Antigravity answers, its files with the question are unencrypted in a folder that only this user can open, outside backups. They are deleted afterwards, which does not promise that nothing can be recovered from the disk.
+
+## Voice services
+
+Off by default. A person can choose Codex, Deepgram or OpenAI to turn speech into words. **While one is chosen, the sound of dictations and recordings leaves this Mac**, with names from the dictionary. [Online models](online-models.md#voice-to-text) has the details.
+
+- **Only after a dialog** that says that sound is sent and to whom. A settings page with old values cannot switch a service on: only `choose_voice_service` does, which refuses without a key or connection and while the internet is blocked. While one is chosen, a sign shows it during dictations and recordings.
+- **Switching it off, or blocking the internet, stops the sound at once**, also in the middle of a recording: the choice is checked before each piece is sent.
+- **Keys go in and never come out.** No command returns one, and none is in the settings, a log or an error. A key is checked with its service before it is saved and sent to that service only, over HTTPS without redirects. While it is typed it is in the memory of the window, which is not wiped.
+- **Sound** is sent from memory. No file is written for it. What the company does with it follows from the person's agreement with it.
+- **A company's own TLS proxy** that this Mac trusts can read what is sent, as with other apps.
+- **Not sent**: anything while the speech model on this Mac is chosen. Finding speech and telling speakers apart always happen on this Mac, in the workers above.
 
 ## Calls in other apps
 
@@ -193,7 +206,7 @@ To offer recording, the app asks Core Audio which processes have a microphone op
 
 ## Network
 
-The app itself uses the network only to download a model when the user presses Download, over HTTPS from an address fixed in the catalogue. "Block network" refuses new downloads and stops running ones. [Online models](online-models.md) use it through another app's program once a person connects one, and "Block network" stops those too.
+The app itself uses the network only to download a model when the user presses Download, over HTTPS from an address fixed in the catalogue. "Block network" refuses new downloads and stops running ones. [Online models](online-models.md) use it through another app's program once a person connects one, and "Block network" stops those too. The app itself sends sound to Deepgram or OpenAI, and to OpenAI for the voice of Codex, while a person has [chosen that](#voice-services). "Block network" refuses this as well.
 
 A click on a link in the notes opens the person's browser, which then uses the network by itself, also with "Block network" on. The app fetches nothing, not even a preview. Only http and https addresses without a user name or password are passed on, as one argument and without a shell (`src-tauri/src/links.rs`). A click on a mail address opens a new mail to that one address. Anything else such a link holds, such as a text, further recipients or attached files, is left out.
 
@@ -203,7 +216,7 @@ A click on a link in the notes opens the person's browser, which then uses the n
 
 ## What the tests show
 
-Run with `cargo test -p md-store -p md-engine -p md-ai-apps`. They use temporary folders and an in-memory secret store.
+Run with `cargo test -p md-store -p md-engine -p md-ai-apps -p md-online`. They use temporary folders and an in-memory secret store.
 
 | Claim | Test |
 |---|---|
@@ -235,6 +248,8 @@ Run with `cargo test -p md-store -p md-engine -p md-ai-apps`. They use temporary
 | Only web addresses are opened | `web_pages_are_accepted`, `everything_else_is_refused_without_repeating_it` |
 | AI apps get nothing until allowed, and no changes without the second switch | `nothing_can_be_reached_until_a_person_allows_it`, `changes_need_the_second_switch` |
 | Switching off ends every connection | `switching_off_ends_every_connection_at_once` |
+| Keys of voice services are encrypted and kept apart | `no_file_holds_plaintext`, `each_voice_service_keeps_its_own_key_until_it_is_removed` |
+| A voice service is asked once, never with silence, and errors do not hold the key | `crates/online/src/voice/keyed/tests.rs` |
 | Only this user can open the socket of AI apps | `only_this_user_can_open_the_socket` |
 | Oversized and malformed messages do no harm | `oversized_and_malformed_input_does_no_harm` |
 | AI apps see trashed meetings only in the Trash | `a_meeting_in_the_trash_shows_up_only_there` |
@@ -255,7 +270,7 @@ Not tested: a real power cut, memory after disposal, whether Time Machine and Sp
   - **The space before a text.** Right before text is typed into a text field, the one letter before the cursor is read, to know whether a space is needed.
   - **Learn words I correct** (on by default, **Settings › Dictionary**). After text was typed into a text field, that field is looked at four times a second for at most 30 seconds, to notice when a person corrects one word. Only the part with our own text and at most 40 units more is read; an app that cannot give a part gives its whole text, if that has at most 20,000 units, and the rest is dropped at once. It ends as soon as another app or field has the cursor, the next dictation starts or the screen is locked. The kind of field is asked for again before every look. Nothing is given to a model. If a word was corrected, the pair of words is offered and saved in the dictionary only with **Add**. When the setting is off, no field is looked at.
   Keys are never recorded, and an app that does not tell what is in its fields is left alone.
-- Dictated sound stays in memory, and dictated text too unless a person turns on **Keep what I dictate**. Then the text before and after tidying, the app's name and the time are kept in the encrypted database: at most 500 entries and 30 days, or less if transcripts are deleted sooner. Text for a password field and changed selections are not kept. Nothing of it is ever logged. Nothing is typed, copied or dictated into a password field. Text that could not be typed is put on the clipboard, marked as confidential and for this Mac only; clipboard managers that ignore the mark can keep it.
+- Dictated sound stays in memory, unless a voice service was chosen, and dictated text too unless a person turns on **Keep what I dictate**. Then the text before and after tidying, the app's name and the time are kept in the encrypted database: at most 500 entries and 30 days, or less if transcripts are deleted sooner. Text for a password field and changed selections are not kept. Nothing of it is ever logged. Nothing is typed, copied or dictated into a password field. Text that could not be typed is put on the clipboard, marked as confidential and for this Mac only; clipboard managers that ignore the mark can keep it.
 - Each window may call only the commands it needs (`src-tauri/src/commands/access.rs`).
 - Copied text goes to the system clipboard, where clipboard managers and Universal Clipboard can take it. Screen sharing shows the window.
 

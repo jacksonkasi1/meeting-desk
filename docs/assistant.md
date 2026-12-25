@@ -39,6 +39,16 @@ The changes offered beside a text (polish, a more professional or casual tone, s
 
 Every meeting whose words the model was given is kept with the answer (`FinishedAnswer.read`, column `messages.about`). Deleting that meeting clears the answer, even when it names no source.
 
+## Pictures in the notes
+
+A model that can see gets the pictures in the notes along with the material (`assistant/pictures.rs`, `pictures.rs`). Today that is only Codex, when the person allows it ([online models](online-models.md)).
+
+- Each picture is a numbered source, such as `[4] Picture 1 in the notes, after the words: ...`, so an answer can cite it. The source leads to the notes.
+- They go along when up to three meetings are read. Of more meetings, only when the question is clearly about a picture: those of the open meeting, or else those whose notes nearby share a word with the question. Changes to titles, folders, notes, summaries and transcripts get none.
+- At most 6, and no more than half of what the model can read. First comes the one named by its number, then the one at the cursor, then those with words of the question beside them.
+- When the model cannot see, or may not, a question that is clearly about a picture gets an answer without a model: it says so and what to choose. Other questions are answered as always.
+- New summaries of a meeting are written with its pictures too (`text/seen.rs`), under the same conditions. In a long meeting only the last step gets them.
+
 ## Names spelled differently
 
 `alike.rs` compares a name in the question that no meeting has with the names that were said, by their letters and by their sound (`learn/sound.rs`). Up to three close ones are looked for in its place, and the answer says so. "Check similar names" or "a spelling mistake" after an answer looks for the question before once more, without its limit in time if the person says "everything". Names are not compared across scripts, such as Tamil and Latin.

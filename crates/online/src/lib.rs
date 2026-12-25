@@ -12,6 +12,7 @@ mod codex;
 mod find;
 mod folder;
 mod provider;
+pub mod voice;
 mod wording;
 
 pub use folder::clean_up;

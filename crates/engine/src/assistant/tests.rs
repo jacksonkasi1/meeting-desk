@@ -10,6 +10,7 @@ mod library;
 mod meaning;
 mod notes;
 mod organise;
+mod pictures;
 mod rest;
 mod running;
 mod summary;
@@ -37,6 +38,9 @@ struct Fake {
     asked: Vec<(String, String)>,
     /// Times it was asked whether the meetings are meant.
     routed: usize,
+    sees: bool,
+    /// Names and sizes of the pictures that came with the last question.
+    pictures: Vec<(String, usize)>,
 }
 
 impl ModelProvider for Fake {
@@ -56,6 +60,9 @@ impl TextProvider for Fake {
     fn context_tokens(&self) -> u32 {
         self.context
     }
+    fn sees_pictures(&self) -> bool {
+        self.sees
+    }
     fn count_tokens(&mut self, text: &str, _: &CancelToken) -> Result<u32> {
         Ok(text.chars().count().div_ceil(4) as u32)
     }
@@ -63,7 +70,10 @@ impl TextProvider for Fake {
         cancel.check()?;
         let all = self.count_tokens(&prompt.instructions, cancel)?
             + self.count_tokens(&prompt.material, cancel)?
+            + prompt.pictures.len() as u32 * PICTURE_TOKENS
             + prompt.max_tokens;
+        let pictures = prompt.pictures.iter();
+        self.pictures = pictures.map(|p| (p.label.clone(), p.data.len())).collect();
         assert!(all <= self.context, "a prompt beyond the context");
         // Most tests are about meetings. Those about anything else say so.
         let is_scripted = self.script.first().is_some_and(|(step, _)| *step == ROUTE);
@@ -119,6 +129,8 @@ struct Bed {
     seen: Vec<String>,
     /// Meetings the model was given words of.
     read: std::collections::BTreeSet<String>,
+    /// Whether the person lets the model see pictures.
+    may_see: bool,
 }
 
 fn bed() -> Bed {
@@ -144,11 +156,14 @@ fn bed() -> Bed {
             script: vec![],
             asked: vec![],
             routed: 0,
+            sees: false,
+            pictures: vec![],
         },
         earlier: vec![],
         live: None,
         seen: vec![],
         read: Default::default(),
+        may_see: true,
     }
 }
 
@@ -246,6 +261,7 @@ impl Bed {
                     );
                     found.unwrap()
                 },
+                may_see: self.may_see,
             },
             Asked { ask, earlier },
         )?;

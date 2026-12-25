@@ -11,7 +11,7 @@ mod rest;
 mod tidy;
 
 pub(crate) use self::beside::{fit_together, LiveView};
-use self::chosen::{choice, text_model, Use};
+use self::chosen::{choice, may_see, text_model, Use};
 use self::index::{Indexing, Search};
 use self::questions::Questions;
 use self::rest::{Choice, Rest, Trouble, FIRST_DELAY};
@@ -572,7 +572,11 @@ impl Inner {
             }
             self.changed();
         };
-        let written = text::write(model, &transcript, &cancel, &mut progress)?;
+        let seen = match may_see(&settings, Use::Summary) {
+            true => text::Seen::of(&self.store, id, model)?,
+            false => text::Seen::default(),
+        };
+        let written = text::write(model, &transcript, seen, &cancel, &mut progress)?;
         let summary = Summary {
             overview: written.overview,
             key_points: written.key_points,

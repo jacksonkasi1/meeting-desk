@@ -7,6 +7,7 @@ use crate::live::Choice;
 use crate::pipeline::{Pipeline, Progress};
 use crate::retention::{self, is_open};
 use crate::turns::{TextRoom, TextTurn, Trying};
+use crate::voice::{self, Speech};
 use crate::{writer, Event, Events, Providers};
 pub use listeners::LiveRoom;
 use listeners::{Kind, Listeners};
@@ -507,10 +508,10 @@ impl Inner {
         let meeting = self.store.meeting(&job.meeting_id)?;
         self.store
             .set_meeting_status(&meeting.id, MeetingStatus::Processing)?;
-        let wanted = (
-            settings.speech_model.clone(),
-            settings.hardware_acceleration,
-        );
+        let wanted = voice::chosen(&settings, Speech::Finished)?.unwrap_or_else(|| {
+            let gpu = settings.hardware_acceleration;
+            (settings.speech_model.clone(), gpu)
+        });
         if loaded.as_ref().is_none_or(|(choice, _)| *choice != wanted) {
             if let Some((_, mut old)) = loaded.take() {
                 old.unload();

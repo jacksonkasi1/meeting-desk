@@ -1,3 +1,4 @@
+import { OnlineVoice } from "@/components/online-voice";
 import { COLUMN } from "@/components/page";
 import { RecordingControls } from "@/features/recording/recording-controls";
 import { RecordingNotes } from "@/features/recording/recording-notes";
@@ -20,6 +21,7 @@ export function RecordingNow({ status }: { status: RecordingStatus }) {
       header={
         <NotetakerHeader title={title} path="recording">
           <RecordingControls status={status} />
+          <OnlineVoice />
         </NotetakerHeader>
       }
     >

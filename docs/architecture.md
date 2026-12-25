@@ -281,6 +281,7 @@ Arguments are in camelCase. Every command can fail with an `AppError`, except `m
 | Queue | `list_jobs()`: Job[], `cancel_job(id)`, `retry_job(id)`, `transcribe_again(meetingId)` |
 | Models | `list_models()`: ModelInfo[], `download_model(id)`, `cancel_download(id)`, `import_model()`: ModelInfo or null, `local_models()`: LocalModels, `use_local_model(id)`: ModelInfo, `verify_model(id)`, `activate_model(id)`, `unload_model(id)`, `remove_model(id)` |
 | Settings | `get_settings()`, `update_settings(settings)`: Settings, `system_info()`: SystemInfo, `choose_storage_folder()`: Settings or null |
+| Voice to text | `voice_services()`: VoiceServiceInfo[] (whether each is ready, never a key), `choose_voice_service(service)`: Settings (null is this Mac), `save_voice_key(service,key)` (checks it first, does not switch the service on), `remove_voice_key(service)`: Settings. `update_settings` leaves the choice as it is; see [online models](online-models.md#voice-to-text) |
 | AI apps | `ai_apps_info()`: AiAppsInfo, `set_ai_apps_access(access)`: Settings (`update_settings` leaves the access as it is) |
 
 ## Events

@@ -3,13 +3,15 @@ import { useCallback, useRef } from "react";
 import { DictationBar } from "@/features/dictation/dictation-bar";
 import { cn } from "@/lib/cn";
 import { dictation, float } from "@/services/float";
-import type { DictationStatus, FloatPlace } from "@/types";
+import type { DictationStatus, FloatPlace, VoiceService } from "@/types";
 import { ORIGIN } from "./places";
 import { tell } from "./tell";
 
 interface LiveBarProps {
   place: FloatPlace;
   status: DictationStatus;
+  /** Who hears this, if not only this Mac. */
+  voice: VoiceService | null;
   /** The words say how to change the selected text. */
   rewrites: boolean;
   pointed: string | null;
@@ -19,7 +21,7 @@ interface LiveBarProps {
 const ALONG: Record<FloatPlace, string> = { bottom: "items-center", left: "items-start", right: "items-end" };
 
 /** Listening, and reading the last words. Then the text itself is the sign that it worked. */
-export function LiveBar({ place, status, rewrites, pointed, onHeight }: LiveBarProps) {
+export function LiveBar({ place, status, voice, rewrites, pointed, onHeight }: LiveBarProps) {
   const label = useRef<HTMLDivElement>(null);
   const withLabel = useCallback((height: number) => onHeight(height + (label.current?.offsetHeight ?? 0)), [onHeight]);
   return (
@@ -34,6 +36,7 @@ export function LiveBar({ place, status, rewrites, pointed, onHeight }: LiveBarP
       )}
       <DictationBar
         status={status}
+        voice={voice}
         showFinish={false}
         pointed={pointed}
         onHeight={withLabel}

@@ -20,6 +20,7 @@ fn prompt(grammar: Option<&str>) -> Prompt {
         material: "When is it due?".into(),
         grammar: grammar.map(Into::into),
         max_tokens: 100,
+        pictures: vec![],
     }
 }
 
@@ -44,7 +45,7 @@ fn codex_like(dir: &tempfile::TempDir, account: &str, turn: &str) -> PathBuf {
     *'"initialize"'*) echo "{{\"id\":$id,\"result\":{{}}}}";;
     *account/read*) echo "{{\"id\":$id,\"result\":{{\"account\":{account}}}}}";;
     *config/read*) echo "{{\"id\":$id,\"result\":{{\"config\":{{\"mcp_servers\":{{\"mail\":{{}}}}}}}}}}";;
-    *model/list*) echo "{{\"id\":$id,\"result\":{{\"data\":[{{\"id\":\"a\",\"displayName\":\"A\"}},{{\"id\":\"h\",\"hidden\":true}},{{\"id\":\"b\",\"displayName\":\"B\",\"isDefault\":true}}]}}}}";;
+    *model/list*) echo "{{\"id\":$id,\"result\":{{\"data\":[{{\"id\":\"a\",\"displayName\":\"A\",\"inputModalities\":[\"text\"]}},{{\"id\":\"some-model\",\"hidden\":true,\"inputModalities\":[\"text\",\"image\"]}},{{\"id\":\"h\",\"hidden\":true}},{{\"id\":\"b\",\"displayName\":\"B\",\"isDefault\":true}}]}}}}";;
     *thread/start*) echo "{{\"id\":$id,\"result\":{{\"thread\":{{\"id\":\"t\"}}}}}}";;
     *turn/start*) {turn};;
   esac
@@ -109,6 +110,83 @@ fn codex_offers_its_models_only_with_a_plan() {
     assert_eq!(codex::models(&program).unwrap(), None);
     let failed = online(OnlineApp::Codex, program).load().unwrap_err();
     assert!(failed.message.contains("signed out"));
+}
+
+const DONE: &str = r#"echo '{"method":"item/completed","params":{"threadId":"t","item":{"id":"2","type":"agentMessage","text":"A plan."}}}'
+echo '{"method":"turn/completed","params":{"threadId":"t","turn":{"status":"completed"}}}'"#;
+
+fn with_pictures(sizes: &[usize]) -> Prompt {
+    let picture = |(i, size): (usize, &usize)| PromptPicture {
+        label: format!("[{}]", i + 1),
+        media_type: "image/png".into(),
+        data: vec![0; *size],
+    };
+    Prompt {
+        pictures: sizes.iter().enumerate().map(picture).collect(),
+        ..prompt(None)
+    }
+}
+
+#[test]
+fn codex_gets_pictures_from_memory_with_their_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let program = codex_like(&dir, PLAN, DONE);
+    let mut model = online(OnlineApp::Codex, program.clone());
+    assert!(!model.sees_pictures(), "not known yet");
+    model.load().unwrap();
+    assert!(model.sees_pictures());
+    let text = model.generate(&with_pictures(&[3, 6]), &CancelToken::default());
+    assert_eq!(text.unwrap(), "A plan.");
+    drop(model);
+    let log = std::fs::read_to_string(program.with_extension("log")).unwrap();
+    let turn = log.lines().find(|l| l.contains("turn/start")).unwrap();
+    let turn: serde_json::Value = serde_json::from_str(turn).unwrap();
+    let text = |t: &str| serde_json::json!({"type": "text", "text": t, "text_elements": []});
+    let image = |data: &str| {
+        let url = format!("data:image/png;base64,{data}");
+        serde_json::json!({"type": "image", "url": url})
+    };
+    assert_eq!(
+        turn["params"]["input"],
+        serde_json::json!([
+            text("[1]"),
+            image("AAAA"),
+            text("[2]"),
+            image("AAAAAAAA"),
+            text("When is it due?"),
+        ])
+    );
+}
+
+#[test]
+fn pictures_have_a_limit_and_are_never_dropped_in_silence() {
+    let dir = tempfile::tempdir().unwrap();
+    let program = codex_like(&dir, PLAN, DONE);
+    let ask = |model: &mut Online, sizes: &[usize]| {
+        let result = model.generate(&with_pictures(sizes), &CancelToken::default());
+        result.map_err(|e| e.code)
+    };
+    let mut model = online(OnlineApp::Codex, program.clone());
+    let refused = Err(ErrorCode::InvalidInput);
+    assert_eq!(ask(&mut model, &[1; MOST_PICTURES + 1]), refused);
+    assert_eq!(ask(&mut model, &[MOST_PICTURE_BYTES as usize + 1]), refused);
+
+    // One that says it takes text only.
+    let blind = OnlineModel {
+        app: OnlineApp::Codex,
+        id: "a".into(),
+        name: "A".into(),
+    };
+    let mut model = Online::new(&blind, program.clone());
+    assert_eq!(ask(&mut model, &[1]), refused);
+    assert!(!model.sees_pictures());
+    let log = std::fs::read_to_string(program.with_extension("log")).unwrap();
+    assert!(!log.contains("turn/start"), "nothing was sent");
+
+    let program = agy_like(&dir, "exit 1");
+    let mut model = online(OnlineApp::Antigravity, program);
+    assert_eq!(ask(&mut model, &[1]), refused);
+    assert!(wording::size(&with_pictures(&[1])) > PICTURE_TOKENS);
 }
 
 #[test]

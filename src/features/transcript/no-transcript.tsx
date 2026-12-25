@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { isOpen } from "@/lib/labels";
 import { useMeetingJob } from "@/stores/jobs";
 import { go } from "@/stores/nav";
+import { useTranscriptService } from "@/stores/online";
 import type { Job, Meeting } from "@/types";
 import { DeleteButton, TranscribeButton } from "./meeting-buttons";
 import { Stopped } from "./stopped";
@@ -61,11 +62,12 @@ export function NoTranscript({ meeting }: { meeting: Meeting }) {
 }
 
 function Processing({ job }: { job: Job }) {
+  const service = useTranscriptService();
   const waiting = job.state === "queued";
   return (
     <EmptyState
       icon={LoaderCircle}
-      title={waiting ? "Waiting to transcribe" : "Transcribing on this Mac"}
+      title={waiting ? "Waiting to transcribe" : service ? `Transcribing with ${service}` : "Transcribing on this Mac"}
       actions={<CancelJob job={job} />}
     >
       <p>
