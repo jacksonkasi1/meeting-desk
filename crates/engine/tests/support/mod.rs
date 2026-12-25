@@ -136,6 +136,10 @@ const FRAME: usize = 1600;
 #[allow(dead_code)]
 pub const MIXED_SPEECH: i32 = 2000;
 
+/// From here on a sound is music and not speech.
+#[allow(dead_code)]
+pub const MUSIC: i32 = 30_000;
+
 fn loudness(frame: &[i16]) -> i32 {
     frame
         .iter()
@@ -151,6 +155,8 @@ fn runs(pcm: &[i16]) -> Vec<(i64, i64, u32)> {
         let who = match loudness(f) {
             0..=500 => continue,
             501..=9000 => 1,
+            // Music: loud, and nobody speaks. It also covers a voice under it.
+            MUSIC.. => continue,
             _ => 0,
         };
         let at = i as i64 * 100;

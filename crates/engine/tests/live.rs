@@ -532,3 +532,142 @@ fn words_of_this_macs_own_model_are_not_kept() {
     settings.online.voice = Some(VoiceService::Deepgram);
     assert!(!Room::set(Bench::new(), settings).live.keeps_words());
 }
+
+/// A recording of a microphone and of the sound of the Mac. Each is a tone
+/// whose loudness tells the stand-ins who it is: they answer with the voice
+/// of the sound they were given, and the louder one covers the other.
+struct Call {
+    room: Room,
+    tracks: Vec<Box<dyn BlockWriter>>,
+    at_ms: i64,
+}
+
+/// The person at the Mac, far quieter than what the Mac plays.
+const ME: i16 = 8_000;
+const VIDEO: i16 = 20_000;
+
+impl Call {
+    fn open(room: Room) -> Self {
+        room.wait("ready", |t| t.state == LiveState::On);
+        let tracks = room
+            .live
+            .replace_tracks(vec![track(Side::Room), track(Side::Call)]);
+        Self {
+            room,
+            tracks,
+            at_ms: 0,
+        }
+    }
+
+    /// In pieces, as from a microphone.
+    fn hear(&mut self, ms: i64, me: i16, computer: i16) {
+        for i in 0..ms / 100 {
+            for (writer, level) in self.tracks.iter_mut().zip([me, computer]) {
+                // Every other sample, so that there is sound in every band.
+                let sound: Vec<i16> = (0..1600)
+                    .map(|i| if i % 7 < 3 { level } else { -level })
+                    .collect();
+                writer.preview(self.at_ms * 1000, &sound);
+            }
+            self.at_ms += 100;
+            if i % 2 == 1 {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
+    }
+
+    /// The lines that began while the person spoke, from `from` to `to` ms.
+    fn began(text: &LiveTranscript, from: i64, to: i64) -> Vec<&LiveLine> {
+        let during = |l: &&LiveLine| l.start_ms >= from - 400 && l.start_ms < to - 400;
+        text.lines.iter().filter(during).collect()
+    }
+}
+
+#[test]
+fn the_person_is_written_from_the_microphone_while_the_computer_plays() {
+    let mut call = Call::open(Room::open());
+    call.hear(4000, 0, VIDEO);
+    call.hear(3000, ME, VIDEO);
+    call.hear(3500, 0, VIDEO);
+    call.hear(1500, 0, 0);
+    let text = call.room.wait("everything settled", |t| {
+        t.lines.iter().any(|l| l.start_ms >= 6500) && t.lines.iter().all(|l| l.settled)
+    });
+    let mine: Vec<_> = text.lines.iter().filter(|l| l.text.contains("voice1")).collect();
+    assert_eq!(mine.len(), 1, "what the person said is written once: {text:?}");
+    assert_eq!(mine[0].speaker, Some(LiveSpeaker::You), "{text:?}");
+    assert!((mine[0].start_ms - 4000).abs() <= 400, "{text:?}");
+    for line in text.lines.iter().filter(|l| l.text.contains("voice0")) {
+        assert_ne!(line.speaker, Some(LiveSpeaker::You), "{text:?}");
+    }
+    // A model of this Mac also reads what the computer played meanwhile.
+    let during = Call::began(&text, 4000, 7000);
+    assert!(
+        during.iter().any(|l| l.text.contains("voice0")),
+        "the video under the person is written too: {text:?}"
+    );
+    assert!(
+        text.lines.iter().all(|l| l.text.matches("voice").count() == 1),
+        "no line joins two voices: {text:?}"
+    );
+}
+
+#[test]
+fn a_service_hears_one_side_at_a_time_and_the_person_first() {
+    let bench = Bench::new();
+    bench.fakes.follows.store(true, Ordering::SeqCst);
+    bench.fakes.sign_text.store(true, Ordering::SeqCst);
+    let fakes = bench.fakes.clone();
+    let mut call = Call::open(Room::set(bench, with_codex()));
+    call.hear(4000, 0, VIDEO);
+    call.hear(3000, ME, VIDEO);
+    call.hear(3500, 0, VIDEO);
+    call.hear(1500, 0, 0);
+    let shown = call.room.live.shown();
+    let kept = call.room.live.finish();
+    let said: Vec<_> = kept.iter().map(|l| (l.text.as_str(), l.computer)).collect();
+    let expected = [
+        ("voice0 online:codex.", true),
+        ("voice1 online:codex.", false),
+        ("voice0 online:codex.", true),
+    ];
+    assert_eq!(said, expected, "{kept:?}");
+    assert!((kept[1].start_ms - 4000).abs() <= 400, "{kept:?}");
+    assert!((kept[1].end_ms - 7000).abs() <= 400, "{kept:?}");
+    let text = shown.lock().unwrap().clone();
+    let you: Vec<_> = text
+        .lines
+        .iter()
+        .filter(|l| l.speaker == Some(LiveSpeaker::You))
+        .collect();
+    assert_eq!(you.len(), 1, "{text:?}");
+    assert_eq!(you[0].text, "voice1 online:codex.");
+    // One call: it never got more sound than there was time.
+    let given = fakes.followed_ms.load(Ordering::SeqCst);
+    assert!(given <= 12_000, "{given}");
+}
+
+#[test]
+fn music_opens_no_line_and_takes_nothing_of_the_call() {
+    let bench = Bench::new();
+    bench.fakes.follows.store(true, Ordering::SeqCst);
+    bench.fakes.sign_text.store(true, Ordering::SeqCst);
+    let fakes = bench.fakes.clone();
+    let mut call = Call::open(Room::set(bench, with_codex()));
+    let music = MUSIC as i16 + 1_000;
+    call.hear(4000, 0, music);
+    call.hear(3000, ME, music);
+    call.hear(2500, 0, music);
+    call.hear(1500, 0, 0);
+    let shown = call.room.live.shown();
+    let kept = call.room.live.finish();
+    let said: Vec<_> = kept.iter().map(|l| (l.text.as_str(), l.computer)).collect();
+    assert_eq!(said, [("voice1 online:codex.", false)], "{kept:?}");
+    assert!((kept[0].start_ms - 4000).abs() <= 400, "{kept:?}");
+    let text = shown.lock().unwrap().clone();
+    assert_eq!(text.lines.len(), 1, "{text:?}");
+    assert_ne!(text.lines[0].speaker, Some(LiveSpeaker::Others));
+    // Only the person's three seconds went to the service.
+    let given = fakes.followed_ms.load(Ordering::SeqCst);
+    assert!(given <= 3_400, "{given}");
+}
