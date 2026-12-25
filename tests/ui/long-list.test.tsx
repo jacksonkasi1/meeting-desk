@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { NoteList } from "@/features/quick-notes/note-list";
 import { DictationList } from "@/features/settings/dictation-list";
 import { STEP } from "@/hooks/use-steps";
 import { go } from "@/stores/nav";
@@ -102,4 +103,24 @@ it("draws the kept dictations in steps, and searches all of them", async () => {
   await userEvent.setup().type(screen.getByRole("searchbox"), "Dictation 199");
   await waitFor(() => expect(entries()).toHaveLength(1));
   expect(screen.getByText("Dictation 199")).toBeInTheDocument();
+});
+
+it("draws the list of quick notes in steps, and End reaches the last one", async () => {
+  backend.reset("quick-notes");
+  const like = backend.state.quick.notes[1];
+  if (!like) throw new Error("The sample note is gone");
+  for (let i = 0; i < 200; i += 1) {
+    const doc = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: `Idea ${i}` }] }] };
+    backend.state.quick.notes.push({ ...like, id: `q-many-${i}`, doc, updatedAtMs: like.updatedAtMs - (i + 1) * 60_000_000 });
+  }
+  const all = backend.state.quick.notes.length;
+  render(<TooltipProvider><NoteList search={{ current: null }} menuFor={() => []} /></TooltipProvider>);
+  const notes = () => within(screen.getByRole("list", { name: "Notes" })).queryAllByRole("listitem");
+  await waitFor(() => expect(notes()).toHaveLength(STEP));
+  scrollNearTheEnd();
+  expect(notes()).toHaveLength(2 * STEP);
+  act(() => within(notes()[0] as HTMLElement).getAllByRole("button")[0]?.focus());
+  await userEvent.setup().keyboard("{End}");
+  expect(notes()).toHaveLength(all);
+  expect(screen.getByRole("button", { name: "Idea 199" })).toHaveFocus();
 });
