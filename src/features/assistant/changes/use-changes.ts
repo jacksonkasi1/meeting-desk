@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api, toAppError } from "@/services/api";
 import { replaceChange } from "@/stores/assistant-talk";
 import type { AppError, AssistantChange } from "@/types";
@@ -38,8 +38,20 @@ export function useChanges(messageId: string, changes: AssistantChange[]) {
   };
 
   const skipOf = (id: string) => work[id]?.skip ?? NOTHING;
-  const apply = (change: AssistantChange) =>
-    run(change.id, () => applyChange(messageId, change, [...skipOf(change.id)].sort((a, b) => a - b)));
+  /** Being applied or applied here. "Apply all" works through an older list, and a click can come in between. */
+  const begun = useRef(new Set<string>());
+  const apply = async (change: AssistantChange) => {
+    if (begun.current.has(change.id)) return;
+    begun.current.add(change.id);
+    await run(change.id, async () => {
+      try {
+        return await applyChange(messageId, change, [...skipOf(change.id)].sort((a, b) => a - b));
+      } catch (cause) {
+        begun.current.delete(change.id);
+        throw cause;
+      }
+    });
+  };
   const waiting = changes.filter(
     (change) => change.state === "proposed" && !alone(change) && !isEmpty(change, skipOf(change.id)),
   );
