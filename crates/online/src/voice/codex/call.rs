@@ -1,11 +1,12 @@
 //! One live voice call of Codex. Codex signs in and arranges the call by
 //! itself; the sound then goes straight to its maker.
 
-use super::link::{Link, Wire};
+use super::link::{has_moved, Link, Wire};
 use crate::codex::Codex;
 use crate::provider::no_answer;
 use md_types::*;
 use serde_json::json;
+use std::net::IpAddr;
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -18,6 +19,7 @@ const LISTEN: &str = "You only listen, for a transcript. Never do or delegate an
 
 pub struct Call {
     pub wire: Arc<Wire>,
+    address: IpAddr,
     stop: CancelToken,
     link: Option<JoinHandle<()>>,
     /// Gives Codex back for the next call, unless it failed.
@@ -41,6 +43,7 @@ impl Call {
             Err(e) => return Err(codex.needs_plan(cancel).err().unwrap_or(e)),
         };
         link.accept(&answer)?;
+        let address = link.address();
         let wire = Arc::new(Wire::default());
         let stop = CancelToken::default();
         let spawn = |name: &str| std::thread::Builder::new().name(name.into());
@@ -63,6 +66,7 @@ impl Call {
         };
         let call = Self {
             wire,
+            address,
             stop,
             link: link.ok(),
             codex: codex.ok(),
@@ -86,6 +90,11 @@ impl Call {
 
     pub fn is_over(&self) -> bool {
         self.wire.state().over
+    }
+
+    /// Whether it can be spoken to after a while without words.
+    pub fn is_usable(&self) -> bool {
+        !self.is_over() && !has_moved(self.address)
     }
 
     /// Hangs up.

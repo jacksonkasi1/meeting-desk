@@ -40,6 +40,17 @@ impl Loaded {
         }
     }
 
+    /// What still came of the dictation before does not open the next.
+    pub fn forget_words(&mut self) {
+        self.speech.forget_words();
+    }
+
+    /// A call may have ended while it was kept.
+    pub fn is_ready(&self) -> bool {
+        let is_there = || self.speech.health() == Health::Loaded;
+        self.ready && (!voice::is_online(&self.model.0) || is_there())
+    }
+
     /// Loads both models, unless they were kept.
     pub fn warm_up(
         &mut self,
@@ -47,7 +58,7 @@ impl Loaded {
         options: &TranscribeOptions,
         cancel: &CancelToken,
     ) -> Result<()> {
-        if !self.ready {
+        if !self.is_ready() {
             self.present(room).warm_up(options, cancel)?;
             self.ready = true;
         }
@@ -151,7 +162,9 @@ impl Kept {
 
     pub fn put(&self, models: Loaded) -> u64 {
         let mut slot = self.slot();
-        self.queue.keep(Some(models.model.clone()));
+        // A service takes no memory, so nobody has to wait until it leaves.
+        let takes_memory = !voice::is_online(&models.model.0);
+        self.queue.keep(takes_memory.then(|| models.model.clone()));
         slot.last += 1;
         slot.models = Some(models);
         slot.last
@@ -168,7 +181,15 @@ impl Kept {
             if slot.last != number || slot.models.is_none() {
                 return;
             }
-            if idle || self.queue.kept_must_leave() {
+            let is_online = slot
+                .models
+                .as_ref()
+                .is_some_and(|m| voice::is_online(&m.model.0));
+            let must_leave = match is_online {
+                true => self.queue.is_stopping(),
+                false => self.queue.kept_must_leave(),
+            };
+            if idle || must_leave {
                 // Told only once the memory is free.
                 slot.models = None;
                 self.queue.keep(None);

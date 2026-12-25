@@ -8,9 +8,9 @@ use md_types::*;
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::io::ErrorKind;
-use std::net::{SocketAddr, UdpSocket};
+use std::net::{IpAddr, SocketAddr, UdpSocket};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 use str0m::change::{SdpAnswer, SdpPendingOffer};
 use str0m::media::{Direction, Frequency, MediaKind, MediaTime, Mid};
 use str0m::net::{Protocol, Receive};
@@ -19,8 +19,11 @@ use zeroize::Zeroize;
 
 const TICK: Duration = Duration::from_millis(TICK_MS);
 const TICK_MS: u64 = 20;
-/// The connection is not kept open for silence: it uses the allowance.
-const IDLE: Duration = Duration::from_secs(30);
+/// Without a word for this long the call ends, as it may use the allowance.
+/// Until then the next words are heard at once: to connect takes over a second.
+const IDLE: Duration = Duration::from_secs(300);
+/// The Mac slept if a moment took this long. The other side has hung up then.
+const SLEPT: Duration = Duration::from_secs(5);
 /// Sound that waits to be sent.
 const MOST_WAITING: usize = 60 * SAMPLE_RATE as usize;
 /// What one line may bring.
@@ -302,6 +305,12 @@ fn no_connection() -> AppError {
     )
 }
 
+/// Whether this Mac now reaches the internet another way, as after a change of
+/// Wi-Fi. A call from `address` is dead then, but would notice it too late.
+pub fn has_moved(address: IpAddr) -> bool {
+    own_address().is_ok_and(|now| now.ip() != address)
+}
+
 /// The address this Mac uses for the internet. Nothing is sent to find out.
 fn own_address() -> Result<SocketAddr> {
     if cfg!(test) {
@@ -351,6 +360,10 @@ impl Link {
         Ok((link, offer.to_sdp_string()))
     }
 
+    pub fn address(&self) -> IpAddr {
+        self.address.ip()
+    }
+
     pub fn accept(&mut self, answer: &str) -> Result<()> {
         let answer = SdpAnswer::from_sdp_string(answer).map_err(|_| no_connection())?;
         let offer = self.offer.take().ok_or_else(no_connection)?;
@@ -375,7 +388,13 @@ impl Link {
         let mut buffer = vec![0; 2000];
         let mut next = Instant::now();
         let mut ticks = 0;
+        // `Instant` stands still while the Mac sleeps.
+        let mut last = SystemTime::now();
         loop {
+            let before = std::mem::replace(&mut last, SystemTime::now());
+            if last.duration_since(before).is_ok_and(|d| d > SLEPT) {
+                return None;
+            }
             let wake = self.pump(wire)?;
             let now = Instant::now();
             if wire.state().over {
@@ -487,5 +506,11 @@ mod tests {
         assert!(state.speech_waits());
         (0..3).for_each(|_| state.sends(&loud));
         assert!(state.spoke.unwrap().1 > spoke.1);
+    }
+
+    #[test]
+    fn another_way_to_the_internet_is_noticed() {
+        assert!(!has_moved([127, 0, 0, 1].into()));
+        assert!(has_moved([192, 168, 1, 7].into()));
     }
 }

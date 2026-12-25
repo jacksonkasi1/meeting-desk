@@ -2,6 +2,19 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/jacksonkasi1/meeting-desk/releases).
 
+## 0.10.6 (25 December 2026)
+
+### Changed
+
+- **Dictation with Codex stays fast.** The connection now stays open for 5 minutes after you dictate, not 30 seconds, so the next dictation does not have to connect again. Your microphone is closed meanwhile and only digital silence is sent. The connection may count towards your ChatGPT allowance. It ends at once when you switch Codex off for voice to text, and when you quit.
+- **During a recording,** the connection also stays open through pauses of up to 5 minutes.
+
+### Fixed
+
+- After sleep or a change of Wi-Fi, the next dictation connects anew at once and does not speak into a dead connection.
+- A word that arrives after a dictation has ended no longer opens the next one.
+- A waiting Codex connection no longer holds up summaries and the search index.
+
 ## 0.10.5 (25 December 2026)
 
 ### Fixed

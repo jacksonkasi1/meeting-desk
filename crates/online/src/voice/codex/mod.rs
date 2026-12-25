@@ -17,7 +17,7 @@ use md_types::*;
 pub use spare::keep as keep_ready;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 const APP: OnlineApp = OnlineApp::Codex;
 /// The last word arrives this long after its sound was sent.
@@ -242,8 +242,8 @@ impl ModelProvider for LiveVoice {
 
     fn health(&self) -> Health {
         match &self.call {
-            Some(_) => Health::Loaded,
-            None => Health::Unloaded,
+            Some(call) if call.is_usable() => Health::Loaded,
+            _ => Health::Unloaded,
         }
     }
 }
@@ -257,6 +257,9 @@ impl SpeechToTextProvider for LiveVoice {
     ) -> Result<Vec<SpeechSegment>> {
         if pcm.iter().all(|s| *s == 0) {
             // Only to see whether it works.
+            if let Some(call) = self.call.as_ref().filter(|c| !c.is_usable()) {
+                call.wire.end();
+            }
             self.call(options, cancel)?;
             return Ok(vec![]);
         }
@@ -306,6 +309,15 @@ impl SpeechToTextProvider for LiveVoice {
 
     fn finish_words(&mut self, cancel: &CancelToken) -> Result<()> {
         self.wait(true, cancel)
+    }
+
+    fn forget_words(&mut self) {
+        drop(Zeroizing::new(self.take_line()));
+        if let Some(call) = &self.call {
+            let mut state = call.wire.state();
+            state.rest.zeroize();
+            state.cut = false;
+        }
     }
 
     fn may_repeat(&self) -> bool {

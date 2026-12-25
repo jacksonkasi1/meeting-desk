@@ -94,6 +94,9 @@ pub trait SpeechToTextProvider: ModelProvider {
         Ok(())
     }
 
+    /// Before somebody begins anew: words that came too late are dropped.
+    fn forget_words(&mut self) {}
+
     /// Whether an unfinished line may be given again and again to show it
     /// sooner. False where each time costs the person money.
     fn may_repeat(&self) -> bool {

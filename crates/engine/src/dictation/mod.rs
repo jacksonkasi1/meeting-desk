@@ -24,6 +24,7 @@ use crate::live::Room;
 use crate::queue::{LiveRoom, Queue};
 use crate::reader::ms_to_samples;
 use crate::speakers::Side;
+use crate::voice;
 use crate::{Events, Providers};
 use md_store::Store;
 use md_types::*;
@@ -45,6 +46,9 @@ const NOTHING_ARRIVES: Duration = Duration::from_secs(8);
 /// People let go of the key before they have finished the last word.
 const TAIL: Duration = Duration::from_millis(200);
 const LONGEST_FINISH: Duration = Duration::from_secs(30);
+/// To connect to a service takes over a second, which nobody should wait for
+/// each time.
+const SERVICE_STAYS: u32 = 300;
 /// Silence that ends the last line as a pause would.
 const CLOSING_MS: i64 = 700;
 
@@ -186,6 +190,7 @@ impl Session {
             room,
         } = self;
         let mut models = inner.kept.take(&models.model).unwrap_or(models);
+        models.forget_words();
         let listen = || {
             let listening = Listening {
                 inner: &inner,
@@ -208,14 +213,28 @@ impl Session {
         // between, and before anybody can start the next one.
         // A model that failed is loaded from scratch next time.
         let works = result.is_ok() || run.is_cancelled() && !inner.quit.is_cancelled();
+        let model = models.model.0.clone();
         let kept = (works && models.ready).then(|| inner.kept.put(models));
         drop(room);
         run.end(result.and_then(|fault| fault.map_or(Ok(()), Err)));
         drop(run);
         if let Some(number) = kept {
-            let seconds = || inner.store.settings().map_or(0, |s| s.idle_unload_seconds);
+            let seconds = || inner.store.settings().map_or(0, |s| stays(&s, &model));
             inner.kept.watch(number, seconds);
         }
+    }
+}
+
+/// For how many seconds a model waits for the next dictation. A service only
+/// while it is chosen: switched off, its connection ends at once.
+fn stays(settings: &Settings, model: &str) -> u32 {
+    if !voice::is_online(model) {
+        return settings.idle_unload_seconds;
+    }
+    let now = voice::chosen(settings, voice::Speech::Live);
+    match now {
+        Ok(Some((id, _))) if id == model => SERVICE_STAYS,
+        _ => 0,
     }
 }
 
@@ -244,7 +263,7 @@ impl Listening<'_> {
         let options = listener.language.options();
         // A call takes over a second to connect and needs nothing of this Mac,
         // so it does not wait for the microphone, nor the other way round.
-        let opened = if crate::voice::is_online(&models.model.0) && !models.ready {
+        let opened = if voice::is_online(&models.model.0) && !models.is_ready() {
             std::thread::scope(|scope| {
                 let microphone = scope.spawn(open);
                 self.room.clear(&models.model, quit);

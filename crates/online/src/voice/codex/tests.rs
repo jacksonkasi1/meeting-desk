@@ -166,6 +166,13 @@ fn words_arrive_while_somebody_speaks_and_again_after_a_new_call() {
     let said = voice.transcribe(&speech(1500), &options, &cancel).unwrap();
     assert_eq!(said[0].text, "Thank");
 
+    // A word that came after everything had ended.
+    voice.call.as_ref().unwrap().wire.state().heard = " late".into();
+    voice.call.as_ref().unwrap().wire.state().rest = "r".into();
+    voice.forget_words();
+    assert_eq!(voice.so_far(), "");
+    assert_eq!(voice.rest_of_line(), None);
+
     voice.call.as_ref().unwrap().wire.end();
     let said = voice.transcribe(&speech(700), &options, &cancel).unwrap();
     assert_eq!(said[0].text, "Good", "a call that ended is made again");

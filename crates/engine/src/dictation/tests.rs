@@ -876,6 +876,32 @@ fn the_model_stays_for_a_while_and_then_leaves() {
 }
 
 #[test]
+fn a_service_stays_connected_until_it_is_switched_off() {
+    let desk = Desk::new();
+    desk.settings(|s| {
+        s.idle_unload_seconds = 0;
+        s.online.connected.push(OnlineApp::Codex);
+        s.online.voice = Some(VoiceService::Codex);
+    });
+    let service = VoiceService::Codex.model_id();
+    for _ in 0..2 {
+        desk.start();
+        desk.hear(1000, 5000);
+        assert_eq!(desk.finish(), "w5");
+        std::thread::sleep(Duration::from_millis(1200));
+        assert_eq!(desk.in_memory(), [service]);
+    }
+    assert_eq!(desk.loads(), [service], "connected once");
+    assert!(
+        desk.engine.queue.text_room(true).is_some(),
+        "it is in nobody's way"
+    );
+    assert_eq!(desk.in_memory(), [service]);
+    desk.settings(|s| s.online.voice = None);
+    wait("the connection to end", || desk.in_memory().is_empty());
+}
+
+#[test]
 fn a_kept_model_makes_room_for_another_one() {
     let desk = Desk::new();
     desk.start();
