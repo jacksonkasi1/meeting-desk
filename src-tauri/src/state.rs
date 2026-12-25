@@ -19,7 +19,7 @@ use tauri::{AppHandle, Emitter};
 pub struct App {
     pub engine: Engine,
     pub models: ModelManager,
-    pub player: Player,
+    pub player: Arc<Player>,
     pub float: Float,
     pub ai_apps: AiApps,
     mic_test: Mutex<Option<Capture>>,
@@ -68,14 +68,25 @@ impl App {
         let models = ModelManager::new(models_dir, exe)?;
         let early_notices: EarlyNotices = Arc::new(Mutex::new(Some(vec![])));
         let float = Float::default();
+        let player = {
+            let handle = handle.clone();
+            Arc::new(Player::new(Arc::new(move |playback| {
+                send(&handle, "playback", playback.cloned());
+            })))
+        };
         let events = {
+            let player = player.clone();
             let float = float.clone();
             let early = early_notices.clone();
             let handle = handle.clone();
             // Keeps the Mac awake for as long as a recording is active.
             let awake = Mutex::new(None);
             Arc::new(move |event: Event| match event {
-                Event::MeetingsChanged => send(&handle, "meetings-changed", ()),
+                Event::MeetingsChanged => {
+                    // The meeting being played may have been deleted, or its audio erased.
+                    player.check();
+                    send(&handle, "meetings-changed", ());
+                }
                 Event::SearchIndexChanged => send(&handle, "search-index-changed", ()),
                 Event::JobsChanged => {
                     send(&handle, "jobs-changed", ());
@@ -90,7 +101,11 @@ impl App {
                 Event::Recording(status) => {
                     let mut awake = awake.lock().unwrap_or_else(PoisonError::into_inner);
                     match &status {
-                        Some(_) if awake.is_none() => *awake = Some(platform::StayAwake::new()),
+                        Some(_) if awake.is_none() => {
+                            // However the recording began, it must not record what is played.
+                            player.stop();
+                            *awake = Some(platform::StayAwake::new());
+                        }
                         None => *awake = None,
                         _ => {}
                     }
@@ -125,7 +140,7 @@ impl App {
         Ok(Self {
             engine,
             models,
-            player: Player::new(),
+            player,
             float,
             ai_apps,
             mic_test: Mutex::default(),

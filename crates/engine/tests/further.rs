@@ -217,6 +217,10 @@ fn without_the_earlier_audio_only_the_new_part_is_written_and_its_speakers_are_n
     let refused = engine.enqueue(&id).unwrap_err();
     assert_eq!(refused.code, ErrorCode::AudioDisposed);
     assert_eq!(said(&engine, &id).len(), 4);
+    // A passage of the part whose audio is gone says so instead of playing nothing.
+    let old = engine.store.transcript(&id).unwrap().segments[0].id.clone();
+    let gone = engine.passage_sound(&old).err().map(|e| e.code);
+    assert_eq!(gone, Some(ErrorCode::AudioDisposed));
 }
 
 #[test]

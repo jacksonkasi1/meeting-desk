@@ -52,7 +52,15 @@ fn import_to_reviewed_transcript_then_audio_is_destroyed() {
     assert!((said[1].2 - 5300).abs() < 150, "{said:?}");
     assert!(!b.fakes.loaded_together.load(Ordering::SeqCst));
 
-    assert!(!engine.segment_audio(&t.segments[0].id).unwrap().is_empty());
+    let mut passage = engine.passage_sound(&t.segments[0].id).unwrap();
+    let mut heard = vec![0; 1_600];
+    let from = (t.segments[0].start_ms * 16) as usize + 4_000;
+    assert_eq!(
+        passage.sound.read(from, &mut heard),
+        md_engine::sound::Read::Whole
+    );
+    assert!(heard.iter().any(|s| *s != 0));
+    drop(passage);
     engine
         .store
         .rename_speaker(&t.speakers[0].id, "Asha")
@@ -64,7 +72,7 @@ fn import_to_reviewed_transcript_then_audio_is_destroyed() {
     );
 
     assert_eq!(
-        engine.segment_audio(&t.segments[0].id).unwrap_err().code,
+        engine.passage_sound(&t.segments[0].id).err().unwrap().code,
         ErrorCode::AudioDisposed
     );
     assert_eq!(

@@ -11,6 +11,7 @@ For people who want to record a meeting and read it, and who know nothing about 
 - A folder has an icon and a colour of its own (`FolderGlyph`). It looks the same wherever it is named.
 - What is read (a meeting: words, thoughts, summary) uses the 720 px `READING` column, other screens `COLUMN`. Bubbles, headings and bars all start at its left edge.
 - The time of a passage stands beside the name of the speaker, quietly.
+- Where a meeting still has its audio, a round bar lies over the lower edge of the transcript (`features/playback`): Play, the place, the speed, and a menu that deletes the audio. The list keeps room for it below its last passage. The passage being heard has the fill of the accent, the word in it a slightly stronger one. The list follows until a person scrolls the passage out of sight; one small button leads back. Without audio there is no bar and nothing offers sound.
 - A page ends in one strip (`AskBar`), as high as the foot of the sidebar: where everything is kept, and the button Ask. It stands below what scrolls and never covers it.
 - Text sizes by role: `text-title` page title, `text-heading` section or dialog title, `text-body` default, `text-reading` transcripts, `text-label` supporting text, `text-caption` times and counts.
 

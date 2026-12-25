@@ -5,7 +5,9 @@ import {
   useVirtualizer,
 } from "@tanstack/react-virtual";
 import { type Ref, useCallback, useImperativeHandle, useRef } from "react";
+import type { Away } from "@/features/playback/follow";
 import type { Segment } from "@/types";
+import { useFollowHeard } from "./use-follow-heard";
 
 /** Typical heights, until a row is measured. */
 const WITH_NAME = 84;
@@ -17,6 +19,8 @@ export interface SegmentListHandle {
   reveal: (index: number, align?: "start" | "center") => void;
   /** Scrolls to the row, makes it active and gives it keyboard focus. */
   focus: (index: number) => void;
+  /** Goes back to the passage being heard, and stays with it. */
+  follow: () => void;
 }
 
 interface VirtualRowsOptions {
@@ -25,10 +29,14 @@ interface VirtualRowsOptions {
   starts: ReadonlySet<string>;
   activeId: string | null;
   onActive: (id: string) => void;
+  /** The passage being heard. The list keeps it in sight until a person scrolls away. */
+  heardId: string | null;
+  onAway: (away: Away) => void;
 }
 
 /** Renders only the rows near the view, so an all-day meeting stays quick. */
-export function useVirtualRows({ ref, segments, starts, activeId, onActive }: VirtualRowsOptions) {
+export function useVirtualRows(options: VirtualRowsOptions) {
+  const { ref, segments, starts, activeId, onActive, heardId, onAway } = options;
   const scroller = useRef<HTMLDivElement>(null);
   const activeIndex = Math.max(0, segments.findIndex((s) => s.id === activeId));
 
@@ -71,8 +79,12 @@ export function useVirtualRows({ ref, segments, starts, activeId, onActive }: Vi
     requestAnimationFrame(attempt);
   };
 
+  const heardIndex = heardId ? segments.findIndex((s) => s.id === heardId) : -1;
+  const follow = useFollowHeard({ scroller, virtualizer, heardIndex, onAway });
+
   useImperativeHandle(ref, () => ({
     focus,
+    follow,
     reveal: (index, align = "center") => virtualizer.scrollToIndex(index, { align }),
   }));
 

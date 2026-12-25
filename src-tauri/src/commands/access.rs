@@ -135,6 +135,11 @@ mod tests {
             (NOTETAKER, "clean_storage"),
             (QUICK_NOTES, "keep_notetaker_on_top"),
             ("float", "keep_notetaker_on_top"),
+            // Listening again, and erasing the audio, belong to the main window.
+            (NOTETAKER, "play_meeting"),
+            (NOTETAKER, "delete_meeting_audio"),
+            (QUICK_NOTES, "play_segment"),
+            ("float", "pause_playback"),
             ("other", "get_settings"),
         ] {
             assert!(!may_call(window, command), "{window} {command}");

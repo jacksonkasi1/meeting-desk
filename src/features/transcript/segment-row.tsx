@@ -1,6 +1,7 @@
 import { memo } from "react";
 import { Highlight } from "@/components/highlight";
 import { Tooltip } from "@/components/ui/tooltip";
+import { HeardText } from "@/features/playback/heard-text";
 import { cn } from "@/lib/cn";
 import type { Range } from "@/lib/find";
 import { speakerTint } from "@/lib/speaker-colors";
@@ -27,6 +28,8 @@ interface SegmentRowProps {
   active: boolean;
   editing: boolean;
   playing: boolean;
+  /** It is being heard, in the recording of the meeting or on its own. */
+  heard: boolean;
   marked: boolean;
   onSave: (id: string, text: string) => void;
   onCancel: (id: string) => void;
@@ -36,6 +39,8 @@ interface SegmentRowProps {
 export const SegmentRow = memo(function SegmentRow(props: SegmentRowProps) {
   const { segment, speaker, speakers, handlers, first, showReasons, active, editing, playing } = props;
   const tabIndex = active ? 0 : -1;
+  const lit = playing || props.heard || props.marked;
+  const ranges = props.ranges ?? NO_RANGES;
   // Without any speakers, a name on every passage would say nothing.
   const name = speaker?.name ?? (speakers.length > 0 ? UNKNOWN_LABEL : null);
   return (
@@ -52,7 +57,11 @@ export const SegmentRow = memo(function SegmentRow(props: SegmentRowProps) {
               </span>
             </Tooltip>
           )}
-          <PassageTime ms={segment.startMs} />
+          <PassageTime
+            ms={segment.startMs}
+            onSeek={handlers.seek && (() => handlers.seek?.(segment))}
+            tabIndex={tabIndex}
+          />
           <PlayButton segment={segment} play={handlers.play} playing={playing} tabIndex={tabIndex} />
         </div>
       ) : (
@@ -63,10 +72,10 @@ export const SegmentRow = memo(function SegmentRow(props: SegmentRowProps) {
           className={cn(
             "min-w-0 rounded-card border border-transparent text-reading outline-focus transition-colors group-focus-visible:outline-2",
             speaker ? "px-3 py-2" : "px-1.5 py-1",
-            (playing || props.marked) && "bg-accent-soft px-3 py-2",
+            lit && "bg-accent-soft px-3 py-2",
             editing && "flex-1 border-focus bg-raised px-3 py-2 ring-2 ring-focus/20",
           )}
-          style={speaker && !playing && !props.marked && !editing ? speakerTint(speaker.color) : undefined}
+          style={speaker && !lit && !editing ? speakerTint(speaker.color) : undefined}
         >
           {editing ? (
             <SegmentEditor
@@ -80,11 +89,11 @@ export const SegmentRow = memo(function SegmentRow(props: SegmentRowProps) {
               lang={segment.language ?? undefined}
               className="break-words whitespace-pre-wrap"
             >
-              <Highlight
-                text={segment.text}
-                ranges={props.ranges ?? NO_RANGES}
-                current={props.currentRange}
-              />
+              {props.heard ? (
+                <HeardText segment={segment} ranges={ranges} current={props.currentRange} />
+              ) : (
+                <Highlight text={segment.text} ranges={ranges} current={props.currentRange} />
+              )}
             </p>
           )}
         </div>

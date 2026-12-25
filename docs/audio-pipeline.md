@@ -61,6 +61,27 @@ A pause takes no meeting time and is not marked as a gap.
 
 **This is not sample-accurate synchronisation.** Constant input latency is not measured: it is typically 10 to 30 ms for wired microphones and can exceed 100 ms for Bluetooth, so tracks can be offset by the difference. This is sufficient for ordering speech and comparing passages between tracks. It is not sufficient for beamforming, echo cancellation or mixing tracks sample by sample.
 
+## Listening again
+
+A meeting whose audio is still there can be played from the Transcript tab: the whole recording with every track mixed (`MeetingSound`, `crates/engine/src/sound.rs`), or one passage on its own track. `md-audio`'s `Player` does both, one at a time.
+
+```
+encrypted blocks ─► MeetingSound ─► 0.1 s pieces ─► speed ─► line of 5 pieces ─► output callback ─► default output
+  (md-store)        one block a track   (player thread)  (stretch.rs)                 (tap.rs, resamples)
+```
+
+- A track's samples are put where its blocks' own clocks say they were, and the tracks are added up and clipped. A gap is silence.
+- Each track holds at most the one decrypted block that is being played (10 s recorded, 15 s at most) and none where it is silent. At most 2 s of the meeting is read ahead of what is heard (`AHEAD_MS`). While paused, and after the end, nothing decrypted is held: the output is closed and every buffer is wiped. Nothing is written to a file and nothing is logged.
+- Speeds from 0.5 to 2 keep the pitch: short windows of the sound are laid over each other where they fit best (`stretch.rs`, no library). At 1 the samples are untouched.
+- A block that cannot be read is silence, and the page says once that part of the audio can't be read. Playing goes on.
+- The page never gets sound. It is told the place when something changes and four times a second while it plays, and counts on by itself in between. Nothing is told while paused.
+- Playing ends when the page leaves the meeting, a recording starts, the meeting is deleted or its audio erased. The player asks at every change of the meetings and once for every second played whether the audio is still there.
+- Not while recording, so that it is not picked up by the microphone.
+
+**The word that is marked is an estimate.** The speech models give times for words, but only the start and end of a passage are stored. The page gives each word of the passage a share of that time as long as the word is (`features/playback/words.ts`), so the mark moves along but can be early or late within a passage, most of all around a pause. Nothing is stored for it. Words are cut with the system's own rules for each script, so Tamil and other scripts are marked by whole words, and an edited passage uses its text as it is now.
+
+Not checked on hardware: the sound itself on a real output, a lost output device, and how the stretching sounds on real speech.
+
 ## Changing microphones while recording
 
 `Engine::set_recording_sources` opens the new microphones first, then gives every microphone in the new choice its own new track on the same timeline. If one cannot be opened, nothing changes and the recording goes on. Old and new overlap by about 0.1 s. A microphone that stays is not reopened. A meeting can have 64 tracks at most.

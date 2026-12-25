@@ -11,6 +11,8 @@ export interface SegmentHandlers {
   flag: (segment: Segment) => void;
   /** Null when the audio is gone. */
   play: ((segment: Segment) => void) | null;
+  /** Moves the player to where the passage begins. Null when the audio is gone. */
+  seek: ((segment: Segment) => void) | null;
 }
 
 /** What can be done with a passage: the buttons beside it, and its right-click menu. */

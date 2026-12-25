@@ -130,27 +130,3 @@ pub async fn restore_transcript_version(
     })
     .await
 }
-
-#[tauri::command]
-pub async fn play_segment(app: AppHandle, id: String) -> Result<()> {
-    blocking(move || {
-        let state = app.state::<App>();
-        if state.engine.recording_status().is_some() {
-            return Err(AppError::new(
-                ErrorCode::InvalidState,
-                "Playback is off while recording, so it is not picked up by the microphone.",
-            ));
-        }
-        state.player.play(state.engine.segment_audio(&id)?)
-    })
-    .await
-}
-
-#[tauri::command]
-pub async fn stop_playback(app: AppHandle) -> Result<()> {
-    blocking(move || {
-        app.state::<App>().player.stop();
-        Ok(())
-    })
-    .await
-}
