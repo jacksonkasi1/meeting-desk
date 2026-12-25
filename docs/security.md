@@ -66,6 +66,19 @@ Samples are encrypted in memory first. The ciphertext goes to a `.part` file, is
 
 Reading checks the size, header, position, tag and database row. `finish_audio` records block counts, so a lost tail is noticed.
 
+### Recording a finished meeting further
+
+A finished meeting can be recorded further. The new part is the same meeting with more tracks; nothing of the earlier part is opened for writing again.
+
+- **Nonces.** The new part gets new tracks whose indexes follow the highest one the meeting has. A track index is never given twice: a track is removed again only if its writer was never used, which is recorded before the first block is sealed. An earlier track accepts no second writer. So under one key every pair of track index and sequence number is still used once.
+- **Key.** While the audio of the meeting is there, the part is sealed under the meeting's key. If the audio was erased, or its key was lost with the session, what is left is disposed of first and the part gets a new random key, made and wrapped like the first one. A destroyed key is never derived, restored or made again. The earlier tracks are marked as erased in the same transaction that stores the new key; they read as having no audio, and no block of them is ever looked for under the new key.
+- **Binding.** The header of a block still names meeting, track and sequence, so a block of one part does not open as a block of another, and the block counts of each track are recorded when its part stops. Recording further does not change what was recorded about an earlier track.
+- **Recovery.** After a crash only the tracks of the newest part are examined and repaired. The block counts of earlier tracks stay, so a tail lost there is still noticed. If nothing of the new part was saved, its unused tracks are removed, an unused new key is destroyed, and the meeting has the status and length it had.
+- **Disposal.** Audio whose words are not yet in the transcript is not erased by the retention setting, by its age or by "clean up": the part is recorded in `unwritten_parts` until its words are saved, in the same transaction as those words. Deleting the meeting, or erasing its audio by hand, takes all parts.
+- **Transcript.** The words of a part are added behind the transcript in one transaction and exactly once per job. Passages, corrections, speaker names, undo history and versions of the earlier parts are not rewritten. A version saved before a part shows the meeting as it was; restoring it keeps what was recorded later.
+
+A meeting that came from a file is not recorded further. With the earlier audio erased, the whole meeting cannot be transcribed again, and this is refused instead of replacing the transcript with that of the later part alone.
+
 ## Storage location
 
 Folders are 0700 and files 0600. exFAT and similar drives ignore permissions, so only encryption protects files there. A missing drive is an error: nothing is written elsewhere and the missing folder is not recreated.
@@ -223,6 +236,11 @@ Run with `cargo test -p md-store -p md-engine -p md-ai-apps -p md-online`. They 
 | Every changed byte, shortened file or wrong header is refused | `every_changed_byte_is_detected`, `header_is_authenticated`, `truncated_or_extended_files_are_rejected` |
 | Missing, reordered and swapped blocks are refused | `missing_swapped_truncated_and_changed_files_are_detected`, `a_shortened_block_list_is_detected` |
 | Nonces do not repeat | `nonces_differ_for_every_position`, `block_numbers_are_never_reused`, `reset_starts_over_with_a_new_key` |
+| A further part never reuses a track index, a nonce or a destroyed key | `a_further_part_goes_on_new_tracks_under_the_same_key`, `a_part_keeps_the_key_while_the_audio_is_there_and_never_gets_an_old_one`, `after_the_audio_was_erased_a_part_gets_a_new_key`, `a_track_that_held_audio_is_never_taken_away` |
+| Blocks of one part do not open as blocks of another, and each part notices a lost tail | `a_block_of_one_part_does_not_open_as_one_of_another`, `a_crash_in_a_further_part_is_repaired_and_leaves_the_first_whole` |
+| A failed, crashed or empty further part leaves the earlier audio and words as they were | `a_part_with_nothing_recorded_changes_nothing`, `a_failed_part_keeps_everything_and_can_be_tried_again`, `a_crash_while_recording_further_leaves_the_first_part_whole`, `a_crash_before_any_sound_puts_the_meeting_back`, `a_part_whose_words_were_saved_is_not_written_twice` |
+| Audio whose words are not written is not erased | `audio_whose_words_are_not_written_is_kept_and_counted` |
+| The upgrade that adds parts loses nothing, also when it stops halfway | `meetings_from_before_parts_are_one_part_with_all_their_audio`, `an_upgrade_to_parts_that_stops_halfway_loses_nothing` |
 | No audio, transcript, name or key bytes in any file, WAL and shm included | `no_file_holds_plaintext` |
 | No vector of the search index is readable in any file | `no_file_holds_a_vector` |
 | Vectors go with their meeting, and a meeting in the Trash is not searched | `the_trash_is_not_searched_and_deleting_takes_the_vectors_along`, `nothing_is_kept_of_a_meeting_that_changed_or_went` |
