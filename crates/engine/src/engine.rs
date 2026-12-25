@@ -3,7 +3,7 @@ use crate::dictation::{prepared, Dictated, DictationEvent, Dictations};
 use crate::live::{self, kept, Live};
 use crate::pipeline::ImportSource;
 use crate::queue::Queue;
-use crate::session::Session;
+use crate::session::{Session, Subject};
 use crate::voice::WithServices;
 use crate::writer::Writer;
 use crate::{retention, Providers};
@@ -198,6 +198,22 @@ impl Engine {
         sources: &[TrackSource],
         language: Option<String>,
     ) -> Result<RecordingStatus> {
+        self.record(Subject::New { title, language }, sources)
+    }
+
+    /// Records a finished meeting further. The new part belongs to the same
+    /// meeting and goes on where it ended; its words are added to the
+    /// transcript when the recording stops. Not for a meeting that is being
+    /// transcribed, is in the Trash or came from a file.
+    pub fn record_more(
+        &self,
+        meeting_id: &str,
+        sources: &[TrackSource],
+    ) -> Result<RecordingStatus> {
+        self.record(Subject::Further(meeting_id), sources)
+    }
+
+    fn record(&self, subject: Subject, sources: &[TrackSource]) -> Result<RecordingStatus> {
         let _changing = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
         let mut slot = self.session();
         if slot.is_some() {
@@ -206,6 +222,14 @@ impl Engine {
                 "A recording is already in progress.",
             ));
         }
+        let language = match &subject {
+            Subject::New { language, .. } => language.clone(),
+            Subject::Further(id) => {
+                // Asked before a microphone is opened for nothing.
+                self.store.can_record_more(id)?;
+                self.store.meeting(id)?.language
+            }
+        };
         let ended = {
             let engine = self.clone();
             // The monitor calls this when recording can't continue.
@@ -225,9 +249,8 @@ impl Engine {
         let mut started = None;
         let session = Session::start(
             &self.store,
-            title,
+            subject,
             sources,
-            language.clone(),
             self.events.clone(),
             ended,
             |id, tracks| {
@@ -333,6 +356,7 @@ impl Engine {
         let _changing = self.ready_to_stop()?;
         let session = self.session().take().ok_or_else(not_recording)?;
         let id = session.meeting_id().to_owned();
+        let further = session.is_further();
         let stopped = session.stop(&self.store);
         let running = self.preview().running.take();
         let ending = running.and_then(|live| {
@@ -359,6 +383,13 @@ impl Engine {
                     self.keep_words(job.id, live, room);
                 }
                 Ok(())
+            } else if further {
+                self.store.drop_part(&id)?;
+                Err(AppError::new(
+                    ErrorCode::InvalidInput,
+                    "No audio was captured, so the meeting is as it was.",
+                )
+                .with_action("Check the microphone and its input level, then record again."))
             } else {
                 self.store.set_meeting_status(&id, MeetingStatus::Failed)?;
                 Err(AppError::new(
@@ -382,10 +413,12 @@ impl Engine {
         }
         let last = copy(preview.last.as_ref()?);
         let shown = last.meeting_id.clone();
-        let done = self
-            .store
-            .meeting(&shown)
-            .map_or(true, |m| m.speech_model.is_some());
+        // The words of a further part are shown until they are in the
+        // transcript, which the meeting had before.
+        let written = |m: Meeting| {
+            m.speech_model.is_some() && !self.store.has_unwritten_part(&m.id).unwrap_or(false)
+        };
+        let done = self.store.meeting(&shown).map_or(true, written);
         if done {
             preview.last = None;
         }
@@ -556,6 +589,15 @@ impl Engine {
     pub fn enqueue(&self, meeting_id: &str) -> Result<Job> {
         if !self.store.audio_available(meeting_id)? {
             return Err(audio_gone());
+        }
+        // Writing it all again would lose the words of the parts whose audio
+        // is gone. Only a part that is not written yet can still be.
+        let whole = self.store.audio_is_whole(meeting_id)?;
+        if !whole && !self.store.has_unwritten_part(meeting_id)? {
+            return Err(AppError::new(
+                ErrorCode::AudioDisposed,
+                "The audio of an earlier part of this meeting is no longer available, so it cannot be transcribed again.",
+            ));
         }
         self.queue.enqueue_with(meeting_id, |_| Ok(()))
     }
@@ -735,6 +777,10 @@ impl Engine {
             return Err(audio_gone());
         }
         let blocks = self.store.blocks(&meeting, segment.track_index)?;
+        if blocks.is_empty() {
+            // Of a part whose audio went before the meeting was recorded further.
+            return Err(audio_gone());
+        }
         let blocks = blocks
             .into_iter()
             .map(|b| Block {
@@ -839,8 +885,16 @@ impl Engine {
                     continue;
                 }
             }
-            self.store
-                .set_meeting_status(id, MeetingStatus::Interrupted)?;
+            // A meeting that was recorded further has its transcript, and is
+            // left as it was when nothing new can be written.
+            let further = self.store.has_unwritten_part(id)?;
+            let saved = recovered.as_ref().is_ok_and(|r| r.blocks > 0);
+            if further && !saved {
+                self.store.drop_part(id)?;
+            } else {
+                self.store
+                    .set_meeting_status(id, MeetingStatus::Interrupted)?;
+            }
             let notice = match recovered {
                 Ok(r) if r.blocks > 0 => {
                     self.queue.enqueue_with(id, |_| Ok(()))?;
@@ -849,6 +903,7 @@ impl Engine {
                         plain_duration(r.duration_ms)
                     )
                 }
+                Ok(_) if further => "A recording was interrupted before any audio of the new part was saved. The meeting is as it was.".to_owned(),
                 Ok(_) => "A recording was interrupted before any audio was saved.".to_owned(),
                 Err(e) => format!(
                     "A recording was interrupted and its audio could not be recovered. {}",
