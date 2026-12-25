@@ -32,8 +32,13 @@ export function shortcutName(shortcut: Shortcut): string {
 export function shortcutKeys(shortcut: Shortcut, label: string): string[] {
   if (shortcut.kind === "modifier") return [`${SIGN[shortcut.key]} ${NAME[shortcut.key]}`];
   if (shortcut.kind === "mouse") return [label];
+  return labelKeys(label);
+}
+
+/** The keys of a shortcut as Rust names it, such as "⌥D". */
+export function labelKeys(label: string): string[] {
   const signs = [...label].filter((sign) => "⌃⌥⇧⌘".includes(sign));
-  return [...signs, label.replace(/^[⌃⌥⇧⌘]+/, "")];
+  return [...signs, label.replace(/^[⌃⌥⇧⌘]+/, "")].filter(Boolean);
 }
 
 export const sameShortcut = (a: Shortcut, b: Shortcut | null): boolean => b !== null && shortcutName(a) === shortcutName(b);

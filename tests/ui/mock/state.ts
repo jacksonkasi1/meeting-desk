@@ -16,6 +16,7 @@ import { makeTranscript } from "./transcripts";
 export type Scenario =
   | "default"
   | "empty"
+  | "new"
   | "recording"
   | "warnings"
   | "live"
@@ -87,15 +88,16 @@ export function makeRecording(title: string, sources: TrackSource[], language: s
 }
 
 export function makeState(scenario: Scenario) {
-  const meetings = scenario === "empty" ? [] : makeMeetings();
+  const empty = scenario === "empty" || scenario === "new";
+  const meetings = empty ? [] : makeMeetings();
   const state = {
     scenario,
     meetings,
-    folders: (scenario === "empty" ? [] : [{ id: "f-risk", name: "Risk committee", icon: "target", color: "purple" }, { id: "f-hiring", name: "Hiring", icon: "users", color: "teal" }]) as Omit<Folder, "meetingCount">[],
+    folders: (empty ? [] : [{ id: "f-risk", name: "Risk committee", icon: "target", color: "purple" }, { id: "f-hiring", name: "Hiring", icon: "users", color: "teal" }]) as Omit<Folder, "meetingCount">[],
     /** The last deleted first. */
     trash: [] as TrashedMeeting[],
     trashedJobs: [] as Job[],
-    jobs: scenario === "empty" ? [] : makeJobs(meetings),
+    jobs: empty ? [] : makeJobs(meetings),
     models: makeModels(),
     /** Meetings in the index for searching by meaning. */
     indexed: scenario === "index-building" ? 3 : scenario === "no-search-model" ? 0 : meetings.length,
@@ -149,6 +151,14 @@ export function makeState(scenario: Scenario) {
       if (model.descriptor.purpose !== "search") continue;
       Object.assign(model, { status: { kind: "notInstalled" }, active: false, diskBytes: 0 });
     }
+  }
+  // Somebody who has just installed the app: nothing downloaded, nothing allowed.
+  if (scenario === "new") {
+    for (const model of state.models) {
+      if (model.descriptor.bundled) continue;
+      Object.assign(model, { status: { kind: "notInstalled" }, active: false, loaded: false, unverified: false, diskBytes: 0 });
+    }
+    state.permission = state.computerPermission = "not_determined";
   }
   if (scenario === "mic-denied") state.permission = "denied";
   if (scenario === "call-denied") state.computerPermission = "denied";

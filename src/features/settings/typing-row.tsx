@@ -1,4 +1,4 @@
-import { Check } from "lucide-react";
+import { Allowed } from "@/components/allowed";
 import { Button } from "@/components/ui/button";
 import { Row } from "@/components/ui/rows";
 import type { AccessibilityState } from "@/types";
@@ -21,9 +21,7 @@ export function TypingRow({ access, onAllow }: TypingRowProps) {
   return (
     <Row title="Type into other apps" description={explain(access)}>
       {access.allowed ? (
-        <span className="flex items-center gap-1.5 text-label text-muted">
-          <Check aria-hidden className="size-4 text-accent-text" /> Allowed
-        </span>
+        <Allowed />
       ) : (
         <Button onClick={onAllow}>Allow…</Button>
       )}

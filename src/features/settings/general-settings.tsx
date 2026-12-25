@@ -1,7 +1,9 @@
+import { Button } from "@/components/ui/button";
 import { Row, RowGroup } from "@/components/ui/rows";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { useSettings } from "@/stores/settings";
+import { openSetup } from "@/stores/setup";
 import type { Appearance } from "@/types";
 import type { PanelProps } from "./panel";
 
@@ -41,6 +43,9 @@ export function GeneralSettings({ settings, update }: PanelProps) {
             checked={settings.closeToMenuBar}
             onChange={(closeToMenuBar) => update({ closeToMenuBar })}
           />
+        </Row>
+        <Row title="Guided setup" description="Permissions, models and a first dictation, step by step.">
+          <Button onClick={openSetup}>Open Setup</Button>
         </Row>
       </RowGroup>
       {version && <p className="px-1 text-caption text-muted">Version {version}</p>}

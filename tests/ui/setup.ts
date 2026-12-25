@@ -20,6 +20,7 @@ import { useProposals } from "@/stores/proposals";
 import { useQuickNotes } from "@/stores/quick-notes";
 import { useRecording } from "@/stores/recording";
 import { useSettings } from "@/stores/settings";
+import { useSetup } from "@/stores/setup";
 import { useSidePanel } from "@/stores/side-panel";
 import { useSummaryInfo } from "@/stores/text-sources";
 import { useToasts } from "@/stores/toasts";
@@ -102,6 +103,7 @@ const stores: Resettable[] = [
   useQuickNotes,
   useRecording,
   useSettings,
+  useSetup,
   useSidePanel,
   useSummaryInfo,
   useToasts,
