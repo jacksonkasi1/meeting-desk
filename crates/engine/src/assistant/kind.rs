@@ -39,6 +39,7 @@ pub fn of(mind: &mut Mind, q: &Question) -> Result<Kind> {
     }
     let kind = by_model(mind, q)?;
     Ok(match kind {
+        Kind::Meeting if speaks_of_removing(&q.request) => Kind::Answer,
         // The smallest model finds a task in anything.
         Kind::Answer | Kind::Rework | Kind::Open => kind,
         _ if !may_change(&q.request) => Kind::Answer,
@@ -189,7 +190,8 @@ fn by_words(q: &Question) -> Option<Kind> {
         return Some(Kind::Library);
     }
     if r.has(REMOVE) && r.has(MEETING) {
-        return Some(Kind::Meeting);
+        let asks = speaks_of_removing(r);
+        return Some(if asks { Kind::Answer } else { Kind::Meeting });
     }
     if r.starts_with(REWORD) && r.has(&["this", "it", "here", "இதை", "இது", "इसे", "इसको"])
     {
@@ -203,23 +205,37 @@ fn by_words(q: &Question) -> Option<Kind> {
         return Some(Kind::Answer);
     }
     // "Last 3 days, what did we say about the rent": the question comes late.
-    let asks_later = r.has(&[
-        "what",
-        "who",
-        "when",
-        "why",
-        "how",
-        "which",
-        "mention*",
-        "என்ன",
-        "யார்",
-        "क्या",
-        "कौन",
-    ]);
-    if asks_later && !may_change(r) {
+    if r.has(LATER) && !may_change(r) {
         return Some(Kind::Answer);
     }
     None
+}
+
+/// A question word that does not come first.
+const LATER: &[&str] = &[
+    "what",
+    "who",
+    "when",
+    "why",
+    "how",
+    "which",
+    "mention*",
+    "என்ன",
+    "யார்",
+    "क्या",
+    "कौन",
+];
+
+/// "Somebody said to drop the Salem meeting, who?" asks about what was said
+/// and deletes nothing. A wish begins with the word or asks the Assistant
+/// for it: "Can you delete it?". Only in English, where the verb of a wish
+/// comes first.
+pub fn speaks_of_removing(r: &Request) -> bool {
+    let wish = r.starts_with(REMOVE)
+        || r.first() == "get"
+        || r.has(&["please", "can you", "could you", "would you", "will you"]);
+    let asks = r.is_question() || r.has(LATER);
+    r.has(REMOVE) && asks && !wish && r.language() == "English"
 }
 
 /// Whether a short request only makes sense after the one before.
