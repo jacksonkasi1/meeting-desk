@@ -8,7 +8,9 @@ mod copied;
 use super::chat::{cut, lines, target};
 use super::kind::{ADD, REMOVE, REWORD};
 use super::material::{gather, Known};
+use super::request::{words, Request};
 use super::rewrite::{self, Wish};
+use super::scope::COMMON;
 use super::sources::without_numbers;
 use super::tidy::without_repeats;
 use super::{chat, say, Mind, Question, Reply};
@@ -22,7 +24,7 @@ const MOST_CHANGES: usize = 100;
 
 pub fn write(mind: &mut Mind, q: &Question) -> Result<Reply> {
     let r = &q.request;
-    let Some(entry) = q.reach.target(r) else {
+    let Some(entry) = own(q).or_else(|| q.reach.target(r)) else {
         return Ok(Reply::text(say::which_meeting(q.language)));
     };
     let make = |spot, before: &str, markdown: String| ProposedChange::Notes {
@@ -86,6 +88,21 @@ pub fn write(mind: &mut Mind, q: &Question) -> Result<Reply> {
         say::note_added(q.language),
         make(spot, "", text),
     ))
+}
+
+/// The open meeting, when the words to write down are given: what they
+/// mention is to be written, and names no other meeting whose notes are meant.
+fn own(q: &Question) -> Option<&LibraryEntry> {
+    let this = q.reach.this.as_ref()?;
+    let (before, _) = q.request.text.split_once(": ")?;
+    dictated(q)?;
+    let before = Request::new(before);
+    let named = |e: &LibraryEntry| {
+        let mut title = words(&e.title);
+        title.retain(|w| w.chars().count() > 2 && !COMMON.contains(&w.as_str()));
+        title.iter().any(|w| before.gives(w))
+    };
+    (!q.reach.named.iter().any(named)).then_some(this)
 }
 
 /// "Shorter" about a text that is not in the notes yet.
