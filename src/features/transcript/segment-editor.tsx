@@ -1,4 +1,5 @@
-import { type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLatest } from "@/hooks/use-latest";
 
 interface SegmentEditorProps {
   text: string;
@@ -33,6 +34,14 @@ export function SegmentEditor({ text, onSave, onCancel }: SegmentEditorProps) {
     if (save && next && next !== text) onSave(next);
     else onCancel();
   };
+
+  // A shortcut can take the page away while the field has the keyboard, and
+  // then it never loses it. What was typed is saved all the same.
+  const leave = useLatest(() => {
+    const next = draft.trim();
+    if (!done.current && next && next !== text) onSave(next);
+  });
+  useEffect(() => leave, [leave]);
 
   const onKeyDown = (event: KeyboardEvent) => {
     // Enter also confirms a Hindi or Tamil input method's suggestion.

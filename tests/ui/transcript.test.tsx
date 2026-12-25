@@ -32,6 +32,17 @@ it("edits a passage with Enter and cancels with Escape", async () => {
   expect(backend.called("edit_segment")).toHaveLength(1);
 });
 
+it("saves a correction when a shortcut leaves the meeting", async () => {
+  const user = await openTranscript();
+  await user.click(within(row(0)).getByRole("button", { name: "Edit text" }));
+  await user.type(await screen.findByRole("textbox", { name: "Edit text" }), " Welcome back.");
+  // The field goes with the page, without losing the keyboard first.
+  await user.keyboard("{Meta>}[[{/Meta}");
+  await waitFor(() => expect(screen.queryByRole("textbox", { name: "Edit text" })).toBeNull());
+  await waitFor(() => expect(backend.called("edit_segment")).toHaveLength(1));
+  expect(String(backend.called("edit_segment")[0]?.text)).toMatch(/^Good morning, everyone\..* Welcome back\.$/);
+});
+
 it("keeps the text when an edit cannot be saved", async () => {
   const user = await openTranscript();
   backend.failNext("edit_segment", { code: "storage_unavailable", message: "The change was not saved.", action: "Reconnect the disk." });
