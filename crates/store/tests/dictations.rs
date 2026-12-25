@@ -77,3 +77,63 @@ fn nothing_of_them_is_readable_in_the_files() {
     let shown = format!("{:?}", f.store.dictations(None).unwrap());
     assert!(!shown.contains("zebrafinch"));
 }
+
+#[test]
+fn the_newest_one_is_there_after_the_app_was_opened_again() {
+    let f = Fixture::new();
+    assert!(f.store.last_dictation().unwrap().is_none());
+    f.store.add_dictation("First.", "First.", None, 5).unwrap();
+    let improved = "Second, as it was typed.";
+    let add = f
+        .store
+        .add_dictation(improved, "uh second", Some("Mail"), 6);
+    add.unwrap();
+    let f = f.reopen();
+    let last = f.store.last_dictation().unwrap().unwrap();
+    assert_eq!(last.text, improved);
+    f.store.delete_dictation(last.id).unwrap();
+    assert_eq!(f.store.last_dictation().unwrap().unwrap().text, "First.");
+    f.store.clear_dictations().unwrap();
+    assert!(f.store.last_dictation().unwrap().is_none());
+}
+
+/// What an earlier version left in the database.
+fn saved_before(f: &Fixture, settings: &str) {
+    let sql = "INSERT INTO application_settings (key, value) VALUES ('settings', ?1)
+         ON CONFLICT (key) DO UPDATE SET value = excluded.value";
+    f.sql().execute(sql, [settings]).unwrap();
+}
+
+#[test]
+fn a_new_person_keeps_a_history_and_one_from_before_is_asked() {
+    let f = Fixture::new();
+    assert!(f.store.settings().unwrap().dictation_history);
+
+    saved_before(&f, r#"{"autoTitle":false,"dictationHistory":false}"#);
+    let old = f.store.settings().unwrap();
+    assert!(!old.dictation_history && !old.auto_title);
+    // Any other change leaves it off.
+    let changed = f.store.change_settings(|s| s.auto_title = true).unwrap();
+    assert!(!changed.dictation_history);
+    assert!(!f.reopen().store.settings().unwrap().dictation_history);
+}
+
+#[test]
+fn the_key_for_pasting_is_given_once_and_stays_away_when_removed() {
+    let f = Fixture::new();
+    let key = FloatingSettings::default().paste_last;
+    assert!(key.is_some());
+    saved_before(&f, r#"{"floating":{"show":true,"pasteLast":null}}"#);
+    assert_eq!(f.store.settings().unwrap().floating.paste_last, key);
+
+    let removed = f.store.change_settings(|s| s.floating.paste_last = None);
+    assert_eq!(removed.unwrap().floating.paste_last, None);
+    let f = f.reopen();
+    assert_eq!(f.store.settings().unwrap().floating.paste_last, None);
+
+    let taken = r#"{"floating":{"pasteLast":null,
+        "quickNotes":{"kind":"keys","modifiers":["option"],"code":9}}}"#;
+    saved_before(&f, taken);
+    let floating = f.store.settings().unwrap().floating;
+    assert_eq!((floating.paste_last, floating.quick_notes), (None, key));
+}

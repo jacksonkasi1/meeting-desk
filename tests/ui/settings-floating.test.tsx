@@ -115,15 +115,21 @@ it("takes a side button of the mouse", async () => {
   await waitFor(() => expect(floating().hush).toBe(false));
 });
 
-it("pastes the last dictation and changes selected text only with a shortcut of one's own", async () => {
+it("pastes the last dictation with ⌥V, and changes selected text only with a shortcut of one's own", async () => {
   const user = await open();
-  expect(field("Paste Last Dictation")).toHaveTextContent("None");
+  expect(field("Paste Last Dictation")).toHaveTextContent("⌥V");
+  expect(field("Change Selected Text")).toHaveTextContent("None");
   await user.click(field("Change Selected Text"));
+  press("keyDown", { code: "KeyV", altKey: true });
+  expect(screen.getByText("You use this for Paste Last Dictation.")).toBeVisible();
   press("keyDown", { code: "KeyM", altKey: true });
   expect(screen.getByText("You use this for Notetaker.")).toBeVisible();
   press("keyDown", { code: "KeyR", altKey: true });
   await waitFor(() => expect(floating().rewrite).toEqual({ kind: "keys", modifiers: ["option"], code: 15 }));
+  await user.click(button("Remove the shortcut for Paste Last Dictation"));
+  await waitFor(() => expect(floating().pasteLast).toBeNull());
+  expect(floating().pasteLastGiven).toBe(true);
   await user.click(field("Paste Last Dictation"));
-  press("keyDown", { code: "KeyV", altKey: true });
-  await waitFor(() => expect(floating().pasteLast).toEqual({ kind: "keys", modifiers: ["option"], code: 9 }));
+  press("keyDown", { code: "KeyV", altKey: true, ctrlKey: true });
+  await waitFor(() => expect(floating().pasteLast).toEqual({ kind: "keys", modifiers: ["control", "option"], code: 9 }));
 });

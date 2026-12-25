@@ -413,7 +413,9 @@ impl Control {
         self.id += 1;
         let Some(text) = text else {
             let error = AppError::new(ErrorCode::NotFound, "There is no dictation to paste.")
-                .with_action("The last one is kept for 10 minutes.");
+                .with_action(
+                "Dictate something first. Without a history, the last one is kept for 10 minutes.",
+            );
             return self.fail(error, None);
         };
         self.own = own;

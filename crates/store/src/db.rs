@@ -85,7 +85,7 @@ pub(crate) fn json<T: DeserializeOwned>(row: &Row, column: usize) -> rusqlite::R
     serde_json::from_str(&text).map_err(|_| unreadable(column))
 }
 
-fn unreadable(column: usize) -> rusqlite::Error {
+pub(crate) fn unreadable(column: usize) -> rusqlite::Error {
     rusqlite::Error::FromSqlConversionFailure(column, Type::Text, "unreadable value".into())
 }
 

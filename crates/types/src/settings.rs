@@ -1,6 +1,6 @@
 use crate::{
-    AiAppsAccess, CallReminders, DictionaryWord, FloatingSettings, OnlineSettings, TrackSource,
-    VoiceShortcut, WritingSettings,
+    AiAppsAccess, CallReminders, DictionaryWord, FloatingSettings, OnlineSettings, Shortcut,
+    TrackSource, VoiceShortcut, WritingSettings,
 };
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -93,7 +93,8 @@ pub struct Settings {
     /// Also correct dictated words that are only similar to a word of the
     /// dictionary or to one of its examples.
     pub match_similar_words: bool,
-    /// Keep what was dictated, encrypted, for a limited time.
+    /// Keep what was dictated, encrypted, for a limited time. On for a new
+    /// person; see [`Settings::from_saved`] for everybody else.
     pub dictation_history: bool,
     pub call_reminders: CallReminders,
     pub ai_apps: AiAppsAccess,
@@ -133,11 +134,39 @@ impl Default for Settings {
             voice_shortcuts: vec![],
             learn_words: true,
             match_similar_words: false,
-            dictation_history: false,
+            dictation_history: true,
             call_reminders: CallReminders::default(),
             ai_apps: AiAppsAccess::default(),
             online: OnlineSettings::default(),
         }
+    }
+}
+
+impl Settings {
+    /// Reads settings as they were saved, by this version or an earlier one.
+    /// Every version saves all it knows, so what is missing was never asked.
+    ///
+    /// - The history of dictations used to be off, and a saved "off" does not
+    ///   say whether a person chose it. It is on only where it was saved as
+    ///   on; the page of the dictations offers it to the others.
+    /// - Pasting the last dictation used to have no key. It gets one once,
+    ///   see [`FloatingSettings::give_paste_last`].
+    pub fn from_saved(text: &str) -> serde_json::Result<Self> {
+        let saved: serde_json::Value = serde_json::from_str(text)?;
+        let knows_history = saved.get("dictationHistory").is_some();
+        let gave_key = saved.pointer("/floating/pasteLastGiven").is_some();
+        // Without any of them, those of a new person are right.
+        let has_floating = saved.get("floating").is_some();
+        let own_key = saved.pointer("/floating/pasteLast").cloned();
+        let mut settings: Settings = serde_json::from_value(saved)?;
+        if !knows_history {
+            settings.dictation_history = false;
+        }
+        if has_floating && !gave_key {
+            let own = own_key.and_then(|key| serde_json::from_value::<Shortcut>(key).ok());
+            settings.floating.give_paste_last(own);
+        }
+        Ok(settings)
     }
 }
 
@@ -168,16 +197,89 @@ pub struct SystemInfo {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ModifierKey;
+
+    fn option(code: u16) -> Option<Shortcut> {
+        Some(Shortcut::Keys {
+            modifiers: vec![ModifierKey::Option],
+            code,
+        })
+    }
 
     #[test]
     fn settings_of_an_older_version_load_with_the_defaults() {
         let old = r#"{"autoTitle":false,"floating":{"show":false},"writing":{"format":false}}"#;
-        let old: Settings = serde_json::from_str(old).unwrap();
+        let old = Settings::from_saved(old).unwrap();
         assert!(old.learn_words && !old.dictation_history && old.voice_shortcuts.is_empty());
-        assert!(old.floating.paste_last.is_none() && old.floating.rewrite.is_none());
+        assert!(old.floating.rewrite.is_none());
         assert!(!old.floating.show && old.floating.dictate.is_some());
         let writing = old.writing;
         assert!(!writing.format && writing.symbols && !writing.send_by_voice);
         assert!(writing.app_styles.is_empty());
+    }
+
+    #[test]
+    fn a_new_person_keeps_their_dictations_and_can_paste_the_last() {
+        let new = Settings::default();
+        assert!(new.dictation_history);
+        assert_eq!(new.floating.paste_last, option(9));
+        assert!(new.floating.paste_last_given);
+        // Saved before the floating button existed: nothing of theirs to keep.
+        assert_eq!(Settings::from_saved("{}").unwrap().floating, new.floating);
+    }
+
+    #[test]
+    fn the_history_is_never_turned_on_for_somebody_who_was_here_before() {
+        let history = |saved| Settings::from_saved(saved).unwrap().dictation_history;
+        // Saved before there was a history, with the old default, or by choice.
+        assert!(!history(r#"{"autoTitle":true}"#));
+        assert!(!history(r#"{"dictationHistory":false}"#));
+        assert!(history(r#"{"dictationHistory":true}"#));
+        let now = serde_json::to_string(&Settings::default()).unwrap();
+        assert!(history(&now));
+    }
+
+    #[test]
+    fn pasting_the_last_dictation_gets_its_key_once() {
+        let paste = |saved| Settings::from_saved(saved).unwrap().floating;
+        let old = paste(r#"{"floating":{"show":true,"pasteLast":null}}"#);
+        assert_eq!(old.paste_last, option(9));
+        assert!(old.paste_last_given);
+
+        // Saved again, the key can be taken away for good.
+        let floating = FloatingSettings {
+            paste_last: None,
+            ..old
+        };
+        let removed = Settings {
+            floating,
+            ..Settings::default()
+        };
+        let removed = serde_json::to_string(&removed).unwrap();
+        assert_eq!(paste(&removed).paste_last, None);
+
+        let own = r#"{"floating":{"pasteLast":{"kind":"keys","modifiers":["control"],"code":9}}}"#;
+        let own = paste(own).paste_last;
+        assert!(
+            matches!(own, Some(Shortcut::Keys { ref modifiers, .. }) if modifiers == &[ModifierKey::Control])
+        );
+    }
+
+    #[test]
+    fn a_key_somebody_uses_already_is_not_taken_from_them() {
+        let taken = r#"{"floating":{"pasteLast":null,
+            "notetaker":{"kind":"keys","modifiers":["option"],"code":9}}}"#;
+        let floating = Settings::from_saved(taken).unwrap().floating;
+        assert_eq!(floating.paste_last, None);
+        assert_eq!(floating.notetaker, option(9));
+        assert!(floating.paste_last_given, "it is not tried again");
+
+        // Also from before pasting could have a key at all.
+        let right =
+            r#"{"floating":{"rewrite":{"kind":"keys","modifiers":["right_option"],"code":9}}}"#;
+        assert_eq!(
+            Settings::from_saved(right).unwrap().floating.paste_last,
+            None
+        );
     }
 }

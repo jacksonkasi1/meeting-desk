@@ -88,6 +88,7 @@ learnWords: boolean,
  */
 matchSimilarWords: boolean, 
 /**
- * Keep what was dictated, encrypted, for a limited time.
+ * Keep what was dictated, encrypted, for a limited time. On for a new
+ * person; see [`Settings::from_saved`] for everybody else.
  */
 dictationHistory: boolean, callReminders: CallReminders, aiApps: AiAppsAccess, online: OnlineSettings, };

@@ -81,9 +81,9 @@ const info = (action: ShortcutInfo["action"], shortcut: Shortcut | null, allowed
   if (shortcut?.kind === "modifier") {
     return allowed ? { action, label: "⌥", problem: null } : { action, label: "⌥D", problem: "needs_accessibility" };
   }
-  const label = { dictate: "⌥D", notetaker: "⌥M", quick_notes: "⌥Q", paste_last: null, rewrite: null }[action];
+  const label = { dictate: "⌥D", notetaker: "⌥M", quick_notes: "⌥Q", paste_last: "⌥V", rewrite: null }[action];
   // Only the ones that come with the app; the page names the others itself.
-  const known = shortcut?.kind === "keys" && shortcut.code === { dictate: 2, notetaker: 46, quick_notes: 12, paste_last: -1, rewrite: -1 }[action];
+  const known = shortcut?.kind === "keys" && shortcut.code === { dictate: 2, notetaker: 46, quick_notes: 12, paste_last: 9, rewrite: -1 }[action];
   return { action, label: known ? label : null, problem: null };
 };
 

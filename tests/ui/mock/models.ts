@@ -144,7 +144,8 @@ export const makeSettings = (): Settings => ({
     dictate: { kind: "modifier", key: "option" },
     notetaker: { kind: "keys", modifiers: ["option"], code: 46 },
     quickNotes: { kind: "keys", modifiers: ["option"], code: 12 },
-    pasteLast: null,
+    pasteLast: { kind: "keys", modifiers: ["option"], code: 9 },
+    pasteLastGiven: true,
     rewrite: null,
     accessibilityWasAllowed: false,
     sounds: true,
@@ -155,7 +156,7 @@ export const makeSettings = (): Settings => ({
   voiceShortcuts: [],
   learnWords: true,
   matchSimilarWords: false,
-  dictationHistory: false,
+  dictationHistory: true,
   callReminders: { offer: true, askToStop: true, stopUnasked: false },
   aiApps: { read: false, change: false },
 });

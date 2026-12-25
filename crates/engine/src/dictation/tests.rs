@@ -1148,6 +1148,7 @@ fn the_history_is_kept_only_when_it_is_wanted() {
     let desk = Desk::new();
     let done = || prepared("See you", &Settings::default()).finished(None);
     let kept = || desk.engine.store.dictations(None).unwrap().len();
+    desk.settings(|s| s.dictation_history = false);
     desk.engine.keep_dictation(&done(), Some("Mail"));
     assert_eq!(kept(), 0);
     desk.settings(|s| s.dictation_history = true);
@@ -1155,4 +1156,22 @@ fn the_history_is_kept_only_when_it_is_wanted() {
     let nothing = prepared(" ", &Settings::default()).finished(None);
     desk.engine.keep_dictation(&nothing, None);
     assert_eq!(kept(), 1);
+}
+
+#[test]
+fn the_last_dictation_comes_from_the_history_of_a_person_who_keeps_one() {
+    let desk = Desk::new();
+    let last = || desk.engine.last_dictation().map(|text| text.to_string());
+    assert_eq!(last(), None, "nothing was dictated yet");
+    for heard in ["See you", "Until Friday"] {
+        let done = prepared(heard, &Settings::default()).finished(None);
+        desk.engine.keep_dictation(&done, Some("Mail"));
+    }
+    let typed = desk.engine.store.dictations(None).unwrap()[0].text.clone();
+    assert_eq!(last(), Some(typed), "as it was typed, and the newest");
+    // Pasting it reads it only: there is no entry more.
+    assert_eq!(desk.engine.store.dictations(None).unwrap().len(), 2);
+    // One left from before is not what was said last.
+    desk.settings(|s| s.dictation_history = false);
+    assert_eq!(last(), None);
 }

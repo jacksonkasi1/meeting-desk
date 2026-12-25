@@ -2,7 +2,7 @@
 //! are worth keeping.
 
 use super::blocking;
-use crate::float::apps;
+use crate::float::{self, apps};
 use crate::state::App;
 use md_types::*;
 use tauri::{AppHandle, Manager};
@@ -14,12 +14,30 @@ pub async fn list_dictations(app: AppHandle, query: Option<String>) -> Result<Ve
 
 #[tauri::command]
 pub async fn delete_dictation(app: AppHandle, id: i64) -> Result<()> {
-    blocking(move || app.state::<App>().engine.store.delete_dictation(id)).await
+    blocking(move || {
+        let state = app.state::<App>();
+        let store = &state.engine.store;
+        let newest = store.last_dictation()?.is_some_and(|last| last.id == id);
+        store.delete_dictation(id)?;
+        if newest {
+            state.float.forget_last();
+        }
+        float::dictations_changed(&app);
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn clear_dictations(app: AppHandle) -> Result<()> {
-    blocking(move || app.state::<App>().engine.store.clear_dictations()).await
+    blocking(move || {
+        let state = app.state::<App>();
+        state.engine.store.clear_dictations()?;
+        state.float.forget_last();
+        float::dictations_changed(&app);
+        Ok(())
+    })
+    .await
 }
 
 /// How long the steps of the last dictations took, the newest first.
