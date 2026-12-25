@@ -1,6 +1,7 @@
 //! One live recording: capture into encrypted blocks, watched by a monitor
 //! that reports status and ends the recording if it can't continue safely.
 
+use crate::later::later;
 use crate::live::Track;
 use crate::speakers::Side;
 use crate::{Event, Events};
@@ -22,11 +23,22 @@ const STATUS_EVERY: Duration = Duration::from_millis(100);
 pub struct Session {
     shared: Arc<Shared>,
     monitor: Option<JoinHandle<()>>,
+    further: bool,
 }
 
 pub struct Stopped {
     pub has_audio: bool,
     pub fault: Option<AppError>,
+}
+
+/// What a recording is of.
+pub enum Subject<'a> {
+    New {
+        title: &'a str,
+        language: Option<String>,
+    },
+    /// A further part of this finished meeting.
+    Further(&'a str),
 }
 
 struct Shared {
@@ -35,6 +47,9 @@ struct Shared {
     language: Mutex<Option<String>>,
     sources: Mutex<Vec<TrackSource>>,
     capture: Capture,
+    /// Where this recording begins in its meeting. Not zero for a further
+    /// part, whose time goes on where the part before ended.
+    starts_at_ms: i64,
     phase: Mutex<RecordingPhase>,
     free_bytes: std::sync::atomic::AtomicU64,
     done: AtomicBool,
@@ -43,9 +58,8 @@ struct Shared {
 impl Session {
     pub fn start(
         store: &Store,
-        title: &str,
+        subject: Subject,
         sources: &[TrackSource],
-        language: Option<String>,
         events: Events,
         ended: Arc<dyn Fn(AppError) + Send + Sync>,
         listen: impl FnOnce(&str, Vec<Track>) -> Vec<Box<dyn BlockWriter>>,
@@ -67,40 +81,61 @@ impl Session {
         }
         let (capture, sources) = open(sources)?;
         let tracks = new_tracks(&capture.tracks());
-        let title = Some(title.trim())
-            .filter(|t| !t.is_empty())
-            .unwrap_or("Untitled meeting")
-            .to_owned();
-        let (meeting, tracks) = store.create_meeting(
-            NewMeeting {
-                title: title.clone(),
-                origin: MeetingOrigin::Recorded,
-                source_name: None,
-                language: language.clone(),
-                expected_speakers: None,
-            },
-            store.settings()?.recovery,
-            &tracks,
-        )?;
-        let started = store.check_encryption(&meeting.id).and_then(|()| {
+        let recovery = store.settings()?.recovery;
+        let further = matches!(subject, Subject::Further(_));
+        let (id, title, language, tracks, starts_at_ms) = match subject {
+            Subject::New { title, language } => {
+                let title = Some(title.trim())
+                    .filter(|t| !t.is_empty())
+                    .unwrap_or("Untitled meeting")
+                    .to_owned();
+                let new = NewMeeting {
+                    title: title.clone(),
+                    origin: MeetingOrigin::Recorded,
+                    source_name: None,
+                    language: language.clone(),
+                    expected_speakers: None,
+                };
+                let (meeting, tracks) = store.create_meeting(new, recovery, &tracks)?;
+                (meeting.id, title, language, tracks, 0)
+            }
+            Subject::Further(id) => {
+                let part = store.begin_part(id, recovery, &tracks)?;
+                let meeting = store.meeting(id)?;
+                let starts_at_ms = part.starts_at_ms;
+                (
+                    meeting.id,
+                    meeting.title,
+                    meeting.language,
+                    part.tracks,
+                    starts_at_ms,
+                )
+            }
+        };
+        let started = store.check_encryption(&id).and_then(|()| {
             let writers = tracks
                 .iter()
-                .map(|t| Ok((Side::of(t), store.block_writer(&meeting.id, &t.id)?)))
+                .map(|t| Ok((Side::of(t), store.block_writer(&id, &t.id)?)))
                 .collect::<Result<Vec<_>>>()?;
-            store.set_meeting_status(&meeting.id, MeetingStatus::Recording)?;
-            capture.start(listen(&meeting.id, writers))
+            store.set_meeting_status(&id, MeetingStatus::Recording)?;
+            capture.start(later(listen(&id, writers), starts_at_ms))
         });
         if let Err(e) = started {
-            // Nothing was recorded, so leave no empty meeting behind.
-            let _ = store.delete_meeting(&meeting.id);
+            // Nothing was recorded, so leave no empty meeting behind, and a
+            // meeting that was to go on as it was.
+            let _ = match further {
+                true => store.drop_part(&id).map(|_| ()),
+                false => store.delete_meeting(&id),
+            };
             return Err(e);
         }
         let shared = Arc::new(Shared {
-            meeting_id: meeting.id,
+            meeting_id: id,
             title: Mutex::new(title),
             language: Mutex::new(language),
             sources: Mutex::new(sources),
             capture,
+            starts_at_ms,
             phase: Mutex::new(RecordingPhase::Recording),
             free_bytes: free.into(),
             done: AtomicBool::new(false),
@@ -115,7 +150,13 @@ impl Session {
         Ok(Self {
             shared,
             monitor: Some(monitor),
+            further,
         })
+    }
+
+    /// Whether this records a further part of a meeting that was finished.
+    pub fn is_further(&self) -> bool {
+        self.further
     }
 
     pub fn meeting_id(&self) -> &str {
@@ -167,10 +208,11 @@ impl Session {
         let id = &self.shared.meeting_id;
         let report = self.shared.capture.stop();
         // Blocks already written stay valid even if the last one failed.
-        let duration = match &report {
-            Ok(r) => r.duration_ms,
-            Err(_) => self.shared.capture.elapsed_ms(),
-        };
+        let duration = self.shared.starts_at_ms
+            + match &report {
+                Ok(r) => r.duration_ms,
+                Err(_) => self.shared.capture.elapsed_ms(),
+            };
         let detail = report.as_ref().ok().map(|r| {
             format!(
                 "duration_ms={} dropped_frames={} gaps={} drift_ppm={:?}",
@@ -218,6 +260,7 @@ impl Microphones {
             meeting_id,
             capture,
             sources: current,
+            starts_at_ms,
             ..
         } = &*self.0;
         if *lock(current) == sources {
@@ -229,7 +272,7 @@ impl Microphones {
                 .iter()
                 .map(|t| Ok((Side::of(t), store.block_writer(meeting_id, &t.id)?)))
                 .collect::<Result<Vec<_>>>()?;
-            Ok(listen(writers))
+            Ok(later(listen(writers), *starts_at_ms))
         })?;
         *lock(current) = sources.to_vec();
         Ok(())
@@ -275,7 +318,7 @@ impl Shared {
             language: lock(&self.language).clone(),
             sources: lock(&self.sources).clone(),
             phase: *lock(&self.phase),
-            elapsed_ms: self.capture.elapsed_ms(),
+            elapsed_ms: self.starts_at_ms + self.capture.elapsed_ms(),
             warnings: self.warnings(free),
             levels,
             blocks_written: self.capture.blocks_written(),

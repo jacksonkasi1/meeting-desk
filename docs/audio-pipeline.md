@@ -67,6 +67,17 @@ A pause takes no meeting time and is not marked as a gap.
 
 Speakers are compared more strictly between tracks, so one person can appear as two speakers after a change.
 
+## Recording a finished meeting further
+
+`Engine::record_more` records more of a meeting that was recorded here and has its transcript (ready, to review, or completed). It is refused while anything is being recorded, while the meeting waits for or is in transcription, for a meeting in the Trash, and for one that came from a file: a file stays what the file holds.
+
+- **Tracks.** The part gets new tracks after those the meeting has, each marked with the number of its part. Changing microphones works as in a first recording and adds tracks to the same part.
+- **Timeline.** The part starts where the meeting ended: at its length or the end of its last passage, whichever is later. The times of its blocks and of its live words are shifted by that much. The time between the parts is not recorded and is not marked as a gap.
+- **Stopping.** With audio captured, the part is queued for transcription. With none, its tracks are removed and the meeting is as it was.
+- **Transcription.** Only the new tracks go through the speech model, and their passages are added behind the transcript. The earlier passages are not written again, because that would discard corrections and would be impossible once the earlier audio is erased. A job that is cut off after saving finds its part written and adds nothing.
+- **Speakers.** If the earlier audio is there and a model for voices is installed, the earlier tracks are heard by that model again, together with the new ones, and the existing comparison of voices within a meeting decides who is the same. A voice of the new part becomes an existing speaker only if at least two thirds of what that voice said in the earlier part, and two seconds of it, belong to that one speaker in the transcript. A voice that was heard before but cannot be given to one speaker becomes a new speaker and its passages are marked for review. A voice not heard before becomes a new speaker. Without the earlier audio every voice of the part is a new speaker; a person can merge them, and undo that. Without a model for voices the two sides of a call stay the two speakers they were, as when microphones change, and a single microphone names nobody.
+- **Afterwards.** The summary is marked as out of date by the new passages and written again as after any change. Retention, storage figures and deletion count every part. "Transcribe again" covers the whole meeting and needs the audio of every part.
+
 ## Failures
 
 | Event | Result |

@@ -2,11 +2,14 @@
 
 mod dispose;
 mod location;
+mod part;
 mod read;
 mod recover;
 mod write;
 
 pub(crate) use location::default_root;
+pub(crate) use part::{first_unwritten, written_parts};
+pub use part::{Addition, NewPart};
 pub use read::BlockInfo;
 pub use recover::RecoveredAudio;
 pub(crate) use write::Writers;
@@ -234,11 +237,21 @@ impl Store {
         })
     }
 
-    fn require_track(db: &Connection, meeting_id: &str, track_index: u32) -> R<Option<u64>> {
+    /// How many blocks a finished track has, if it is finished. None for a
+    /// track whose audio went with an earlier key.
+    fn require_track(
+        db: &Connection,
+        meeting_id: &str,
+        track_index: u32,
+    ) -> R<Option<Option<u64>>> {
         db.prepare_cached(
-            "SELECT expected_blocks FROM meeting_tracks WHERE meeting_id = ?1 AND track_index = ?2",
+            "SELECT expected_blocks, erased FROM meeting_tracks
+             WHERE meeting_id = ?1 AND track_index = ?2",
         )?
-        .query_row((meeting_id, track_index), |r| r.get(0))
+        .query_row((meeting_id, track_index), |r| {
+            let erased: bool = r.get(1)?;
+            Ok(if erased { None } else { Some(r.get(0)?) })
+        })
         .optional()?
         .ok_or_else(|| invalid("That track does not exist.").into())
     }

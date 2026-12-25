@@ -5,6 +5,7 @@ import { ErrorNote } from "@/components/ui/note";
 import { TabPanel, TabsRoot } from "@/components/ui/tabs";
 import { AskBar } from "@/features/assistant/ask-bar";
 import { NotesPage } from "@/features/notes/notes-page";
+import { useResumeOffer } from "@/features/recording/resume-offer";
 import { useSummary } from "@/features/summary/use-summary";
 import { useResource } from "@/hooks/use-resource";
 import { meetingFacts } from "@/lib/format";
@@ -42,6 +43,7 @@ export function TranscriptScreen({ meetingId, find }: TranscriptScreenProps) {
     place.current = peekWorkspaceHandoff(meetingId)?.place ?? null;
   }, [meetingId]);
   useReportView(meetingId, data?.meeting.title, view);
+  useResumeOffer(data?.meeting);
 
   const chosen = view !== null;
   useEffect(() => {

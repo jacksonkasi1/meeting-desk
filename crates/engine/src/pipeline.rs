@@ -3,13 +3,14 @@
 
 use crate::align::{align, flag, Heard, Passage, Turn};
 use crate::dictionary::Dictionary;
+use crate::earlier::{known_voices, next_name, Voice};
 use crate::echo::Playback;
 use crate::live::kept::{self, Kept};
 use crate::reader::{ms_to_samples, samples_to_ms, Block, TrackReader};
 use crate::speakers::{centroids, clean_excerpts, reconcile, LocalSpeaker, Side};
 use crate::voices::{self, Verdict};
 use crate::{duplicates, languages, legible, pauses, voice, windows, Providers};
-use md_store::{NewSegment, NewSpeaker, NewTrack, Store};
+use md_store::{NewSegment, NewSpeaker, NewTrack, PartSpeaker, Store};
 use md_types::*;
 use std::path::Path;
 
@@ -49,18 +50,25 @@ impl Pipeline<'_> {
         progress: &mut dyn Progress,
     ) -> Result<Outcome> {
         progress.stage(JobState::Preparing)?;
+        if self.store.part_is_written(&self.job.id)? {
+            // Cut off after its words were added. Nothing is written twice.
+            return self.as_saved();
+        }
         // Only a recording that a service heard live has any.
         let lines = kept::load(self.store, &self.job.id)?;
         if lines.is_empty() {
             languages::check(speech.descriptor(), self.meeting.language.as_deref())?;
         }
         self.import_if_needed(progress)?;
-        let tracks = self.store.tracks(&self.meeting.id)?;
+        let plan = self.plan()?;
+        let tracks = &plan.tracks;
         let mut readers = Vec::new();
-        for t in &tracks {
+        for t in tracks {
             readers.push(self.reader(t.index)?);
         }
-        if readers.iter().all(|r| r.total_samples() == 0) {
+        let silent = |(r, new): (&TrackReader, &bool)| !new || r.total_samples() == 0;
+        // A further part without sound adds nothing, and is then done with.
+        if !plan.adding && readers.iter().zip(&plan.new).all(silent) {
             return Err(AppError::new(
                 ErrorCode::InvalidInput,
                 "This recording contains no audio.",
@@ -77,12 +85,18 @@ impl Pipeline<'_> {
         );
 
         progress.stage(JobState::Transcribing)?;
-        let kept = self.on_tracks(&tracks, &mut readers, &lines)?;
+        let kept = self.on_tracks(&plan, &mut readers, &lines)?;
         let mut heard = Vec::new();
-        let mut meter = Meter::new(&readers, progress);
+        let lengths = readers.iter().zip(&plan.new);
+        let lengths = lengths.map(|(r, new)| if *new { r.total_samples() } else { 0 });
+        let mut meter = Meter::new(tracks, lengths.collect(), progress);
         let mut filled = false;
-        for ((t, r), kept) in tracks.iter().zip(&mut readers).zip(kept) {
-            let mut own = self.transcribe(t, r, &mut played, speech, &lines, &mut meter)?;
+        for (((t, r), kept), new) in tracks.iter().zip(&mut readers).zip(kept).zip(&plan.new) {
+            let mut own = match new {
+                true => self.transcribe(t, r, &mut played, speech, &lines, &mut meter)?,
+                // Its words are in the transcript.
+                false => vec![],
+            };
             filled |= !own.is_empty();
             own.extend(kept);
             own.sort_by_key(|h| h.segment.start_ms);
@@ -116,15 +130,17 @@ impl Pipeline<'_> {
         };
         let diarized = if tells_speakers {
             progress.stage(JobState::IdentifyingSpeakers)?;
-            let mut meter = Meter::new(&readers, progress);
-            self.identify(&tracks, &mut readers, &mut played, &heard, &mut meter)?
+            let lengths = readers.iter().map(TrackReader::total_samples);
+            let mut meter = Meter::new(tracks, lengths.collect(), progress);
+            self.identify(&plan, &mut readers, &mut played, &heard, &mut meter)?
         } else {
-            Diarized::by_track(&tracks, &heard)
+            self.by_track(&plan, &heard)?
         };
 
         progress.stage(JobState::Aligning)?;
         let mut passages: Vec<Passage> = Vec::new();
-        for ((t, r), h) in tracks.iter().zip(&readers).zip(&heard) {
+        let written = tracks.iter().zip(&readers).zip(&heard).zip(&plan.new);
+        for ((t, r), h) in written.filter_map(|(track, new)| new.then_some(track)) {
             passages.extend(align(
                 t.index,
                 h,
@@ -148,10 +164,91 @@ impl Pipeline<'_> {
             }
         }
         passages.sort_by_key(|p| (p.start_ms, p.track));
-        let duplicates =
-            duplicates::resolve(&mut passages, |track| tracks[track as usize].is_computer());
+        let duplicates = duplicates::resolve(&mut passages, |track| plan.is_computer(track));
         self.cancel.check()?;
-        self.save(&tracks, &passages, duplicates, &models)
+        if plan.adding {
+            return self.add(&plan, &diarized, passages, duplicates, &models);
+        }
+        self.save(tracks, &passages, duplicates, &models)
+    }
+
+    /// What there is to read, and what of it to write. All of a meeting, or
+    /// what was recorded since its transcript was written: then the earlier
+    /// tracks are only listened to, for the voices that are heard again.
+    fn plan(&self) -> Result<Plan> {
+        let id = &self.meeting.id;
+        let all = self.store.tracks(id)?;
+        let alone = all.len() == 1;
+        let Some(addition) = self.store.unwritten_part(id)? else {
+            if !self.store.audio_is_whole(id)? {
+                return Err(AppError::new(
+                    ErrorCode::AudioDisposed,
+                    "The audio of an earlier part of this meeting is no longer available.",
+                ));
+            }
+            return Ok(Plan {
+                new: vec![true; all.len()],
+                tracks: all,
+                earlier: vec![],
+                adding: false,
+                alone,
+            });
+        };
+        let earlier: Vec<Track> = addition.earlier.iter().map(|t| t.0.clone()).collect();
+        // Without a model for voices nothing of the earlier audio is needed.
+        let listens = self
+            .providers
+            .diarizer(&self.settings.speaker_model)
+            .is_ok();
+        let heard_again = addition.earlier.into_iter();
+        let mut tracks: Vec<Track> = heard_again
+            .filter_map(|(track, has_audio)| (listens && has_audio).then_some(track))
+            .collect();
+        let mut new = vec![false; tracks.len()];
+        new.extend(addition.new.iter().map(|_| true));
+        tracks.extend(addition.new);
+        Ok(Plan {
+            tracks,
+            new,
+            earlier,
+            adding: true,
+            alone,
+        })
+    }
+
+    /// What a job reports that has nothing left to write.
+    fn as_saved(&self) -> Result<Outcome> {
+        let segments = self.store.transcript(&self.meeting.id)?.segments;
+        Ok(Outcome {
+            segments: segments.len(),
+            needs_review: segments.is_empty() || segments.iter().any(|s| !s.review.is_empty()),
+        })
+    }
+
+    /// Without a model for voices. The transcript of a meeting that goes on
+    /// was written the same way if it names no such model, and only then do
+    /// its tracks say who the speakers of the new part are.
+    fn by_track(&self, plan: &Plan, heard: &[Vec<Heard>]) -> Result<Diarized> {
+        let mut tracks = Vec::new();
+        let mut spoke = Vec::new();
+        if plan.adding && self.meeting.speaker_model.is_none() {
+            let before = self.store.transcript(&self.meeting.id)?.segments;
+            for t in &plan.earlier {
+                spoke.push(before.iter().any(|s| s.track_index == t.index));
+                tracks.push(t.clone());
+            }
+        }
+        for ((t, heard), _) in plan
+            .tracks
+            .iter()
+            .zip(heard)
+            .zip(&plan.new)
+            .filter(|x| *x.1)
+        {
+            spoke.push(!heard.is_empty());
+            tracks.push(t.clone());
+        }
+        Ok(Diarized::by_track(&tracks, &spoke))
     }
 
     fn reader(&self, track: u32) -> Result<TrackReader<'_>> {
@@ -225,16 +322,17 @@ impl Pipeline<'_> {
     /// that can hold it.
     fn on_tracks(
         &self,
-        tracks: &[Track],
+        plan: &Plan,
         readers: &mut [TrackReader],
         lines: &[Kept],
     ) -> Result<Vec<Vec<Heard>>> {
+        let tracks = &plan.tracks;
         let mut out: Vec<Vec<Heard>> = tracks.iter().map(|_| vec![]).collect();
         for line in lines {
             self.cancel.check()?;
             let mut best: Option<(usize, f32)> = None;
             for (i, (t, r)) in tracks.iter().zip(readers.iter_mut()).enumerate() {
-                if t.is_computer() != line.computer {
+                if t.is_computer() != line.computer || !plan.new[i] {
                     continue;
                 }
                 let (from, to) = r.samples_for(line.start_ms, line.end_ms);
@@ -471,7 +569,7 @@ impl Pipeline<'_> {
 
     fn identify(
         &self,
-        tracks: &[Track],
+        plan: &Plan,
         readers: &mut [TrackReader],
         played: &mut Playback,
         heard: &[Vec<Heard>],
@@ -487,9 +585,10 @@ impl Pipeline<'_> {
         } else {
             DIARIZE_ALONE_MS
         };
+        let tracks = &plan.tracks;
         let expected = self.meeting.expected_speakers;
         // The number of people on one track is known only when it is the one.
-        let per_stretch = if tracks.len() == 1 { expected } else { None };
+        let per_stretch = if plan.alone { expected } else { None };
         let mut stage = format!("speakers:{model}:{per_stretch:?}:{at_once}");
         if scale != VoiceScale::default() {
             // The voice prints may be borrowed from a model that is another
@@ -611,7 +710,7 @@ impl Pipeline<'_> {
 
         let known = |side| centroids(&locals, &global, side);
         let known = [known(Side::Room), known(Side::Call)];
-        let side = |track: u32| Side::of(&tracks[track as usize]);
+        let side = |track: u32| plan.side(track);
         let mut doubtful = Vec::new();
         for (track, s) in &sentences {
             let turns = &mut turns[*track as usize];
@@ -704,6 +803,78 @@ impl Pipeline<'_> {
         })
     }
 
+    /// Adds the words of what was recorded since the transcript was written.
+    /// A voice heard in the earlier parts is the speaker the transcript names
+    /// there. Any other is someone new, and is never given to one of them.
+    fn add(
+        &self,
+        plan: &Plan,
+        diarized: &Diarized,
+        mut passages: Vec<Passage>,
+        duplicates: usize,
+        models: &UsedModels,
+    ) -> Result<Outcome> {
+        let id = &self.meeting.id;
+        let before = self.store.transcript(id)?;
+        let earlier: Vec<u32> = plan.earlier.iter().map(|t| t.index).collect();
+        let known = known_voices(&earlier, &diarized.turns, &before.segments);
+        let mut order: Vec<usize> = Vec::new();
+        for s in passages.iter().filter_map(|p| p.speaker) {
+            if !order.contains(&s) {
+                order.push(s);
+            }
+        }
+        let new_tracks: Vec<Track> = plan.written().cloned().collect();
+        let names = participant_names(&new_tracks, &passages);
+        let mut taken: Vec<String> = before.speakers.iter().map(|s| s.name.clone()).collect();
+        let mut speakers = Vec::with_capacity(order.len());
+        for voice in &order {
+            speakers.push(match known.get(voice) {
+                Some(Voice::Known(speaker)) => PartSpeaker::Known(speaker.clone()),
+                _ => {
+                    let given = names.iter().find(|n| n.0 == *voice);
+                    let name = given.map_or_else(|| next_name(&taken), |n| n.1.clone());
+                    taken.push(name.clone());
+                    PartSpeaker::New(name)
+                }
+            });
+        }
+        for p in &mut passages {
+            let unclear = |voice| known.get(&voice) == Some(&Voice::Unclear);
+            if p.speaker.is_some_and(unclear) {
+                flag(p, ReviewReason::UncertainSpeaker);
+            }
+        }
+        let dictionary = Dictionary::new(&self.settings.dictionary);
+        let segments: Vec<NewSegment> = passages
+            .iter()
+            .map(|p| NewSegment {
+                track_index: p.track,
+                start_ms: p.start_ms,
+                end_ms: p.end_ms,
+                speaker: p.speaker.and_then(|s| order.iter().position(|o| *o == s)),
+                text: dictionary.apply(&p.text),
+                language: p.language.clone(),
+                review: p.review.clone(),
+            })
+            .collect();
+        self.store
+            .append_transcript(&self.job.id, id, &speakers, &segments, models)?;
+        let all = before.segments.len() + segments.len();
+        self.store.verify_transcript(id, all)?;
+        if duplicates > 0 {
+            self.store
+                .audit("duplicates_removed", Some(id), &duplicates.to_string())?;
+        }
+        let flagged = |review: &Vec<ReviewReason>| !review.is_empty();
+        Ok(Outcome {
+            segments: all,
+            needs_review: all == 0
+                || before.segments.iter().any(|s| flagged(&s.review))
+                || segments.iter().any(|s| flagged(&s.review)),
+        })
+    }
+
     fn load<T: serde::de::DeserializeOwned>(&self, stage: &str, key: &str) -> Result<Option<T>> {
         let raw = self.store.checkpoint(&self.job.id, stage, key)?;
         Ok(raw.and_then(|r| serde_json::from_slice(&r).ok()))
@@ -756,6 +927,40 @@ struct Sentence {
     voice: Vec<f32>,
 }
 
+/// The tracks a job reads, in the order of their numbers.
+struct Plan {
+    tracks: Vec<Track>,
+    /// Of each of them, whether its words are still to be written.
+    new: Vec<bool>,
+    /// The tracks the transcript was written from, with or without audio.
+    /// Empty unless a part is added.
+    earlier: Vec<Track>,
+    /// Whether the words are added to a transcript, not written anew.
+    adding: bool,
+    /// Whether the meeting has one track and no more.
+    alone: bool,
+}
+
+impl Plan {
+    /// A track by its number, which is not its place among those read.
+    fn track(&self, index: u32) -> Option<&Track> {
+        self.tracks.iter().find(|t| t.index == index)
+    }
+
+    fn is_computer(&self, index: u32) -> bool {
+        self.track(index).is_some_and(Track::is_computer)
+    }
+
+    fn side(&self, index: u32) -> Side {
+        self.track(index).map_or(Side::Room, Side::of)
+    }
+
+    fn written(&self) -> impl Iterator<Item = &Track> {
+        let both = self.tracks.iter().zip(&self.new);
+        both.filter_map(|(track, new)| new.then_some(track))
+    }
+}
+
 struct Diarized {
     /// By track index, on the meeting timeline.
     turns: Vec<Vec<Turn>>,
@@ -766,13 +971,14 @@ struct Diarized {
 impl Diarized {
     /// Without a speaker model, a microphone assigned to a person says who is
     /// talking. So does a call: whoever it lets hear is not in the room.
-    fn by_track(tracks: &[Track], heard: &[Vec<Heard>]) -> Self {
+    /// `spoke` says of each track whether anything was said on it.
+    fn by_track(tracks: &[Track], spoke: &[bool]) -> Self {
         let count = tracks.iter().map(|t| t.index as usize + 1).max();
         let mut turns = vec![Vec::new(); count.unwrap_or(0)];
         let call = tracks
             .iter()
-            .zip(heard)
-            .any(|(t, heard)| t.is_computer() && !heard.is_empty());
+            .zip(spoke)
+            .any(|(t, spoke)| t.is_computer() && *spoke);
         for t in tracks {
             let named = t.participant.as_ref().is_some_and(|p| !p.trim().is_empty());
             // One number per side, as microphones may change during a call.
@@ -863,15 +1069,18 @@ fn phrase_sound(phrases: &[Vec<Span>], pcm: &[i16]) -> Vec<Span> {
 const LISTENING: f32 = 0.5;
 
 struct Meter<'a> {
+    /// The numbers of the tracks, in the order of the totals.
+    tracks: Vec<u32>,
     totals: Vec<usize>,
     done: Vec<usize>,
     progress: &'a mut dyn Progress,
 }
 
 impl<'a> Meter<'a> {
-    fn new(readers: &[TrackReader], progress: &'a mut dyn Progress) -> Self {
-        let totals: Vec<usize> = readers.iter().map(TrackReader::total_samples).collect();
+    /// `totals` is how much of each track there is to do.
+    fn new(tracks: &[Track], totals: Vec<usize>, progress: &'a mut dyn Progress) -> Self {
         Self {
+            tracks: tracks.iter().map(|t| t.index).collect(),
             done: vec![0; totals.len()],
             totals,
             progress,
@@ -879,7 +1088,8 @@ impl<'a> Meter<'a> {
     }
 
     fn reach(&mut self, track: u32, sample: usize) -> Result<()> {
-        if let Some(d) = self.done.get_mut(track as usize) {
+        let place = self.tracks.iter().position(|t| *t == track);
+        if let Some(d) = place.and_then(|place| self.done.get_mut(place)) {
             *d = sample;
         }
         let total: usize = self.totals.iter().sum();

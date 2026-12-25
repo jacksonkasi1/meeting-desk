@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { ErrorNote, Note } from "@/components/ui/note";
 import { cn } from "@/lib/cn";
 import type { Access } from "@/services/access";
-import { startRecording } from "@/stores/nav";
+import { startAgain, startRecording } from "@/stores/nav";
 import { useOwnRecordButton } from "@/stores/record-offer";
 import { type StartProblem, useStarting } from "@/stores/starting";
 import { PermissionNote } from "./permission-note";
@@ -52,7 +52,7 @@ function CannotStart({ problem }: { problem: StartProblem }) {
     <div className={cn(COLUMN, "max-w-dialog pt-24")}>
       <h1 className="mb-4 text-heading font-semibold">Recording hasn't started</h1>
       <Problem problem={problem} />
-      <Button variant="primary" onClick={startRecording} className="mt-5">
+      <Button variant="primary" onClick={startAgain} className="mt-5">
         Try Again
       </Button>
     </div>
@@ -62,7 +62,7 @@ function CannotStart({ problem }: { problem: StartProblem }) {
 function Problem({ problem }: { problem: StartProblem }) {
   switch (problem.kind) {
     case "permission":
-      return <PermissionNote access="microphone" permission={problem.permission} onRequest={startRecording} />;
+      return <PermissionNote access="microphone" permission={problem.permission} onRequest={startAgain} />;
     case "no-microphone":
       return (
         <Note tone="warn" role="alert">

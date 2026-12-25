@@ -12,7 +12,7 @@ use rusqlite::{params, Connection, OptionalExtension, Row, Statement};
 use uuid::Uuid;
 
 const MAX_NAME: usize = 300;
-const MAX_TRACKS: usize = 64;
+pub(crate) const MAX_TRACKS: usize = 64;
 
 #[derive(Debug, Clone)]
 pub struct NewMeeting {
@@ -270,15 +270,17 @@ impl Store {
 
     /// Adds tracks to a recording in progress, after those it has, and returns
     /// the new ones. Each gets its own number, which is part of every block's
-    /// nonce, so blocks of different tracks can never share one.
+    /// nonce, so blocks of different tracks can never share one. They belong
+    /// to the part that is being recorded.
     pub fn add_tracks(&self, meeting_id: &str, new: &[NewTrack]) -> Result<Vec<Track>> {
         self.0.write(|tx| {
             let recording = load(tx, meeting_id)?.status == MeetingStatus::Recording;
-            let finished: bool = tx.query_row(
-                "SELECT EXISTS (SELECT 1 FROM meeting_tracks
-                     WHERE meeting_id = ?1 AND expected_blocks IS NOT NULL)",
+            let (part, finished): (u32, bool) = tx.query_row(
+                "SELECT coalesce(max(part), 0), coalesce(max(expected_blocks IS NOT NULL), 0)
+                 FROM meeting_tracks WHERE meeting_id = ?1 AND part =
+                     (SELECT max(part) FROM meeting_tracks WHERE meeting_id = ?1)",
                 [meeting_id],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )?;
             if !recording || finished {
                 return Err(error::state("This recording has already ended.").into());
@@ -290,7 +292,7 @@ impl Store {
                 )
                 .into());
             }
-            insert_tracks(tx, meeting_id, existing, new)?;
+            insert_tracks(tx, meeting_id, existing, part, new)?;
             Ok(load_tracks(tx, meeting_id)?.split_off(existing))
         })
     }
@@ -350,20 +352,29 @@ pub(crate) fn insert_audio(
             (meeting_id, wrapped),
         )?;
     }
-    insert_tracks(db, meeting_id, 0, tracks)
+    insert_tracks(db, meeting_id, 0, 0, tracks)
 }
 
-fn insert_tracks(db: &Connection, meeting_id: &str, first: usize, tracks: &[NewTrack]) -> R<()> {
+/// `first` is the number of the first of them, and `part` the part of the
+/// meeting they are recorded in.
+pub(crate) fn insert_tracks(
+    db: &Connection,
+    meeting_id: &str,
+    first: usize,
+    part: u32,
+    tracks: &[NewTrack],
+) -> R<()> {
     for (index, track) in (first..).zip(tracks) {
         db.execute(
-            "INSERT INTO meeting_tracks (id, meeting_id, track_index, label, participant)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
+            "INSERT INTO meeting_tracks (id, meeting_id, track_index, label, participant, part)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             (
                 Uuid::new_v4().to_string(),
                 meeting_id,
                 index,
                 &track.label,
                 &track.participant,
+                part,
             ),
         )?;
     }

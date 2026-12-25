@@ -51,6 +51,7 @@ const SMALL: &[&str] = &[
 
 const MEETING: &[&str] = &[
     "start_recording",
+    "record_more",
     "set_recording_language",
     "set_recording_sources",
     "pause_recording",

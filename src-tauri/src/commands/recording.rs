@@ -95,6 +95,24 @@ pub async fn start_recording(
     .await
 }
 
+/// Records a finished meeting further. Its title and language stay.
+#[tauri::command]
+pub async fn record_more(
+    app: AppHandle,
+    meeting_id: String,
+    sources: Vec<TrackSource>,
+) -> Result<RecordingStatus> {
+    blocking(move || {
+        let state = app.state::<App>();
+        *state.mic_test() = None;
+        state.player.stop();
+        let status = state.engine.record_more(&meeting_id, &sources)?;
+        remember_sources(&app, sources);
+        Ok(status)
+    })
+    .await
+}
+
 /// Only remembers the microphones; they are already recording.
 /// Whether the sound of the Mac is recorded has a setting of its own.
 fn remember_sources(app: &AppHandle, mut sources: Vec<TrackSource>) {

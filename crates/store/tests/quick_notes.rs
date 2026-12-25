@@ -367,7 +367,8 @@ fn everything(f: &Fixture) -> Vec<(String, String, Vec<String>)> {
             "SELECT name, sql FROM sqlite_master WHERE type = 'table'
              AND name NOT LIKE 'quick_%' AND name NOT LIKE 'sqlite_%'
              AND name NOT LIKE 'meaning_%'
-             AND name NOT IN ('trash_clock', 'dictations', 'voice_keys') ORDER BY name",
+             AND name NOT IN ('trash_clock', 'dictations', 'voice_keys', 'unwritten_parts')
+             ORDER BY name",
         )
         .unwrap();
     let tables: Vec<(String, String)> = tables
@@ -398,12 +399,14 @@ fn everything(f: &Fixture) -> Vec<(String, String, Vec<String>)> {
         .collect()
 }
 
-/// What the step 012 adds to tables that were there before.
-const ADDED: [(&str, &str); 4] = [
+/// What the steps 012 and 016 add to tables that were there before.
+const ADDED: [(&str, &str); 6] = [
     ("folders", "icon"),
     ("folders", "color"),
     ("meetings", "trashed_at_ms"),
     ("meetings", "trashed_count_ms"),
+    ("meeting_tracks", "part"),
+    ("meeting_tracks", "erased"),
 ];
 
 /// The steps after 010 only add tables and columns, so without those it is a
@@ -446,6 +449,9 @@ fn a_database_from_0_3_0_opens_unchanged() {
                DROP TABLE meaning_vectors; DROP TABLE meaning_pieces;
                DROP TABLE meaning_meetings;
                DROP TABLE voice_keys; DROP TABLE trash_clock; DROP TABLE dictations; DROP INDEX meetings_trashed;
+               DROP TABLE unwritten_parts;
+               ALTER TABLE meeting_tracks DROP COLUMN part;
+               ALTER TABLE meeting_tracks DROP COLUMN erased;
                ALTER TABLE meetings DROP COLUMN trashed_at_ms;
                ALTER TABLE meetings DROP COLUMN trashed_count_ms;
                ALTER TABLE folders DROP COLUMN icon;

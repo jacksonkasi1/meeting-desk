@@ -75,6 +75,7 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         recording::mic_test_levels,
         recording::stop_mic_test,
         recording::start_recording,
+        recording::record_more,
         recording::set_recording_language,
         recording::set_recording_sources,
         recording::pause_recording,

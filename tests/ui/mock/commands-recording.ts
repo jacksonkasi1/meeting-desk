@@ -84,6 +84,25 @@ export const recordingCommands: Commands = {
     bus.emit("settings-changed");
     return state.recording;
   },
+  record_more: (state, { meetingId, sources }) => {
+    if (state.recording) fail("invalid_state", "A recording is already in progress.");
+    const meeting = found(state.meetings.find((m) => m.id === meetingId));
+    if (meeting.origin !== "recorded") {
+      fail("invalid_input", "A meeting that came from a file cannot be recorded further.");
+    }
+    if (!["ready", "needs_review", "completed"].includes(meeting.status)) {
+      fail("invalid_state", "This meeting cannot be recorded further now.");
+    }
+    state.testing = null;
+    // The time goes on where the meeting ended.
+    state.recording = {
+      ...makeRecording(meeting.title, opened(state, sources), meeting.language),
+      meetingId,
+      elapsedMs: meeting.durationMs,
+    };
+    run(state);
+    return state.recording;
+  },
   set_recording_language: (state, { language }) =>
     Object.assign(found(state.recording ?? undefined), { language }),
   set_recording_sources: (state, { sources }) => {
@@ -109,9 +128,12 @@ export const recordingCommands: Commands = {
     state.recording = null;
     const unsettled = state.live?.lines.filter((l) => !l.settled) ?? [];
     if (state.live) update(state.live, { lines: unsettled.map((l) => ({ ...l, settled: true })) });
+    const earlier = state.meetings.find((m) => m.id === id);
     const template = found(state.meetings[0]);
-    const meeting = { ...template, id, title, durationMs: elapsedMs, speakerCount: 0, createdAtMs: Date.now() };
-    state.meetings.push(meeting);
+    const meeting = earlier
+      ? Object.assign(earlier, { durationMs: elapsedMs })
+      : { ...template, id, title, durationMs: elapsedMs, speakerCount: 0, createdAtMs: Date.now() };
+    if (!earlier) state.meetings.push(meeting);
     enqueue(state, id);
     bus.emit("recording-status", null);
     return meeting;

@@ -10,8 +10,12 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const DAY_MS: i64 = 86_400_000;
 
-/// Destroys a meeting's audio only after its saved transcript opens.
+/// Destroys a meeting's audio only after its saved transcript opens. Not
+/// while a part of it waits for its words: the audio is their only record.
 pub fn dispose(store: &Store, meeting_id: &str) -> Result<()> {
+    if store.has_unwritten_part(meeting_id)? {
+        return Ok(());
+    }
     store.verify_transcript(meeting_id, store.passage_count(meeting_id)?)?;
     store.dispose_audio(meeting_id)
 }
@@ -124,7 +128,7 @@ pub(crate) fn sweep(store: &Store, now: i64, erase: &dyn Fn(&str) -> Result<()>)
             (AudioState::Available, _) => transcribed && audio_days.is_some_and(|d| age >= d),
             _ => false,
         };
-        if due {
+        if due && !store.has_unwritten_part(&m.id)? {
             match dispose(store, &m.id) {
                 Ok(()) => changed = true,
                 Err(e) => failure = Some(e),
