@@ -15,8 +15,11 @@ interface LearnBarProps {
 
 const CLOSE = "Don't save";
 
-/** A person corrected a word right after dictating it: it is saved after three seconds unless they say no. */
-export function LearnBar({ place, offer: { word, added }, pointed }: LearnBarProps) {
+/**
+ * A person corrected a word right after dictating it. A misheard name is saved after three seconds unless they say
+ * no; any other word only if they choose Save.
+ */
+export function LearnBar({ place, offer: { heard, word, added }, pointed }: LearnBarProps) {
   const Icon = added ? Check : BookA;
   return (
     <section
@@ -28,9 +31,16 @@ export function LearnBar({ place, offer: { word, added }, pointed }: LearnBarPro
     >
       <Icon aria-hidden className="size-4 shrink-0 text-float-accent" />
       <span role="status" className="flex min-w-0 font-medium whitespace-pre">
-        {added ? "Saved “" : "Save “"}
-        <span dir="auto" className="truncate">{word}</span>
-        {added ? "”" : "”?"}
+        {added ? "Saved " : "Save "}
+        {heard && (
+          <>
+            <span dir="auto" className="truncate">“{heard}”</span>
+            <span aria-hidden> → </span>
+            <span className="sr-only"> as </span>
+          </>
+        )}
+        <span dir="auto" className="truncate">“{word}”</span>
+        {!added && "?"}
       </span>
       <FloatButton
         point="learn"

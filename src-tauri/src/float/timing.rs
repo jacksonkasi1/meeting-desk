@@ -67,6 +67,7 @@ impl Timing {
             last_words_ms: ms(stopped, heard),
             writing_ms: ms(heard, written),
             inserting_ms: ms(written, now),
+            correction: None,
         })
     }
 }

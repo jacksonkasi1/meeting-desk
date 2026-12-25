@@ -36,7 +36,7 @@ mod writer;
 
 pub use dictation::{Dictated, DictationEvent};
 pub use engine::{Engine, Event, Events};
-pub use learn::corrected_word;
+pub use learn::{changed_word, corrected_word, Change};
 pub use live::supported as live_supported;
 
 use md_types::*;

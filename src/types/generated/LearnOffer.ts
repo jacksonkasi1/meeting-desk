@@ -3,7 +3,15 @@
 /**
  * "Always write “Karthik”?"
  */
-export type LearnOffer = { word: string, 
+export type LearnOffer = { 
+/**
+ * What was heard, if that is replaced from now on.
+ */
+heard: string, word: string, 
+/**
+ * It is only saved if they say so.
+ */
+asks: boolean, 
 /**
  * It is in the dictionary now, and can be taken out again.
  */

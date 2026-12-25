@@ -170,7 +170,11 @@ pub struct FloatStatus {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct LearnOffer {
+    /// What was heard, if that is replaced from now on.
+    pub heard: String,
     pub word: String,
+    /// It is only saved if they say so.
+    pub asks: bool,
     /// It is in the dictionary now, and can be taken out again.
     pub added: bool,
 }
@@ -331,6 +335,8 @@ mod tests {
             partial: "marker".into(),
         };
         let offer = LearnOffer {
+            heard: "marker".into(),
+            asks: false,
             word: "marker".into(),
             added: false,
         };

@@ -2,6 +2,25 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/jacksonkasi1/meeting-desk/releases).
 
+## 0.10.7 (25 December 2026)
+
+### Changed
+
+- **Any word you change after dictating is offered,** not only a name that sounds alike. The bar shows both words: Save “Monday” → “Tuesday”? A misheard name still saves itself after three seconds. Any other word is saved only if you choose Save, because it is then always replaced.
+- Meeting Desk looks for changes for two minutes, not 30 seconds, also in code editors, and notices several of them, one after the other.
+- **Settings, Dictation, Speed** also says whether a changed word was noticed, and if not, why: some apps do not show their text to others.
+
+### Fixed
+
+- **The last words of a dictation are no longer lost** when Codex answers slowly, as it does on a new connection. The app knows how much was said since the last word, and waits up to 4 seconds for it. When every word has come, it ends as quickly as before.
+- Four more ways in which Codex could lose words are closed: the last sound of a line that was not sent, words that came just after the last line was taken, a short last word on a new connection, and noise or a key click that hid the end of speech.
+- A dictation that you cancel sends nothing more, and nothing of it reaches the next one.
+- The first dictation starts a little sooner: Codex connects while speech detection is still loading, and what you said meanwhile is passed on at once.
+- What is said while Codex connects is no longer shortened as hard as in 0.10.5, so that words are not lost.
+- One slow answer from the other app ended the look for changes at once.
+- Changes were missed in text fields that end with a line of their own or drop the first space.
+- Two changed words in one text were taken for one long change, and nothing was offered.
+
 ## 0.10.6 (25 December 2026)
 
 ### Changed

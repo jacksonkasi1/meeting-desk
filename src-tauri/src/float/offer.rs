@@ -1,13 +1,18 @@
 //! The question whether a corrected word belongs in the dictionary. Nobody has
-//! to answer it: the word is saved when its time is over, and can be undone.
+//! to answer it: a misheard name is saved when its time is over, and can be
+//! undone; any other word is saved only if they say so.
 
+use md_engine::Change;
 use md_types::{DictionaryWord, LearnOffer};
 use std::time::{Duration, Instant};
 
 const SHOWN: Duration = Duration::from_secs(3);
+/// To read both words and decide.
+const ASKED: Duration = Duration::from_secs(6);
 
 pub struct Offer {
     pub word: DictionaryWord,
+    asks: bool,
     added: bool,
     /// What is left of the time, which stands still under the pointer.
     left: Duration,
@@ -15,20 +20,28 @@ pub struct Offer {
 }
 
 impl Offer {
-    pub fn new(word: DictionaryWord, now: Instant) -> Self {
+    pub fn new(change: Change, now: Instant) -> Self {
         Self {
-            word,
+            word: change.word,
+            asks: !change.is_sure,
             added: false,
-            left: SHOWN,
+            left: if change.is_sure { SHOWN } else { ASKED },
             since: now,
         }
     }
 
     pub fn shown(&self) -> LearnOffer {
         LearnOffer {
+            heard: self.word.heard.clone(),
             word: self.word.write.clone(),
+            asks: self.asks,
             added: self.added,
         }
+    }
+
+    /// Whether it is saved if nobody says anything.
+    pub fn saves_itself(&self) -> bool {
+        !self.added && !self.asks
     }
 
     pub fn is_added(&self) -> bool {
@@ -60,18 +73,37 @@ impl Offer {
 mod tests {
     use super::*;
 
+    fn change(is_sure: bool) -> Change {
+        let word = DictionaryWord::default();
+        Change { word, is_sure }
+    }
+
+    #[test]
+    fn a_word_that_may_be_meant_is_not_saved_by_itself() {
+        let began = Instant::now();
+        let at = |ms| began + Duration::from_millis(ms);
+        let mut offer = Offer::new(change(false), began);
+        assert!(offer.shown().asks && !offer.saves_itself());
+        assert!(!offer.is_over(false, at(5900)));
+        assert!(offer.is_over(false, at(6000)));
+        let mut sure = Offer::new(change(true), began);
+        assert!(sure.saves_itself());
+        sure.add(began);
+        assert!(!sure.saves_itself());
+    }
+
     #[test]
     fn it_goes_after_three_seconds_away_from_the_pointer() {
         let began = Instant::now();
         let at = |ms| began + Duration::from_millis(ms);
-        let mut offer = Offer::new(DictionaryWord::default(), began);
+        let mut offer = Offer::new(change(true), began);
         assert!(!offer.is_over(false, at(2000)));
         assert!(!offer.is_over(true, at(9000)), "it stands still");
         assert_eq!(offer.until(), at(10_000));
         assert!(!offer.is_over(false, at(9900)));
         assert!(offer.is_over(false, at(10_000)));
 
-        let mut offer = Offer::new(DictionaryWord::default(), began);
+        let mut offer = Offer::new(change(true), began);
         offer.is_over(false, at(2900));
         offer.add(at(2950));
         assert!(offer.shown().added && !offer.is_over(false, at(5900)));

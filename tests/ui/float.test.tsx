@@ -161,11 +161,11 @@ it("shows a small circle while the words are on their way", async () => {
 });
 
 it("offers to save a corrected word, and a way back after saving it", async () => {
-  await open({ form: "learn", learn: { word: "Karthik", added: false } });
-  expect(screen.getByRole("status")).toHaveTextContent("Save “Karthik”?");
+  await open({ form: "learn", learn: { heard: "Kartik", word: "Karthik", asks: false, added: false } });
+  expect(screen.getByRole("status")).toHaveTextContent("Save “Kartik” → as “Karthik”?");
   fireEvent.click(button("Save"));
   fireEvent.click(button("Don't save"));
-  await show({ form: "learn", learn: { word: "Karthik", added: true } });
+  await show({ form: "learn", learn: { heard: "", word: "Karthik", asks: false, added: true } });
   expect(screen.getByRole("status")).toHaveTextContent("Saved “Karthik”");
   fireEvent.click(button("Undo"));
   fireEvent.click(button("Close"));

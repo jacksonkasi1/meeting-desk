@@ -5,6 +5,21 @@ use serde::Serialize;
 use std::fmt;
 use ts_rs::TS;
 
+/// What came of looking for a corrected word after a dictation. Never the word.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum CorrectionLook {
+    /// Terminals and password managers are left alone.
+    NotHere,
+    /// The app does not show us the text we typed.
+    Unreadable,
+    Unchanged,
+    /// Something changed, but not a word to learn.
+    NoWord,
+    Offered,
+}
+
 /// How long each step of one dictation took. The first two count from its
 /// start, the others each from the step before.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -21,6 +36,8 @@ pub struct DictationTimes {
     pub last_words_ms: u32,
     pub writing_ms: u32,
     pub inserting_ms: u32,
+    /// None while it looks, or if it does not.
+    pub correction: Option<CorrectionLook>,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, TS)]

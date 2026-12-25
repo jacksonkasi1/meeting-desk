@@ -8,6 +8,7 @@ pub(crate) use known::is_known;
 pub(crate) use sound::{is_alike, sound};
 
 use md_types::{DictionaryWord, LONGEST_WORD, MOST_WORDS};
+use std::ops::Range;
 
 const SHORTEST: usize = 3;
 const LONGEST: usize = 40;
@@ -31,6 +32,91 @@ pub fn corrected_word(
     dictionary: &[DictionaryWord],
 ) -> Option<DictionaryWord> {
     corrected(before, after, dictionary, &is_known)
+}
+
+/// A changed word, and whether it is surely a name that was misheard.
+pub struct Change {
+    pub word: DictionaryWord,
+    /// If not, it may just be what they would rather say, so it is only saved
+    /// when they ask for it.
+    pub is_sure: bool,
+}
+
+/// Any word, or up to three together, that a person changed into another. The
+/// last one, but a misheard name goes first.
+pub fn changed_word(before: &str, after: &str, dictionary: &[DictionaryWord]) -> Option<Change> {
+    changed(before, after, dictionary, &is_known)
+}
+
+fn changed(
+    before: &str,
+    after: &str,
+    dictionary: &[DictionaryWord],
+    is_known: &dyn Fn(&str) -> bool,
+) -> Option<Change> {
+    let sure = |word| Change {
+        word,
+        is_sure: true,
+    };
+    if let Some(word) = corrected(before, after, dictionary, is_known) {
+        return Some(sure(word));
+    }
+    let old: Vec<&str> = before.split_whitespace().take(MOST_COMPARED + 1).collect();
+    let new: Vec<&str> = after.split_whitespace().take(MOST_COMPARED + 1).collect();
+    if old.len().max(new.len()) > MOST_COMPARED {
+        return None;
+    }
+    let places = places(&old, &new);
+    // Each alone, as if nothing else had been changed.
+    let alone = |(a, b): &(Range<usize>, Range<usize>)| {
+        let text = [&old[..a.start], &new[b.clone()], &old[a.end..]].concat();
+        corrected(before, &text.join(" "), dictionary, is_known)
+    };
+    if let Some(word) = places.iter().rev().find_map(alone) {
+        return Some(sure(word));
+    }
+    let other = |(a, b): &(Range<usize>, Range<usize>)| {
+        replaced(&old[a.clone()], &new[b.clone()]).filter(|word| is_new(word, dictionary))
+    };
+    let word = places.iter().rev().find_map(other)?;
+    Some(Change {
+        word,
+        is_sure: false,
+    })
+}
+
+/// Where words were put in place of others. With as many words as before each
+/// place is known; otherwise it is all between what stayed on both sides.
+fn places(old: &[&str], new: &[&str]) -> Vec<(Range<usize>, Range<usize>)> {
+    if old.len() == new.len() {
+        let mut all: Vec<(Range<usize>, Range<usize>)> = vec![];
+        for at in (0..old.len()).filter(|i| old[*i] != new[*i]) {
+            match all.last_mut().filter(|(a, _)| a.end == at) {
+                Some((a, b)) => (a.end, b.end) = (at + 1, at + 1),
+                None => all.push((at..at + 1, at..at + 1)),
+            }
+        }
+        return all;
+    }
+    let same = |(a, b): &(&&str, &&str)| a == b;
+    let start = old.iter().zip(new).take_while(same).count();
+    let end = old[start..].iter().rev().zip(new[start..].iter().rev());
+    let end = end.take_while(same).count();
+    vec![(start..old.len() - end, start..new.len() - end)]
+}
+
+fn replaced(old: &[&str], new: &[&str]) -> Option<DictionaryWord> {
+    let few = 1..=MOST_HEARD;
+    if !few.contains(&old.len()) || !few.contains(&new.len()) {
+        return None;
+    }
+    let join = |all: &[&str]| all.iter().map(|w| bare(w)).collect::<Vec<_>>().join(" ");
+    let (heard, write) = (join(old), join(new));
+    let (a, b) = (heard.to_lowercase(), write.to_lowercase());
+    // "The", "and", "for" are in every sentence.
+    let is_long = a.chars().count() > SHORTEST;
+    let is_other = a != b && !one_form(&a, &b) && !one_form(&b, &a);
+    (is_long && is_other && fits(&a) && fits(&b)).then_some(DictionaryWord { heard, write })
 }
 
 fn corrected(
@@ -100,19 +186,6 @@ fn is_name(heard: &str, write: &str, is_known: &dyn Fn(&str) -> bool) -> bool {
     let differs = heard != write;
     let is_capital = write.chars().any(char::is_uppercase);
     let (heard, write) = (heard.to_lowercase(), write.to_lowercase());
-    let fits = |w: &str| {
-        let letters = w.chars().count();
-        let is_word = w
-            .chars()
-            .all(|c| c.is_alphabetic() || c == ' ' || crate::dictionary::is_sign(c));
-        is_word && (SHORTEST..=LONGEST.min(LONGEST_WORD)).contains(&letters)
-    };
-    let one_form = |a: &str, b: &str| {
-        let end = a.strip_prefix(b.strip_suffix('e').unwrap_or(b));
-        a.strip_prefix(b)
-            .or(end)
-            .is_some_and(|end| ENDINGS.contains(&end))
-    };
     let joined = heard.replace(' ', "");
     let (written_known, heard_known) = (is_known(&write), is_known(&heard));
     let is_two = heard.contains(' ');
@@ -123,6 +196,22 @@ fn is_name(heard: &str, write: &str, is_known: &dyn Fn(&str) -> bool) -> bool {
         && !one_form(&write, &heard)
         && is_alike(&joined, &write)
         && (!written_known || is_capital && !heard_known && !is_two && joined != write)
+}
+
+fn fits(word: &str) -> bool {
+    let letters = word.chars().count();
+    let is_word = word
+        .chars()
+        .all(|c| c.is_alphabetic() || c == ' ' || crate::dictionary::is_sign(c));
+    is_word && (SHORTEST..=LONGEST.min(LONGEST_WORD)).contains(&letters)
+}
+
+/// Whether `a` is `b` with an ending.
+fn one_form(a: &str, b: &str) -> bool {
+    let end = a.strip_prefix(b.strip_suffix('e').unwrap_or(b));
+    a.strip_prefix(b)
+        .or(end)
+        .is_some_and(|end| ENDINGS.contains(&end))
 }
 
 fn bare(word: &str) -> &str {
@@ -200,6 +289,52 @@ mod tests {
         }
         let long = "a".repeat(41);
         assert_eq!(learned(&long, &format!("{long}b")), None);
+    }
+
+    #[test]
+    fn any_other_changed_word_is_asked_about() {
+        let known = |w: &str| KNOWN.contains(&w);
+        let change = |before: &str, after: &str| {
+            let found = changed(before, after, &[], &known)?;
+            Some((found.word.heard, found.word.write, found.is_sure))
+        };
+        let of = |a: &str, b: &str, sure| Some((a.into(), b.into(), sure));
+        for (before, after, wanted) in [
+            // As before, and also where more was changed.
+            ("Ask Kartik.", "Ask Karthik.", of("Kartik", "Karthik", true)),
+            (
+                "Ask Kartik on Monday",
+                "Ask Karthik on Tuesday",
+                of("Kartik", "Karthik", true),
+            ),
+            ("Ask Kartik.", "Ask Priya.", of("Kartik", "Priya", false)),
+            ("the form is", "the from is", of("form", "from", false)),
+            (
+                "come on Monday please",
+                "come on Tuesday morning please",
+                of("Monday", "Tuesday morning", false),
+            ),
+            (
+                "a green house by the lake",
+                "a green boat by the river",
+                of("lake", "river", false),
+            ),
+            // Nothing to replace elsewhere.
+            ("the plan", "this plan", None),
+            ("I reportd it", "I reportds it", None),
+            ("pay 4500", "pay 4600", None),
+            ("the form", "the Form.", None),
+            ("Ask Asha now", "Ask now", None),
+            ("Ask Asha", "Ask Asha now", None),
+            ("one two three four five", "a whole new sentence here", None),
+        ] {
+            assert_eq!(change(before, after), wanted, "{before} -> {after}");
+        }
+        let there = DictionaryWord {
+            heard: "form".into(),
+            write: "from".into(),
+        };
+        assert!(changed("the form is", "the from is", &[there], &known).is_none());
     }
 
     #[test]

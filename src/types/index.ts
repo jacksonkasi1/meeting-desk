@@ -130,6 +130,7 @@ export type { AppStyle } from "./generated/AppStyle";
 export type { RunningApp } from "./generated/RunningApp";
 export type { VoiceShortcut } from "./generated/VoiceShortcut";
 export type { Dictation } from "./generated/Dictation";
+export type { CorrectionLook } from "./generated/CorrectionLook";
 export type { DictationTimes } from "./generated/DictationTimes";
 export type { LearnOffer } from "./generated/LearnOffer";
 export type { LearnAnswer } from "./generated/LearnAnswer";

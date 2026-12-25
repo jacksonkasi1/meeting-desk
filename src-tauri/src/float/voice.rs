@@ -5,7 +5,7 @@ use super::control::Input;
 use super::offer::Offer;
 use super::{access, apps, learn, lock, target, Desk, Float, Msg, QUICK};
 use crate::state::App;
-use md_engine::corrected_word;
+use md_engine::{changed_word, Change};
 use md_types::*;
 use std::time::Instant;
 use tauri::{AppHandle, Emitter, Manager};
@@ -86,16 +86,19 @@ impl Desk {
         })
     }
 
-    pub(super) fn offer_word(&mut self, word: DictionaryWord) {
+    pub(super) fn offer_word(&mut self, change: Change) {
+        let word = &change.word;
         let pair = (word.heard.to_lowercase(), word.write.to_lowercase());
         if self.learns && !self.control.is_busy() && self.offered.insert(pair) {
-            self.offer = Some(Offer::new(word, Instant::now()));
+            // The one before was not refused.
+            self.save_offer();
+            self.offer = Some(Offer::new(change, Instant::now()));
         }
     }
 
     /// Something else is to be shown, and nobody said no.
     pub(super) fn save_offer(&mut self) {
-        let Some(offer) = self.offer.take().filter(|o| !o.is_added()) else {
+        let Some(offer) = self.offer.take().filter(Offer::saves_itself) else {
             return;
         };
         match add_word(&self.app.state::<App>().engine.store, &offer.word) {
@@ -140,7 +143,7 @@ impl Desk {
 }
 
 /// Looks whether one of the words just typed is corrected. See `learn.rs`.
-/// Blocks for at most half a minute.
+/// Blocks for at most two minutes.
 pub(super) fn watch(
     app: &AppHandle,
     float: &Float,
@@ -149,6 +152,9 @@ pub(super) fn watch(
     number: u32,
 ) {
     let Some(field) = target.watched() else {
+        if !target.is_own() {
+            float.send(Msg::Looked(CorrectionLook::Unreadable));
+        }
         return;
     };
     let next = || {
@@ -156,15 +162,17 @@ pub(super) fn watch(
         float.is_watching(number) && target.is_in_front(app)
     };
     let rule = |before: &str, after: &str| to_learn(app, before, after);
-    if let Some(word) = learn::corrected(&field, typed, next, rule) {
+    let tell = |change| {
         if float.is_watching(number) {
-            float.send(Msg::Corrected(word));
+            float.send(Msg::Corrected(change));
         }
-    }
+    };
+    let look = learn::corrected(&field, typed, next, rule, tell);
+    float.send(Msg::Looked(look));
 }
 
 /// The word that was corrected, if a person wants words to be learned.
-pub(super) fn to_learn(app: &AppHandle, before: &str, after: &str) -> Option<DictionaryWord> {
+pub(super) fn to_learn(app: &AppHandle, before: &str, after: &str) -> Option<Change> {
     let settings = app.state::<App>().engine.store.settings().ok()?;
     if !settings.learn_words {
         return None;
@@ -174,7 +182,7 @@ pub(super) fn to_learn(app: &AppHandle, before: &str, after: &str) -> Option<Dic
         let is_part = |s: &VoiceShortcut| phrase_words(&s.say).contains(&w.heard.to_lowercase());
         settings.voice_shortcuts.iter().any(is_part)
     };
-    corrected_word(before, after, &settings.dictionary).filter(|w| !taken(w))
+    changed_word(before, after, &settings.dictionary).filter(|c| !taken(&c.word))
 }
 
 /// Refused like a word a person adds in the settings.

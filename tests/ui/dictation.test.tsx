@@ -215,3 +215,19 @@ it("offers a word that is corrected in a plain field, also when it is sent at on
   await wait(3000);
   expect(backend.called("dictation_corrected")).toEqual([{ before: "Ask Kartikk", after: "Ask Karthik" }]);
 });
+
+it("notices the next corrected word too, and nothing after sending", async () => {
+  render(<TooltipProvider><DictationWindow /><input aria-label="Ask" /></TooltipProvider>);
+  const field = screen.getByLabelText<HTMLInputElement>("Ask");
+  field.focus();
+  vi.useFakeTimers();
+  await emit("dictation-insert", "Ask Kartikk on Monday");
+  for (const text of ["Ask Karthik on Monday", "Ask Karthik on Tuesday", "", "Ask Asha on Friday"]) {
+    field.value = text;
+    await wait(3000);
+  }
+  expect(backend.called("dictation_corrected")).toEqual([
+    { before: "Ask Kartikk on Monday", after: "Ask Karthik on Monday" },
+    { before: "Ask Karthik on Monday", after: "Ask Karthik on Tuesday" },
+  ]);
+});

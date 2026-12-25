@@ -41,6 +41,45 @@ struct Memory {
     /// The one unfinished line of a model that follows speech.
     follows: AtomicBool,
     line: Mutex<Option<Vec<i16>>>,
+    /// It is a service: it hears each sound once, and keeps what it heard.
+    hears_once: AtomicBool,
+    heard: Mutex<Vec<i16>>,
+    forgotten: AtomicUsize,
+    /// Speech detection answers this slowly, once.
+    vad_ms: AtomicUsize,
+    /// It takes a short first sound for speech only until more has come.
+    drops_click: AtomicBool,
+}
+
+/// Speech detection whose answer for the same sound may change.
+struct Vad(Box<dyn VoiceActivityProvider>, Arc<Memory>);
+
+impl ModelProvider for Vad {
+    fn descriptor(&self) -> &ModelDescriptor {
+        self.0.descriptor()
+    }
+    fn load(&mut self) -> Result<()> {
+        self.0.load()
+    }
+    fn unload(&mut self) {
+        self.0.unload();
+    }
+    fn health(&self) -> Health {
+        self.0.health()
+    }
+}
+
+impl VoiceActivityProvider for Vad {
+    fn detect(&mut self, pcm: &[i16], cancel: &CancelToken) -> Result<Vec<Span>> {
+        let slow = self.1.vad_ms.swap(0, Ordering::SeqCst);
+        std::thread::sleep(Duration::from_millis(slow as u64));
+        let mut spans = self.0.detect(pcm, cancel)?;
+        let click = spans.first().is_some_and(|s| s.end_ms - s.start_ms < 150);
+        if self.1.drops_click.load(Ordering::SeqCst) && click && pcm.len() > 1500 * 16 {
+            spans.remove(0);
+        }
+        Ok(spans)
+    }
 }
 
 struct Speech(Arc<Memory>, ModelDescriptor, bool);
@@ -102,7 +141,12 @@ impl SpeechToTextProvider for Speech {
             self.0.delay_ms.load(Ordering::SeqCst) as u64,
         ));
         cancel.check()?;
-        *lock(&self.0.line) = None;
+        let line = lock(&self.0.line).take();
+        if self.0.hears_once.load(Ordering::SeqCst) {
+            // Like a call: what it was given of this line is not sent again.
+            let given = line.map_or(0, |line| line.len()).min(pcm.len());
+            lock(&self.0.heard).extend_from_slice(&pcm[given..]);
+        }
         let mut words: Vec<(i16, i64, i64)> = vec![];
         for (i, frame) in pcm.chunks(1600).enumerate() {
             let level = frame.iter().map(|s| s.abs()).max().unwrap_or(0) / 1000;
@@ -156,6 +200,12 @@ impl SpeechToTextProvider for Speech {
         if !self.0.follows.load(Ordering::SeqCst) {
             return Ok(None);
         }
+        if self.0.hears_once.load(Ordering::SeqCst) {
+            while self.0.stuck.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            lock(&self.0.heard).extend_from_slice(pcm);
+        }
         let mut line = lock(&self.0.line);
         if new_line {
             *line = None;
@@ -164,6 +214,14 @@ impl SpeechToTextProvider for Speech {
         line.extend_from_slice(pcm);
         let first = line.iter().find(|s| **s >= 1000).map_or(0, |s| s / 1000);
         Ok(Some(format!("follows from w{first}")))
+    }
+
+    fn forget_words(&mut self) {
+        self.0.forgotten.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn may_repeat(&self) -> bool {
+        !self.0.hears_once.load(Ordering::SeqCst)
     }
 
     fn detect_language(
@@ -195,7 +253,7 @@ impl Providers for Models {
         self.0.embedder(id)
     }
     fn vad(&self) -> Result<Box<dyn VoiceActivityProvider>> {
-        self.0.vad()
+        Ok(Box::new(Vad(self.0.vad()?, self.1.clone())))
     }
     fn installed_speech(&self) -> Vec<ModelDescriptor> {
         lock(&self.1.installed).clone()
@@ -471,6 +529,75 @@ fn a_service_and_the_microphone_begin_together() {
     wait("the reason", || {
         desk.was_told(|e| *e == DictationEvent::Ended(Some(refused.clone())))
     });
+}
+
+fn service(desk: &Desk) {
+    desk.settings(|s| {
+        s.online.connected.push(OnlineApp::Codex);
+        s.online.voice = Some(VoiceService::Codex);
+    });
+    desk.memory.follows.store(true, Ordering::SeqCst);
+    desk.memory.hears_once.store(true, Ordering::SeqCst);
+}
+
+/// The key is pressed right after the last word, whose sound is then given
+/// with the whole line. Where the line begins is searched again by then.
+#[test]
+fn a_service_hears_the_last_sound_of_a_line_that_seems_to_begin_later() {
+    let desk = Desk::new();
+    service(&desk);
+    desk.memory.drops_click.store(true, Ordering::SeqCst);
+    desk.start();
+    desk.hear(100, 2000);
+    desk.hear(400, 0);
+    wait("a followed line", || desk.shows("follows from w2"));
+    desk.hear(1500, 5000);
+    // It is busy while the last word is said and the key is pressed.
+    desk.memory.stuck.store(true, Ordering::SeqCst);
+    std::thread::sleep(Duration::from_millis(200));
+    desk.hear(300, 7000);
+    let dictations = desk.dictations.clone();
+    let finishing = std::thread::spawn(move || dictations.finish());
+    wait("the microphone to close", || !desk.is_open());
+    desk.memory.stuck.store(false, Ordering::SeqCst);
+    finishing.join().unwrap().unwrap();
+    let heard = lock(&desk.memory.heard);
+    let last = heard.iter().filter(|s| **s == 7000).count();
+    assert_eq!(last, 300 * 16, "all of it, once");
+    assert_eq!(heard.iter().filter(|s| **s == 5000).count(), 1500 * 16);
+}
+
+#[test]
+fn a_service_connects_while_speech_detection_loads() {
+    let desk = Desk::new();
+    service(&desk);
+    desk.memory.delay_ms.store(600, Ordering::SeqCst);
+    desk.memory.vad_ms.store(600, Ordering::SeqCst);
+    let began = Instant::now();
+    desk.start();
+    wait("the service", || {
+        desk.was_told(|e| *e == DictationEvent::ModelReady)
+    });
+    let took = began.elapsed();
+    assert!(
+        took < Duration::from_millis(1000),
+        "one after the other: {took:?}"
+    );
+    desk.memory.delay_ms.store(0, Ordering::SeqCst);
+    desk.dictations.cancel();
+}
+
+#[test]
+fn a_cancelled_dictation_sends_a_service_nothing_more() {
+    let desk = Desk::new();
+    desk.start();
+    desk.hear(1000, 5000);
+    let forgotten = || desk.memory.forgotten.load(Ordering::SeqCst);
+    wait("the words of the one before to be forgotten", || {
+        forgotten() == 1
+    });
+    desk.dictations.cancel();
+    wait("what still waits to be forgotten", || forgotten() == 2);
 }
 
 /// What a person waits for without a text model: the last word is let end, and

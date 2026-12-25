@@ -51,9 +51,22 @@ impl Models<'_> {
     /// recording never waits for a large model.
     pub fn warm_up(&mut self, options: &TranscribeOptions, cancel: &CancelToken) -> Result<()> {
         let silence = [0; SAMPLE_RATE as usize];
-        self.vad.detect(&silence, cancel)?;
-        self.speech.transcribe(&silence, options, cancel)?;
-        Ok(())
+        if self.speech.may_repeat() {
+            self.vad.detect(&silence, cancel)?;
+            self.speech.transcribe(&silence, options, cancel)?;
+            return Ok(());
+        }
+        // A service takes over a second to connect and needs nothing of this
+        // Mac for it, so it does not wait until speech detection is loaded.
+        let (vad, speech) = (&mut *self.vad, &mut *self.speech);
+        std::thread::scope(|scope| {
+            let service = scope.spawn(|| speech.transcribe(&silence, options, cancel));
+            let found = vad.detect(&silence, cancel);
+            let fault = || AppError::internal("The speech model could not be started.");
+            let connected = service.join().map_err(|_| fault())?;
+            found?;
+            connected.map(|_| ())
+        })
     }
 }
 
@@ -91,6 +104,9 @@ pub struct Listener {
     /// How much of the unfinished line the model has been given, if it is one
     /// that follows speech.
     followed_ms: Option<i64>,
+    /// From where it was given. A service counts from there what it has, so
+    /// the line must not begin elsewhere once its speech is searched again.
+    begun_ms: Option<i64>,
     /// Where the line that is followed began, and its side.
     open: Option<(i64, Option<Side>)>,
     /// When sound was last passed on without looking for speech.
@@ -124,6 +140,7 @@ impl Listener {
             given_ms: 0,
             shown_ms: 0,
             followed_ms: None,
+            begun_ms: None,
             open: None,
             flowed: Instant::now(),
             follows: true,
@@ -201,6 +218,7 @@ impl Listener {
         self.line += parts::MOST;
         self.shown_ms = 0;
         self.followed_ms = None;
+        self.begun_ms = None;
         self.open = None;
         self.follows = true;
         self.language.line = None;
@@ -324,6 +342,7 @@ impl Listener {
             self.mix.consume(past);
             self.shown_ms = 0;
             self.followed_ms = None;
+            self.begun_ms = None;
             self.open = None;
             return Ok(more);
         };
@@ -342,6 +361,8 @@ impl Listener {
             (false, false) => total,
         };
         let start = (first.start_ms - 200).max(self.given_ms).clamp(0, end);
+        let begun = self.begun_ms.filter(|_| service_follows);
+        let start = begun.map_or(start, |begun| begun.min(end));
         // A service hears only at the pace of speech, so it is not kept waiting.
         if !settled && !self.drafts && models.speech.may_repeat() {
             return Ok(false);
@@ -357,6 +378,7 @@ impl Listener {
             let line = models.speech.listen(new, &options, new_line, cancel)?;
             // Whoever came in between has taken the line's beginning away.
             if let Some(text) = line.filter(|_| models.room.alone()) {
+                self.begun_ms.get_or_insert(from);
                 self.followed_ms = Some(end);
                 self.open = Some((first.start_ms, turn.side));
                 self.show_draft(text.trim(), first.start_ms, end, turn.side, page);

@@ -17,14 +17,10 @@ use md_types::*;
 pub use spare::keep as keep_ready;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
-use zeroize::{Zeroize, Zeroizing};
+use zeroize::Zeroizing;
 
 const APP: OnlineApp = OnlineApp::Codex;
-/// The last word arrives this long after its sound was sent.
-const LAST_WORD: Duration = Duration::from_millis(900);
-/// A word may follow within this after another.
-const NEXT_WORD: Duration = Duration::from_millis(400);
-const LONGEST_WAIT: Duration = Duration::from_millis(2500);
+const LONGEST_WAIT: Duration = Duration::from_millis(4500);
 /// With more than this still to be sent, a line cut in mid-speech is not
 /// waited for: its last words go to the next line instead.
 const BEHIND_MS: u64 = 1500;
@@ -156,12 +152,7 @@ impl LiveVoice {
         let until = Instant::now() + sending + LONGEST_WAIT;
         while !state.over && Instant::now() < until {
             cancel.check()?;
-            if state.is_complete() {
-                break;
-            }
-            // Where noise hides the end of speech.
-            let sent = state.sent.is_some_and(|s| s.elapsed() >= LAST_WORD);
-            if sent && state.last_word.is_none_or(|w| w.elapsed() >= NEXT_WORD) {
+            if state.is_complete() || state.is_lost_in_noise() {
                 break;
             }
             state = call.wire.wait(state);
@@ -308,15 +299,17 @@ impl SpeechToTextProvider for LiveVoice {
     }
 
     fn finish_words(&mut self, cancel: &CancelToken) -> Result<()> {
-        self.wait(true, cancel)
+        self.wait(true, cancel)?;
+        if let Some(call) = &self.call {
+            call.wire.state().ends_here();
+        }
+        Ok(())
     }
 
     fn forget_words(&mut self) {
         drop(Zeroizing::new(self.take_line()));
         if let Some(call) = &self.call {
-            let mut state = call.wire.state();
-            state.rest.zeroize();
-            state.cut = false;
+            call.wire.state().forget();
         }
     }
 

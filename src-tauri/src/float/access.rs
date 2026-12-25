@@ -9,7 +9,7 @@
 //!   replaced. See [`selected`].
 //! - The one letter before the cursor, right before we type, to know whether
 //!   the text needs a space. See [`letter_before`].
-//! - The words we have just typed ourselves, for at most 30 seconds, to notice
+//! - The words we have just typed ourselves, for at most two minutes, to notice
 //!   that a person corrects one of them. See [`Watched`] and `learn.rs`. Not if
 //!   "Learn words I correct" is off.
 
@@ -316,7 +316,11 @@ impl super::learn::Reader for Watched {
     }
 
     fn length(&self) -> Option<usize> {
-        self.field.number("AXNumberOfCharacters")
+        let whole = || {
+            let whole = Zeroizing::new(self.field.text("AXValue")?);
+            Some(whole.encode_utf16().count()).filter(|n| *n <= MOST_WHOLE)
+        };
+        self.field.number("AXNumberOfCharacters").or_else(whole)
     }
 
     fn text(&self, from: usize, length: usize) -> Option<Zeroizing<String>> {

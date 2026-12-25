@@ -54,8 +54,19 @@ pub struct State {
     frames: u64,
     /// Where in the call the service placed its last word, in ms.
     placed_ms: Option<u64>,
+    /// Where clear speech was sent of which no word has come yet, in ms.
+    unheard: VecDeque<u64>,
+    /// Clear frames in a row, up to now.
+    clear: usize,
+    /// The loudest of what may be speech lately. A click is louder, but too
+    /// short to count, so it does not make speech look like noise.
+    voice: f32,
+    /// When clear speech was last sent.
+    clear_at: Option<Instant>,
     /// How much later than usual its words arrive.
     late: Duration,
+    /// A word has come in this call, so it is known how late they are.
+    answered: bool,
     given: Option<Instant>,
     pub heard: String,
     /// A line has just ended with a word that may not be complete.
@@ -86,15 +97,13 @@ impl State {
         let Some((spoke, spoke_ms)) = self.spoke else {
             return self.waiting.is_empty();
         };
-        if self.speech_waits() {
+        if self.speech_waits() || self.misses_words() {
             return false;
         }
-        let Some(word) = self
-            .last_word
-            .filter(|w| *w >= spoke + FIRST_LAST + self.late)
-        else {
+        let late = self.late();
+        let Some(word) = self.last_word.filter(|w| *w >= spoke + FIRST_LAST + late) else {
             // None may come at all, as after a cough.
-            return spoke.elapsed() >= LAST_WORD + self.late
+            return spoke.elapsed() >= LAST_WORD + late
                 && self.last_word.is_none_or(|w| w.elapsed() >= NEXT_PIECE);
         };
         // Words are placed about 0.6 s after their sound, the one before the
@@ -107,6 +116,62 @@ impl State {
             } else {
                 NEXT_PIECE
             }
+    }
+
+    /// Whether so much was said since the last word that another must come. A
+    /// new call answers later than one that has gone on for a while.
+    pub fn misses_words(&self) -> bool {
+        let last = self.spoke.is_some_and(|(at, _)| at.elapsed() < MISSED);
+        last && self.unheard.len() as u64 * TICK_MS >= A_WORD_MS
+    }
+
+    /// A new call answers later than one that has gone on for a while, and
+    /// how much is only known once its first word has come.
+    fn late(&self) -> Duration {
+        if self.answered {
+            self.late
+        } else {
+            MOST_LATE
+        }
+    }
+
+    /// Whether to stop waiting where noise hides the end of speech: all was
+    /// sent a while ago and no word follows another. Clear speech is never
+    /// hidden, and its last word never comes sooner than `LAST_WORD`.
+    pub fn is_lost_in_noise(&self) -> bool {
+        let late = self.late();
+        self.sent.is_some_and(|s| s.elapsed() >= SENT + late)
+            && !self.misses_words()
+            && self
+                .clear_at
+                .is_none_or(|c| c.elapsed() >= LAST_WORD + late)
+            && self.last_word.is_none_or(|w| w.elapsed() >= NEXT_WORD)
+    }
+
+    /// Before somebody begins anew: sound that still waits is not sent, and
+    /// nothing is expected of what was said before.
+    pub fn forget(&mut self) {
+        self.waiting.make_contiguous().zeroize();
+        self.waiting.clear();
+        self.unheard.clear();
+        self.clear = 0;
+        self.clear_at = None;
+        self.heard.zeroize();
+        self.rest.zeroize();
+        self.cut = false;
+        self.began = None;
+    }
+
+    /// Nothing follows: what has come since the line was taken is its rest,
+    /// also where that line had no words yet.
+    pub fn ends_here(&mut self) {
+        let mut late = std::mem::take(&mut self.heard);
+        // Not the end of a word that was cut, so a word of its own.
+        if !self.cut && late.starts_with(|c: char| !c.is_whitespace()) {
+            self.rest.push(' ');
+        }
+        self.rest.push_str(&late);
+        late.zeroize();
     }
 
     fn speech_waits(&self) -> bool {
@@ -129,23 +194,47 @@ impl State {
         } else {
             0
         };
+        self.voice *= 0.998;
         if self.loud >= SPEECH {
+            self.voice = self.voice.max(level);
             self.spoke = Some((Instant::now(), self.frames * TICK_MS));
+        }
+        self.clear = if level > (self.voice * CLEAR).max(SILENT) {
+            self.clear + 1
+        } else {
+            0
+        };
+        // As long as speech, so that clicks do not add up to a word.
+        if self.clear >= SPEECH {
+            if self.unheard.len() >= MOST_UNHEARD {
+                self.unheard.pop_front();
+            }
+            self.unheard.push_back(self.frames * TICK_MS);
+            self.clear_at = Some(Instant::now());
         }
     }
 
     #[cfg(test)]
     pub fn set_placed(&mut self, at: u64) {
         self.placed_ms = Some(at);
+        self.answered = true;
     }
 
     /// Notes where a word was placed and how long it took from there.
     fn placed(&mut self, at: Option<u64>) {
         self.placed_ms = at;
+        self.answered = true;
+        let now = self.frames * TICK_MS;
         if let Some(at) = at {
-            let took = Duration::from_millis((self.frames * TICK_MS).saturating_sub(at));
+            let took = Duration::from_millis(now.saturating_sub(at));
             self.late = took.saturating_sub(USUAL).min(MOST_LATE);
         }
+        // Without a place it is taken to be the usual one: what was said
+        // since then has not been heard, and is still waited for.
+        let usual = (USUAL + self.late).as_millis() as u64;
+        let at = at.unwrap_or(now.saturating_sub(usual));
+        let heard = at.saturating_sub(PLACED_MS);
+        self.unheard.retain(|sent| *sent > heard);
     }
 }
 
@@ -153,6 +242,20 @@ impl State {
 /// hardly ever later than the second.
 const FIRST_LAST: Duration = Duration::from_millis(1000);
 const LAST_WORD: Duration = Duration::from_millis(1350);
+/// Of the loudest lately, above which somebody surely speaks. Noise and the
+/// end of a word are lower.
+const CLEAR: f32 = 0.2;
+/// So much clear speech is at least one more word. The first frames of each
+/// stretch are not counted.
+const A_WORD_MS: u64 = 200;
+/// With all sound sent this long ago, its last word has come where noise
+/// went on after it.
+const SENT: Duration = Duration::from_millis(900);
+/// A word may follow within this after another.
+const NEXT_WORD: Duration = Duration::from_millis(400);
+/// Nothing is waited for longer than this after speech.
+const MISSED: Duration = Duration::from_millis(4000);
+const MOST_UNHEARD: usize = 500;
 /// The service works in steps of 200 ms.
 const NEXT_PIECE: Duration = Duration::from_millis(250);
 const SAME_TIME: Duration = Duration::from_millis(60);
@@ -512,5 +615,140 @@ mod tests {
     fn another_way_to_the_internet_is_noticed() {
         assert!(!has_moved([127, 0, 0, 1].into()));
         assert!(has_moved([192, 168, 1, 7].into()));
+    }
+
+    #[test]
+    fn what_was_said_is_waited_for_until_its_words_come() {
+        let mut state = State::default();
+        let (loud, still) = ([6000; FRAME], [2; FRAME]);
+        (0..100).for_each(|_| state.sends(&loud));
+        (0..45).for_each(|_| state.sends(&still));
+        let ago = |ms| Instant::now().checked_sub(Duration::from_millis(ms));
+        // Two seconds after the last sound a new call has sent nothing yet.
+        state.spoke = ago(2000).map(|at| (at, 2000));
+        assert!(state.misses_words() && !state.is_complete());
+        // The first words, but one second of speech is still to come.
+        state.last_word = ago(700);
+        state.placed(Some(1550));
+        assert!(state.misses_words() && !state.is_complete());
+        state.last_word = ago(100);
+        state.placed(Some(2600));
+        assert!(!state.misses_words());
+        // Nothing came at all: not for ever.
+        (0..100).for_each(|_| state.sends(&loud));
+        state.spoke = ago(4100).map(|at| (at, 2000));
+        assert!(!state.misses_words() && state.is_complete());
+    }
+
+    #[test]
+    fn a_word_without_a_place_does_not_end_the_waiting() {
+        let mut state = State::default();
+        let (loud, still) = ([6000; FRAME], [2; FRAME]);
+        (0..150).for_each(|_| state.sends(&loud));
+        state.spoke = Some((Instant::now(), 3000));
+        // It is of what was said over a second ago; more was said since.
+        state.placed(None);
+        assert!(state.misses_words(), "the rest is still to come");
+        (0..60).for_each(|_| state.sends(&still));
+        state.placed(None);
+        assert!(!state.misses_words(), "now all of it was heard");
+    }
+
+    #[test]
+    fn the_first_word_of_a_new_call_is_given_more_time() {
+        let ago = |ms| Instant::now().checked_sub(Duration::from_millis(ms));
+        let mut state = State::default();
+        let loud = [6000; FRAME];
+        // A word too short to be counted, on a call that has not answered.
+        (0..6).for_each(|_| state.sends(&loud));
+        state.spoke = ago(1500).map(|at| (at, 120));
+        state.clear_at = ago(1500);
+        state.sent = ago(1400);
+        assert!(!state.misses_words());
+        assert!(!state.is_complete() && !state.is_lost_in_noise());
+        state.spoke = ago(2400).map(|at| (at, 120));
+        assert!(state.is_complete(), "but not for ever");
+        // Once it has answered, it is known how late it is.
+        state.spoke = ago(1500).map(|at| (at, 120));
+        state.last_word = ago(1300);
+        state.placed(Some(40));
+        assert!(state.is_complete());
+    }
+
+    #[test]
+    fn clicks_and_noise_are_not_waited_for_as_words() {
+        let mut state = State::default();
+        let (loud, click, still) = ([3000; FRAME], [20_000; FRAME], [2; FRAME]);
+        // A key louder than the voice, then speech: it is clear all the same.
+        (0..2).for_each(|_| state.sends(&click));
+        (0..10).for_each(|_| state.sends(&still));
+        (0..30).for_each(|_| state.sends(&loud));
+        assert!(state.misses_words(), "speech after a loud click");
+        state.placed(Some(state.frames * TICK_MS + PLACED_MS));
+        assert!(!state.misses_words());
+        // Many keys in a row are no word.
+        for _ in 0..20 {
+            (0..2).for_each(|_| state.sends(&click));
+            (0..3).for_each(|_| state.sends(&still));
+        }
+        assert!(!state.misses_words(), "typing");
+    }
+
+    #[test]
+    fn clear_speech_is_not_given_up_as_hidden_by_noise() {
+        let ago = |ms| Instant::now().checked_sub(Duration::from_millis(ms));
+        let mut state = State::default();
+        state.set_placed(0);
+        // Stopped in the middle of a short last word: all was sent 950 ms
+        // ago, and its word never comes sooner than a second after it.
+        (0..8).for_each(|_| state.sends(&[6000; FRAME]));
+        state.spoke = ago(950).map(|at| (at, 160));
+        state.clear_at = ago(950);
+        state.sent = ago(950);
+        assert!(!state.misses_words(), "too short to be sure of a word");
+        assert!(!state.is_complete() && !state.is_lost_in_noise());
+        // Noise went on after speech: its end is taken from the sending.
+        state.clear_at = ago(1400);
+        assert!(state.is_lost_in_noise());
+    }
+
+    #[test]
+    fn nothing_of_the_dictation_before_is_sent_or_waited_for() {
+        let mut state = State::default();
+        (0..50).for_each(|_| state.sends(&[6000; FRAME]));
+        state.spoke = Some((Instant::now(), 1000));
+        state.waiting.extend([6000; FRAME * 50]);
+        state.heard = " late".into();
+        assert!(state.misses_words());
+        state.forget();
+        assert_eq!(state.waiting_ms(), 0);
+        assert!(!state.misses_words() && state.heard.is_empty());
+    }
+
+    #[test]
+    fn words_that_come_after_the_last_line_was_taken_are_its_rest() {
+        let say = |wire: &Wire, text: &str| {
+            let message = serde_json::json!({
+                "type": "input_transcript.added", "item": {"text": text},
+            });
+            wire.message(message.to_string().as_bytes());
+        };
+        // The line was taken before any word had come, as on a new call.
+        let wire = Wire::default();
+        say(&wire, " Send it");
+        say(&wire, " now");
+        let mut state = wire.state();
+        assert!(state.rest.is_empty());
+        state.ends_here();
+        assert_eq!((&*state.rest, &*state.heard), (" Send it now", ""));
+        drop(state);
+        // After a line that ended with a whole word, and one that was cut.
+        for (cut, rest) in [(false, " now"), (true, "now")] {
+            let wire = Wire::default();
+            wire.state().heard = "now".into();
+            wire.state().cut = cut;
+            wire.state().ends_here();
+            assert_eq!(wire.state().rest, rest);
+        }
     }
 }

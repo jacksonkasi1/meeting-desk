@@ -166,6 +166,13 @@ fn words_arrive_while_somebody_speaks_and_again_after_a_new_call() {
     let said = voice.transcribe(&speech(1500), &options, &cancel).unwrap();
     assert_eq!(said[0].text, "Thank");
 
+    // A word that came once its line had been taken belongs to that line,
+    // whether or not the line had words by then.
+    assert_eq!(voice.rest_of_line().as_deref(), Some("."), "of the first");
+    voice.call.as_ref().unwrap().wire.state().heard = " you".into();
+    voice.finish_words(&cancel).unwrap();
+    assert_eq!(voice.rest_of_line().as_deref(), Some(" you"));
+
     // A word that came after everything had ended.
     voice.call.as_ref().unwrap().wire.state().heard = " late".into();
     voice.call.as_ref().unwrap().wire.state().rest = "r".into();

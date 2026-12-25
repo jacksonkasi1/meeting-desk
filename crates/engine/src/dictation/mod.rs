@@ -206,6 +206,10 @@ impl Session {
             ))
         });
         run.close_microphone();
+        if run.is_cancelled() {
+            // What a service has not been sent yet is not sent any more.
+            models.forget_words();
+        }
         if let (Err(e) | Ok(Some(e)), false) = (&result, run.is_cancelled()) {
             log::warn!("dictation ended early: {:?}", e.code);
         }
@@ -288,10 +292,13 @@ impl Listening<'_> {
         let mut fault = None;
         // Loading may have taken longer than a microphone may be silent.
         listener.last_heard = Instant::now();
+        // What was said while it loaded is passed on at once.
+        let mut round = Duration::ZERO;
         loop {
             self.run.check()?;
             let mut present = models.present(self.room);
-            let over = self.hear(&heard, &mut listener, &mut present, &mut began)?;
+            let over = self.hear(&heard, &mut listener, &mut present, &mut began, round)?;
+            round = LISTEN_EVERY;
             if over {
                 break;
             }
@@ -313,7 +320,7 @@ impl Listening<'_> {
         Ok(fault)
     }
 
-    /// Collects what arrives within one round. True once the microphone is
+    /// Collects what arrives within one `round`. True once the microphone is
     /// closed and everything has arrived. `began` is where the sound began and
     /// where it ends so far, in ms.
     fn hear(
@@ -322,8 +329,9 @@ impl Listening<'_> {
         listener: &mut Listener,
         models: &mut crate::live::listener::Models,
         began: &mut Option<(i64, i64)>,
+        round: Duration,
     ) -> Result<bool> {
-        let deadline = Instant::now() + LISTEN_EVERY;
+        let deadline = Instant::now() + round;
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
             listener.flow(models, &*self.run.words, &self.inner.quit)?;

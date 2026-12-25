@@ -20,7 +20,7 @@ export const settingsCommands: Commands = {
     return state.dictations.filter((d) => [d.text, d.spoken, d.app].some((part) => part?.toLowerCase().includes(text)));
   },
   dictation_times: () => [
-    { atMs: 1_000, service: "codex", readyMs: 1340, firstWordsMs: 2420, lastWordsMs: 460, writingMs: 0, insertingMs: 90 },
+    { atMs: 1_000, service: "codex", readyMs: 1340, firstWordsMs: 2420, lastWordsMs: 460, writingMs: 0, insertingMs: 90, correction: "unreadable" },
   ],
   delete_dictation: (state, { id }) => {
     state.dictations = state.dictations.filter((d) => d.id !== id);

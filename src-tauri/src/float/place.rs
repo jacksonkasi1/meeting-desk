@@ -45,7 +45,9 @@ fn size(form: FloatForm, place: FloatPlace, height: f64) -> (f64, f64) {
         // Beside or above the buttons is the room of the tooltip.
         FloatForm::Open if side => (252.0, 130.0),
         FloatForm::Open => (252.0, 82.0),
-        FloatForm::Call | FloatForm::Learn => (340.0, LOWEST),
+        FloatForm::Call => (340.0, LOWEST),
+        // Two words side by side.
+        FloatForm::Learn => (440.0, LOWEST),
         FloatForm::Busy => (LOWEST, LOWEST),
         FloatForm::Live | FloatForm::Card => (404.0, height.clamp(LOWEST, TALLEST)),
         FloatForm::Dragged => (48.0, 48.0),

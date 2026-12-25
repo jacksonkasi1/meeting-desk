@@ -28,7 +28,7 @@ pub mod windows;
 use crate::{platform, state::App};
 use control::{Control, Effect, Input, Outcome, Timer};
 use md_audio::{mic_permission, request_mic_permission};
-use md_engine::{Dictated, DictationEvent};
+use md_engine::{Change, Dictated, DictationEvent};
 use md_types::*;
 use offer::Offer;
 #[cfg(feature = "dev-harness")]
@@ -79,7 +79,9 @@ pub enum Msg {
     /// Type the last dictation again.
     PasteLast,
     /// A person corrected this word right after it was typed.
-    Corrected(DictionaryWord),
+    Corrected(Change),
+    /// What came of looking for a corrected word.
+    Looked(CorrectionLook),
     Learn(LearnAnswer),
     /// Another app, Space or display.
     Moved,
@@ -206,9 +208,14 @@ impl Float {
     pub fn corrected(&self, app: &AppHandle, before: &str, after: &str) -> bool {
         let word = voice::to_learn(app, before, after);
         let found = word.is_some();
-        if let Some(word) = word {
-            self.send(Msg::Corrected(word));
-        }
+        let look = match word {
+            Some(word) => {
+                self.send(Msg::Corrected(word));
+                CorrectionLook::Offered
+            }
+            None => CorrectionLook::NoWord,
+        };
+        self.send(Msg::Looked(look));
         found
     }
 
@@ -649,10 +656,10 @@ impl Desk {
         }
         let inside = self.control.is_inside();
         if self.offer.as_mut().is_some_and(|o| o.is_over(inside, now)) {
-            if self.offer.as_ref().is_some_and(Offer::is_added) {
-                self.offer = None;
-            } else {
+            if self.offer.as_ref().is_some_and(Offer::saves_itself) {
                 self.learn(LearnAnswer::Add);
+            } else {
+                self.offer = None;
             }
         }
         if self.forget_at.is_some_and(|at| at <= now) {
@@ -768,7 +775,15 @@ impl Desk {
             }
             Msg::Paste => self.paste(),
             Msg::PasteLast => self.paste_last(),
-            Msg::Corrected(word) => self.offer_word(word),
+            Msg::Corrected(change) => self.offer_word(change),
+            Msg::Looked(look) => {
+                if let Some(last) = lock(&self.float.shared.times).front_mut() {
+                    // A later edit does not undo that one was offered.
+                    if last.correction != Some(CorrectionLook::Offered) {
+                        last.correction = Some(look);
+                    }
+                }
+            }
             Msg::Learn(answer) => self.learn(answer),
             Msg::Moved => self.moved(),
             Msg::Settings => self.reload(),
@@ -970,8 +985,12 @@ impl Desk {
             float.send(inserted(outcome));
             keep(outcome);
             if let (Some((_, typed)), true, Some(target)) = (typed, learns && !sent, way.target) {
-                if kind == apps::Kind::Ordinary {
+                // Only where our own text stands is read, so not a terminal in
+                // one of the panes of an editor.
+                if matches!(kind, apps::Kind::Ordinary | apps::Kind::Editor) {
                     voice::watch(&app, &float, target, &typed, number);
+                } else {
+                    float.send(Msg::Looked(CorrectionLook::NotHere));
                 }
             }
         });
