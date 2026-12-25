@@ -75,6 +75,12 @@ pub struct State {
     pub began: Option<Instant>,
     /// What came of that word since.
     pub rest: String,
+    /// A line with words has been taken, so what comes may still be its own.
+    pub ended: bool,
+    /// Sound of the line before that still waits in front of the next line's.
+    starts_in: Option<usize>,
+    /// Where in the call the sound of the next line began, in ms.
+    starts_ms: Option<u64>,
     pub last_word: Option<Instant>,
 }
 
@@ -160,6 +166,41 @@ impl State {
         self.rest.zeroize();
         self.cut = false;
         self.began = None;
+        self.ended = false;
+        self.starts_in = None;
+        self.starts_ms = None;
+    }
+
+    /// A line was taken. Until sound of the next one goes out, every word is
+    /// still its own.
+    pub fn line_ends(&mut self, with_words: bool) {
+        self.began = None;
+        self.ended = with_words;
+        self.starts_in = None;
+        self.starts_ms = None;
+    }
+
+    /// Notes how much of what waited has gone out, or was left out.
+    fn went(&mut self, samples: usize) {
+        let Some(before) = self.starts_in else { return };
+        if samples < before {
+            self.starts_in = Some(before - samples);
+        } else {
+            self.starts_in = None;
+            self.starts_ms = Some(self.frames * TICK_MS);
+        }
+    }
+
+    /// Whether a word placed here in the call was said before the sound of
+    /// the next line began. The service places a word about `PLACED_MS` after
+    /// its sound. None where it cannot be told.
+    fn is_of_line_before(&self, placed: Option<u64>) -> Option<bool> {
+        let said = placed?.saturating_sub(PLACED_MS);
+        if !self.ended {
+            return None;
+        }
+        // Its sound has not even begun to go out.
+        Some(self.starts_ms.is_none_or(|starts| said < starts))
     }
 
     /// Nothing follows: what has come since the line was taken is its rest,
@@ -288,8 +329,22 @@ const SOONEST: Duration = Duration::from_millis(500);
 impl State {
     /// Words come in pieces, and a new word begins with a space. So a piece
     /// without one still belongs to the line that has ended.
-    fn add(&mut self, text: &str) {
+    fn add(&mut self, text: &str, placed: Option<u64>) {
         let mut text = text;
+        // Where the service says when a word was said, that decides: a line
+        // may end with another voice, and its late words are not the next
+        // one's, however long they take.
+        match self.is_of_line_before(placed) {
+            Some(true) => {
+                self.rest.push_str(text);
+                return;
+            }
+            Some(false) if !self.cut => {
+                self.heard.push_str(text);
+                return;
+            }
+            _ => {}
+        }
         let early = self.began.is_none_or(|b| b.elapsed() < SOONEST);
         if self.cut && early {
             // It cannot be from the next line, so it is a late word.
@@ -338,6 +393,8 @@ impl Wire {
         }
         if state.began.is_none() && !pcm.is_empty() {
             state.began = Some(Instant::now() + Duration::from_millis(state.waiting_ms()));
+            state.starts_in = Some(state.waiting.len());
+            state.starts_ms = None;
         }
         state.waiting.extend(pcm);
         state.given = Some(Instant::now());
@@ -367,13 +424,18 @@ impl Wire {
         if state.over || state.given.is_some_and(|g| g.elapsed() > IDLE) {
             return None;
         }
+        let before = state.waiting.len();
         let State { waiting, pace, .. } = &mut *state;
         pace.catch_up(waiting);
+        // Sound of the next line is in this frame once nothing older waits.
+        let left_out = before - state.waiting.len();
+        state.went(left_out);
         let ready = state.waiting.len().min(FRAME);
         let mut frame = [0; FRAME];
         for (to, from) in frame.iter_mut().zip(state.waiting.drain(..ready)) {
             *to = from;
         }
+        state.went(ready);
         state.sends(&frame);
         if state.waiting.is_empty() && state.sent.is_none() {
             state.sent = Some(Instant::now());
@@ -394,7 +456,7 @@ impl Wire {
         };
         let mut state = self.state();
         if state.heard.len() + state.rest.len() + text.len() <= MOST_TEXT {
-            state.add(text);
+            state.add(text, message["end_ms"].as_u64());
         }
         state.last_word = Some(Instant::now());
         state.placed(message["end_ms"].as_u64());
@@ -609,6 +671,38 @@ mod tests {
         assert!(state.speech_waits());
         (0..3).for_each(|_| state.sends(&loud));
         assert!(state.spoke.unwrap().1 > spoke.1);
+    }
+
+    #[test]
+    fn a_late_word_goes_to_the_line_whose_sound_it_was() {
+        let wire = Wire::default();
+        let say = |text: &str, end_ms: u64| {
+            let message = serde_json::json!({
+                "type": "input_transcript.added", "item": {"text": text}, "end_ms": end_ms,
+            });
+            wire.message(message.to_string().as_bytes());
+        };
+        let loud = [6000; FRAME];
+        // Two seconds of one voice, whose line is then taken in mid-speech.
+        assert!(wire.give(&loud.repeat(100)));
+        (0..100).for_each(|_| assert!(wire.frame().is_some()));
+        say(" The first", 1500);
+        let mut state = wire.state();
+        assert_eq!(std::mem::take(&mut state.heard), " The first");
+        state.line_ends(true);
+        drop(state);
+        // Another voice follows at once, and is sent for a second and more.
+        assert!(wire.give(&loud.repeat(60)));
+        (0..60).for_each(|_| assert!(wire.frame().is_some()));
+        // Said before the other voice began, though it comes a second later
+        // and begins with a capital letter.
+        say(" Line ends", 2000 + PLACED_MS - 100);
+        say(" here.", 2000 + PLACED_MS - 20);
+        say(" Hello", 2000 + PLACED_MS + 300);
+        say(" there", 2000 + PLACED_MS + 600);
+        let state = wire.state();
+        assert_eq!(state.rest, " Line ends here.");
+        assert_eq!(state.heard, " Hello there");
     }
 
     #[test]

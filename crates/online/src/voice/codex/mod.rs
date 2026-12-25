@@ -167,7 +167,7 @@ impl LiveVoice {
             // At once, so that nothing arrives in between and is lost.
             let mut state = call.wire.state();
             heard = Zeroizing::new(std::mem::take(&mut state.heard));
-            state.began = None;
+            state.line_ends(!heard.is_empty() || !self.before.is_empty());
             state.cut = heard
                 .chars()
                 .next_back()
@@ -258,6 +258,12 @@ impl SpeechToTextProvider for LiveVoice {
         // for. A line that was followed ends at once, so that nobody who goes
         // on talking is held up, and late words are its rest.
         let whole = self.given == 0;
+        if whole {
+            // Nobody asks for the rest of a window of a finished recording,
+            // so words that came late for it open this one.
+            let late = self.rest_of_line().unwrap_or_default();
+            self.before.push_str(&Zeroizing::new(late));
+        }
         let new = &pcm[self.given.min(pcm.len())..];
         self.give(new, options, cancel)?;
         if whole || self.so_far().is_empty() {
