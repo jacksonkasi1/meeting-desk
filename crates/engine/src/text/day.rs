@@ -21,10 +21,13 @@ pub(crate) fn weekday(ms: i64) -> i64 {
 
 /// Midnight before this moment.
 pub(crate) fn start_of_day(ms: i64) -> i64 {
-    let time = local(ms);
-    let since =
-        (i64::from(time.tm_hour) * 60 + i64::from(time.tm_min)) * 60 + i64::from(time.tm_sec);
-    (ms.div_euclid(1000) - since) * 1000
+    let mut time = local(ms);
+    (time.tm_hour, time.tm_min, time.tm_sec) = (0, 0, 0);
+    // The clocks may have changed since midnight, so the calendar is asked.
+    time.tm_isdst = -1;
+    // SAFETY: `time` is a valid `tm` that mktime may normalise.
+    let midnight = unsafe { libc::mktime(&mut time) };
+    midnight * 1000
 }
 
 fn local(ms: i64) -> libc::tm {
