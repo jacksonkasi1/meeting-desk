@@ -1,7 +1,7 @@
 import { Download } from "lucide-react";
 import { Button, type ButtonProps } from "@/components/ui/button";
 import { useAction } from "@/hooks/use-action";
-import { writesTranscripts } from "@/lib/voice-services";
+import { takesFiles } from "@/lib/voice-services";
 import { api } from "@/services/api";
 import { useSettings } from "@/stores/settings";
 import type { ModelInfo } from "@/types";
@@ -43,7 +43,7 @@ export function ModelAction({ model, blocked, describedBy, variant = "secondary"
         </Button>
       );
     case "installed":
-      if (active) return <InUse resting={isSpeech(model) && !!voice && writesTranscripts(voice)} />;
+      if (active) return <InUse resting={isSpeech(model) && !!voice && takesFiles(voice)} />;
       return (
         <Button {...shared} disabled={busy} onClick={() => void run(() => api.activateModel(id), `${name} is in use`)}>
           {busy ? "Switching…" : "Use Model"}

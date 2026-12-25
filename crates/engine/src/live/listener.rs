@@ -1,5 +1,6 @@
 //! Turns arriving audio into lines.
 
+use super::kept::Kept;
 use super::language::Languages;
 use super::mix::Mix;
 use super::page::Lines;
@@ -75,6 +76,11 @@ pub struct Listener {
     line: u32,
     /// The last line with words, its side and where its speech ended.
     previous: Option<(u32, Option<Side>, i64)>,
+    /// The last line that ended, whose last word may not be complete.
+    ended: Option<u32>,
+    /// Sound of this line that a service was given with the line before, in
+    /// ms. Heard twice, its words would come twice.
+    given_ms: i64,
     /// Audio already covered by the unfinished line on screen.
     shown_ms: i64,
     /// How much of the unfinished line the model has been given, if it is one
@@ -105,6 +111,8 @@ impl Listener {
             before_call: vec![],
             line: 0,
             previous: None,
+            ended: None,
+            given_ms: 0,
             shown_ms: 0,
             followed_ms: None,
             follows: true,
@@ -150,11 +158,30 @@ impl Listener {
             .add(heard.track, &heard.sides, heard.start_us, &heard.samples);
     }
 
+    /// Brings what was heard to its end, once no more is coming.
+    pub fn end(
+        &mut self,
+        models: &mut Models,
+        page: &dyn Lines,
+        cancel: &CancelToken,
+    ) -> Result<()> {
+        self.mix.end();
+        self.settle = true;
+        loop {
+            let before = self.mix.ready_ms();
+            self.step(models, page, cancel)?;
+            if self.mix.ready_ms() >= before {
+                return Ok(());
+            }
+        }
+    }
+
     /// Carries on after a gap without keeping silence for it in memory.
     pub fn restart(&mut self) {
         self.mix = Mix::new();
         self.sides.restart();
         self.previous = None;
+        self.given_ms = 0;
         self.next_line();
         self.settle = false;
     }
@@ -185,6 +212,12 @@ impl Listener {
         page: &dyn Lines,
         cancel: &CancelToken,
     ) -> Result<bool> {
+        if let Some(rest) = models.speech.rest_of_line() {
+            // It is nobody else's word while nobody else uses the model.
+            if let Some(line) = self.ended.filter(|_| models.room.alone()) {
+                page.rest(line, &rest);
+            }
+        }
         let mut total = self.mix.ready_ms().min(windows::MAX_WINDOW_MS);
         if total < LEAST_MS {
             return Ok(false);
@@ -217,6 +250,7 @@ impl Listener {
                 .consume(if more { total } else { total - LEAST_MS });
             self.shown_ms = 0;
             self.followed_ms = None;
+            self.given_ms = 0;
             return Ok(more);
         };
         let paused = total - last.end_ms >= PAUSE_MS;
@@ -227,7 +261,7 @@ impl Listener {
             (false, true) => samples_to_ms(windows::stretch_end(&spans, &pcm)),
             (false, false) => total,
         };
-        let start = (first.start_ms - 200).clamp(0, end);
+        let start = (first.start_ms - 200).max(self.given_ms).clamp(0, end);
         if !settled && !self.drafts {
             return Ok(false);
         }
@@ -278,11 +312,8 @@ impl Listener {
         options.draft = !settled;
         let said = models.speech.transcribe(phrase, &options, cancel)?;
         self.last_cost = began.elapsed();
-        let said: Vec<_> = said
-            .into_iter()
-            .filter(|s| !align::is_noise(s))
-            .filter_map(legible::keep)
-            .collect();
+        let mut said = legible::readable(said, &models.speech.descriptor().id);
+        said.retain(|s| !align::is_noise(s));
         let length = said.iter().map(|s| s.text.len() + 1).sum();
         let mut text = String::with_capacity(length);
         for s in &said {
@@ -299,6 +330,14 @@ impl Listener {
             text = self.draft.to_string();
         }
         let has_words = !text.is_empty();
+        if settled && has_words {
+            page.said(Kept {
+                start_ms: self.mix.start_ms() + first.start_ms,
+                end_ms: self.mix.start_ms() + end,
+                text: text.clone(),
+                computer: turn.side == Some(Side::Call),
+            });
+        }
         if known || has_words {
             self.show(first.start_ms, text, settled, turn.side, page);
         }
@@ -309,8 +348,12 @@ impl Listener {
         if has_words {
             self.settled(&spans, start..end, self.words(said), turn.side, page);
         }
+        self.ended = Some(self.line);
+        let given = self.followed_ms.filter(|_| !models.speech.may_repeat());
+        let given = given.map_or(0, |given| given - end).max(0);
         self.mix.consume(end);
         self.next_line();
+        self.given_ms = given;
         Ok(more)
     }
 

@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { VOICE_SERVICES, writesTranscripts } from "@/lib/voice-services";
+import { VOICE_SERVICES } from "@/lib/voice-services";
 import { api, toAppError } from "@/services/api";
 import { useSettings } from "@/stores/settings";
 import type { AppError, ModelInfo, OnlineApp, OnlineAppInfo, OnlineModel, Settings, VoiceService } from "@/types";
@@ -75,11 +75,11 @@ export const setOnlinePictures = async (on: boolean) => keep(await api.setOnline
 /** Only after the person has read that sound is sent there. Null is this Mac. */
 export const chooseVoice = async (service: VoiceService | null) => keep(await api.chooseVoiceService(service));
 
-/** The name of the service that writes finished transcripts, or null for this Mac. */
+/** The name of the service that writes the transcripts of recordings, or null for this Mac. */
 export const useTranscriptService = () =>
   useSettings((s) => {
     const voice = s.settings?.online.voice;
-    return voice && writesTranscripts(voice) ? VOICE_SERVICES[voice].name : null;
+    return voice ? VOICE_SERVICES[voice].name : null;
   });
 
 /** This Mac listens again if that service was in use. */

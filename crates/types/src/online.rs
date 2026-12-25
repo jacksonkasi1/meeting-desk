@@ -85,9 +85,9 @@ impl VoiceService {
         self != Self::Codex
     }
 
-    /// Codex hears sound only as fast as it is spoken, so a finished
-    /// recording is transcribed on this Mac.
-    pub fn writes_transcripts(self) -> bool {
+    /// Codex hears sound only as fast as it is spoken. An added file may be
+    /// hours long, so it is transcribed on this Mac.
+    pub fn takes_files(self) -> bool {
         self != Self::Codex
     }
 }

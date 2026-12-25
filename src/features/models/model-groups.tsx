@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button";
 import { Note } from "@/components/ui/note";
 import { RowGroup } from "@/components/ui/rows";
 import { onArrowKeys } from "@/hooks/use-arrow-keys";
-import { VOICE_SERVICES, writesTranscripts } from "@/lib/voice-services";
+import { VOICE_SERVICES, takesFiles } from "@/lib/voice-services";
 import { useSpeakerModelMissing } from "@/stores/models";
 import { useSettings } from "@/stores/settings";
 import type { ModelInfo, OnlineSettings, VoiceService } from "@/types";
@@ -48,9 +48,9 @@ function summaryHint(online?: OnlineSettings): string {
 function speechHint(voice?: VoiceService | null): string | undefined {
   if (!voice) return undefined;
   const { name } = VOICE_SERVICES[voice];
-  return writesTranscripts(voice)
+  return takesFiles(voice)
     ? `Not used while ${name} writes your words.`
-    : `Writes the finished transcripts. ${name} writes dictations and live words.`;
+    : `Writes files you add, and anything ${name} missed.`;
 }
 
 const SEARCH_HINT =

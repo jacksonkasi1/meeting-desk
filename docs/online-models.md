@@ -40,7 +40,8 @@ Who turns speech into words is one choice (`OnlineSettings.voice`), at the top o
 | Needs | The connected app | The person's key | The person's key |
 | Costs | The ChatGPT plan's allowance | Billed per minute | Billed per minute |
 | Dictation and live words | Yes | Yes | Yes |
-| Finished transcript | No, this Mac writes it | Yes | Yes |
+| Transcript of a recording | Yes, made of its live words | Yes | Yes |
+| Transcript of an added file | No, this Mac writes it | Yes | Yes |
 | Times of words | No | Yes | No, so each phrase goes to one speaker |
 | Model | See `voice/codex` | `nova-3` | `gpt-transcribe` |
 
@@ -48,7 +49,10 @@ Who turns speech into words is one choice (`OnlineSettings.voice`), at the top o
 - **What is sent** to a key service: each phrase as a WAV file from memory, the language or the likely ones, and names from the dictionary. Silence is not sent. Not sent: titles, speakers, notes. Speech is found and speakers are told apart on this Mac.
 - **One request for each phrase** (`crates/online/src/voice/keyed`), over HTTPS to one fixed address, without redirects. It is sent once more only if the connection failed, never after a refusal or a slow answer, which could be paid twice. A phrase is never given again just to show it sooner.
 - **Codex** (`crates/online/src/voice/codex`) arranges a live voice call by itself (`thread/realtime/start`), and the sound goes straight to OpenAI over an encrypted connection (WebRTC). No sign-in passes through Meeting Desk. The interface is marked experimental by its maker.
-  - It hears only as fast as people speak, so it does not write finished transcripts. Pauses are not sent as speech; after 15 seconds of silence it hangs up, and the next words start a new call after about 3 seconds.
+  - It hears only as fast as people speak, so it is not asked twice: its live words become the transcript, word for word and in the languages they were spoken in (`crates/engine/src/live/kept.rs`). After Stop the app waits up to 30 seconds for the last ones. Speech of 0.8 seconds or more that no line covers is then sent once more. **Transcribe again** sends the whole recording, and takes about as long as it. Without live words, the transcript is made that way too.
+  - Sound that had to wait, as while connecting, is caught up with (`pace.rs`): pauses are left out, and speech goes up to about 1.5 times as fast at the same pitch.
+  - Words come in pieces. A piece that arrives after its line ended, and does not begin a new word, goes back to that line.
+  - Pauses are not sent as speech; after 15 seconds of silence it hangs up, and the next words start a new call after about 3 seconds.
   - It is a conversation, so a model also replies after a pause. Its voice and words are dropped, but may count towards the allowance. No setting was found that turns them off.
   - It gives no word times and no certainty, and names from the dictionary are only advice to it.
 - **Deepgram** is asked not to use the sound for training (`mip_opt_out`, which may change the price) and to leave names out of its usage records (`redact_usage`). Languages: a chosen one if it knows it, otherwise it tells some 55 apart by itself, among them English, Hindi and Tamil. Others, such as Malayalam and Punjabi, have to be chosen.
@@ -61,6 +65,8 @@ Who turns speech into words is one choice (`OnlineSettings.voice`), at the top o
 What the key services do was read in their documentation on 25 December 2026. Nothing of it was tried with a real key.
 
 Codex was tried on 25 December 2026 with three invented recordings in computer voices, 6 to 11 seconds long, on an Apple Silicon Mac with a ChatGPT plan: two in English, one with a pause of two seconds, and one in Tamil. No word was wrong or missing. It connected after 2.8 to 3.8 seconds, and the last words were there 1.0 to 1.4 seconds after the sound. Real rooms, accents, several people and long calls were not measured.
+
+A fifth recording was sent after 5 seconds of waiting, to try the catching up: no word was wrong or missing, and the last words were there 1.6 seconds after the sound. Mixing Tamil and English in one sentence was not measured.
 
 ## Limits
 

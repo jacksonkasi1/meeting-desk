@@ -1,6 +1,8 @@
 //! Removes what no reader could use: broken characters, and letters of a
 //! script that the language of the sentence is never written in.
 
+use crate::live::kept;
+use crate::voice;
 use md_types::{SpeechSegment, Word};
 
 /// More foreign letters than this and the whole sentence is invented.
@@ -54,8 +56,24 @@ fn expected(language: Option<&str>, text: &str) -> u32 {
     script(sample)
 }
 
+/// What `model` wrote, as a reader should see it. An online service writes a
+/// sentence that mixes Tamil, Hindi and English in the letters of each, which
+/// is right and stays.
+pub fn readable(said: Vec<SpeechSegment>, model: &str) -> Vec<SpeechSegment> {
+    if !voice::is_online(model) {
+        return said.into_iter().filter_map(keep).collect();
+    }
+    let tell = |mut s: SpeechSegment| {
+        s.language = s
+            .language
+            .or_else(|| kept::language(&s.text).map(Into::into));
+        s
+    };
+    said.into_iter().map(tell).collect()
+}
+
 /// The segment without illegible words, or None if little else is left.
-pub fn keep(mut s: SpeechSegment) -> Option<SpeechSegment> {
+fn keep(mut s: SpeechSegment) -> Option<SpeechSegment> {
     let own = expected(s.language.as_deref(), &s.text);
     let foreign =
         |c: char| c == char::REPLACEMENT_CHARACTER || !matches!(script(c), x if x == 0 || x == own);

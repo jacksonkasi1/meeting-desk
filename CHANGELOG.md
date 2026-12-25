@@ -2,6 +2,19 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/jacksonkasi1/meeting-desk/releases).
 
+## 0.10.2 (25 December 2026)
+
+### Fixed
+
+- **Your words stay in the language you spoke.** With Codex, the live words now become the finished transcript. Before, the speech model on your Mac wrote everything again after you stopped, and could turn Tamil mixed with English into English-sounding nonsense. Speakers are still told apart on your Mac.
+- **Live words with Codex catch up.** Sound that waited, as while Codex connects, is caught up with instead of staying behind for the rest of the talk.
+- **The end is no longer cut off.** When you stop, the app waits for the last words before it finishes the transcript.
+- **Words are no longer broken over two lines**, such as the last letter of a Tamil word, and the start of a line is no longer heard twice.
+
+### Changed
+
+- With Codex, **Transcribe again** sends the recording to Codex, and takes about as long as the recording. Files you add are written on your Mac, as before.
+
 ## 0.10.1 (25 December 2026)
 
 ### Changed

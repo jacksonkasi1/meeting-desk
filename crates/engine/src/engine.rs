@@ -1,6 +1,6 @@
 use crate::assistant::LiveWords;
 use crate::dictation::{prepared, Dictated, DictationEvent, Dictations};
-use crate::live::{self, Live};
+use crate::live::{self, kept, Live};
 use crate::pipeline::ImportSource;
 use crate::queue::Queue;
 use crate::session::Session;
@@ -59,7 +59,8 @@ pub struct Engine {
 #[derive(Default)]
 struct Preview {
     running: Option<Live>,
-    last: Option<LiveTranscript>,
+    /// Its last words may still be arriving.
+    last: Option<Arc<Mutex<LiveTranscript>>>,
 }
 
 /// Takes a meeting away with all that is held of it, for good or to the Trash,
@@ -101,7 +102,7 @@ impl Eraser {
         self.queue.cancel_meeting(id)?;
         self.writer.cancel(id)?;
         let mut live = self.live.lock().unwrap_or_else(PoisonError::into_inner);
-        live.last.take_if(|t| t.meeting_id == id);
+        live.last.take_if(|t| copy(t).meeting_id == id);
         drop(live);
         remove()?;
         // What was read of it must not get into an answer.
@@ -118,12 +119,16 @@ impl Eraser {
     }
 }
 
+fn copy(text: &Arc<Mutex<LiveTranscript>>) -> LiveTranscript {
+    text.lock().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
 impl Preview {
     fn words(&self) -> Option<LiveWords> {
         let running = self.running.as_ref().map(Live::text);
         Some(LiveWords {
             running: running.is_some(),
-            words: running.or_else(|| self.last.clone())?,
+            words: running.or_else(|| self.last.as_ref().map(copy))?,
         })
     }
 }
@@ -330,11 +335,17 @@ impl Engine {
         let id = session.meeting_id().to_owned();
         let stopped = session.stop(&self.store);
         let running = self.preview().running.take();
-        if let Some(live) = running {
+        let ending = running.and_then(|live| {
+            if live.keeps_words() && stopped.as_ref().is_ok_and(|s| s.has_audio) {
+                self.preview().last = Some(live.shown());
+                // Keeps the job waiting until its words are all there.
+                return Some((live, self.queue.reserve_for_live()));
+            }
             // Frees the model before the full pass needs it.
             let text = live.stop();
-            self.preview().last = Some(text);
-        }
+            self.preview().last = Some(Arc::new(Mutex::new(text)));
+            None
+        });
         self.queue.set_recording(false);
         self.emit(Event::Recording(None));
         // Whatever was captured is kept and transcribed, even after a fault.
@@ -343,7 +354,11 @@ impl Engine {
                 self.emit(Event::Notice(fault));
             }
             if stopped.has_audio {
-                self.enqueue(&id).map(|_| ())
+                let job = self.enqueue(&id)?;
+                if let Some((live, room)) = ending {
+                    self.keep_words(job.id, live, room);
+                }
+                Ok(())
             } else {
                 self.store.set_meeting_status(&id, MeetingStatus::Failed)?;
                 Err(AppError::new(
@@ -365,7 +380,8 @@ impl Engine {
         if let Some(live) = &preview.running {
             return Some(live.text()).filter(|t| t.meeting_id == meeting_id);
         }
-        let shown = preview.last.as_ref()?.meeting_id.clone();
+        let last = copy(preview.last.as_ref()?);
+        let shown = last.meeting_id.clone();
         let done = self
             .store
             .meeting(&shown)
@@ -373,7 +389,24 @@ impl Engine {
         if done {
             preview.last = None;
         }
-        preview.last.clone().filter(|_| shown == meeting_id)
+        (!done && shown == meeting_id).then_some(last)
+    }
+
+    /// Waits for the last words, apart from whoever stopped the recording, and
+    /// leaves them for the job. Without them it hears the recording itself.
+    fn keep_words(&self, job: String, live: Live, room: impl Send + 'static) {
+        let store = self.store.clone();
+        let wait = move || {
+            let lines = live.finish();
+            if let Err(e) = kept::save(&store, &job, &lines) {
+                log::warn!("live words could not be kept: {:?}", e.code);
+            }
+            drop(room);
+        };
+        let thread = std::thread::Builder::new().name("last-words".into());
+        if thread.spawn(wait).is_err() {
+            log::warn!("the last words were not waited for");
+        }
     }
 
     /// Fails instead of waiting when someone else is already stopping: they

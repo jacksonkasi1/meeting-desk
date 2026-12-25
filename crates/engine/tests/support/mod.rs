@@ -41,6 +41,10 @@ pub struct Fakes {
     pub follows: AtomicBool,
     /// Sound it was given for the line it is following.
     pub followed: Mutex<Vec<i16>>,
+    /// Milliseconds of speech it was given to follow, in all.
+    pub followed_ms: AtomicUsize,
+    /// What it still knows of the line that ended.
+    pub rest_of_line: Mutex<Option<String>>,
     /// Voice services that were asked for, with the key they were given.
     pub services: Mutex<Vec<(VoiceService, Option<String>)>>,
     /// The person switched the voice service off.
@@ -243,8 +247,18 @@ impl SpeechToTextProvider for Fake {
             followed.clear();
         }
         followed.extend_from_slice(pcm);
+        let speech = pcm.iter().filter(|s| s.abs() > 500).count() / 16;
+        self.0.followed_ms.fetch_add(speech, Ordering::SeqCst);
         let heard = followed.iter().filter(|s| s.abs() > 500).count() / 16;
         Ok(Some(format!("heard {heard}")))
+    }
+
+    fn rest_of_line(&mut self) -> Option<String> {
+        self.0.rest_of_line.lock().unwrap().take()
+    }
+
+    fn may_repeat(&self) -> bool {
+        VoiceService::of_model(&self.1.id).is_none()
     }
 
     fn detect_language(

@@ -1,11 +1,12 @@
 //! The live voice of Codex as a speech model. It hears sound as fast as it is
-//! spoken and sends the words back about a second later, so it follows live
-//! words and dictation, but does not read finished recordings. Who speaks is
-//! found out on this Mac, as always.
+//! spoken and sends the words back about a second later, so it suits
+//! live words and dictation. To read a recording again takes about as long as
+//! the recording. Who speaks is found out on this Mac, as always.
 
 mod call;
 mod link;
 mod opus;
+mod pace;
 
 use crate::codex::Codex;
 use crate::{find, not_installed};
@@ -146,12 +147,22 @@ impl LiveVoice {
         Ok(())
     }
 
-    fn next_line(&mut self) {
+    /// The words of the line, which ends with them.
+    fn take_line(&mut self) -> String {
+        let mut heard = Zeroizing::default();
+        if let Some(call) = &self.call {
+            // At once, so that nothing arrives in between and is lost.
+            let mut state = call.wire.state();
+            heard = Zeroizing::new(std::mem::take(&mut state.heard));
+            state.cut = heard
+                .chars()
+                .next_back()
+                .is_some_and(|c| !c.is_whitespace());
+        }
+        let text = tidy(&format!("{}{}", *self.before, *heard));
         self.given = 0;
         self.before = Zeroizing::default();
-        if let Some(call) = &self.call {
-            call.wire.state().heard.clear();
-        }
+        text
     }
 }
 
@@ -199,7 +210,7 @@ impl ModelProvider for LiveVoice {
     }
 
     fn unload(&mut self) {
-        self.next_line();
+        self.take_line();
         self.call = None;
         self.codex = None;
     }
@@ -224,11 +235,13 @@ impl SpeechToTextProvider for LiveVoice {
             self.call(options, cancel)?;
             return Ok(vec![]);
         }
+        // Given as a whole, as from a finished recording. The next words would
+        // follow at once, so all of these have to be back first.
+        let whole = self.given == 0;
         let new = &pcm[self.given.min(pcm.len())..];
         self.give(new, options, cancel)?;
-        self.wait(ends_quietly(pcm), cancel)?;
-        let text = self.so_far();
-        self.next_line();
+        self.wait(whole || ends_quietly(pcm), cancel)?;
+        let text = self.take_line();
         if text.is_empty() {
             return Ok(vec![]);
         }
@@ -256,6 +269,11 @@ impl SpeechToTextProvider for LiveVoice {
         }
         self.give(pcm, options, cancel)?;
         Ok(Some(self.so_far()))
+    }
+
+    fn rest_of_line(&mut self) -> Option<String> {
+        let mut state = self.call.as_ref()?.wire.state();
+        Some(std::mem::take(&mut state.rest)).filter(|rest| !rest.is_empty())
     }
 
     fn may_repeat(&self) -> bool {

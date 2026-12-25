@@ -11,6 +11,7 @@ use crate::dictionary::Dictionary;
 use crate::voice::{self, Speech};
 use crate::{languages, Providers};
 use md_types::*;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -28,10 +29,16 @@ pub struct Listening<'a> {
     pub page: &'a Page,
     pub room: &'a dyn Room,
     pub cancel: &'a CancelToken,
+    /// No more sound comes. What came is still heard.
+    pub ending: &'a AtomicBool,
 }
 
 /// Why listening ended without a failure.
-struct LanguageChanged;
+enum Ended {
+    LanguageChanged,
+    /// The recording is over and all of it was heard.
+    Finished,
+}
 
 impl Listening<'_> {
     pub fn run(&self) {
@@ -54,9 +61,17 @@ impl Listening<'_> {
         loop {
             let language = lock(self.language).clone();
             match self.listen(language.clone(), &service, &mut listener) {
-                Ok(LanguageChanged) => {}
+                Ok(Ended::LanguageChanged) => {}
+                Ok(Ended::Finished) => return,
                 Err(_) if self.cancel.is_cancelled() => return,
-                Err(_) if self.was_switched_off(&service) => service = Ok(None),
+                Err(_) if self.was_switched_off(&service) => {
+                    service = Ok(None);
+                    // The finished transcript is then from one model.
+                    *lock(&self.page.kept) = None;
+                    if self.ends() {
+                        return;
+                    }
+                }
                 Err(e) => {
                     log::warn!("live transcript stopped: {:?}", e.code);
                     let another_language_may_work = e.code == ErrorCode::InvalidInput;
@@ -69,13 +84,17 @@ impl Listening<'_> {
         }
     }
 
+    fn ends(&self) -> bool {
+        self.ending.load(Ordering::Acquire)
+    }
+
     fn was_switched_off(&self, service: &Result<Option<Choice>>) -> bool {
         matches!(service, Ok(Some((id, _))) if !self.providers.may_hear(id))
     }
 
     /// False when the recording ended first.
     fn wait_for_other(&self, language: &Option<String>) -> bool {
-        while !self.cancel.is_cancelled() {
+        while !self.cancel.is_cancelled() && !self.ends() {
             if *lock(self.language) != *language {
                 return true;
             }
@@ -90,7 +109,7 @@ impl Listening<'_> {
         language: Option<String>,
         service: &Result<Option<Choice>>,
         listener: &mut Listener,
-    ) -> Result<LanguageChanged> {
+    ) -> Result<Ended> {
         let Self {
             providers,
             settings,
@@ -135,10 +154,16 @@ impl Listening<'_> {
                 listener.settle = true;
                 break listener
                     .step(&mut models, page, cancel)
-                    .map(|()| LanguageChanged);
+                    .map(|()| Ended::LanguageChanged);
             }
             if let Err(e) = self.hear(heard, listener, &mut models) {
                 break Err(e);
+            }
+            if self.ends() {
+                break self
+                    .hear_rest(heard, listener, &mut models)
+                    .and_then(|()| listener.end(&mut models, page, cancel))
+                    .map(|()| Ended::Finished);
             }
             // Paused, or no microphone is delivering.
             listener.settle = listener.last_heard.elapsed() > Duration::from_secs(1);
@@ -162,6 +187,21 @@ impl Listening<'_> {
         speech.unload();
         vad.unload();
         result
+    }
+
+    /// Collects what has arrived already.
+    fn hear_rest(
+        &self,
+        heard: &Receiver<Heard>,
+        listener: &mut Listener,
+        models: &mut Models,
+    ) -> Result<()> {
+        while let Ok(h) = heard.try_recv() {
+            if h.group >= listener.group {
+                listener.follow(&h, models, self.page, self.cancel)?;
+            }
+        }
+        Ok(())
     }
 
     /// Collects what arrives within one round.

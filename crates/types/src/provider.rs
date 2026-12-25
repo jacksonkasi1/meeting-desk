@@ -82,6 +82,12 @@ pub trait SpeechToTextProvider: ModelProvider {
         Ok(None)
     }
 
+    /// What still belongs to the line that ended before, when its last word was
+    /// cut in two. Each part is told once.
+    fn rest_of_line(&mut self) -> Option<String> {
+        None
+    }
+
     /// Whether an unfinished line may be given again and again to show it
     /// sooner. False where each time costs the person money.
     fn may_repeat(&self) -> bool {

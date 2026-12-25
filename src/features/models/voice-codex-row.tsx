@@ -53,7 +53,7 @@ export function VoiceCodexRow({ connected, chosen, blocked }: VoiceCodexRowProps
         badge={<Badge>Experimental</Badge>}
         description={
           <>
-            <p>Online, with your ChatGPT plan. For dictation and live words.</p>
+            <p>Online, with your ChatGPT plan. For dictation and recordings.</p>
             {!connected && (
               <p role="status">
                 {wanted && checking

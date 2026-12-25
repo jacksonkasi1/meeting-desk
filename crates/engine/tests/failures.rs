@@ -5,6 +5,7 @@
 #[allow(dead_code)]
 mod support;
 
+use md_engine::live::kept::{self, Kept};
 use md_engine::{Engine, Event, Providers};
 use md_store::{NewMeeting, NewTrack, Store};
 use md_types::*;
@@ -673,4 +674,56 @@ fn changing_the_speech_model_between_attempts_does_not_mix_their_text() {
     assert_eq!(texts(&engine, &id), vec!["voice0 second-model."; 9]);
     let m = engine.store.meeting(&id).unwrap();
     assert_eq!(m.speech_model.as_deref(), Some("second-model"));
+}
+
+#[test]
+fn words_that_were_heard_live_become_the_transcript() {
+    let b = Bench::new();
+    let store = b.store();
+    store
+        .change_settings(|s| {
+            s.online.connected = vec![OnlineApp::Codex];
+            s.online.voice = Some(VoiceService::Codex);
+        })
+        .unwrap();
+    // Two people, and a sentence that never reached the service.
+    let id = record(
+        &store,
+        &[&[
+            (3000, 20_000),
+            (1000, 0),
+            (3000, 5_000),
+            (1000, 0),
+            (3000, 20_000),
+        ]],
+    );
+    let line = |start_ms, end_ms, text: &str| Kept {
+        start_ms,
+        end_ms,
+        text: text.into(),
+        computer: false,
+    };
+    let tamil = "ஹலோ, நான் இன்னைக்கு meeting பத்தி பேசுறேன்.";
+    let english = "Okay, let us start.";
+    let job = store.enqueue(&id).unwrap();
+    kept::save(
+        &store,
+        &job.id,
+        &[line(0, 3100, tamil), line(4000, 7100, english)],
+    )
+    .unwrap();
+
+    let engine = b.start(store);
+    succeed(&engine, &id);
+    let t = engine.store.transcript(&id).unwrap();
+    assert_eq!(
+        texts(&engine, &id),
+        [tamil, english, "voice0 speaks."],
+        "word for word, and what was missed is added"
+    );
+    assert_eq!(t.segments[0].language.as_deref(), Some("ta"));
+    assert_eq!(t.speakers.len(), 2);
+    assert_eq!(t.segments[0].speaker_id, t.segments[2].speaker_id);
+    assert_ne!(t.segments[0].speaker_id, t.segments[1].speaker_id);
+    assert_eq!(t.meeting.speech_model.as_deref(), Some("online:codex"));
 }

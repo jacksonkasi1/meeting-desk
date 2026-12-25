@@ -14,5 +14,5 @@ export const VOICE_SERVICES: Record<VoiceService, VoiceServiceFacts> = {
   openai: { name: "OpenAI", company: "OpenAI", needsKey: true },
 };
 
-/** Codex hears live speech only, so this Mac writes the finished transcript. */
-export const writesTranscripts = (service: VoiceService) => VOICE_SERVICES[service].needsKey;
+/** Codex hears only as fast as people speak, so this Mac writes the files that are added. */
+export const takesFiles = (service: VoiceService) => VOICE_SERVICES[service].needsKey;

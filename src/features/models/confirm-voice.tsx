@@ -33,8 +33,8 @@ export function ConfirmVoice({ service, justConnected, onClose }: ConfirmVoicePr
         </p>
       ) : (
         <p>
-          It uses your ChatGPT plan's allowance. It is experimental and may miss words. The finished
-          transcript is still written on this Mac.
+          It uses your ChatGPT plan's allowance. It is experimental and may miss words. Files you add
+          are still written on this Mac.
         </p>
       )}
       <p>Speakers (Speaker 1, 2) are always told apart on this Mac.</p>

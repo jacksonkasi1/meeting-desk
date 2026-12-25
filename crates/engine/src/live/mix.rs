@@ -54,6 +54,15 @@ impl Mix {
             .is_some_and(|base| at > base + self.len() as i64 + GAP)
     }
 
+    /// Nothing more comes: a little silence brings out what still waits.
+    pub fn end(&mut self) {
+        const SILENCE: i64 = SAMPLE_RATE as i64;
+        let Some(base) = self.base else { return };
+        let last = self.ends.iter().copied().max().unwrap_or(base) + SILENCE;
+        self.ends.fill(last);
+        self.room.grow((last - base).max(0) as usize);
+    }
+
     fn len(&self) -> usize {
         self.room.0.len().max(self.call.0.len())
     }

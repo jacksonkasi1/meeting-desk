@@ -1,5 +1,6 @@
 //! What the window shows.
 
+use super::kept::Kept;
 use super::lock;
 use super::parts::whole;
 use crate::{Event, Events};
@@ -11,6 +12,12 @@ pub trait Lines {
     /// Replaces the line with the same id. An empty text removes it.
     fn line(&self, line: LiveLine);
 
+    /// What was cut off the last word of a line that has ended.
+    fn rest(&self, line: u32, text: &str);
+
+    /// A line has its final words.
+    fn said(&self, _line: Kept) {}
+
     /// Everything said in these lines, and in parts of them, was the person at
     /// the Mac.
     fn yours(&self, _lines: &[u32]) {}
@@ -19,6 +26,8 @@ pub trait Lines {
 pub struct Page {
     pub text: Arc<Mutex<LiveTranscript>>,
     pub events: Events,
+    /// None once a model of this Mac has gone on for the service.
+    pub kept: Arc<Mutex<Option<Vec<Kept>>>>,
 }
 
 impl Lines for Page {
@@ -34,12 +43,34 @@ impl Lines for Page {
         self.send(&text, vec![line]);
     }
 
+    fn rest(&self, line: u32, rest: &str) {
+        let mut text = lock(&self.text);
+        let last = text.lines.iter_mut().rev().find(|l| whole(l.id) == line);
+        let Some(last) = last else { return };
+        last.text.push_str(rest);
+        let changed = last.clone();
+        self.send(&text, vec![changed]);
+        if let Some(kept) = lock(&self.kept).as_mut().and_then(|k| k.last_mut()) {
+            kept.text.push_str(rest);
+        }
+    }
+
+    fn said(&self, line: Kept) {
+        if let Some(kept) = lock(&self.kept).as_mut() {
+            kept.push(line);
+        }
+    }
+
     fn yours(&self, lines: &[u32]) {
         let mut text = lock(&self.text);
         let own = text.lines.iter().filter(|l| lines.contains(&whole(l.id)));
         let found: Vec<_> = own.map(|l| (l.id, LiveSpeaker::You)).collect();
         self.name(&mut text, &found);
     }
+}
+
+fn letters(text: &str) -> usize {
+    text.chars().filter(|c| !c.is_whitespace()).count()
 }
 
 impl Page {
@@ -63,6 +94,13 @@ impl Page {
         let line = text.lines[at].clone();
         if line.speaker == Some(LiveSpeaker::You) {
             return false;
+        }
+        // The rest of a word may have come after the parts were made.
+        let known: usize = parts.iter().map(|p| letters(&p.1)).sum();
+        let mut parts = parts;
+        if let Some((_, last)) = parts.last_mut() {
+            let all = line.text.chars().filter(|c| !c.is_whitespace());
+            last.extend(all.skip(known));
         }
         let parts: Vec<_> = (id..)
             .zip(parts)

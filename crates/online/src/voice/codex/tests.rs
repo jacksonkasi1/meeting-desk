@@ -37,7 +37,8 @@ const ANSWERS: &str = r#"printf '%s\n' "$line" > "$0.start"; mv "$0.start" "$0.o
   while [ ! -f "$0.answer" ]; do sleep 0.02; done
   cat "$0.answer"; rm "$0.answer""#;
 
-/// Says one word for each half second of sound that is not silence.
+/// Says one word for each 480 ms of sound that is not silence. What waited
+/// arrives shortened.
 fn service(program: &Path, words: &[&str], calls: usize) {
     for _ in 0..calls {
         let offer = program.with_extension("offer");
@@ -80,12 +81,12 @@ fn service(program: &Path, words: &[&str], calls: usize) {
                         assert_eq!(label, "oai-events");
                         channel = Some(id);
                     }
-                    // Silence makes tiny packets.
-                    Output::Event(Event::MediaData(data)) if data.data.len() > 20 => heard += 1,
+                    // Silence makes smaller packets.
+                    Output::Event(Event::MediaData(data)) if data.data.len() > 90 => heard += 1,
                     Output::Event(_) => {}
                 }
             }
-            if let Some(id) = channel.filter(|_| said < words.len() && heard >= 25 * (said + 1)) {
+            if let Some(id) = channel.filter(|_| said < words.len() && heard >= 24 * (said + 1)) {
                 for (kind, text) in [("output", "Yes."), ("input", words[said])] {
                     let message = serde_json::json!({
                         "type": format!("{kind}_transcript.added"), "item": {"text": text},
@@ -142,16 +143,16 @@ fn words_arrive_while_somebody_speaks_and_again_after_a_new_call() {
     let nothing = voice.transcribe(&[0; 16_000], &options, &cancel).unwrap();
     assert!(nothing.is_empty());
 
-    let line = [speech(1100), vec![0; 200 * HEARD_MS]].concat();
-    let (first, rest) = line.split_at(600 * HEARD_MS);
+    let line = [speech(1300), vec![0; 200 * HEARD_MS]].concat();
+    let (first, rest) = line.split_at(800 * HEARD_MS);
     let so_far = voice.listen(first, &options, true, &cancel).unwrap();
     assert_eq!(so_far.as_deref(), Some(""));
-    std::thread::sleep(Duration::from_millis(800));
+    std::thread::sleep(Duration::from_millis(1000));
     let so_far = voice.listen(rest, &options, false, &cancel).unwrap();
     assert_eq!(so_far.as_deref(), Some("Good"), "its own voice is left out");
     let said = voice.transcribe(&line, &options, &cancel).unwrap();
     assert_eq!(said[0].text, "Good morning");
-    assert_eq!(said[0].end_ms, 1300);
+    assert_eq!(said[0].end_ms, 1500);
 
     // The end of the sentence before does not open the next line.
     let said = voice.transcribe(&speech(700), &options, &cancel).unwrap();
@@ -196,4 +197,38 @@ fn a_line_that_ends_in_silence_is_known() {
         &[speech(900), vec![3; 200 * HEARD_MS]].concat()
     ));
     assert!(!ends_quietly(&speech(900)));
+}
+
+#[test]
+fn the_last_letters_of_a_word_stay_on_its_line() {
+    let line = |before: &str, pieces: &[&str]| {
+        let wire = link::Wire::default();
+        let say = |text: &str| {
+            let message = serde_json::json!({
+                "type": "input_transcript.added", "item": {"text": text},
+            });
+            wire.message(message.to_string().as_bytes());
+        };
+        say(before);
+        let mut state = wire.state();
+        state.heard.clear();
+        state.cut = true;
+        drop(state);
+        pieces.iter().for_each(|p| say(p));
+        let state = wire.state();
+        (state.rest.clone(), state.heard.clone())
+    };
+    let is = |rest: &str, next: &str| (rest.to_owned(), next.to_owned());
+    assert_eq!(line(" பேசுற", &["து", " நான்"]), is("து", " நான்"));
+    assert_eq!(
+        line(" இருக்", &["க", "ு", "ம். Then"]),
+        is("க\u{bc1}ம்.", " Then")
+    );
+    assert_eq!(line(" meet", &["ing", " நாளைக்கு"]), is("ing", " நாளைக்கு"));
+    assert_eq!(
+        line(" morning", &[". Thank", " you"]),
+        is(".", " Thank you")
+    );
+    assert_eq!(line(" morning", &["Thank", " you"]), is("", "Thank you"));
+    assert_eq!(line(" வேலை", &[" இருக்கு"]), is("", " இருக்கு"));
 }

@@ -442,3 +442,93 @@ fn this_mac_goes_on_when_the_voice_service_is_switched_off() {
     assert_eq!(text.lines[1].text, format!("voice0 {own}."));
     assert_ne!(text.state, LiveState::Off);
 }
+
+#[test]
+fn the_last_words_still_arrive_after_a_recording_ends() {
+    let bench = Bench::new();
+    bench.fakes.sign_text.store(true, Ordering::SeqCst);
+    let mut room = Room::set(bench, with_codex());
+    assert!(room.live.keeps_words());
+    room.hear(500, 0);
+    room.hear(2000, 20_000);
+    room.hear(1000, 0);
+    // Stopped in the middle of a word, before anything was written.
+    room.hear(1300, 5_000);
+    let shown = room.live.shown();
+    let lines = room.live.finish();
+    let said: Vec<_> = lines.iter().map(|l| l.text.as_str()).collect();
+    assert_eq!(said, ["voice0 online:codex.", "voice1 online:codex."]);
+    assert!((lines[1].start_ms - 3500).abs() <= 100, "{lines:?}");
+    assert!((lines[1].end_ms - 4800).abs() <= 300, "{lines:?}");
+    assert!(shown.lock().unwrap().lines.iter().all(|l| l.settled));
+}
+
+fn with_codex() -> Settings {
+    let mut settings = Settings::default();
+    settings.online.connected = vec![OnlineApp::Codex];
+    settings.online.voice = Some(VoiceService::Codex);
+    settings
+}
+
+#[test]
+fn a_service_never_gets_the_same_sound_twice() {
+    let bench = Bench::new();
+    bench.fakes.follows.store(true, Ordering::SeqCst);
+    let fakes = bench.fakes.clone();
+    let mut room = Room::set(bench, with_codex());
+    // Too long for one line, which then ends at the short breath.
+    room.hear(13_000, 20_000);
+    room.hear(200, 0);
+    for _ in 0..12 {
+        room.hear(400, 20_000);
+        std::thread::sleep(Duration::from_millis(60));
+    }
+    room.hear(1000, 0);
+    room.wait("both lines", |t| {
+        t.lines.len() >= 2 && t.lines.iter().all(|l| l.settled)
+    });
+    room.live.finish();
+    let given = fakes.followed_ms.load(Ordering::SeqCst);
+    assert!(given <= 17_800, "{given}");
+}
+
+#[test]
+fn the_rest_of_a_word_goes_to_the_line_that_ended() {
+    let bench = Bench::new();
+    let fakes = bench.fakes.clone();
+    let mut room = Room::set(bench, with_codex());
+    room.hear(2000, 20_000);
+    room.hear(1000, 0);
+    room.wait("settled line", |t| t.lines.iter().any(|l| l.settled));
+    *fakes.rest_of_line.lock().unwrap() = Some("து".into());
+    room.hear(1000, 0);
+    let text = room.wait("whole word", |t| t.lines[0].text.ends_with("து"));
+    assert_eq!(text.lines.len(), 1);
+    let kept = room.live.finish();
+    assert_eq!(kept[0].text, text.lines[0].text);
+}
+
+#[test]
+fn nothing_is_kept_once_the_service_is_switched_off() {
+    let bench = Bench::new();
+    let fakes = bench.fakes.clone();
+    let mut room = Room::set(bench, with_codex());
+    room.hear(2000, 20_000);
+    room.hear(1000, 0);
+    room.wait("settled line", |t| t.lines.iter().any(|l| l.settled));
+    fakes.service_is_off.store(true, Ordering::SeqCst);
+    room.hear(2000, 5_000);
+    room.hear(1000, 0);
+    room.wait("words of this Mac", |t| t.lines.len() == 2);
+    room.hear(2000, 5_000);
+    assert!(room.live.finish().is_empty());
+}
+
+#[test]
+fn words_of_this_macs_own_model_are_not_kept() {
+    assert!(!Room::open().live.keeps_words());
+    let mut settings = Settings::default();
+    // This one hears the finished recording again, with more context.
+    settings.online.voice = Some(VoiceService::Deepgram);
+    assert!(!Room::set(Bench::new(), settings).live.keeps_words());
+}

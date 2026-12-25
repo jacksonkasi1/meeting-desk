@@ -14,8 +14,8 @@ use std::sync::Arc;
 pub(crate) enum Speech {
     /// Dictation, and the words shown during a recording.
     Live,
-    /// The transcript of a whole recording.
-    Finished,
+    /// The transcript of a whole recording, or of a file that was added.
+    Finished { added: bool },
 }
 
 /// The chosen service, if it does this. None is the model on this Mac. Fails
@@ -23,7 +23,7 @@ pub(crate) enum Speech {
 pub(crate) fn chosen(settings: &Settings, what: Speech) -> Result<Option<Choice>> {
     let service = settings.online.voice.filter(|service| {
         let connected = &settings.online.connected;
-        (what == Speech::Live || service.writes_transcripts())
+        (what != Speech::Finished { added: true } || service.takes_files())
             && (service.needs_key() || connected.contains(&OnlineApp::Codex))
     });
     if service.is_some() && settings.block_network {
@@ -36,6 +36,13 @@ pub(crate) fn chosen(settings: &Settings, what: Speech) -> Result<Option<Choice>
         ));
     }
     Ok(service.map(|service| (service.model_id().to_owned(), false)))
+}
+
+/// Whether the words shown during a recording become its transcript: the
+/// service hears only as fast as people speak, so it is not asked twice.
+pub(crate) fn keeps_live_words(settings: &Settings) -> bool {
+    let codex = VoiceService::Codex.model_id();
+    matches!(chosen(settings, Speech::Live), Ok(Some((id, _))) if id == codex)
 }
 
 pub(crate) fn is_online(model: &str) -> bool {
@@ -104,6 +111,9 @@ impl SpeechToTextProvider for Guarded {
     ) -> Result<Option<String>> {
         self.check()?;
         self.inner.listen(pcm, options, new_line, cancel)
+    }
+    fn rest_of_line(&mut self) -> Option<String> {
+        self.inner.rest_of_line()
     }
     fn may_repeat(&self) -> bool {
         self.inner.may_repeat()
@@ -191,18 +201,18 @@ mod tests {
         assert_eq!(name(&settings, Speech::Live), None, "not connected");
         settings.online.connected = vec![OnlineApp::Codex];
         assert_eq!(name(&settings, Speech::Live).unwrap(), "online:codex");
-        assert_eq!(name(&settings, Speech::Finished), None);
+        let recorded = Speech::Finished { added: false };
+        let added = Speech::Finished { added: true };
+        assert_eq!(name(&settings, recorded).unwrap(), "online:codex");
+        assert_eq!(name(&settings, added), None);
 
         settings.online.voice = Some(VoiceService::Deepgram);
         assert_eq!(name(&settings, Speech::Live).unwrap(), "online:deepgram");
-        assert_eq!(
-            name(&settings, Speech::Finished).unwrap(),
-            "online:deepgram"
-        );
+        assert_eq!(name(&settings, added).unwrap(), "online:deepgram");
 
         settings.block_network = true;
         assert!(chosen(&settings, Speech::Live).is_err());
         settings.online.voice = Some(VoiceService::Codex);
-        assert!(chosen(&settings, Speech::Finished).unwrap().is_none());
+        assert!(chosen(&settings, added).unwrap().is_none());
     }
 }

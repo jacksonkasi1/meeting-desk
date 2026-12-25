@@ -2,7 +2,8 @@
 //! Codex and shows when its words arrive. The sound leaves this Mac and
 //! counts towards the allowance: use an invented recording.
 //!
-//! `cargo run -p md-online --example voice -- talk.wav`
+//! `cargo run -p md-online --example voice -- talk.wav [seconds]`: that much
+//! has waited already, as at the beginning of a recording.
 
 use md_types::*;
 use std::time::{Duration, Instant};
@@ -29,12 +30,13 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     voice.transcribe(&[0; 16_000], &options, &cancel)?;
     println!("connected after {:.1} s", began.elapsed().as_secs_f32());
 
+    let waited: usize = std::env::args().nth(2).map_or(Ok(0), |s| s.parse())?;
     let began = Instant::now();
     for (at, part) in pcm.chunks(1600).enumerate() {
-        let due = began + Duration::from_millis(100 * at as u64);
+        let due = began + Duration::from_millis(100 * at.saturating_sub(waited * 10) as u64);
         std::thread::sleep(due.saturating_duration_since(Instant::now()));
         if let Some(text) = voice.listen(part, &options, at == 0, &cancel)? {
-            if at % 10 == 9 {
+            if at % 5 == 4 && at >= waited * 10 {
                 println!("{:4.1} s  {text}", began.elapsed().as_secs_f32());
             }
         }

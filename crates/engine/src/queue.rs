@@ -508,7 +508,8 @@ impl Inner {
         let meeting = self.store.meeting(&job.meeting_id)?;
         self.store
             .set_meeting_status(&meeting.id, MeetingStatus::Processing)?;
-        let wanted = voice::chosen(&settings, Speech::Finished)?.unwrap_or_else(|| {
+        let added = meeting.origin == MeetingOrigin::Imported;
+        let wanted = voice::chosen(&settings, Speech::Finished { added })?.unwrap_or_else(|| {
             let gpu = settings.hardware_acceleration;
             (settings.speech_model.clone(), gpu)
         });

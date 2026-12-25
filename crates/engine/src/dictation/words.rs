@@ -104,6 +104,16 @@ impl Words {
 }
 
 impl Lines for Words {
+    fn rest(&self, _line: u32, rest: &str) {
+        let mut text = lock(&self.text);
+        let rest = plain(rest);
+        // Made anew, so that growing leaves no copy behind.
+        let mut settled = Zeroizing::new(String::with_capacity(text.settled.len() + rest.len()));
+        settled.push_str(&text.settled);
+        settled.push_str(&rest);
+        text.settled = settled;
+    }
+
     fn line(&self, mut line: LiveLine) {
         let mut text = lock(&self.text);
         let said = plain(&line.text);

@@ -3,6 +3,7 @@
 //! replaces it. It listens to a copy of the audio, so it can never delay or
 //! damage the recording itself.
 
+pub mod kept;
 pub(crate) mod language;
 pub(crate) mod listener;
 mod listening;
@@ -16,18 +17,24 @@ mod voices;
 
 pub use tee::Track;
 
-use crate::{Events, Providers};
+use crate::{voice, Events, Providers};
+use kept::Kept;
 use listening::Listening;
 use md_types::*;
 use page::Page;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{sync_channel, SyncSender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 use tee::{tee, Heard};
 
 /// About a minute of audio per track in the channel while a model loads.
 const CHANNEL_CHUNKS: usize = 4096;
+
+/// How long the last words may take after a recording. A service that had to
+/// catch up needs some of it.
+const LAST_WORDS: Duration = Duration::from_secs(30);
 
 /// Live words need room for the model beside everyone's other apps.
 pub fn supported() -> bool {
@@ -59,6 +66,10 @@ pub struct Live {
     language: Arc<Mutex<Option<String>>>,
     preview: SyncSender<Heard>,
     groups: AtomicUsize,
+    ending: Arc<AtomicBool>,
+    kept: Arc<Mutex<Option<Vec<Kept>>>>,
+    /// An online listener writes them, better than this Mac could later.
+    keeps: bool,
 }
 
 impl Live {
@@ -83,12 +94,17 @@ impl Live {
             lines: vec![],
         }));
         let cancel = CancelToken::default();
+        let ending = Arc::new(AtomicBool::new(false));
+        let kept = Arc::new(Mutex::new(Some(vec![])));
+        let keeps = voice::keeps_live_words(&settings);
         let page = Page {
             text: text.clone(),
             events,
+            kept: kept.clone(),
         };
         let thread = {
             let (cancel, language) = (cancel.clone(), language.clone());
+            let ending = ending.clone();
             std::thread::Builder::new()
                 .name("live-transcript".into())
                 .spawn(move || {
@@ -100,6 +116,7 @@ impl Live {
                         page: &page,
                         room: &room,
                         cancel: &cancel,
+                        ending: &ending,
                     };
                     session.run();
                 })
@@ -112,6 +129,9 @@ impl Live {
             language,
             preview,
             groups: AtomicUsize::new(1),
+            ending,
+            kept,
+            keeps,
         };
         (live, writers)
     }
@@ -131,6 +151,33 @@ impl Live {
         tee(tracks, group, &self.preview)
     }
 
+    /// Whether the finished transcript is made of these words.
+    pub fn keeps_words(&self) -> bool {
+        self.keeps
+    }
+
+    /// What is shown, also while the last words arrive.
+    pub fn shown(&self) -> Arc<Mutex<LiveTranscript>> {
+        self.text.clone()
+    }
+
+    /// Hears the recording to its end and returns every line. Blocks for some
+    /// seconds; no sound may follow.
+    pub fn finish(mut self) -> Vec<Kept> {
+        self.ending.store(true, Ordering::Release);
+        let until = Instant::now() + LAST_WORDS;
+        if let Some(thread) = self.thread.take() {
+            while !thread.is_finished() && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            self.cancel.cancel();
+            let _ = thread.join();
+        }
+        let mut text = lock(&self.text);
+        text.lines.iter_mut().for_each(|l| l.settled = true);
+        lock(&self.kept).take().unwrap_or_default()
+    }
+
     /// Frees the model and returns what was shown.
     pub fn stop(mut self) -> LiveTranscript {
         self.cancel.cancel();
@@ -140,6 +187,12 @@ impl Live {
         let mut text = self.text();
         text.lines.iter_mut().for_each(|l| l.settled = true);
         text
+    }
+}
+
+impl Drop for Live {
+    fn drop(&mut self) {
+        self.cancel.cancel();
     }
 }
 

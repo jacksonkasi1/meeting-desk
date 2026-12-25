@@ -88,11 +88,11 @@ it("connects Codex in the same place, and asks about the sound separately", asyn
   expect(asked).toHaveTextContent("is sent to OpenAI");
   expect(asked).toHaveTextContent("your ChatGPT plan's allowance");
   expect(asked).toHaveTextContent("experimental and may miss words");
-  expect(asked).toHaveTextContent("finished transcript is still written on this Mac");
+  expect(asked).toHaveTextContent("Files you add are still written on this Mac");
   expect(voice()).toBeNull();
   await user.click(within(asked).getByRole("button", { name: "Use Codex" }));
   await waitFor(() => expect(voice()).toBe("codex"));
-  expect(await screen.findByText(/Writes the finished transcripts\. Codex writes/)).toBeVisible();
+  expect(await screen.findByText("Writes files you add, and anything Codex missed.")).toBeVisible();
 });
 
 it("asks nothing more when a person does not connect Codex", async () => {

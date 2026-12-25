@@ -3,6 +3,7 @@
 //! arrives, and is dropped unheard.
 
 use super::opus::{Encoder, FRAME, FRAME_TICKS};
+use super::pace::Pace;
 use md_types::*;
 use serde_json::Value;
 use std::collections::VecDeque;
@@ -37,10 +38,15 @@ pub struct State {
     /// Ended, for whatever reason.
     pub over: bool,
     waiting: VecDeque<i16>,
+    pace: Pace,
     /// When the last of the sound had been sent.
     pub sent: Option<Instant>,
     given: Option<Instant>,
     pub heard: String,
+    /// A line has just ended with a word that may not be complete.
+    pub cut: bool,
+    /// What came of that word since.
+    pub rest: String,
     pub last_word: Option<Instant>,
 }
 
@@ -48,6 +54,7 @@ impl Drop for State {
     fn drop(&mut self) {
         self.waiting.make_contiguous().zeroize();
         self.heard.zeroize();
+        self.rest.zeroize();
     }
 }
 
@@ -55,6 +62,43 @@ impl State {
     pub fn waiting_ms(&self) -> u64 {
         self.waiting.len() as u64 * 1000 / u64::from(SAMPLE_RATE)
     }
+}
+
+/// Pieces of one word follow each other within this. A pause is longer.
+const SAME_WORD: Duration = Duration::from_millis(550);
+
+impl State {
+    /// Words come in pieces, and a new word begins with a space. So a piece
+    /// without one still belongs to the line that has ended.
+    fn add(&mut self, text: &str) {
+        let mut text = text;
+        if self.cut && !text.is_empty() {
+            let ends = |c: char| c.is_whitespace();
+            let (word, next) = text.split_at(text.find(ends).unwrap_or(text.len()));
+            let soon = self.last_word.is_some_and(|l| l.elapsed() < SAME_WORD);
+            if continues(word, soon) {
+                self.rest.push_str(word);
+                text = next;
+            }
+            self.cut = text.is_empty();
+        }
+        self.heard.push_str(text);
+    }
+}
+
+/// Whether this is the end of a word, or of a sentence, that began before.
+fn continues(piece: &str, soon: bool) -> bool {
+    let Some(first) = piece.chars().next() else {
+        return false;
+    };
+    let sign = matches!(first as u32, 0x900..=0xD7F) && is_sign(first);
+    sign || piece.chars().all(|c| ".,;:!?…।".contains(c)) || soon && !first.is_uppercase()
+}
+
+/// Vowel signs and the like of the Indian scripts, which are laid out alike.
+/// None of them can begin a word.
+fn is_sign(c: char) -> bool {
+    matches!(c as u32 & 0x7F, 0x01..=0x03 | 0x3C | 0x3E..=0x4D | 0x55..=0x57 | 0x62 | 0x63)
 }
 
 impl Wire {
@@ -96,6 +140,8 @@ impl Wire {
         if state.over || state.given.is_some_and(|g| g.elapsed() > IDLE) {
             return None;
         }
+        let State { waiting, pace, .. } = &mut *state;
+        pace.catch_up(waiting);
         let ready = state.waiting.len().min(FRAME);
         let mut frame = [0; FRAME];
         for (to, from) in frame.iter_mut().zip(state.waiting.drain(..ready)) {
@@ -108,7 +154,7 @@ impl Wire {
         Some(frame)
     }
 
-    fn message(&self, data: &[u8]) {
+    pub fn message(&self, data: &[u8]) {
         let Ok(message) = serde_json::from_slice::<Value>(data) else {
             return;
         };
@@ -119,8 +165,8 @@ impl Wire {
             return;
         };
         let mut state = self.state();
-        if state.heard.len() + text.len() <= MOST_TEXT {
-            state.heard.push_str(text);
+        if state.heard.len() + state.rest.len() + text.len() <= MOST_TEXT {
+            state.add(text);
         }
         state.last_word = Some(Instant::now());
         self.changed.notify_all();

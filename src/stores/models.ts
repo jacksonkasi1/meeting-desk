@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { latestOnly } from "@/lib/latest";
-import { writesTranscripts } from "@/lib/voice-services";
+import { takesFiles } from "@/lib/voice-services";
 import { api, toAppError } from "@/services/api";
 import { useSettings } from "@/stores/settings";
 import type { AppError, ModelInfo, ModelPurpose } from "@/types";
@@ -35,12 +35,12 @@ const noneInUse = (models: ModelInfo[] | null, purpose: ModelPurpose) =>
 
 /**
  * True once models are known and nothing can write a transcript: no usable
- * speech model is active, and no service that does it is chosen.
+ * speech model is active, and no service that does it for all of them is chosen.
  */
 export function useSpeechModelMissing(): boolean {
   const online = useSettings((s) => {
     const voice = s.settings?.online.voice;
-    return !!voice && writesTranscripts(voice);
+    return !!voice && takesFiles(voice);
   });
   return useModels((s) => noneInUse(s.models, "speech_to_text")) && !online;
 }

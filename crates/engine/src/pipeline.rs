@@ -4,10 +4,11 @@
 use crate::align::{align, flag, Heard, Passage, Turn};
 use crate::dictionary::Dictionary;
 use crate::echo::Playback;
+use crate::live::kept::{self, Kept};
 use crate::reader::{ms_to_samples, samples_to_ms, Block, TrackReader};
 use crate::speakers::{centroids, clean_excerpts, reconcile, LocalSpeaker, Side};
 use crate::voices::{self, Verdict};
-use crate::{duplicates, languages, legible, pauses, windows, Providers};
+use crate::{duplicates, languages, legible, pauses, voice, windows, Providers};
 use md_store::{NewSegment, NewSpeaker, NewTrack, Store};
 use md_types::*;
 use std::path::Path;
@@ -48,7 +49,11 @@ impl Pipeline<'_> {
         progress: &mut dyn Progress,
     ) -> Result<Outcome> {
         progress.stage(JobState::Preparing)?;
-        languages::check(speech.descriptor(), self.meeting.language.as_deref())?;
+        // Only a recording that a service heard live has any.
+        let lines = kept::load(self.store, &self.job.id)?;
+        if lines.is_empty() {
+            languages::check(speech.descriptor(), self.meeting.language.as_deref())?;
+        }
         self.import_if_needed(progress)?;
         let tracks = self.store.tracks(&self.meeting.id)?;
         let mut readers = Vec::new();
@@ -72,10 +77,16 @@ impl Pipeline<'_> {
         );
 
         progress.stage(JobState::Transcribing)?;
+        let kept = self.on_tracks(&tracks, &mut readers, &lines)?;
         let mut heard = Vec::new();
         let mut meter = Meter::new(&readers, progress);
-        for (t, r) in tracks.iter().zip(&mut readers) {
-            heard.push(self.transcribe(t, r, &mut played, speech, &mut meter)?);
+        let mut filled = false;
+        for ((t, r), kept) in tracks.iter().zip(&mut readers).zip(kept) {
+            let mut own = self.transcribe(t, r, &mut played, speech, &lines, &mut meter)?;
+            filled |= !own.is_empty();
+            own.extend(kept);
+            own.sort_by_key(|h| h.segment.start_ms);
+            heard.push(own);
         }
         self.providers.release_speech(speech, self.settings);
 
@@ -86,7 +97,13 @@ impl Pipeline<'_> {
             name: Some(d.name.clone()),
         };
         let mut models = UsedModels {
-            speech: Some(used(speech.descriptor())),
+            speech: Some(
+                if lines.is_empty() || voice::is_online(&speech.descriptor().id) {
+                    used(speech.descriptor())
+                } else {
+                    heard_live(filled.then_some(speech.descriptor()))
+                },
+            ),
             speaker: None,
         };
         let tells_speakers = match self.providers.diarizer(&self.settings.speaker_model) {
@@ -204,12 +221,54 @@ impl Pipeline<'_> {
         self.store.clear_checkpoints(&self.job.id)
     }
 
+    /// Each line that was kept, on the track where it is loudest among those
+    /// that can hold it.
+    fn on_tracks(
+        &self,
+        tracks: &[Track],
+        readers: &mut [TrackReader],
+        lines: &[Kept],
+    ) -> Result<Vec<Vec<Heard>>> {
+        let mut out: Vec<Vec<Heard>> = tracks.iter().map(|_| vec![]).collect();
+        for line in lines {
+            self.cancel.check()?;
+            let mut best: Option<(usize, f32)> = None;
+            for (i, (t, r)) in tracks.iter().zip(readers.iter_mut()).enumerate() {
+                if t.is_computer() != line.computer {
+                    continue;
+                }
+                let (from, to) = r.samples_for(line.start_ms, line.end_ms);
+                let loud = level(&r.read(from, to)?);
+                if best.is_none_or(|b| loud > b.1) {
+                    best = Some((i, loud));
+                }
+            }
+            if let Some((track, level_db)) = best {
+                let language = kept::language(&line.text).map(str::to_owned);
+                let segment = SpeechSegment {
+                    start_ms: line.start_ms,
+                    end_ms: line.end_ms,
+                    text: line.text.clone(),
+                    language: language.or_else(|| self.meeting.language.clone()),
+                    words: vec![],
+                    no_speech_probability: 0.0,
+                    confidence: 1.0,
+                };
+                out[track].push(Heard { segment, level_db });
+            }
+        }
+        Ok(out)
+    }
+
+    /// Writes what is not in `lines` yet: all of it, unless a service heard
+    /// the recording live.
     fn transcribe(
         &self,
         track: &Track,
         reader: &mut TrackReader,
         played: &mut Playback,
         speech: &mut dyn SpeechToTextProvider,
+        lines: &[Kept],
         meter: &mut Meter,
     ) -> Result<Vec<Heard>> {
         let mut vad = self.providers.vad()?;
@@ -256,6 +315,13 @@ impl Pipeline<'_> {
                         ..s
                     })
                     .collect();
+                let spans = if lines.is_empty() {
+                    spans
+                } else {
+                    kept::missed(spans, lines, |ms| {
+                        reader.timeline_ms(at + ms_to_samples(ms))
+                    })
+                };
                 let silences = pauses::silences(&spans);
                 let place = format!("{track}:{at}");
                 // Recognising the languages takes about as long as writing.
@@ -287,11 +353,17 @@ impl Pipeline<'_> {
                                 ..options.clone()
                             };
                             let found = speech.transcribe(&pcm[from..to], &options, self.cancel)?;
+                            if let (Some(rest), Some(last)) =
+                                (speech.rest_of_line(), out.last_mut())
+                            {
+                                let Heard { segment, .. } = last;
+                                segment.text.push_str(&rest);
+                            }
                             self.save_checkpoint(&stage, &key, &found)?;
                             found
                         }
                     };
-                    for s in segments.into_iter().filter_map(legible::keep) {
+                    for s in legible::readable(segments, &speech.descriptor().id) {
                         let s = pauses::restore(s, &silences, samples_to_ms(from));
                         out.push(self.place(s, at + from, &pcm[from..to], reader));
                     }
@@ -638,6 +710,18 @@ impl Pipeline<'_> {
                 .map_err(|_| AppError::internal("Progress could not be saved."))?,
         );
         self.store.save_checkpoint(&self.job.id, stage, key, &raw)
+    }
+}
+
+/// Whose words a transcript holds that was heard live, and who added the rest.
+fn heard_live(rest: Option<&ModelDescriptor>) -> UsedModel {
+    let service = VoiceService::Codex;
+    UsedModel {
+        id: service.model_id().into(),
+        name: Some(match rest {
+            Some(rest) => format!("{} live, rest by {}", service.name(), rest.name),
+            None => format!("{} live", service.name()),
+        }),
     }
 }
 
