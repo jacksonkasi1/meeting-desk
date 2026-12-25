@@ -61,23 +61,24 @@ export function WordsStep() {
             recommended={best}
             blocked={blocked}
           />
-          {speakersMissing && (
-            <ModelPick
-              title="Who is speaking"
-              hint={SPEAKERS}
-              main={speakers}
-              others={otherSpeakers}
-              othersLabel="Other models for speakers"
-              recommended={(model) => model.descriptor.recommended}
-              blocked={blocked}
-              quiet
-            />
-          )}
         </TabPanel>
         <TabPanel value="online" className="animate-fade-in outline-none">
           <VoiceToText blocked={blocked} />
         </TabPanel>
       </TabsRoot>
+      {/* Speakers are told apart on this Mac, whoever writes the words. */}
+      {speakersMissing && (
+        <ModelPick
+          title="Who is speaking"
+          hint={SPEAKERS}
+          main={speakers}
+          others={otherSpeakers}
+          othersLabel="Other models for speakers"
+          recommended={(model) => model.descriptor.recommended}
+          blocked={blocked}
+          quiet
+        />
+      )}
     </SetupPage>
   );
 }
