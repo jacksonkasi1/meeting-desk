@@ -416,7 +416,7 @@ impl Pipeline<'_> {
                 let spans = if lines.is_empty() {
                     spans
                 } else {
-                    kept::missed(spans, lines, |ms| {
+                    kept::missed(spans, lines, !own, |ms| {
                         reader.timeline_ms(at + ms_to_samples(ms))
                     })
                 };

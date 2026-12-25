@@ -27,6 +27,17 @@ A microphone does not hear someone who speaks into your headphones. So the sound
 
 Stored audio is not altered: no gain, gating or noise reduction. Quiet speech is normalised at inference, on a copy in memory.
 
+### Live words of a call
+
+The computer's sound is taken at the level it is played, and a microphone is far quieter. Added together, a video or music covers the person at the Mac, so live words are written from one side's own sound (`crates/engine/src/live`).
+
+- `Sides` tells frame by frame who is heard. The person at the Mac comes first: half a second of their voice over the computer's sound gives them a line of their own. A shorter word thrown in does not.
+- A microphone line is given the microphones alone, silent where they heard only the loudspeakers (`Sides::own`), so the others' words are written once and their pauses do not hide the person's.
+- Sound in which speech detection finds nobody, such as music or a cough, takes no turn: the other side's sound is searched instead.
+- A model of this Mac then reads what the computer played under the person's line, as a line of its own. This is the only work done twice. An online service is not given it, see [online models](online-models.md#voice-to-text).
+- Whether the microphones hear the loudspeakers is decided by evidence. Microphones that stay quiet in a quarter of the moments in which the computer is clearly loud do not hear it (headphones). Otherwise the likeness of both sides is measured as in the full pass. While neither tells, for ten seconds at most, the computer's sound explains everything, so that a video is not written as the person's words.
+- Not measured with real rooms: the levels above, loudspeakers at low volume, and a loud room with headphones.
+
 ## Bounds
 
 | Buffer | Bound | When full |

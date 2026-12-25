@@ -43,19 +43,49 @@ pub fn load(store: &Store, job: &str) -> Result<Vec<Kept>> {
 /// The edges of a line are not exact.
 const EDGE_MS: i64 = 300;
 
-/// The speech that no line covers, without what is too short to be more than
-/// a sound the listener rightly left out.
-pub fn missed(speech: Vec<Span>, lines: &[Kept], at: impl Fn(i64) -> i64) -> Vec<Span> {
-    let covered = |s: &Span| {
+/// The speech of a track that no line of its side covers, without what is too
+/// short to be more than a sound the listener rightly left out. `computer`
+/// says which side the track holds.
+///
+/// A line of the other side covers nothing: the live listener follows one
+/// side at a time, the person at the Mac first, so what the computer played
+/// under their words is still unwritten, and so is what they said while a
+/// line was wrongly taken to be the computer's. Only the part of a stretch
+/// that no line covers is left: a video is one long stretch of speech.
+pub fn missed(
+    speech: Vec<Span>,
+    lines: &[Kept],
+    computer: bool,
+    at: impl Fn(i64) -> i64,
+) -> Vec<Span> {
+    let mut left: Vec<Span> = vec![];
+    for s in speech {
         let (from, to) = (at(s.start_ms), at(s.end_ms));
-        let shared: i64 = lines
-            .iter()
-            .map(|l| to.min(l.end_ms + EDGE_MS) - from.max(l.start_ms - EDGE_MS))
-            .filter(|shared| *shared > 0)
-            .sum();
-        shared * 2 >= to - from
-    };
-    let left: Vec<Span> = speech.into_iter().filter(|s| !covered(s)).collect();
+        // Back from the meeting's time to the track's own.
+        let local = |ms: i64| s.start_ms + (ms - from);
+        let mut open = from;
+        let mut own: Vec<&Kept> = lines.iter().filter(|l| l.computer == computer).collect();
+        own.sort_by_key(|l| l.start_ms);
+        for line in own {
+            let (start, end) = (line.start_ms - EDGE_MS, line.end_ms + EDGE_MS);
+            if end <= open || start >= to {
+                continue;
+            }
+            if start > open {
+                left.push(Span {
+                    start_ms: local(open),
+                    end_ms: local(start),
+                });
+            }
+            open = open.max(end);
+        }
+        if open < to {
+            left.push(Span {
+                start_ms: local(open),
+                end_ms: s.end_ms,
+            });
+        }
+    }
     let long = |p: &Vec<Span>| p[p.len() - 1].end_ms - p[0].start_ms >= languages::MIN_PHRASE_MS;
     let phrases = languages::phrases(&left).into_iter().filter(long);
     phrases.flatten().collect()
@@ -104,7 +134,29 @@ mod tests {
             span(9000, 11_000),
         ];
         let lines = [line(10_100, 12_200), line(19_000, 21_000)];
-        assert_eq!(missed(speech, &lines, |ms| ms + 10_000), [span(5000, 7000)]);
+        let found = missed(speech, &lines, false, |ms| ms + 10_000);
+        assert_eq!(found, [span(5000, 7000)]);
+    }
+
+    #[test]
+    fn a_line_of_the_other_side_covers_nothing() {
+        let span = |start_ms, end_ms| Span { start_ms, end_ms };
+        let computer = |start_ms, end_ms| Kept {
+            computer: true,
+            ..line(start_ms, end_ms)
+        };
+        // A video played all the time, and the person spoke from 4 to 7 s.
+        let lines = [computer(0, 4000), line(4000, 7000), computer(7200, 12_000)];
+        // On the microphone nothing is missing, though only their own line
+        // covers it. Without it, their words are written after the recording.
+        let own = vec![span(4100, 6900)];
+        assert_eq!(missed(own.clone(), &lines, false, |ms| ms), []);
+        assert_eq!(missed(own.clone(), &lines[..1], false, |ms| ms), own);
+        let others = [computer(0, 12_000)];
+        assert_eq!(missed(own.clone(), &others, false, |ms| ms), own);
+        // Of the video, only what it said under the person is missing.
+        let video = vec![span(0, 12_000)];
+        assert_eq!(missed(video, &lines, true, |ms| ms), [span(4300, 6900)]);
     }
 
     #[test]
