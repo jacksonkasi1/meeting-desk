@@ -3,6 +3,6 @@
 export type DictionaryWord = { 
 /**
  * What the app wrote instead. Empty for a name that only has to be
- * spelled as below.
+ * spelled as below. Several are separated by commas.
  */
 heard: string, write: string, };

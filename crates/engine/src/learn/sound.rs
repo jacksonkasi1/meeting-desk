@@ -62,7 +62,7 @@ pub fn is_alike(a: &str, b: &str) -> bool {
     one.chars().next() == other.chars().next() && apart <= (longest / 3).max(1)
 }
 
-fn distance(a: &str, b: &str) -> usize {
+pub fn distance(a: &str, b: &str) -> usize {
     let b: Vec<char> = b.to_lowercase().chars().collect();
     let mut row: Vec<usize> = (0..=b.len()).collect();
     for (i, c) in a.to_lowercase().chars().enumerate() {

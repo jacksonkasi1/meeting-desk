@@ -3,7 +3,7 @@ import { useRecording } from "@/stores/recording";
 import { useStarting } from "@/stores/starting";
 import type { MeetingPart } from "@/types";
 
-export type SettingsTab = "general" | "recording" | "dictation" | "privacy" | "apps";
+export type SettingsTab = "general" | "recording" | "dictation" | "dictionary" | "privacy" | "apps";
 
 export type Route =
   | { name: "meetings" }

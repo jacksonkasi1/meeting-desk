@@ -77,6 +77,11 @@ voiceShortcuts: Array<VoiceShortcut>,
  */
 learnWords: boolean, 
 /**
+ * Also correct dictated words that are only similar to a word of the
+ * dictionary or to one of its examples.
+ */
+matchSimilarWords: boolean, 
+/**
  * Keep what was dictated, encrypted, for a limited time.
  */
 dictationHistory: boolean, callReminders: CallReminders, aiApps: AiAppsAccess, };

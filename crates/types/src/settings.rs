@@ -86,6 +86,9 @@ pub struct Settings {
     /// Offer a corrected word for the dictionary: in our own transcripts, and
     /// in the text field a dictation was just typed into.
     pub learn_words: bool,
+    /// Also correct dictated words that are only similar to a word of the
+    /// dictionary or to one of its examples.
+    pub match_similar_words: bool,
     /// Keep what was dictated, encrypted, for a limited time.
     pub dictation_history: bool,
     pub call_reminders: CallReminders,
@@ -122,6 +125,7 @@ impl Default for Settings {
             dictionary: vec![],
             voice_shortcuts: vec![],
             learn_words: true,
+            match_similar_words: false,
             dictation_history: false,
             call_reminders: CallReminders::default(),
             ai_apps: AiAppsAccess::default(),

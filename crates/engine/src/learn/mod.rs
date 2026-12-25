@@ -2,7 +2,7 @@
 //! a transcript line and for the text field a dictation was typed into.
 
 mod known;
-mod sound;
+pub(crate) mod sound;
 
 pub(crate) use known::is_known;
 pub(crate) use sound::{is_alike, sound};
@@ -91,7 +91,7 @@ fn is_new(word: &DictionaryWord, dictionary: &[DictionaryWord]) -> bool {
     let known = |w: &DictionaryWord| {
         let is_heard = |side: &str| !heard.is_empty() && side.to_lowercase() == heard;
         let is_there = heard.is_empty() && w.write.to_lowercase() == write;
-        is_heard(&w.heard) || is_heard(&w.write) || is_there
+        w.examples().any(is_heard) || is_heard(&w.write) || is_there
     };
     dictionary.len() < MOST_WORDS && !dictionary.iter().any(known)
 }

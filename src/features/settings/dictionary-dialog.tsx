@@ -2,8 +2,9 @@ import { type FormEvent, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { FIELD, Input } from "@/components/ui/input";
 import { Note } from "@/components/ui/note";
+import { cn } from "@/lib/cn";
 import type { DictionaryWord } from "@/types";
 import { LONGEST_WORD, problemOf, tidied } from "./dictionary-words";
 
@@ -24,11 +25,10 @@ export function DictionaryDialog({ word, others, onSave, onClose }: DictionaryDi
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const next = tidied({ heard, write });
-    const found = problemOf(next, others);
+    const found = problemOf({ heard, write }, others);
     setProblem(found);
     if (found) return;
-    onSave(next);
+    onSave(tidied({ heard, write }));
     onClose();
   };
 
@@ -58,13 +58,14 @@ export function DictionaryDialog({ word, others, onSave, onClose }: DictionaryDi
             onChange={(event) => setWrite(event.target.value)}
           />
         </Field>
-        <Field label="Heard as (optional)" htmlFor={`${id}-heard`} hint="What appears instead, such as “cube a flow” for Kubeflow.">
-          <Input
+        <Field label="Heard as (optional)" htmlFor={`${id}-heard`} hint="What appears instead. Separate several with commas: cube a flow, queue flow.">
+          <textarea
             id={`${id}-heard`}
             dir="auto"
-            maxLength={LONGEST_WORD}
+            rows={3}
             value={heard}
             onChange={(event) => setHeard(event.target.value)}
+            className={cn(FIELD, "block w-full resize-y px-2.5 py-1.5")}
           />
         </Field>
         {problem && <Note tone="warn" role="alert">{problem}</Note>}

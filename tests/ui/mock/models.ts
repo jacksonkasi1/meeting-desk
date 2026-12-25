@@ -144,6 +144,7 @@ export const makeSettings = (): Settings => ({
   dictionary: [],
   voiceShortcuts: [],
   learnWords: true,
+  matchSimilarWords: false,
   dictationHistory: false,
   callReminders: { offer: true, askToStop: true, stopUnasked: false },
   aiApps: { read: false, change: false },

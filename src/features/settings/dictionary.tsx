@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Row, RowGroup } from "@/components/ui/rows";
 import { Switch } from "@/components/ui/switch";
 import type { DictionaryWord } from "@/types";
 import { DictionaryDialog } from "./dictionary-dialog";
-import { MOST_WORDS } from "./dictionary-words";
+import { examplesOf, MOST_WORDS } from "./dictionary-words";
 import { EditableRows } from "./editable-rows";
 import type { PanelProps } from "./panel";
 
@@ -19,7 +19,7 @@ export function DictionarySettings({ settings, update }: PanelProps) {
   const full = words.length >= MOST_WORDS;
 
   return (
-    <RowGroup title="Dictionary">
+    <RowGroup>
       <Row
         title="Learn words I correct"
         description="Offers to remember a name you correct in a transcript or right after dictating. After dictating, Meeting Desk looks for up to 30 seconds at the text field it typed into, to notice when you correct a word. Nothing is kept unless you choose Add."
@@ -28,6 +28,16 @@ export function DictionarySettings({ settings, update }: PanelProps) {
           label="Learn words I correct"
           checked={settings.learnWords}
           onChange={(learnWords) => update({ learnWords })}
+        />
+      </Row>
+      <Row
+        title="Match similar words"
+        description="Also corrects what only sounds close to a word or one of its examples when you dictate. Ordinary words stay. It can sometimes be wrong."
+      >
+        <Switch
+          label="Match similar words"
+          checked={settings.matchSimilarWords}
+          onChange={(matchSimilarWords) => update({ matchSimilarWords })}
         />
       </Row>
       <Row title="Your words and names" description={describe(words.length, full)}>
@@ -40,7 +50,7 @@ export function DictionarySettings({ settings, update }: PanelProps) {
           key: heard || write,
           name: write,
           title: <span dir="auto">{write}</span>,
-          description: heard && <>Heard as “<span dir="auto">{heard}</span>”</>,
+          description: heard && <>Heard as <Examples of={heard} /></>,
         }))}
         onEdit={setEditing}
         onRemove={(i) => update({ dictionary: words.filter((_, at) => at !== i) })}
@@ -55,6 +65,14 @@ export function DictionarySettings({ settings, update }: PanelProps) {
       )}
     </RowGroup>
   );
+}
+
+function Examples({ of }: { of: string }) {
+  return examplesOf(of).map((example, i) => (
+    <Fragment key={example}>
+      {i > 0 && ", "}“<span dir="auto">{example}</span>”
+    </Fragment>
+  ));
 }
 
 function describe(count: number, full: boolean): string {

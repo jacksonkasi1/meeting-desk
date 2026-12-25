@@ -38,6 +38,7 @@ it("lists its sections", async () => {
     "General",
     "Recording",
     "Dictation",
+    "Dictionary",
     "Privacy & storage",
     "AI apps",
   ]);

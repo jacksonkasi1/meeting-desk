@@ -1,6 +1,8 @@
 //! Writes the user's own words as they want them. Whole words only, once over
 //! the text: what was put in is never replaced again.
 
+mod similar;
+
 use crate::learn::{is_known, sound};
 use md_types::DictionaryWord;
 use std::collections::HashMap;
@@ -34,13 +36,13 @@ impl Dictionary {
     pub fn new(words: &[DictionaryWord]) -> Self {
         let mut entries: Vec<Entry> = vec![];
         for word in words.iter().filter(|w| !w.write.trim().is_empty()) {
-            let is_name = word.heard.trim().is_empty();
-            if !is_name {
+            let is_name = word.examples().next().is_none();
+            for heard in word.examples() {
                 entries.push(Entry {
-                    from: folded(&word.heard),
+                    from: folded(heard),
                     to: word.write.clone(),
                     same: false,
-                    capital: word.heard.starts_with(char::is_uppercase),
+                    capital: heard.starts_with(char::is_uppercase),
                     protects: false,
                 });
             }
@@ -115,8 +117,14 @@ impl Dictionary {
 
     /// The same for words just dictated, where a name also counts in another
     /// spelling that sounds like it: "Karthick" for "Karthik".
-    pub fn apply_to_speech(&self, text: &str) -> String {
-        self.with_names(&self.apply(text), &is_known)
+    /// With `similar`, phrases that only come close to one also count.
+    pub fn apply_to_speech(&self, text: &str, similar: bool) -> String {
+        let text = self.with_names(&self.apply(text), &is_known);
+        if similar {
+            self.with_similar(&text, &is_known)
+        } else {
+            text
+        }
     }
 
     /// In doubt a word stays: if two names sound like that, or if it is a word
@@ -303,6 +311,29 @@ mod tests {
         for (said, written) in cases {
             assert_eq!(dictionary.apply(said), *written, "said: {said}");
         }
+    }
+
+    #[test]
+    fn each_of_several_examples_is_replaced() {
+        all(
+            &[
+                (
+                    "RKS meaner,AK Mina Rom, AK is me around, RG Mina Rom",
+                    "RK Meenaram",
+                ),
+                ("Robert Golsey.", "Robert Kolsi"),
+            ],
+            &[
+                ("RKS meaner.", "RK Meenaram."),
+                ("Ask AK Mina Rom about it", "Ask RK Meenaram about it"),
+                ("ak is me around, please", "RK Meenaram, please"),
+                (
+                    "RG Mina Rom and Robert Golsey came",
+                    "RK Meenaram and Robert Kolsi came",
+                ),
+                ("The meaner is around", "The meaner is around"),
+            ],
+        );
     }
 
     #[test]

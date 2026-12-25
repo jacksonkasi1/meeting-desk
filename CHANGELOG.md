@@ -2,6 +2,18 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/jacksonkasi1/meeting-desk/releases).
 
+## 0.7.4 (25 December 2026)
+
+### Added
+
+- **Dictionary has its own place in Settings.**
+- **Match similar words.** Turn it on to also correct what only sounds close to a word in your dictionary or to one of its examples. Ordinary words stay as they are. It works while you dictate and is off until you turn it on.
+
+### Fixed
+
+- **Several examples for one word.** Separate them with commas under **Heard as**, and each one is corrected on its own. Before, all of them counted as one long phrase, so none was ever found. Words you saved like that work now, without entering them again.
+- An example that ends with a full stop is now also found in the middle of a sentence.
+
 ## 0.7.3 (25 December 2026)
 
 ### Added

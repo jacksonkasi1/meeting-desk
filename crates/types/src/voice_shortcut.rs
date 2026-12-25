@@ -53,7 +53,10 @@ pub fn checked_shortcuts(
     if shortcuts.len() > MOST_SHORTCUTS {
         return refuse("There are too many voice shortcuts. Remove one first.");
     }
-    let heard: HashSet<_> = dictionary.iter().map(|w| phrase_words(&w.heard)).collect();
+    let heard: HashSet<_> = dictionary
+        .iter()
+        .flat_map(|w| w.examples().map(phrase_words))
+        .collect();
     let mut known = HashSet::new();
     let mut out = Vec::with_capacity(shortcuts.len());
     for shortcut in shortcuts {

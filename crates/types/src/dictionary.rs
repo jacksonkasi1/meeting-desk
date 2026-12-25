@@ -9,15 +9,28 @@ use ts_rs::TS;
 pub const MOST_WORDS: usize = 500;
 /// Letters of each side of one entry.
 pub const LONGEST_WORD: usize = 80;
+/// Ways one name was heard.
+pub const MOST_EXAMPLES: usize = 30;
 
 #[derive(Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct DictionaryWord {
     /// What the app wrote instead. Empty for a name that only has to be
-    /// spelled as below.
+    /// spelled as below. Several are separated by commas.
     pub heard: String,
     pub write: String,
+}
+
+impl DictionaryWord {
+    /// Every way it was heard, each on its own.
+    pub fn examples(&self) -> impl Iterator<Item = &str> {
+        self.heard
+            .split([',', ';', '\n'])
+            // "Robert Golsey." is also heard in the middle of a sentence.
+            .map(|e| e.trim_matches(|c: char| c.is_whitespace() || ".!?\"“”".contains(c)))
+            .filter(|e| !e.is_empty())
+    }
 }
 
 /// Names of people and projects are nobody's business in a log.
@@ -37,27 +50,40 @@ pub fn checked_dictionary(words: Vec<DictionaryWord>) -> Result<Vec<DictionaryWo
     let mut known = HashSet::new();
     let mut out = Vec::with_capacity(words.len());
     for word in words {
-        let word = DictionaryWord {
-            heard: plain(&word.heard),
-            write: plain(&word.write),
-        };
-        let has_letters = |s: &str| s.chars().any(char::is_alphanumeric);
-        if !has_letters(&word.write) || !word.heard.is_empty() && !has_letters(&word.heard) {
+        let mut examples: Vec<String> = vec![];
+        for example in word.examples().map(plain) {
+            let is_same = |e: &String| e.to_lowercase() == example.to_lowercase();
+            if !examples.iter().any(is_same) {
+                examples.push(example);
+            }
+        }
+        if examples.is_empty() && !word.heard.trim().is_empty() {
             return refuse("A word in the dictionary needs letters or digits.");
         }
-        let longest = word.heard.chars().count().max(word.write.chars().count());
-        if longest > LONGEST_WORD {
+        let has_letters = |s: &str| s.chars().any(char::is_alphanumeric);
+        let write = plain(&word.write);
+        if !has_letters(&write) || !examples.iter().all(|e| has_letters(e)) {
+            return refuse("A word in the dictionary needs letters or digits.");
+        }
+        let is_long = |w: &String| w.chars().count() > LONGEST_WORD;
+        if is_long(&write) || examples.iter().any(is_long) {
             return refuse("A word in the dictionary is too long.");
         }
-        let key = if word.heard.is_empty() {
-            &word.write
-        } else {
-            &word.heard
+        if examples.len() > MOST_EXAMPLES {
+            return refuse("This word has too many examples. Remove some first.");
+        }
+        // A name without examples stands for itself.
+        let keys: Vec<String> = match examples.is_empty() {
+            true => vec![write.to_lowercase()],
+            false => examples.iter().map(|e| e.to_lowercase()).collect(),
         };
-        if !known.insert(key.to_lowercase()) {
+        if !keys.into_iter().all(|key| known.insert(key)) {
             return refuse("This word is already in the dictionary.");
         }
-        out.push(word);
+        out.push(DictionaryWord {
+            heard: examples.join(", "),
+            write,
+        });
     }
     Ok(out)
 }
@@ -90,6 +116,29 @@ mod tests {
             .collect();
         assert!(ok(&many).is_err());
         assert!(ok(&many[1..]).is_ok());
+    }
+
+    #[test]
+    fn every_example_counts_on_its_own() {
+        let one = word(
+            "RKS meaner,AK Mina Rom, ak mina rom;  RG  Mina Rom.,",
+            "RK Meenaram",
+        );
+        let saved = checked_dictionary(vec![one]).unwrap();
+        assert_eq!(saved[0].heard, "RKS meaner, AK Mina Rom, RG Mina Rom");
+        assert_eq!(saved[0].examples().count(), 3);
+        // Saved by an earlier version.
+        let old: Vec<_> = word("Robert Golsey.", "")
+            .examples()
+            .map(str::to_owned)
+            .collect();
+        assert_eq!(old, ["Robert Golsey"]);
+        let twice = vec![word("a1, b1", "A"), word("c1, B1", "C")];
+        assert!(checked_dictionary(twice).is_err());
+        assert!(checked_dictionary(vec![word("a1, ...", "A")]).is_ok());
+        assert!(checked_dictionary(vec![word(" , ", "A")]).is_err());
+        let many: Vec<_> = (0..=MOST_EXAMPLES).map(|n| format!("e{n}")).collect();
+        assert!(checked_dictionary(vec![word(&many.join(","), "A")]).is_err());
     }
 
     #[test]

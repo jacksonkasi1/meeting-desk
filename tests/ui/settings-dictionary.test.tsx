@@ -78,3 +78,25 @@ it("says what learning looks at, and can be told not to", async () => {
   await user.click(learn);
   await waitFor(() => expect(backend.state.settings.learnWords).toBe(false));
 });
+
+it("takes several examples, separated by commas", async () => {
+  const user = await open([{ heard: "cube a flow", write: "Kubeflow" }]);
+  await user.click(button("Add Word"));
+  await user.type(write(), "RK Meenaram");
+  await user.type(heard(), "RKs meaner,Archie Mina Ram,  rks meaner, Cube a flow.");
+  await user.click(submit("Add"));
+  expect(screen.getByRole("alert")).toHaveTextContent("“cube a flow” is already in your dictionary");
+  await user.clear(heard());
+  await user.type(heard(), "RKs meaner,Archie Mina Ram,  rks meaner.");
+  await user.click(submit("Add"));
+  await waitFor(() => expect(saved()[0]).toEqual({ heard: "RKs meaner, Archie Mina Ram", write: "RK Meenaram" }));
+  expect(screen.getByText("Archie Mina Ram")).toBeInTheDocument();
+});
+
+it("matches similar words only when it is turned on", async () => {
+  const user = await open();
+  const similar = screen.getByRole("switch", { name: "Match similar words" });
+  expect(similar).not.toBeChecked();
+  await user.click(similar);
+  await waitFor(() => expect(backend.state.settings.matchSimilarWords).toBe(true));
+});

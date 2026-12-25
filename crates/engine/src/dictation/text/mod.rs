@@ -53,7 +53,7 @@ pub fn prepared(heard: &str, settings: &Settings) -> Prepared {
     if writing.format {
         text = Zeroizing::new(form::formed(&text));
     }
-    text = Zeroizing::new(dictionary.apply_to_speech(&text));
+    text = Zeroizing::new(dictionary.apply_to_speech(&text, settings.match_similar_words));
     if writing.symbols {
         text = Zeroizing::new(symbols::written(&text));
     }

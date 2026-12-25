@@ -1,4 +1,5 @@
 import type { DictionaryWord, VoiceShortcut } from "@/types";
+import { examplesOf } from "./dictionary-words";
 
 /** As Rust checks them again; see crates/types/src/voice_shortcut.rs. */
 export const MOST_SHORTCUTS = 200;
@@ -22,7 +23,7 @@ export const tidied = ({ say, write }: VoiceShortcut): VoiceShortcut => ({
 export function problemOf({ say }: VoiceShortcut, others: VoiceShortcut[], dictionary: DictionaryWord[]): string | null {
   if ((say.match(/[\p{L}\p{N}]/gu) ?? []).length < 2) return "Use at least two letters for what you say.";
   if (others.some((other) => same(other.say, say))) return "You already say these words for another voice shortcut.";
-  if (dictionary.some(({ heard }) => heard && same(heard, say))) return "These words are already in your dictionary.";
+  if (dictionary.some(({ heard }) => examplesOf(heard).some((example) => same(example, say)))) return "These words are already in your dictionary.";
   return null;
 }
 
