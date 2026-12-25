@@ -25,34 +25,58 @@ pub struct JobUpdate {
 /// An unfinished import keeps the "import"/"source" checkpoint. It can start
 /// over from the source file, so it does not need its stored audio. Jobs of
 /// meetings in the Trash are not shown and cannot be tried again.
-const SELECT: &str = "SELECT j.id, j.meeting_id, m.title, m.duration_ms, j.state, j.progress,
+pub(crate) const COLUMNS: &str = "j.id, j.meeting_id, m.title, m.duration_ms, j.state, j.progress,
         j.elapsed_ms, j.remaining_ms, j.attempt, j.error, m.audio_state, j.created_at_ms,
         EXISTS (SELECT 1 FROM processing_checkpoints c
-                WHERE c.job_id = j.id AND c.stage = 'import' AND c.key = 'source')
-    FROM processing_jobs j JOIN meetings m ON m.id = j.meeting_id AND m.trashed_at_ms IS NULL";
+                WHERE c.job_id = j.id AND c.stage = 'import' AND c.key = 'source')";
+
+fn select() -> String {
+    format!(
+        "SELECT {COLUMNS}
+         FROM processing_jobs j JOIN meetings m ON m.id = j.meeting_id AND m.trashed_at_ms IS NULL"
+    )
+}
+
+/// The newest job of meeting `m`, for a query that lists meetings: one query
+/// for each meeting takes a hundred times as long.
+pub(crate) const LATEST_OF_M: &str = "LEFT JOIN processing_jobs j ON j.id =
+        (SELECT id FROM processing_jobs WHERE meeting_id = m.id ORDER BY position DESC LIMIT 1)";
 
 fn from_row(r: &Row) -> rusqlite::Result<Job> {
-    let state: JobState = named(r, 4)?;
-    let has_audio = named::<AudioState>(r, 10)? == AudioState::Available;
-    let has_source: bool = r.get(12)?;
-    let error = match r.get_ref(9)? {
+    from_columns(r, 0)
+}
+
+/// A job from [`COLUMNS`], which begin at column `at`.
+pub(crate) fn from_columns(r: &Row, at: usize) -> rusqlite::Result<Job> {
+    let state: JobState = named(r, at + 4)?;
+    let has_audio = named::<AudioState>(r, at + 10)? == AudioState::Available;
+    let has_source: bool = r.get(at + 12)?;
+    let error = match r.get_ref(at + 9)? {
         ValueRef::Null => None,
-        _ => Some(json(r, 9)?),
+        _ => Some(json(r, at + 9)?),
     };
     Ok(Job {
-        id: r.get(0)?,
-        meeting_id: r.get(1)?,
-        meeting_title: r.get(2)?,
-        audio_ms: r.get(3)?,
+        id: r.get(at)?,
+        meeting_id: r.get(at + 1)?,
+        meeting_title: r.get(at + 2)?,
+        audio_ms: r.get(at + 3)?,
         state,
-        progress: r.get(5)?,
-        elapsed_ms: r.get(6)?,
-        remaining_ms: r.get(7)?,
-        attempt: r.get(8)?,
+        progress: r.get(at + 5)?,
+        elapsed_ms: r.get(at + 6)?,
+        remaining_ms: r.get(at + 7)?,
+        attempt: r.get(at + 8)?,
         error,
         can_retry: retryable(state) && (has_audio || has_source),
-        created_at_ms: r.get(11)?,
+        created_at_ms: r.get(at + 11)?,
     })
+}
+
+/// The same, or None where a meeting has no job.
+pub(crate) fn from_columns_if_any(r: &Row, at: usize) -> rusqlite::Result<Option<Job>> {
+    match r.get_ref(at)? {
+        ValueRef::Null => Ok(None),
+        _ => from_columns(r, at).map(Some),
+    }
 }
 
 fn retryable(state: JobState) -> bool {
@@ -64,12 +88,15 @@ fn retryable(state: JobState) -> bool {
 
 fn load(db: &Connection, id: &str) -> R<Job> {
     Ok(db
-        .prepare_cached(&format!("{SELECT} WHERE j.id = ?1"))?
+        .prepare_cached(&format!("{} WHERE j.id = ?1", select()))?
         .query_row([id], from_row)?)
 }
 
 pub(crate) fn latest(db: &Connection, meeting_id: &str) -> R<Option<Job>> {
-    let sql = format!("{SELECT} WHERE j.meeting_id = ?1 ORDER BY j.position DESC LIMIT 1");
+    let sql = format!(
+        "{} WHERE j.meeting_id = ?1 ORDER BY j.position DESC LIMIT 1",
+        select()
+    );
     Ok(db
         .prepare_cached(&sql)?
         .query_row([meeting_id], from_row)
@@ -136,7 +163,7 @@ impl Store {
     /// Every job in queue order, finished ones included.
     pub fn jobs(&self) -> Result<Vec<Job>> {
         self.0.read(|db| {
-            let mut statement = db.prepare_cached(&format!("{SELECT} ORDER BY j.position"))?;
+            let mut statement = db.prepare_cached(&format!("{} ORDER BY j.position", select()))?;
             let rows = statement.query_map([], from_row)?;
             Ok(rows.collect::<rusqlite::Result<_>>()?)
         })

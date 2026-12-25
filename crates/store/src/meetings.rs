@@ -8,7 +8,7 @@ use md_types::{
     Meeting, MeetingListItem, MeetingOrigin, MeetingQuery, MeetingStatus, RecoveryPolicy, Result,
     Track,
 };
-use rusqlite::{params, Connection, OptionalExtension, Row};
+use rusqlite::{params, Connection, OptionalExtension, Row, Statement};
 use uuid::Uuid;
 
 const MAX_NAME: usize = 300;
@@ -186,14 +186,17 @@ impl Store {
                         WHERE b.meeting_id = m.id AND instr(b.text_search, ?1) > 0)
                      + (SELECT count(*) FROM summaries s
                         WHERE s.meeting_id = m.id AND instr(s.doc_search, ?1) > 0) END,
-                 ?1 IS NULL OR instr(m.title_search, ?1) > 0
-             FROM meetings m
+                 ?1 IS NULL OR instr(m.title_search, ?1) > 0,
+                 {}
+             FROM meetings m {}
              WHERE m.trashed_at_ms IS NULL
                AND (?2 = '[]' OR m.status IN (SELECT value FROM json_each(?2)))
                AND (?3 IS NULL OR m.created_at_ms >= ?3)
                AND (?4 IS NULL OR m.created_at_ms <= ?4)
                AND (?5 IS NULL OR m.folder_id = ?5)
-             ORDER BY m.created_at_ms DESC, m.rowid DESC"
+             ORDER BY m.created_at_ms DESC, m.rowid DESC",
+            jobs::COLUMNS,
+            jobs::LATEST_OF_M
         );
         self.0.read(|db| {
             let mut statement = db.prepare_cached(&sql)?;
@@ -205,17 +208,22 @@ impl Store {
                     query.to_ms,
                     &query.folder_id,
                 ),
-                |r| Ok((from_row(r)?, r.get::<_, u32>(15)?, r.get::<_, bool>(16)?)),
+                |r| {
+                    let job = jobs::from_columns_if_any(r, 17)?;
+                    Ok((from_row(r)?, r.get::<_, u32>(15)?, r.get(16)?, job))
+                },
             )?;
+            // Prepared once for all meetings that match; see `first_match`.
+            let mut said = db.prepare(FIRST_MATCH)?;
             let mut items = vec![];
             for row in rows {
-                let (meeting, match_count, title_matches) = row?;
+                let (meeting, match_count, title_matches, job): (_, _, bool, _) = row?;
                 if match_count == 0 && !title_matches {
                     continue;
                 }
                 let match_excerpt = match &needle {
                     Some(needle) if match_count > 0 => {
-                        let mut found = first_match(db, &meeting.id, needle)?;
+                        let mut found = first_match(&mut said, &meeting.id, needle)?;
                         for find in [notes::first_match, summaries::first_match] {
                             if found.is_none() {
                                 found = find(db, &meeting.id, needle)?;
@@ -225,7 +233,6 @@ impl Store {
                     }
                     _ => None,
                 };
-                let job = jobs::latest(db, &meeting.id)?;
                 items.push(MeetingListItem {
                     meeting,
                     job,
@@ -379,12 +386,14 @@ pub(crate) fn load_tracks(db: &Connection, meeting_id: &str) -> R<Vec<Track>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-fn first_match(db: &Connection, meeting_id: &str, needle: &str) -> R<Option<String>> {
-    let text = db
-        .prepare_cached(
-            "SELECT text FROM transcript_segments WHERE meeting_id = ?1 AND instr(text_search, ?2) > 0
-             ORDER BY start_ms, position LIMIT 1",
-        )?
+const FIRST_MATCH: &str =
+    "SELECT text FROM transcript_segments WHERE meeting_id = ?1 AND instr(text_search, ?2) > 0
+     ORDER BY start_ms, position LIMIT 1";
+
+/// Takes a statement of [`FIRST_MATCH`] that the caller keeps: one taken from
+/// the cache for each meeting is prepared anew each time.
+fn first_match(said: &mut Statement<'_>, meeting_id: &str, needle: &str) -> R<Option<String>> {
+    let text = said
         .query_row((meeting_id, needle), |r| r.get::<_, String>(0))
         .optional()?;
     Ok(text.map(|t| excerpt(&t, needle)))
