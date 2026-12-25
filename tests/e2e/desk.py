@@ -63,6 +63,10 @@ class Desk:
         # A script that arrives before the page has loaded is never answered.
         self.wait(self.ready, 30)
         self.wait(lambda: "Settings" in self.text(), 30)
+        # Data without a meeting or a model starts in the guided setup, which these tests are not about.
+        if self.js("!!__t.find('Skip Setup', 'button')"):
+            self.click("Skip Setup", "button")
+            self.wait(lambda: not self.js("!!__t.find('Skip Setup', 'button')"), 5, "the setup did not close")
         return self
 
     def ready(self, window="main"):

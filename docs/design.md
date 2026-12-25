@@ -49,6 +49,7 @@ Every colour, size, radius and shadow comes from `src/styles/tokens.css` or Tail
 
 ## Screens
 
+- A new person is taken through a guided setup first (`features/setup`): welcome, what macOS has to allow, who writes down the words, the Assistant, one dictation, and how things stand. It takes the whole window. Every step can be skipped and gone back to, the step is remembered on this Mac (`stores/setup.ts`), and Settings, General opens it again. Whoever already has a meeting, a model or a connection never sees it by itself. It asks macOS for nothing and downloads nothing until a button is pressed, and it uses the rows and questions of AI Models and Settings, not copies of them.
 - The top bar holds the sidebar button, Back and Forward (`stores/nav.ts` remembers the way), the name of the page, and at its end the actions of that page, put there with `PageTools`.
 - The sidebar holds Search (⌘K, `features/search`), the few places there are, the folders, and at the bottom Trash, AI Models and Settings. Only the folders scroll. A hidden sidebar shrinks to icons.
 - Meetings are grouped under day headings. A row starts with its time, which turns into a box to tick when it is pointed at (`SelectTile`).
