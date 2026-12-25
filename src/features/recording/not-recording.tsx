@@ -6,6 +6,7 @@ import { ErrorNote, Note } from "@/components/ui/note";
 import { cn } from "@/lib/cn";
 import type { Access } from "@/services/access";
 import { startRecording } from "@/stores/nav";
+import { useOwnRecordButton } from "@/stores/record-offer";
 import { type StartProblem, useStarting } from "@/stores/starting";
 import { PermissionNote } from "./permission-note";
 
@@ -14,6 +15,7 @@ export function NotRecording() {
   const phase = useStarting((s) => s.phase);
   const asks = useStarting((s) => s.asks);
   const problem = useStarting((s) => s.problem);
+  useOwnRecordButton();
   if (phase !== "idle") return <Starting asks={phase === "asking" ? asks : null} />;
   if (problem) return <CannotStart problem={problem} />;
   return (
