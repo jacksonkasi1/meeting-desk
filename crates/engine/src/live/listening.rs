@@ -2,7 +2,7 @@
 //! gives up when this Mac cannot keep up.
 
 use super::language::{quickest, Languages};
-use super::listener::{Listener, Models, LINE_MS};
+use super::listener::{Listener, Models, FLOW, LINE_MS};
 use super::page::Page;
 use super::speakers::Speakers;
 use super::tee::Heard;
@@ -12,7 +12,7 @@ use crate::voice::{self, Speech};
 use crate::{languages, Providers};
 use md_types::*;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -212,13 +212,18 @@ impl Listening<'_> {
         models: &mut Models,
     ) -> Result<()> {
         let deadline = Instant::now() + LISTEN_EVERY;
-        while let Ok(h) = heard.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-            if h.group < listener.group {
-                // A microphone the user has just switched away from.
-                continue;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            match heard.recv_timeout(left.min(FLOW)) {
+                // Not from a microphone the user has just switched away from.
+                Ok(h) if h.group >= listener.group => {
+                    listener.follow(&h, models, self.page, self.cancel)?;
+                }
+                Err(RecvTimeoutError::Disconnected) => return Ok(()),
+                _ if left.is_zero() => return Ok(()),
+                _ => {}
             }
-            listener.follow(&h, models, self.page, self.cancel)?;
+            listener.flow(models, self.page, self.cancel)?;
         }
-        Ok(())
     }
 }

@@ -17,7 +17,8 @@ use str0m::net::{Protocol, Receive};
 use str0m::{Candidate, Event, Input, Output, Rtc};
 use zeroize::Zeroize;
 
-const TICK: Duration = Duration::from_millis(20);
+const TICK: Duration = Duration::from_millis(TICK_MS);
+const TICK_MS: u64 = 20;
 /// The connection is not kept open for silence: it uses the allowance.
 const IDLE: Duration = Duration::from_secs(15);
 /// Sound that waits to be sent.
@@ -41,10 +42,21 @@ pub struct State {
     pace: Pace,
     /// When the last of the sound had been sent.
     pub sent: Option<Instant>,
+    /// When the last sound that may be speech was sent, and how long the call
+    /// had been going on by then, in ms.
+    pub spoke: Option<(Instant, u64)>,
+    loudest: f32,
+    frames: u64,
+    /// Where in the call the service placed its last word, in ms.
+    placed_ms: Option<u64>,
+    /// How much later than usual its words arrive.
+    late: Duration,
     given: Option<Instant>,
     pub heard: String,
     /// A line has just ended with a word that may not be complete.
     pub cut: bool,
+    /// When sound of the next line began to go out.
+    pub began: Option<Instant>,
     /// What came of that word since.
     pub rest: String,
     pub last_word: Option<Instant>,
@@ -62,16 +74,111 @@ impl State {
     pub fn waiting_ms(&self) -> u64 {
         self.waiting.len() as u64 * 1000 / u64::from(SAMPLE_RATE)
     }
+
+    /// Whether the last word of what was said has come. A word arrives 1.1 to
+    /// 1.25 s after its sound, however long it was quiet since.
+    pub fn is_complete(&self) -> bool {
+        let Some((spoke, spoke_ms)) = self.spoke else {
+            return self.waiting.is_empty();
+        };
+        if self.speech_waits() {
+            return false;
+        }
+        let Some(word) = self
+            .last_word
+            .filter(|w| *w >= spoke + FIRST_LAST + self.late)
+        else {
+            // None may come at all, as after a cough.
+            return spoke.elapsed() >= LAST_WORD + self.late
+                && self.last_word.is_none_or(|w| w.elapsed() >= NEXT_PIECE);
+        };
+        // Words are placed about 0.6 s after their sound, the one before the
+        // last clearly earlier. Other scripts may come letter by letter.
+        let is_last = self.placed_ms.is_some_and(|at| at >= spoke_ms + PLACED_MS);
+        let whole = self.rest.is_ascii() && self.heard.is_ascii();
+        word.elapsed()
+            >= if is_last && whole {
+                SAME_TIME
+            } else {
+                NEXT_PIECE
+            }
+    }
+
+    fn speech_waits(&self) -> bool {
+        let (a, b) = self.waiting.as_slices();
+        let loud = |s: &[i16]| {
+            s.chunks(FRAME)
+                .any(|f| level(f.iter()) > quiet(self.loudest))
+        };
+        loud(a) || loud(b)
+    }
+
+    /// Notes what is being sent.
+    fn sends(&mut self, frame: &[i16]) {
+        self.frames += 1;
+        let level = level(frame.iter());
+        self.loudest = (self.loudest * 0.998).max(level);
+        if level > quiet(self.loudest) {
+            self.spoke = Some((Instant::now(), self.frames * TICK_MS));
+        }
+    }
+
+    #[cfg(test)]
+    pub fn set_placed(&mut self, at: u64) {
+        self.placed_ms = Some(at);
+    }
+
+    /// Notes where a word was placed and how long it took from there.
+    fn placed(&mut self, at: Option<u64>) {
+        self.placed_ms = at;
+        if let Some(at) = at {
+            let took = Duration::from_millis((self.frames * TICK_MS).saturating_sub(at));
+            self.late = took.saturating_sub(USUAL).min(MOST_LATE);
+        }
+    }
+}
+
+/// The last word never came sooner than this after speech had ended, and
+/// hardly ever later than the second.
+const FIRST_LAST: Duration = Duration::from_millis(1000);
+const LAST_WORD: Duration = Duration::from_millis(1350);
+/// The service works in steps of 200 ms.
+const NEXT_PIECE: Duration = Duration::from_millis(250);
+const SAME_TIME: Duration = Duration::from_millis(60);
+const PLACED_MS: u64 = 550;
+/// From where a word is placed until it arrives.
+const USUAL: Duration = Duration::from_millis(600);
+const MOST_LATE: Duration = Duration::from_millis(1000);
+/// Of the loudest lately, below which nobody speaks.
+const QUIET: f32 = 0.04;
+const SILENT: f32 = 30.0;
+
+fn quiet(loudest: f32) -> f32 {
+    (loudest * QUIET).max(SILENT)
+}
+
+fn level<'a>(samples: impl ExactSizeIterator<Item = &'a i16>) -> f32 {
+    let count = samples.len().max(1) as f32;
+    (samples.map(|s| f32::from(*s).powi(2)).sum::<f32>() / count).sqrt()
 }
 
 /// Pieces of one word follow each other within this. A pause is longer.
 const SAME_WORD: Duration = Duration::from_millis(550);
+
+/// Nothing is understood sooner than this after it was sent.
+const SOONEST: Duration = Duration::from_millis(500);
 
 impl State {
     /// Words come in pieces, and a new word begins with a space. So a piece
     /// without one still belongs to the line that has ended.
     fn add(&mut self, text: &str) {
         let mut text = text;
+        let early = self.began.is_none_or(|b| b.elapsed() < SOONEST);
+        if self.cut && early {
+            // It cannot be from the next line, so it is a late word.
+            self.rest.push_str(text);
+            return;
+        }
         if self.cut && !text.is_empty() {
             let ends = |c: char| c.is_whitespace();
             let (word, next) = text.split_at(text.find(ends).unwrap_or(text.len()));
@@ -112,6 +219,9 @@ impl Wire {
         if state.over || state.waiting.len() + pcm.len() > MOST_WAITING {
             return false;
         }
+        if state.began.is_none() && !pcm.is_empty() {
+            state.began = Some(Instant::now() + Duration::from_millis(state.waiting_ms()));
+        }
         state.waiting.extend(pcm);
         state.given = Some(Instant::now());
         if !pcm.is_empty() {
@@ -147,6 +257,7 @@ impl Wire {
         for (to, from) in frame.iter_mut().zip(state.waiting.drain(..ready)) {
             *to = from;
         }
+        state.sends(&frame);
         if state.waiting.is_empty() && state.sent.is_none() {
             state.sent = Some(Instant::now());
             self.changed.notify_all();
@@ -169,6 +280,7 @@ impl Wire {
             state.add(text);
         }
         state.last_word = Some(Instant::now());
+        state.placed(message["end_ms"].as_u64());
         self.changed.notify_all();
     }
 }

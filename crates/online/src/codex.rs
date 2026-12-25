@@ -52,6 +52,9 @@ pub struct Codex {
     pub(crate) config: Value,
     /// Ids of the models that can look at pictures.
     seeing: Vec<String>,
+    /// The question whether there is a plan, until it is answered.
+    account: Option<u64>,
+    plan: Option<bool>,
 }
 
 fn start(program: &Path) -> Result<Codex> {
@@ -69,6 +72,8 @@ fn start(program: &Path) -> Result<Codex> {
         last_id: 0,
         config: Value::Null,
         seeing: vec![],
+        account: None,
+        plan: None,
     };
     let client = json!({"name": "meeting_desk", "version": env!("CARGO_PKG_VERSION")});
     codex.call(
@@ -115,13 +120,22 @@ fn takes_pictures(model: &Value) -> bool {
     kinds.is_none_or(|kinds| kinds.iter().any(|kind| kind == "image"))
 }
 
+fn is_plan(answer: &Value) -> bool {
+    answer["account"]["type"] == "chatgpt"
+}
+
 impl Codex {
     pub fn new(program: &Path) -> Result<Self> {
+        let mut codex = Self::before_plan_is_known(program)?;
+        codex.needs_plan(&CancelToken::default())?;
+        Ok(codex)
+    }
+
+    /// For what takes time to prepare, as the answer takes over a second.
+    /// Nothing may be given to it before [`Self::needs_plan`].
+    pub(crate) fn before_plan_is_known(program: &Path) -> Result<Self> {
         let mut codex = start(program)?;
-        // With a key in place of a plan, each question would cost money.
-        if !codex.has_plan()? {
-            return Err(signed_out(APP));
-        }
+        codex.account = Some(codex.request("account/read", json!({"refreshToken": false}))?);
         let own = codex.call("config/read", json!({"includeLayers": false}))?;
         let servers = own["config"]["mcp_servers"].as_object();
         let servers: Map<_, _> = servers
@@ -153,10 +167,22 @@ impl Codex {
         self.seeing.iter().any(|id| id == model)
     }
 
+    /// With a key in place of a plan, each question would cost money.
+    pub(crate) fn needs_plan(&mut self, cancel: &CancelToken) -> Result<()> {
+        let until = Instant::now() + START;
+        while self.plan.is_none() {
+            self.next(cancel, until)?;
+        }
+        match self.plan {
+            Some(true) => Ok(()),
+            _ => Err(signed_out(APP)),
+        }
+    }
+
     /// Only the kind of account is looked at.
     fn has_plan(&mut self) -> Result<bool> {
-        let account = self.call("account/read", json!({"refreshToken": false}))?;
-        Ok(account["account"]["type"] == "chatgpt")
+        let answer = self.call("account/read", json!({"refreshToken": false}))?;
+        Ok(is_plan(&answer))
     }
 
     pub(crate) fn request(&mut self, method: &str, params: Value) -> Result<u64> {
@@ -186,6 +212,10 @@ impl Codex {
         loop {
             let message = self.child.next(cancel, until)?;
             if message.get("id").is_none() || message.get("method").is_none() {
+                if self.account.is_some_and(|id| message["id"] == id) {
+                    self.account = None;
+                    self.plan = Some(is_plan(&message["result"]));
+                }
                 return Ok(message);
             }
             let error = json!({"code": -32601, "message": "Not available"});

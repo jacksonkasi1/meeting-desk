@@ -51,7 +51,8 @@ Who turns speech into words is one choice (`OnlineSettings.voice`), at the top o
 - **Codex** (`crates/online/src/voice/codex`) arranges a live voice call by itself (`thread/realtime/start`), and the sound goes straight to OpenAI over an encrypted connection (WebRTC). No sign-in passes through Meeting Desk. The interface is marked experimental by its maker.
   - It hears only as fast as people speak, so it is not asked twice: its live words become the transcript, word for word and in the languages they were spoken in (`crates/engine/src/live/kept.rs`). After Stop the app waits up to 30 seconds for the last ones. Speech of 0.8 seconds or more that no line covers is then sent once more. **Transcribe again** sends the whole recording, and takes about as long as it. Without live words, the transcript is made that way too.
   - Sound that had to wait, as while connecting, is caught up with (`pace.rs`): pauses are left out, and speech goes up to about 1.5 times as fast at the same pitch.
-  - Words come in pieces. A piece that arrives after its line ended, and does not begin a new word, goes back to that line.
+  - In the one recording whose times were kept, the last word before each pause arrived 1.1 to 1.25 seconds after the sound of speech had ended. Codex sends a place in the call with each word. Dictation ends when the last word has come by these rules, or after 1.35 seconds without one, and later if words have been arriving late. This was tested with a stand-in for Codex, not measured again with the real one.
+  - Words come in pieces. A piece that arrives after its line ended goes back to that line if it does not begin a new word, or if it came sooner than the next line can have been understood.
   - Pauses are not sent as speech; after 15 seconds of silence it hangs up, and the next words start a new call after about 3 seconds.
   - It is a conversation, so a model also replies after a pause. Its voice and words are dropped, but may count towards the allowance. No setting was found that turns them off.
   - It gives no word times and no certainty, and names from the dictionary are only advice to it.
@@ -66,7 +67,7 @@ What the key services do was read in their documentation on 25 December 2026. No
 
 Codex was tried on 25 December 2026 with three invented recordings in computer voices, 6 to 11 seconds long, on an Apple Silicon Mac with a ChatGPT plan: two in English, one with a pause of two seconds, and one in Tamil. No word was wrong or missing. It connected after 2.8 to 3.8 seconds, and the last words were there 1.0 to 1.4 seconds after the sound. Real rooms, accents, several people and long calls were not measured.
 
-A fifth recording was sent after 5 seconds of waiting, to try the catching up: no word was wrong or missing, and the last words were there 1.6 seconds after the sound. Mixing Tamil and English in one sentence was not measured.
+A fifth recording was sent after 5 seconds of waiting, to try the catching up: no word was wrong or missing, and the last words were there 1.6 seconds after the sound. A real recording of a minute, one person who mixes Tamil, English and a little Hindi, was then transcribed again in the app (0.10.2): Tamil came in Tamil letters and English in Latin ones, Hindi in Tamil letters, and one late word stood on the wrong line. Mistakes were not counted.
 
 ## Limits
 

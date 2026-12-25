@@ -17,7 +17,7 @@ pub use words::DictationEvent;
 
 use crate::dictionary::Dictionary;
 use crate::live::language::Languages;
-use crate::live::listener::Listener;
+use crate::live::listener::{Listener, FLOW};
 use crate::live::speakers::Speakers;
 use crate::live::tee::Heard;
 use crate::live::Room;
@@ -289,8 +289,10 @@ impl Listening<'_> {
         let deadline = Instant::now() + LISTEN_EVERY;
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
-            let h = match heard.recv_timeout(left) {
+            listener.flow(models, &*self.run.words, &self.inner.quit)?;
+            let h = match heard.recv_timeout(left.min(FLOW)) {
                 Ok(h) => h,
+                Err(RecvTimeoutError::Timeout) if left > FLOW => continue,
                 Err(RecvTimeoutError::Timeout) => return Ok(false),
                 Err(RecvTimeoutError::Disconnected) => return Ok(true),
             };
@@ -325,6 +327,7 @@ impl Listening<'_> {
             let mut present = models.present(self.room);
             listener.step(&mut present, &*self.run.words, &self.inner.quit)?;
             if listener.mix.ready_ms() >= before {
+                listener.last_words(&mut present, &*self.run.words, &self.inner.quit)?;
                 return self.run.check();
             }
             self.give_way();

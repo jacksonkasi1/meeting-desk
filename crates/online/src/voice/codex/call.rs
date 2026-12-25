@@ -31,10 +31,15 @@ fn no_voice() -> AppError {
 }
 
 impl Call {
-    /// Blocks for some seconds.
+    /// Blocks for some seconds. The call connects while Codex still finds out
+    /// about the plan, but is given no sound before that is known.
     pub fn start(mut codex: Codex, hint: &str, cancel: &CancelToken) -> Result<Self> {
         let (mut link, offer) = Link::prepare()?;
-        let (thread, answer) = codex.live(&offer, hint, cancel)?;
+        let (thread, answer) = match codex.live(&offer, hint, cancel) {
+            Ok(call) => call,
+            // Not signed in is the better reason.
+            Err(e) => return Err(codex.needs_plan(cancel).err().unwrap_or(e)),
+        };
         link.accept(&answer)?;
         let wire = Arc::new(Wire::default());
         let stop = CancelToken::default();
@@ -43,6 +48,15 @@ impl Call {
             let wire = wire.clone();
             spawn("live-voice").spawn(move || link.run(&wire))
         };
+        if let Err(e) = codex.needs_plan(cancel) {
+            wire.end();
+            if let Ok(link) = link {
+                let _ = link.join();
+            }
+            // Which also ends the call.
+            drop(codex);
+            return Err(e);
+        }
         let codex = {
             let (wire, stop) = (wire.clone(), stop.clone());
             spawn("live-voice-codex").spawn(move || codex.follow(&thread, &wire, &stop))

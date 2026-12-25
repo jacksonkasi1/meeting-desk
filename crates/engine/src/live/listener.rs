@@ -19,6 +19,11 @@ use zeroize::{Zeroize, Zeroizing};
 
 /// Silence that ends a sentence.
 const PAUSE_MS: i64 = 600;
+/// The words of a service that follows speech arrive about a second after it.
+/// Its line stays open for them, unless somebody speaks again.
+const SERVICE_PAUSE_MS: i64 = 1100;
+/// How often such a service is given sound, and its words are shown.
+pub const FLOW: Duration = Duration::from_millis(50);
 /// Longest stretch shown as one line.
 pub const LINE_MS: i64 = 15_000;
 const LEAST_MS: i64 = 500;
@@ -86,6 +91,10 @@ pub struct Listener {
     /// How much of the unfinished line the model has been given, if it is one
     /// that follows speech.
     followed_ms: Option<i64>,
+    /// Where the line that is followed began, and its side.
+    open: Option<(i64, Option<Side>)>,
+    /// When sound was last passed on without looking for speech.
+    flowed: Instant,
     /// False while this line has to be read as a whole each time: the model
     /// cannot follow speech, or somebody else uses it too.
     follows: bool,
@@ -115,6 +124,8 @@ impl Listener {
             given_ms: 0,
             shown_ms: 0,
             followed_ms: None,
+            open: None,
+            flowed: Instant::now(),
             follows: true,
             draft: Zeroizing::default(),
             last_cost: Duration::ZERO,
@@ -190,8 +201,75 @@ impl Listener {
         self.line += parts::MOST;
         self.shown_ms = 0;
         self.followed_ms = None;
+        self.open = None;
         self.follows = true;
         self.language.line = None;
+    }
+
+    /// Passes on new sound of an open line at once, and shows the words that
+    /// have come, without looking for speech first. Only for a service that
+    /// follows speech: the models of this Mac would be kept too busy.
+    pub fn flow(
+        &mut self,
+        models: &mut Models,
+        page: &dyn Lines,
+        cancel: &CancelToken,
+    ) -> Result<()> {
+        if self.flowed.elapsed() < FLOW || models.speech.may_repeat() || !models.room.alone() {
+            return Ok(());
+        }
+        self.flowed = Instant::now();
+        self.add_rest(models, page);
+        let (Some(from), Some((start_ms, side))) = (self.followed_ms, self.open) else {
+            return Ok(());
+        };
+        let end = self.mix.ready_ms().min(windows::MAX_WINDOW_MS).max(from);
+        let new = self.mix.all(ms_to_samples(from)..ms_to_samples(end));
+        let options = self.language.options();
+        if let Some(text) = models.speech.listen(&new, &options, false, cancel)? {
+            self.followed_ms = Some(end);
+            self.show_draft(text.trim(), start_ms, end, side, page);
+        }
+        Ok(())
+    }
+
+    fn show_draft(
+        &mut self,
+        text: &str,
+        start_ms: i64,
+        end: i64,
+        side: Option<Side>,
+        page: &dyn Lines,
+    ) {
+        if self.shown_ms > 0 || !text.is_empty() {
+            self.draft = Zeroizing::new(text.to_owned());
+            self.show(start_ms, text.to_owned(), false, side, page);
+            self.shown_ms = end;
+        }
+    }
+
+    /// Waits for what a service may still send for a line that has ended.
+    pub fn last_words(
+        &mut self,
+        models: &mut Models,
+        page: &dyn Lines,
+        cancel: &CancelToken,
+    ) -> Result<()> {
+        if !models.speech.may_repeat() && models.room.alone() {
+            models.speech.finish_words(cancel)?;
+            self.add_rest(models, page);
+        }
+        Ok(())
+    }
+
+    /// Puts a word that came late where it belongs.
+    fn add_rest(&self, models: &mut Models, page: &dyn Lines) {
+        if let Some(rest) = models.speech.rest_of_line() {
+            // It is nobody else's word while nobody else uses the model.
+            if let Some(line) = self.ended.filter(|_| models.room.alone()) {
+                page.rest(line, &rest);
+            }
+        }
     }
 
     pub fn step(
@@ -212,12 +290,7 @@ impl Listener {
         page: &dyn Lines,
         cancel: &CancelToken,
     ) -> Result<bool> {
-        if let Some(rest) = models.speech.rest_of_line() {
-            // It is nobody else's word while nobody else uses the model.
-            if let Some(line) = self.ended.filter(|_| models.room.alone()) {
-                page.rest(line, &rest);
-            }
-        }
+        self.add_rest(models, page);
         let mut total = self.mix.ready_ms().min(windows::MAX_WINDOW_MS);
         if total < LEAST_MS {
             return Ok(false);
@@ -246,14 +319,21 @@ impl Listener {
         }
         let (Some(first), Some(last)) = (spans.first(), spans.last()) else {
             // Keep a little in case a word is just starting.
-            self.mix
-                .consume(if more { total } else { total - LEAST_MS });
+            let past = if more { total } else { total - LEAST_MS };
+            self.given_ms = (self.followed_ms.unwrap_or(self.given_ms) - past).max(0);
+            self.mix.consume(past);
             self.shown_ms = 0;
             self.followed_ms = None;
-            self.given_ms = 0;
+            self.open = None;
             return Ok(more);
         };
-        let paused = total - last.end_ms >= PAUSE_MS;
+        let service_follows = self.followed_ms.is_some() && !models.speech.may_repeat();
+        let pause = if service_follows {
+            SERVICE_PAUSE_MS
+        } else {
+            PAUSE_MS
+        };
+        let paused = total - last.end_ms >= pause;
         let settled = paused || more || total >= LINE_MS || self.settle;
         let end = match (paused, settled) {
             (true, _) => (last.end_ms + 200).min(total),
@@ -262,7 +342,8 @@ impl Listener {
             (false, false) => total,
         };
         let start = (first.start_ms - 200).max(self.given_ms).clamp(0, end);
-        if !settled && !self.drafts {
+        // A service hears only at the pace of speech, so it is not kept waiting.
+        if !settled && !self.drafts && models.speech.may_repeat() {
             return Ok(false);
         }
         if !settled && self.follows && models.room.alone() {
@@ -277,12 +358,8 @@ impl Listener {
             // Whoever came in between has taken the line's beginning away.
             if let Some(text) = line.filter(|_| models.room.alone()) {
                 self.followed_ms = Some(end);
-                if self.shown_ms > 0 || !text.trim().is_empty() {
-                    self.draft = Zeroizing::new(text.trim().to_owned());
-                    let text = self.draft.to_string();
-                    self.show(first.start_ms, text, false, turn.side, page);
-                    self.shown_ms = end;
-                }
+                self.open = Some((first.start_ms, turn.side));
+                self.show_draft(text.trim(), first.start_ms, end, turn.side, page);
                 return Ok(false);
             }
         }
@@ -321,6 +398,11 @@ impl Listener {
                 text.push(' ');
             }
             text.push_str(s.text.trim());
+        }
+        if self.settle && !text.is_empty() {
+            // Nothing follows that this would hold up.
+            models.speech.finish_words(cancel)?;
+            text.push_str(&models.speech.rest_of_line().unwrap_or_default());
         }
         let known = self.shown_ms > 0;
         // A draft that went on into the next line's words is not this one.

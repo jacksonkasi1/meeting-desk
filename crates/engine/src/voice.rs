@@ -115,6 +115,9 @@ impl SpeechToTextProvider for Guarded {
     fn rest_of_line(&mut self) -> Option<String> {
         self.inner.rest_of_line()
     }
+    fn finish_words(&mut self, cancel: &CancelToken) -> Result<()> {
+        self.inner.finish_words(cancel)
+    }
     fn may_repeat(&self) -> bool {
         self.inner.may_repeat()
     }

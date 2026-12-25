@@ -88,6 +88,12 @@ pub trait SpeechToTextProvider: ModelProvider {
         None
     }
 
+    /// Waits for the words of everything it was given. What comes for a line
+    /// that has ended is then its rest.
+    fn finish_words(&mut self, _cancel: &CancelToken) -> Result<()> {
+        Ok(())
+    }
+
     /// Whether an unfinished line may be given again and again to show it
     /// sooner. False where each time costs the person money.
     fn may_repeat(&self) -> bool {

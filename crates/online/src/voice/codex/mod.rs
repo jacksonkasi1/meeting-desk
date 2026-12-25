@@ -87,7 +87,7 @@ impl LiveVoice {
             None => {
                 let codex = match self.codex.take() {
                     Some(codex) => codex,
-                    None => Codex::new(&self.program)?,
+                    None => Codex::before_plan_is_known(&self.program)?,
                 };
                 Call::start(codex, &hint(options), cancel)?
             }
@@ -138,6 +138,10 @@ impl LiveVoice {
         let until = Instant::now() + sending + LONGEST_WAIT;
         while !state.over && Instant::now() < until {
             cancel.check()?;
+            if state.is_complete() {
+                break;
+            }
+            // Where noise hides the end of speech.
             let sent = state.sent.is_some_and(|s| s.elapsed() >= LAST_WORD);
             if sent && state.last_word.is_none_or(|w| w.elapsed() >= NEXT_WORD) {
                 break;
@@ -154,6 +158,7 @@ impl LiveVoice {
             // At once, so that nothing arrives in between and is lost.
             let mut state = call.wire.state();
             heard = Zeroizing::new(std::mem::take(&mut state.heard));
+            state.began = None;
             state.cut = heard
                 .chars()
                 .next_back()
@@ -235,12 +240,15 @@ impl SpeechToTextProvider for LiveVoice {
             self.call(options, cancel)?;
             return Ok(vec![]);
         }
-        // Given as a whole, as from a finished recording. The next words would
-        // follow at once, so all of these have to be back first.
+        // Given as a whole, as from a finished recording: all of it is waited
+        // for. A line that was followed ends at once, so that nobody who goes
+        // on talking is held up, and late words are its rest.
         let whole = self.given == 0;
         let new = &pcm[self.given.min(pcm.len())..];
         self.give(new, options, cancel)?;
-        self.wait(whole || ends_quietly(pcm), cancel)?;
+        if whole || self.so_far().is_empty() {
+            self.wait(whole || ends_quietly(pcm), cancel)?;
+        }
         let text = self.take_line();
         if text.is_empty() {
             return Ok(vec![]);
@@ -274,6 +282,10 @@ impl SpeechToTextProvider for LiveVoice {
     fn rest_of_line(&mut self) -> Option<String> {
         let mut state = self.call.as_ref()?.wire.state();
         Some(std::mem::take(&mut state.rest)).filter(|rest| !rest.is_empty())
+    }
+
+    fn finish_words(&mut self, cancel: &CancelToken) -> Result<()> {
+        self.wait(true, cancel)
     }
 
     fn may_repeat(&self) -> bool {

@@ -37,8 +37,12 @@ const ANSWERS: &str = r#"printf '%s\n' "$line" > "$0.start"; mv "$0.start" "$0.o
   while [ ! -f "$0.answer" ]; do sleep 0.02; done
   cat "$0.answer"; rm "$0.answer""#;
 
-/// Says one word for each 480 ms of sound that is not silence. What waited
-/// arrives shortened.
+/// Packets of sound, not silence, after which each word is said. What waited
+/// arrives shortened. The third comes well into the next line, since nothing is
+/// understood at once.
+const AFTER: [usize; 3] = [24, 48, 100];
+
+/// Says one word after the other while it hears sound.
 fn service(program: &Path, words: &[&str], calls: usize) {
     for _ in 0..calls {
         let offer = program.with_extension("offer");
@@ -86,7 +90,7 @@ fn service(program: &Path, words: &[&str], calls: usize) {
                     Output::Event(_) => {}
                 }
             }
-            if let Some(id) = channel.filter(|_| said < words.len() && heard >= 24 * (said + 1)) {
+            if let Some(id) = channel.filter(|_| said < words.len() && heard >= AFTER[said]) {
                 for (kind, text) in [("output", "Yes."), ("input", words[said])] {
                     let message = serde_json::json!({
                         "type": format!("{kind}_transcript.added"), "item": {"text": text},
@@ -150,12 +154,16 @@ fn words_arrive_while_somebody_speaks_and_again_after_a_new_call() {
     std::thread::sleep(Duration::from_millis(1000));
     let so_far = voice.listen(rest, &options, false, &cancel).unwrap();
     assert_eq!(so_far.as_deref(), Some("Good"), "its own voice is left out");
+    let ending = Instant::now();
     let said = voice.transcribe(&line, &options, &cancel).unwrap();
-    assert_eq!(said[0].text, "Good morning");
+    assert!(ending.elapsed() < Duration::from_millis(300), "no waiting");
+    voice.finish_words(&cancel).unwrap();
+    let rest = voice.rest_of_line().unwrap_or_default();
+    assert_eq!(format!("{}{rest}", said[0].text), "Good morning");
     assert_eq!(said[0].end_ms, 1500);
 
     // The end of the sentence before does not open the next line.
-    let said = voice.transcribe(&speech(700), &options, &cancel).unwrap();
+    let said = voice.transcribe(&speech(1500), &options, &cancel).unwrap();
     assert_eq!(said[0].text, "Thank");
 
     voice.call.as_ref().unwrap().wire.end();
@@ -192,6 +200,24 @@ fn a_call_that_is_refused_says_so() {
 }
 
 #[test]
+fn without_a_plan_no_sound_is_given() {
+    let dir = tempfile::tempdir().unwrap();
+    let program = codex(dir.path(), ANSWERS);
+    let script = std::fs::read_to_string(&program).unwrap();
+    std::fs::write(&program, script.replace("chatgpt", "apiKey")).unwrap();
+    let other = program.clone();
+    let service = std::thread::spawn(move || service(&other, &[], 1));
+    let mut voice = LiveVoice::new(program);
+    let options = TranscribeOptions::default();
+    let failed = voice
+        .transcribe(&speech(500), &options, &CancelToken::default())
+        .unwrap_err();
+    assert_eq!(failed.code, crate::provider::signed_out(APP).code);
+    assert!(voice.call.is_none() && voice.codex.is_none());
+    service.join().unwrap();
+}
+
+#[test]
 fn a_line_that_ends_in_silence_is_known() {
     assert!(ends_quietly(
         &[speech(900), vec![3; 200 * HEARD_MS]].concat()
@@ -200,8 +226,44 @@ fn a_line_that_ends_in_silence_is_known() {
 }
 
 #[test]
+fn nobody_waits_longer_than_for_the_last_word() {
+    // Speech ended `quiet` ms ago, 5 s into the call; the last word came
+    // `word` ms ago and was placed at `at`.
+    let complete = |quiet: u64, word: Option<u64>, at: u64, text: &str| {
+        let ago = |ms| Instant::now().checked_sub(Duration::from_millis(ms));
+        let wire = link::Wire::default();
+        let mut state = wire.state();
+        state.spoke = ago(quiet).map(|t| (t, 5000));
+        state.last_word = word.and_then(ago);
+        state.set_placed(at);
+        state.heard = text.into();
+        state.is_complete()
+    };
+    assert!(
+        complete(1300, Some(100), 5600, " on Tuesday"),
+        "it is there"
+    );
+    assert!(!complete(1200, Some(100), 5400, " on"), "one may follow");
+    assert!(
+        !complete(1300, Some(100), 5600, " பேசுற"),
+        "or its last letter"
+    );
+    assert!(complete(1500, Some(300), 5600, " பேசுறது"));
+    assert!(
+        !complete(900, Some(500), 5000, " on"),
+        "too soon for the last"
+    );
+    assert!(complete(1400, Some(600), 5200, " on"), "nothing came");
+    assert!(
+        complete(3000, Some(1800), 5600, " பேசுறது"),
+        "a pause before"
+    );
+    assert!(complete(1400, None, 0, ""));
+}
+
+#[test]
 fn the_last_letters_of_a_word_stay_on_its_line() {
-    let line = |before: &str, pieces: &[&str]| {
+    let line = |before: &str, begun_ms: Option<u64>, pieces: &[&str]| {
         let wire = link::Wire::default();
         let say = |text: &str| {
             let message = serde_json::json!({
@@ -213,22 +275,35 @@ fn the_last_letters_of_a_word_stay_on_its_line() {
         let mut state = wire.state();
         state.heard.clear();
         state.cut = true;
+        state.began = begun_ms.and_then(|ms| Instant::now().checked_sub(Duration::from_millis(ms)));
         drop(state);
         pieces.iter().for_each(|p| say(p));
         let state = wire.state();
         (state.rest.clone(), state.heard.clone())
     };
     let is = |rest: &str, next: &str| (rest.to_owned(), next.to_owned());
-    assert_eq!(line(" பேசுற", &["து", " நான்"]), is("து", " நான்"));
+    assert_eq!(line(" பேசுற", Some(800), &["து", " நான்"]), is("து", " நான்"));
     assert_eq!(
-        line(" இருக்", &["க", "ு", "ம். Then"]),
+        line(" இருக்", Some(800), &["க", "ு", "ம். Then"]),
         is("க\u{bc1}ம்.", " Then")
     );
-    assert_eq!(line(" meet", &["ing", " நாளைக்கு"]), is("ing", " நாளைக்கு"));
     assert_eq!(
-        line(" morning", &[". Thank", " you"]),
+        line(" meet", Some(800), &["ing", " நாளைக்கு"]),
+        is("ing", " நாளைக்கு")
+    );
+    assert_eq!(
+        line(" morning", Some(800), &[". Thank", " you"]),
         is(".", " Thank you")
     );
-    assert_eq!(line(" morning", &["Thank", " you"]), is("", "Thank you"));
-    assert_eq!(line(" வேலை", &[" இருக்கு"]), is("", " இருக்கு"));
+    assert_eq!(
+        line(" morning", Some(800), &["Thank", " you"]),
+        is("", "Thank you")
+    );
+    assert_eq!(line(" வேலை", Some(800), &[" இருக்கு"]), is("", " இருக்கு"));
+
+    // Before the next line could have been understood, all of it is late.
+    for begun in [None, Some(100)] {
+        let late = line(" I can talk in Tamil", begun, &[" also", "."]);
+        assert_eq!(late, is(" also.", ""));
+    }
 }

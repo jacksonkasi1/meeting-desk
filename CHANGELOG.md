@@ -2,6 +2,16 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/jacksonkasi1/meeting-desk/releases).
 
+## 0.10.3 (25 December 2026)
+
+### Fixed
+
+- **Codex starts to listen sooner.** Its call now connects while your plan is still being checked, which saves about a second each time it starts. No sound is sent before the plan is confirmed.
+- **Dictation with Codex pastes sooner.** It used to wait a fixed time after the last sound. Now it finishes once your last word has arrived, and at once if you paused before you stopped.
+- **Words show sooner.** With Codex, sound goes out and words appear about every 0.05 seconds, and the end of a sentence no longer holds up the next one.
+- **Dictation with Codex no longer starts late when live words are off.** Codex now hears you while you speak, not only after you stop.
+- **A late last word stays on its line.** With Codex, the last word of a sentence could open the next line, such as "also" after "I can talk in Tamil".
+
 ## 0.10.2 (25 December 2026)
 
 ### Fixed
