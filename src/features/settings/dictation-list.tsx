@@ -6,6 +6,7 @@ import { CopyButton } from "@/components/ui/copy-button";
 import { Dialog } from "@/components/ui/dialog";
 import { IconButton } from "@/components/ui/icon-button";
 import { SearchInput } from "@/components/ui/search-input";
+import { useSteps } from "@/hooks/use-steps";
 import { dateTime } from "@/lib/format";
 import { latestOnly } from "@/lib/latest";
 import { api } from "@/services/api";
@@ -32,6 +33,7 @@ export function DictationList({ onClose }: { onClose: () => void }) {
     if ((await attempt(() => api.deleteDictation(id))) !== undefined) await load(query);
   };
   const empty = found?.length === 0;
+  const { count, more, end } = useSteps(found?.length ?? 0);
 
   return (
     <Dialog
@@ -50,10 +52,11 @@ export function DictationList({ onClose }: { onClose: () => void }) {
       <SearchInput label="Search your dictations" placeholder="Search" value={query} onChange={setQuery} />
       {empty && <p className="py-6 text-center text-muted">{query ? "Nothing found." : "Nothing here yet."}</p>}
       <ul aria-label="Dictations" className="mt-2 divide-y divide-line">
-        {found?.map((entry) => (
+        {found?.slice(0, count).map((entry) => (
           <Entry key={entry.id} entry={entry} onRemove={() => void remove(entry.id)} />
         ))}
       </ul>
+      {more && <div ref={end} aria-hidden />}
       {clearing && (
         <Confirm
           title="Delete all your dictations?"

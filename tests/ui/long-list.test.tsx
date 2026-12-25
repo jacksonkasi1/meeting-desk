@@ -1,5 +1,8 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { DictationList } from "@/features/settings/dictation-list";
 import { STEP } from "@/hooks/use-steps";
 import { go } from "@/stores/nav";
 import { backend } from "./mock/backend";
@@ -80,4 +83,23 @@ it("comes back to the row of a meeting far down the list", async () => {
   act(() => go({ name: "meetings" }));
   expect(await screen.findByRole("button", { name: "Planning round 300" })).toBeInTheDocument();
   expect(rows().length).toBeLessThan(backend.state.meetings.length);
+});
+
+it("draws the kept dictations in steps, and searches all of them", async () => {
+  backend.state.dictations = Array.from({ length: 200 }, (_, i) => ({
+    id: 200 - i,
+    createdAtMs: 1_000_000 - i,
+    app: null,
+    text: `Dictation ${i}`,
+    spoken: null,
+  }));
+  render(<TooltipProvider><DictationList onClose={() => undefined} /></TooltipProvider>);
+  const entries = () => within(screen.getByRole("list", { name: "Dictations" })).queryAllByRole("listitem");
+  await waitFor(() => expect(entries()).toHaveLength(STEP));
+  scrollNearTheEnd();
+  expect(entries()).toHaveLength(2 * STEP);
+  // One that is not drawn yet is found.
+  await userEvent.setup().type(screen.getByRole("searchbox"), "Dictation 199");
+  await waitFor(() => expect(entries()).toHaveLength(1));
+  expect(screen.getByText("Dictation 199")).toBeInTheDocument();
 });
