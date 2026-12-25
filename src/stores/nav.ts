@@ -20,6 +20,8 @@ export type Route =
   /** The Assistant on the whole page instead of beside one. */
   | { name: "assistant" }
   | { name: "queue" }
+  /** What was dictated into other apps. */
+  | { name: "dictations" }
   | { name: "trash" }
   /** `show` opens the tab of one kind of model. */
   | { name: "models"; show?: ModelSection }

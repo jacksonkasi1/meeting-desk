@@ -20,7 +20,7 @@ const setJobs = (change: () => void) =>
 it("lists the few places there are, and marks the current one", async () => {
   const user = await renderApp("empty");
   const names = sidebar().getAllByRole("button").map((b) => b.textContent);
-  expect(names).toEqual(["Search⌘K", "Meetings", "Ask", "Quick Notes", "New Folder", "Trash", "AI Models", "Settings"]);
+  expect(names).toEqual(["Search⌘K", "Meetings", "Ask", "Dictations", "Quick Notes", "New Folder", "Trash", "AI Models", "Settings"]);
   expect(entry("Meetings")).toHaveAttribute("aria-current", "page");
   await user.click(entry("AI Models"));
   expect(entry("AI Models")).toHaveAttribute("aria-current", "page");

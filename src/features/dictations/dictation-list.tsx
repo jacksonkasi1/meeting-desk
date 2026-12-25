@@ -1,0 +1,35 @@
+import { useMemo } from "react";
+import { useSteps } from "@/hooks/use-steps";
+import { groupByDay } from "@/lib/by-day";
+import { matcher } from "@/lib/find";
+import type { Dictation } from "@/types";
+import { DictationRow } from "./dictation-row";
+
+interface DictationListProps {
+  /** Newest first. */
+  entries: Dictation[];
+  query: string;
+  onRemove: (id: number) => void;
+}
+
+/** Dictations under the day they were said. A long list is drawn in steps. */
+export function DictationList({ entries, query, onRemove }: DictationListProps) {
+  const { count, more, end } = useSteps(entries.length);
+  const pattern = useMemo(() => matcher(query), [query]);
+  const days = useMemo(() => [...groupByDay(entries.slice(0, count), (entry) => entry.createdAtMs)], [entries, count]);
+  return (
+    <div className="-mx-2.5">
+      {days.map(([day, members]) => (
+        <section key={day} aria-label={day} className="mb-7">
+          <h2 className="mx-2.5 mb-1 border-b border-line/60 pb-2 text-label font-semibold">{day}</h2>
+          <ul aria-label={`Dictations, ${day}`} className="space-y-0.5">
+            {members.map((entry) => (
+              <DictationRow key={entry.id} entry={entry} pattern={pattern} onRemove={onRemove} />
+            ))}
+          </ul>
+        </section>
+      ))}
+      {more && <div ref={end} aria-hidden />}
+    </div>
+  );
+}

@@ -1,3 +1,4 @@
+import { DictationsScreen } from "@/features/dictations/dictations-screen";
 import { MeetingsScreen } from "@/features/meetings/meetings-screen";
 import { ModelsScreen } from "@/features/models/models-screen";
 import { QueueScreen } from "@/features/queue/queue-screen";
@@ -20,6 +21,8 @@ export function Screen() {
       return null; // It has a place of its own beside the screens.
     case "queue":
       return <QueueScreen />;
+    case "dictations":
+      return <DictationsScreen />;
     case "trash":
       return <TrashScreen />;
     case "models":

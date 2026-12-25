@@ -10,6 +10,7 @@ const TITLES: Record<Exclude<Route["name"], "transcript">, string> = {
   recording: "Recording",
   assistant: "Ask",
   queue: "In progress",
+  dictations: "Dictations",
   trash: "Trash",
   models: "AI Models",
   settings: "Settings",

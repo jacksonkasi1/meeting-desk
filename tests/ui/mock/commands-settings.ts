@@ -24,10 +24,12 @@ export const settingsCommands: Commands = {
   ],
   delete_dictation: (state, { id }) => {
     state.dictations = state.dictations.filter((d) => d.id !== id);
+    bus.emit("dictations-changed");
     return null;
   },
   clear_dictations: (state) => {
     state.dictations = [];
+    bus.emit("dictations-changed");
     return null;
   },
   running_apps: () => [

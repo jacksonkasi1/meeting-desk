@@ -3,7 +3,6 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { NoteList } from "@/features/quick-notes/note-list";
-import { DictationList } from "@/features/settings/dictation-list";
 import { STEP } from "@/hooks/use-steps";
 import { go } from "@/stores/nav";
 import { backend } from "./mock/backend";
@@ -87,22 +86,24 @@ it("comes back to the row of a meeting far down the list", async () => {
 });
 
 it("draws the kept dictations in steps, and searches all of them", async () => {
-  backend.state.dictations = Array.from({ length: 200 }, (_, i) => ({
-    id: 200 - i,
-    createdAtMs: 1_000_000 - i,
-    app: null,
-    text: `Dictation ${i}`,
-    spoken: null,
-  }));
-  render(<TooltipProvider><DictationList onClose={() => undefined} /></TooltipProvider>);
-  const entries = () => within(screen.getByRole("list", { name: "Dictations" })).queryAllByRole("listitem");
+  const user = await renderApp("default", () => {
+    backend.state.dictations = Array.from({ length: 200 }, (_, i) => ({
+      id: 200 - i,
+      createdAtMs: 1_000_000 - i,
+      app: null,
+      text: `Dictation ${i}`,
+      spoken: null,
+    }));
+  });
+  await user.click(screen.getByRole("button", { name: "Dictations" }));
+  const entries = () => within(screen.getByRole("main")).queryAllByRole("listitem");
   await waitFor(() => expect(entries()).toHaveLength(STEP));
   scrollNearTheEnd();
   expect(entries()).toHaveLength(2 * STEP);
   // One that is not drawn yet is found.
-  await userEvent.setup().type(screen.getByRole("searchbox"), "Dictation 199");
+  await user.type(screen.getByRole("searchbox", { name: "Search your dictations" }), "Dictation 199");
   await waitFor(() => expect(entries()).toHaveLength(1));
-  expect(screen.getByText("Dictation 199")).toBeInTheDocument();
+  expect(within(entries()[0] as HTMLElement).getByText("Dictation 199")).toBeInTheDocument();
 });
 
 it("draws the list of quick notes in steps, and End reaches the last one", async () => {
