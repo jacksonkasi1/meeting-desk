@@ -21,7 +21,7 @@ export interface LiveWords {
 }
 
 /** The words of a recording that runs, and what to say about them. */
-export function useLiveWords({ meetingId, phase }: RecordingStatus): LiveWords {
+export function useLiveWords({ meetingId, phase }: Pick<RecordingStatus, "meetingId" | "phase">): LiveWords {
   const live = useLiveTranscript(meetingId);
   const expected = useSettings((s) => !!s.settings?.liveTranscript && !!s.info?.liveTranscriptSupported);
   const modelMissing = useSpeechModelMissing();

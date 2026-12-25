@@ -2,10 +2,34 @@ import { create } from "zustand";
 import { LevelHistory } from "@/lib/level-history";
 import { microphoneLevels, microphonesOf } from "@/lib/sources";
 import { api } from "@/services/api";
-import type { RecordingStatus, TrackSource } from "@/types";
+import type { RecordingStatus, TrackLevel, TrackSource } from "@/types";
+
+/** A track without its loudness. */
+export type Track = Omit<TrackLevel, "rmsDb" | "peakDb">;
+
+/**
+ * What changes when a person or a device does something, and not with every
+ * sample: a screen that shows this is drawn then, not ten times a second.
+ * Time and loudness are read from `status` by the few parts that show them.
+ */
+export type SteadyStatus = Omit<RecordingStatus, "elapsedMs" | "levels" | "blocksWritten" | "freeBytes"> & {
+  levels: Track[];
+};
+
+const steadyOf = ({ meetingId, title, language, sources, phase, warnings, levels }: RecordingStatus): SteadyStatus => ({
+  meetingId,
+  title,
+  language,
+  sources,
+  phase,
+  warnings,
+  levels: levels.map(({ index, label, clipping, silent, connected }) => ({ index, label, clipping, silent, connected })),
+});
 
 interface RecordingState {
   status: RecordingStatus | null;
+  /** The same object for as long as nothing in it changed. */
+  steady: SteadyStatus | null;
   /** Mutated in place; `status` changes with every sample, so read it after. */
   history: LevelHistory;
   /** When these microphones began, if they have picked up nothing since. */
@@ -23,8 +47,12 @@ const microphonesIn = (sources: TrackSource[] = []) => JSON.stringify(microphone
 const soundless = (status: RecordingStatus | null, since: number | null): number | null =>
   !status || microphoneLevels(status.levels).some((level) => level.connected && !level.silent) ? null : since;
 
+/** `steady` as text, to see whether the next one differs. */
+let print = "";
+
 export const useRecording = create<RecordingState>((set, get) => ({
   status: null,
+  steady: null,
   history: new LevelHistory(),
   soundlessSinceMs: null,
   apply: (status) => {
@@ -35,7 +63,11 @@ export const useRecording = create<RecordingState>((set, get) => ({
     const sameMicrophones =
       same && microphonesIn(status.sources) === microphonesIn(before.status?.sources);
     const since = sameMicrophones ? before.soundlessSinceMs : (status?.elapsedMs ?? null);
-    set({ status, history, soundlessSinceMs: soundless(status, since) });
+    const next = status && steadyOf(status);
+    const nextPrint = next ? JSON.stringify(next) : "";
+    const steady = nextPrint === print && before.steady ? before.steady : next;
+    print = nextPrint;
+    set({ status, steady, history, soundlessSinceMs: soundless(status, since) });
   },
   load: async () => {
     // Failing here only delays the first update; events follow.

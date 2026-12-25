@@ -6,16 +6,11 @@ import type { RecordingPhase } from "@/types";
 const BAR_COUNT = 5;
 
 /** Small red dot, elapsed time in tabular figures, and five measured level bars. */
-export function SoundBars({
-  elapsedMs,
-  phase,
-}: {
-  elapsedMs: number;
-  phase: RecordingPhase;
-}) {
+export function SoundBars({ phase }: { phase: RecordingPhase }) {
   const recording = phase === "recording";
-  // Subscribe to a primitive so Zustand never sees a fresh array snapshot each tick.
-  useRecording((s) => s.status?.elapsedMs);
+  // Read here, ten times a second, so that what is around it is not drawn as often.
+  // A primitive, so Zustand never sees a fresh array snapshot each tick.
+  const elapsedMs = useRecording((s) => s.status?.elapsedMs ?? 0);
   const values = useRecording.getState().history.values;
   const samples = Array.from(
     { length: BAR_COUNT },

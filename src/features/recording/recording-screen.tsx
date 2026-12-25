@@ -10,8 +10,7 @@ import { PANEL, WorkspaceBody, WorkspaceHead, workspaceColumn } from "@/features
 import { saveWorkspaceHandoff } from "@/features/transcript/workspace-handoff";
 import { WorkspaceTabBar } from "@/features/transcript/workspace-tab-bar";
 import { useNav } from "@/stores/nav";
-import { useRecording } from "@/stores/recording";
-import type { RecordingStatus } from "@/types";
+import { type SteadyStatus, useRecording } from "@/stores/recording";
 import { NotRecording } from "./not-recording";
 import { RecordingBar } from "./recording-bar";
 import { RecordingHeader } from "./recording-header";
@@ -20,11 +19,11 @@ import { useLiveWords } from "./use-live-words";
 import { WordsPanel } from "./words-panel";
 
 export function RecordingScreen() {
-  const status = useRecording((s) => s.status);
+  const status = useRecording((s) => s.steady);
   return status ? <ActiveRecording status={status} /> : <NotRecording />;
 }
 
-function ActiveRecording({ status }: { status: RecordingStatus }) {
+function ActiveRecording({ status }: { status: SteadyStatus }) {
   const [view, setView] = useState<MeetingView>("transcript");
   /** A new object for every link followed, so the same one works twice. */
   const target = useNav((s) => (s.route.name === "recording" ? s.route : null));

@@ -3,15 +3,17 @@ import { askFor } from "@/services/access";
 import { useSettings } from "@/stores/settings";
 import { attempt } from "@/stores/toasts";
 import type { RecordingStatus } from "@/types";
+
+type Sources = Pick<RecordingStatus, "sources">;
 import { useComputerPermission } from "./use-computer-permission";
 import type { RecordingChanges } from "./use-recording-changes";
 
 /** True when the other people should be recorded but are not. */
-export const useCallSoundMissing = ({ sources }: RecordingStatus): boolean =>
+export const useCallSoundMissing = ({ sources }: Sources): boolean =>
   useSettings((s) => !!s.settings?.computerSound) && !sources.some(isComputer);
 
 /** Whether the running recording has the other people on a call, and changing it. */
-export function useCallSound(status: RecordingStatus, { editSources }: RecordingChanges) {
+export function useCallSound(status: Sources, { editSources }: RecordingChanges) {
   const recorded = status.sources.some(isComputer);
   const missing = useCallSoundMissing(status);
   const { permission, refresh } = useComputerPermission(missing);

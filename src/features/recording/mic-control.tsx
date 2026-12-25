@@ -5,12 +5,12 @@ import { cn } from "@/lib/cn";
 import { languageName } from "@/lib/languages";
 import { levelFraction } from "@/lib/level-history";
 import { isComputerLevel, microphoneLevels, microphoneSummary } from "@/lib/sources";
-import { useNoSound } from "@/stores/recording";
-import type { RecordingStatus, TrackLevel } from "@/types";
+import { type SteadyStatus, useNoSound, useRecording } from "@/stores/recording";
+import type { TrackLevel } from "@/types";
 import { Setup, SETUP_LABEL } from "./recording-setup";
 
 interface MicControlProps {
-  status: RecordingStatus;
+  status: SteadyStatus;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
@@ -22,13 +22,11 @@ const loudest = (levels: TrackLevel[]): number =>
 export function MicControl({ status, open, onOpenChange }: MicControlProps) {
   const noSound = useNoSound();
   const micLevels = microphoneLevels(status.levels);
-  const computerLevel = status.levels.find(isComputerLevel);
+  const withComputer = status.levels.some(isComputerLevel);
   const hasProblem =
     noSound || micLevels.some((level) => !level.connected || level.clipping);
   const microphone = microphoneSummary(status);
   const language = status.language ? languageName(status.language) : "Auto-detect";
-  const micValue = levelFraction(loudest(micLevels));
-  const computerValue = computerLevel?.connected ? levelFraction(computerLevel.rmsDb) : 0;
 
   return (
     <Popover
@@ -40,8 +38,8 @@ export function MicControl({ status, open, onOpenChange }: MicControlProps) {
       trigger={
         <IconButton
             label={`${SETUP_LABEL}: ${microphone}, ${language}`}
-            hint={`${microphone}${computerLevel ? " and computer sound" : ""} · ${language}`}
-            aria-description={computerLevel && "Call and computer sound is recorded too"}
+            hint={`${microphone}${withComputer ? " and computer sound" : ""} · ${language}`}
+            aria-description={withComputer ? "Call and computer sound is recorded too" : undefined}
             disabled={status.phase === "stopping"}
             className={cn(
               "w-auto gap-1 px-2",
@@ -49,21 +47,30 @@ export function MicControl({ status, open, onOpenChange }: MicControlProps) {
             )}
           >
             <Mic aria-hidden />
-            <span aria-hidden className="flex h-3.5 items-end gap-px">
-              <TinyBar value={micValue} warning={hasProblem} paused={status.phase !== "recording"} />
-              {computerLevel && (
-                <TinyBar
-                  value={computerValue}
-                  warning={false}
-                  paused={status.phase !== "recording"}
-                />
-              )}
-            </span>
+            <TinyBars warning={hasProblem} paused={status.phase !== "recording"} />
         </IconButton>
       }
     >
       <Setup status={status} />
     </Popover>
+  );
+}
+
+/** The loudness of the microphones and of the computer. Drawn as often as it is measured, and nothing else with it. */
+function TinyBars({ warning, paused }: { warning: boolean; paused: boolean }) {
+  const levels = useRecording((s) => s.status?.levels) ?? [];
+  const computerLevel = levels.find(isComputerLevel);
+  return (
+    <span aria-hidden className="flex h-3.5 items-end gap-px">
+      <TinyBar value={levelFraction(loudest(microphoneLevels(levels)))} warning={warning} paused={paused} />
+      {computerLevel && (
+        <TinyBar
+          value={computerLevel.connected ? levelFraction(computerLevel.rmsDb) : 0}
+          warning={false}
+          paused={paused}
+        />
+      )}
+    </span>
   );
 }
 

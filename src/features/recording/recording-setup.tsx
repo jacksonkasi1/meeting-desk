@@ -8,7 +8,7 @@ import { ErrorNote } from "@/components/ui/note";
 import { Popover } from "@/components/ui/popover";
 import { languageName } from "@/lib/languages";
 import { microphoneSummary, sourceLevels, toggleSource } from "@/lib/sources";
-import type { RecordingStatus } from "@/types";
+import { type SteadyStatus, useRecording } from "@/stores/recording";
 import { AdvancedAudio } from "./advanced-audio";
 import { CallSoundSwitch } from "./call-sound";
 import { MicrophoneList } from "./microphone-list";
@@ -18,7 +18,7 @@ import { useRecordingChanges } from "./use-recording-changes";
 export const SETUP_LABEL = "Microphone and language";
 
 interface RecordingSetupProps {
-  status: RecordingStatus;
+  status: SteadyStatus;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
@@ -55,8 +55,10 @@ export function RecordingSetup({ status, open, onOpenChange }: RecordingSetupPro
   );
 }
 
-export function Setup({ status }: { status: RecordingStatus }) {
+export function Setup({ status }: { status: SteadyStatus }) {
   const id = useId();
+  // Only while this is open, so its meters move.
+  const levels = useRecording((s) => s.status?.levels) ?? [];
   const { devices, error: deviceError } = useDevices();
   const changes = useRecordingChanges();
   const { error, setLanguage, editMicrophones } = changes;
@@ -72,7 +74,7 @@ export function Setup({ status }: { status: RecordingStatus }) {
           <MicrophoneList
             devices={devices}
             sources={connected}
-            test={{ levels: sourceLevels(connected, devices, status.levels), silent: [] }}
+            test={{ levels: sourceLevels(connected, devices, levels), silent: [] }}
             onToggle={(deviceId) =>
               void editMicrophones((microphones) => toggleSource(microphones, deviceId))
             }

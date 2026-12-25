@@ -6,12 +6,11 @@ import { useAction } from "@/hooks/use-action";
 import { useOptionCommand } from "@/hooks/use-option-command";
 import { api } from "@/services/api";
 import { go, useNav } from "@/stores/nav";
-import { useRecording } from "@/stores/recording";
-import type { RecordingStatus } from "@/types";
+import { type SteadyStatus, useRecording } from "@/stores/recording";
 import { SoundBars } from "./sound-bars";
 
 /** Time, level, Pause and Stop, wherever a recording is shown. */
-export function RecordingControls({ status }: { status: RecordingStatus }) {
+export function RecordingControls({ status }: { status: SteadyStatus }) {
   const { busy, run } = useAction();
   const { phase } = status;
   const paused = phase === "paused";
@@ -32,7 +31,7 @@ export function RecordingControls({ status }: { status: RecordingStatus }) {
 
   return (
     <>
-      <SoundBars elapsedMs={status.elapsedMs} phase={phase} />
+      <SoundBars phase={phase} />
       <IconButton
         label={paused ? "Resume" : "Pause"}
         shortcut="⌥⌘P"

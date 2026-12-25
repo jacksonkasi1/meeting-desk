@@ -1,4 +1,5 @@
-import type { InputDevice, RecordingStatus, TrackLevel, TrackSource } from "@/types";
+import type { SteadyStatus } from "@/stores/recording";
+import type { InputDevice, TrackLevel, TrackSource } from "@/types";
 
 export const newSource = (deviceId: string): TrackSource => ({
   deviceId,
@@ -11,11 +12,11 @@ const COMPUTER = { deviceId: "computer-sound", label: "Computer sound" };
 
 export const computerSource = (): TrackSource => newSource(COMPUTER.deviceId);
 export const isComputer = (source: TrackSource): boolean => source.deviceId === COMPUTER.deviceId;
-export const isComputerLevel = (level: TrackLevel): boolean => level.label === COMPUTER.label;
+export const isComputerLevel = (level: Pick<TrackLevel, "label">): boolean => level.label === COMPUTER.label;
 
 export const microphonesOf = (sources: TrackSource[]): TrackSource[] =>
   sources.filter((s) => !isComputer(s));
-export const microphoneLevels = (levels: TrackLevel[]): TrackLevel[] =>
+export const microphoneLevels = <T extends Pick<TrackLevel, "label">>(levels: T[]): T[] =>
   levels.filter((l) => !isComputerLevel(l));
 
 /** Other microphones, with the computer sound left as it is. */
@@ -55,7 +56,7 @@ export function sourceLevels(
 }
 
 /** "MacBook Pro Microphone", or how many there are. */
-export function microphoneSummary({ sources, levels }: RecordingStatus): string {
+export function microphoneSummary({ sources, levels }: Pick<SteadyStatus, "sources" | "levels">): string {
   const { length } = microphonesOf(sources);
   if (length > 1) return `${length} microphones`;
   return microphoneLevels(levels)[0]?.label.replace(/ channel \d+$/, "") ?? "Microphone";

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { memo, useRef, useState } from "react";
 import { EditableTitle, type TitleHandle } from "@/components/editable-title";
 import { OnlineVoice } from "@/components/online-voice";
 import { PageTools } from "@/components/page-tools";
@@ -6,19 +6,20 @@ import { MeetingFacts } from "@/features/transcript/meeting-facts";
 import { dateTime } from "@/lib/format";
 import { api } from "@/services/api";
 import { useLibrary } from "@/stores/library";
+import type { SteadyStatus } from "@/stores/recording";
 import { attempt } from "@/stores/toasts";
-import type { RecordingStatus } from "@/types";
 import { MicControl } from "./mic-control";
 import { RecordingMenu } from "./recording-menu";
 import { RecordingNotes } from "./recording-notes";
 
 interface RecordingHeaderProps {
-  status: RecordingStatus;
+  status: SteadyStatus;
   /** Quiet status note when paused, falling behind, or waiting for speakers. */
   explanation: string;
 }
 
-export function RecordingHeader({ status, explanation }: RecordingHeaderProps) {
+/** Memoised: the screen around it is drawn with every word that is heard. */
+export const RecordingHeader = memo(function RecordingHeader({ status, explanation }: RecordingHeaderProps) {
   const [changing, setChanging] = useState(false);
   const [startedAt] = useState(() => Date.now());
   const title = useRef<TitleHandle>(null);
@@ -55,4 +56,4 @@ export function RecordingHeader({ status, explanation }: RecordingHeaderProps) {
       <RecordingNotes status={status} onChangeMicrophone={() => setChanging(true)} />
     </header>
   );
-}
+});

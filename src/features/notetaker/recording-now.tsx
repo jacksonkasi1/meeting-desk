@@ -6,13 +6,13 @@ import { RecordingSummary } from "@/features/recording/recording-summary";
 import { useLiveWords } from "@/features/recording/use-live-words";
 import { WordsPanel } from "@/features/recording/words-panel";
 import { go, useNav } from "@/stores/nav";
-import type { RecordingStatus } from "@/types";
+import type { SteadyStatus } from "@/stores/recording";
 import { Frame } from "./frame";
 import { MeetingTabs } from "./meeting-tabs";
 import { NotetakerHeader } from "./notetaker-header";
 
 /** While a recording runs. */
-export function RecordingNow({ status }: { status: RecordingStatus }) {
+export function RecordingNow({ status }: { status: SteadyStatus }) {
   const live = useLiveWords(status);
   const target = useNav((s) => (s.route.name === "recording" ? s.route : null));
   const { meetingId, title } = status;

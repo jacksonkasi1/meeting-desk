@@ -3,14 +3,13 @@ import { Note } from "@/components/ui/note";
 import { microphoneSummary, microphonesOf } from "@/lib/sources";
 import { useSpeechModelMissing } from "@/stores/models";
 import { go } from "@/stores/nav";
-import { useNoSound } from "@/stores/recording";
+import { type SteadyStatus, useNoSound } from "@/stores/recording";
 import { useMemoryOnly } from "@/stores/settings";
-import type { RecordingStatus } from "@/types";
 import { CallSoundNote } from "./call-sound";
 import { useCallSoundMissing } from "./use-call-sound";
 
 interface RecordingNotesProps {
-  status: RecordingStatus;
+  status: SteadyStatus;
   onChangeMicrophone: () => void;
 }
 

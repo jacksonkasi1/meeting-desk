@@ -29,7 +29,7 @@ export function Notetaker() {
 }
 
 function Meeting() {
-  const status = useRecording((s) => s.status);
+  const status = useRecording((s) => s.steady);
   const recorded = useNav((s) => (s.route.name === "transcript" ? s.route.id : null));
   if (status) return <RecordingNow status={status} />;
   if (recorded) return <Recorded meetingId={recorded} />;
