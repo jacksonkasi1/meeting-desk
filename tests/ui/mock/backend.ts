@@ -9,6 +9,7 @@ import { notesCommands } from "./commands-notes";
 import { quickNoteCommands } from "./commands-quick-notes";
 import { halt, recordingCommands } from "./commands-recording";
 import { settingsCommands } from "./commands-settings";
+import { storageCommands } from "./commands-storage";
 import { summaryCommands } from "./commands-summary";
 import { transcriptCommands } from "./commands-transcript";
 import { trashCommands } from "./commands-trash";
@@ -27,6 +28,7 @@ const COMMANDS: Commands = {
   ...recordingCommands,
   ...transcriptCommands,
   ...settingsCommands,
+  ...storageCommands,
   ...aiAppsCommands,
   ...summaryCommands,
   ...notesCommands,

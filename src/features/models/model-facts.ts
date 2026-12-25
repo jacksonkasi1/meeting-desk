@@ -4,6 +4,8 @@ import type { ModelDescriptor, ModelInfo } from "@/types";
 
 export const isSpeech = ({ descriptor }: ModelInfo) => descriptor.purpose === "speech_to_text";
 export const isSummary = ({ descriptor }: ModelInfo) => descriptor.purpose === "summary";
+export const isSpeakers = ({ descriptor }: ModelInfo) => descriptor.purpose === "speaker_diarization";
+export const isSearch = ({ descriptor }: ModelInfo) => descriptor.purpose === "search";
 
 export const modelBytes = ({ files }: ModelDescriptor): number =>
   files.reduce((total, file) => total + file.bytes, 0);
@@ -135,6 +137,9 @@ function afterwards(model: ModelInfo, replacement?: ModelInfo): string {
   if (isSummary(model)) {
     return "It is the one in use, so meetings won't be summarised until you choose another.";
   }
+  if (isSearch(model)) {
+    return "It is the one in use, so search will find only the words you type, not their meaning.";
+  }
   return isSpeech(model)
     ? "It is the one in use, so meetings can be recorded but not written down until you choose another."
     : "It is the one in use, so new transcripts won't tell speakers apart.";
@@ -187,6 +192,16 @@ export function arrangeSpeechModels(
     { title: "Available", models: missing },
   ];
   return { main, groups: groups.filter((group) => group.models.length > 0) };
+}
+
+/** In use, on this Mac, recommended, then the rest as listed. */
+export function arrangeByUse(models: ModelInfo[]): ModelInfo[] {
+  const rank = (model: ModelInfo) => {
+    if (isInUse(model)) return 0;
+    if (isPresent(model)) return 1;
+    return model.descriptor.recommended ? 2 : 3;
+  };
+  return [...models].sort((a, b) => rank(a) - rank(b));
 }
 
 export interface SummaryModels {

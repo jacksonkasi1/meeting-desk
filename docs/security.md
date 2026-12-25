@@ -33,7 +33,7 @@ Rust-side key buffers are wiped when dropped. The database key is passed to SQLC
 
 ## Database
 
-SQLCipher through `rusqlite`, using CommonCrypto on macOS. Opening fails if `cipher_version` is empty, because plain SQLite would silently ignore the key. Settings: WAL, foreign keys, `secure_delete`, in-memory temporary storage, `cipher_memory_security`, full flush on commit. The WAL is encrypted; the shm file holds only page indexes. Transcripts, titles, names, search text, checkpoints, undo history, notes with their pictures and attached files, the text taken from those files, and conversations with the Assistant are all in this database.
+SQLCipher through `rusqlite`, using CommonCrypto on macOS. Opening fails if `cipher_version` is empty, because plain SQLite would silently ignore the key. Settings: WAL, foreign keys, `secure_delete`, in-memory temporary storage, `cipher_memory_security`, full flush on commit. The WAL is encrypted; the shm file holds only page indexes. Transcripts, titles, names, search text, checkpoints, undo history, notes with their pictures and attached files, the text taken from those files, and conversations with the Assistant are all in this database. So is the index for searching by meaning: its vectors hold what was said, summed up and noted in another form, and could give away what a meeting was about. They are deleted with their meeting, are not searched while it is in the Trash, and can be deleted all at once.
 
 A file lock allows one open store per data folder.
 
@@ -87,6 +87,8 @@ Quitting while a memory-only recording is running or not yet transcribed asks fi
 
 ## Disposal
 
+A person can also delete at once all recordings that have a transcript, under Settings, Storage (`crates/engine/src/storage.rs`). It takes the steps below for one meeting after the other. A meeting without a transcript, one being recorded and one waiting for or in transcription keep theirs. One that fails does not stop the rest, and the page says how many were left. Recordings in the Trash go with the Trash.
+
 Audio is removed automatically according to the retention setting. Two cases wait for the user instead: a meeting that is not transcribed yet, and one whose transcript is empty, because the speech may have been missed. The age limit for whole meetings applies to every meeting that is not being processed.
 
 1. Delete the wrapped key and all unfinished work, which holds text and voice fingerprints, and mark the meeting `DisposalFailed`, so that an interruption is never taken for success.
@@ -126,6 +128,8 @@ The retention setting for audio goes on in the Trash: audio that is due is destr
 **The clock.** The 30 days are counted by the app (`trash/clock.rs`). While the Mac stays on, its own counter is used, so setting the clock changes nothing. Across a restart only the clock can tell how long the Mac was off. A clock that went back counts as no time, and a gap is believed up to 7 days. So a Mac that is off for longer at a time keeps meetings longer than 30 days. What remains: a clock that is wrongly ahead after a restart can count up to 7 days too many, once for each such restart.
 
 **Memory-only audio** in the Trash is lost when the app quits, as anywhere, and quitting does not warn about it there.
+
+**All at once.** Settings, Storage can move every meeting to the Trash, except one that is being recorded, and can empty the Trash. Both ask first. Quick Notes are not touched. After the Trash or the search index is deleted, the database is rewritten so that its free pages go back to the disk (`Store::compact`), unless the app is busy, the gain is under 1 MB or the rest is over 256 MB. The rewritten copy stays in memory and in the encrypted WAL; nothing is written in the clear.
 
 A file that was just added and is taken back before its transcription starts is deleted at once, without the Trash.
 
@@ -198,6 +202,9 @@ Run with `cargo test -p md-store -p md-engine -p md-ai-apps`. They use temporary
 | Missing, reordered and swapped blocks are refused | `missing_swapped_truncated_and_changed_files_are_detected`, `a_shortened_block_list_is_detected` |
 | Nonces do not repeat | `nonces_differ_for_every_position`, `block_numbers_are_never_reused`, `reset_starts_over_with_a_new_key` |
 | No audio, transcript, name or key bytes in any file, WAL and shm included | `no_file_holds_plaintext` |
+| No vector of the search index is readable in any file | `no_file_holds_a_vector` |
+| Vectors go with their meeting, and a meeting in the Trash is not searched | `the_trash_is_not_searched_and_deleting_takes_the_vectors_along`, `nothing_is_kept_of_a_meeting_that_changed_or_went` |
+| Nothing is written to a search index that was deleted while it was being built | `a_cleaned_index_stays_empty_while_it_is_being_built` |
 | CommonCrypto SQLCipher is in use | `database_settings` |
 | Wrong and missing keys are refused and not replaced | `a_wrong_or_missing_key_is_refused_and_not_replaced`, `a_missing_wrapping_key_is_reported_and_not_replaced` |
 | Wrapped keys are bound to their meeting | `wrapped_key_opens_only_for_its_meeting_and_wrapping_key` |
@@ -213,6 +220,8 @@ Run with `cargo test -p md-store -p md-engine -p md-ai-apps`. They use temporary
 | A trashed meeting is hidden everywhere and restored whole, conversations included | `a_trashed_meeting_is_hidden_everywhere_and_comes_back_whole`, `answers_about_a_trashed_meeting_are_hidden_until_it_is_back` |
 | The Trash is emptied after 30 days, and a wrong clock does not empty it | `the_trash_is_emptied_after_thirty_days_and_not_before`, `thirty_days_are_counted_and_a_wrong_clock_does_not_shorten_them`, `a_restart_into_a_wrong_year_does_not_empty_the_trash` |
 | Audio and age limits go on in the Trash | `audio_and_age_limits_go_on_in_the_trash` |
+| Deleting all recordings keeps those without a transcript and those in use, and one failure does not stop the rest | `recordings_go_and_transcripts_stay`, `a_recording_being_transcribed_again_is_left_alone`, `one_recording_that_cannot_go_does_not_keep_the_others` |
+| Moving all meetings to the Trash can be undone, and emptying it touches nothing else | `meetings_go_to_the_trash_and_can_come_back`, `emptying_the_trash_is_final_and_touches_nothing_else` |
 | Only files a person dropped may be read | `only_dropped_files_that_can_be_used_may_be_read` |
 | Only web addresses are opened | `web_pages_are_accepted`, `everything_else_is_refused_without_repeating_it` |
 | AI apps get nothing until allowed, and no changes without the second switch | `nothing_can_be_reached_until_a_person_allows_it`, `changes_need_the_second_switch` |

@@ -75,7 +75,7 @@ function NoSpeakers() {
     <Note
       className="mb-3"
       action={
-        <Button size="sm" onClick={() => go({ name: "models" })}>
+        <Button size="sm" onClick={() => go({ name: "models", show: "speakers" })}>
           Open AI Models
         </Button>
       }

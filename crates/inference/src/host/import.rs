@@ -3,7 +3,7 @@
 //! them is ever run by the application.
 
 use super::files::{matches, sha256, storage, Files, IMPORTED_PREFIX};
-use super::{ggml, gguf};
+use super::{ggml, gguf, parakeet};
 use crate::catalogue::{self, Entry};
 use crate::worker::LANGUAGE_RUNTIME;
 use md_types::{
@@ -17,12 +17,14 @@ const MAX_FILES: usize = 1000;
 
 /// The installed entry and whether it is in the catalogue.
 /// `origin` is the app it was found in, to tell it from the listed model of
-/// the same name.
+/// the same name. `spare` finds a file that is on this Mac already, for models
+/// of several files of which not all were given.
 pub fn import(
     files: &Files,
     catalogue: &[Entry],
     source: &Path,
     origin: Option<&str>,
+    spare: &dyn Fn(&ModelFile) -> Option<PathBuf>,
 ) -> Result<(Entry, bool)> {
     let cancel = CancelToken::default();
     let sources = list(source)?;
@@ -32,15 +34,23 @@ pub fn import(
     let mut incomplete = None;
     for entry in catalogue.iter().filter(|e| !e.descriptor.bundled) {
         let wanted = &entry.descriptor.files;
-        let have = wanted
-            .iter()
-            .filter(|f| known.contains_key(&f.sha256))
-            .count();
-        if have == wanted.len() {
-            let paths: Vec<&Path> = wanted.iter().map(|f| known[&f.sha256].as_path()).collect();
+        if !wanted.iter().any(|f| known.contains_key(&f.sha256)) {
+            continue;
+        }
+        // Only the main part says that this model is meant. A small one may be
+        // shared with others.
+        let main = wanted.iter().max_by_key(|f| f.bytes);
+        let meant = main.is_some_and(|f| known.contains_key(&f.sha256));
+        let find = |f: &ModelFile| {
+            let given = known.get(&f.sha256).cloned();
+            given.or_else(|| meant.then(|| spare(f)).flatten())
+        };
+        let paths: Option<Vec<PathBuf>> = wanted.iter().map(find).collect();
+        if let Some(paths) = paths {
+            let paths: Vec<&Path> = paths.iter().map(PathBuf::as_path).collect();
             install(files, entry, &paths, false, &cancel)?;
             first.get_or_insert_with(|| entry.clone());
-        } else if have > 0 {
+        } else {
             incomplete.get_or_insert(entry);
         }
     }
@@ -53,6 +63,13 @@ pub fn import(
             refused(format!("{} needs {total} files", entry.descriptor.name))
                 .with_action("Choose the folder that holds all of them"),
         );
+    }
+    for entry in catalogue {
+        let other = entry.other_file.as_ref();
+        if let Some(path) = other.and_then(|o| known.get(&o.sha256)) {
+            let converted = convert(files, entry, path, origin, &cancel)?;
+            return Ok((converted, false));
+        }
     }
     for path in &sources {
         if let Some(found) = inspect(path)? {
@@ -91,13 +108,18 @@ fn identify(
     catalogue: &[Entry],
     cancel: &CancelToken,
 ) -> Result<HashMap<String, PathBuf>> {
-    let listed: Vec<&ModelFile> = catalogue.iter().flat_map(|e| &e.descriptor.files).collect();
+    let own = catalogue.iter().flat_map(|e| &e.descriptor.files);
+    let other = catalogue.iter().filter_map(|e| e.other_file.as_ref());
+    let listed: Vec<(u64, &str)> = own
+        .map(|f| (f.bytes, f.sha256.as_str()))
+        .chain(other.map(|o| (o.bytes, o.sha256.as_str())))
+        .collect();
     let mut known = HashMap::new();
     for path in sources {
         let size = fs::metadata(path).map_err(storage)?.len();
-        if listed.iter().any(|f| f.bytes == size) {
+        if listed.iter().any(|(bytes, _)| *bytes == size) {
             let hash = sha256(path, cancel)?;
-            if listed.iter().any(|f| f.sha256 == hash) {
+            if listed.iter().any(|(_, sha256)| *sha256 == hash) {
                 known.entry(hash).or_insert_with(|| path.clone());
             }
         }
@@ -130,6 +152,48 @@ pub fn install(
             matches(&copy, file, cancel)?;
         }
         files.install(entry, &staged, imported)
+    })();
+    let _ = fs::remove_dir_all(&staged);
+    result
+}
+
+/// Writes a listed model anew from the file of another app, which stays as it
+/// is. The weights are the same, so what is known about the model still holds.
+fn convert(
+    files: &Files,
+    listed: &Entry,
+    source: &Path,
+    origin: Option<&str>,
+    cancel: &CancelToken,
+) -> Result<Entry> {
+    let staged = files.partial(&format!("{}.converted.import", listed.descriptor.id));
+    let _ = fs::remove_dir_all(&staged);
+    let result = (|| {
+        let size = fs::metadata(source).map_err(storage)?.len();
+        files.ensure_space(size)?;
+        fs::create_dir_all(&staged).map_err(storage)?;
+        let mut entry = listed.clone();
+        let d = &mut entry.descriptor;
+        // Known by its one file, as every model of this runtime.
+        let name = d.files[0].name.clone();
+        let target = staged.join(&name);
+        parakeet::convert(source, &target, &d.name, &d.languages, cancel)?;
+        let sha256 = sha256(&target, cancel)?;
+        d.id = format!("{IMPORTED_PREFIX}{}", &sha256[..16]);
+        d.name = match origin {
+            Some(app) => format!("{} (from {app})", d.name),
+            None => format!("{} (converted)", d.name),
+        };
+        d.recommended = false;
+        d.files = vec![ModelFile {
+            name,
+            url: String::new(),
+            sha256,
+            bytes: fs::metadata(&target).map_err(storage)?.len(),
+        }];
+        catalogue::check(&entry)?;
+        files.install(&entry, &staged, true)?;
+        Ok(entry)
     })();
     let _ = fs::remove_dir_all(&staged);
     result
@@ -242,6 +306,7 @@ fn unverified(
             live: false,
         },
         options: serde_json::Value::Null,
+        other_file: None,
     };
     catalogue::check(&entry)?;
     Ok(entry)
@@ -277,6 +342,10 @@ mod tests {
         ("embedding.onnx", b"second!"),
     ];
 
+    fn nothing(_: &ModelFile) -> Option<PathBuf> {
+        None
+    }
+
     fn setup() -> Setup {
         let dir = tempfile::tempdir().unwrap();
         let source = dir.path().join("usb");
@@ -309,10 +378,76 @@ mod tests {
         fs::write(s.source.join("renamed-a"), PARTS[1].1).unwrap();
         fs::write(s.source.join("renamed-b"), PARTS[0].1).unwrap();
         fs::write(s.source.join("readme.txt"), "hello").unwrap();
-        let (entry, trusted) = import(&s.files, &s.catalogue, &s.source, None).unwrap();
+        let (entry, trusted) = import(&s.files, &s.catalogue, &s.source, None, &nothing).unwrap();
         assert!(trusted);
         assert_eq!(s.files.state(&entry), OnDisk::Installed);
         s.files.verify(&entry, &CancelToken::default()).unwrap();
+    }
+
+    #[test]
+    fn a_part_that_is_here_already_is_used() {
+        let s = setup();
+        let picked = s.source.join("voices.onnx");
+        fs::write(&picked, PARTS[1].1).unwrap();
+        let elsewhere = s._dir.path().join("a");
+        fs::write(&elsewhere, PARTS[0].1).unwrap();
+        let spare = |f: &ModelFile| (f.name == PARTS[0].0).then(|| elsewhere.clone());
+        let (entry, trusted) = import(&s.files, &s.catalogue, &picked, None, &spare).unwrap();
+        assert!(trusted);
+        s.files.verify(&entry, &CancelToken::default()).unwrap();
+        assert!(picked.exists() && elsewhere.exists());
+
+        // Nothing was given that belongs to it.
+        fs::write(&picked, "other").unwrap();
+        import(&s.files, &s.catalogue, &picked, None, &spare).unwrap_err();
+    }
+
+    #[test]
+    fn a_listed_model_in_another_format_is_converted_once() {
+        let mut s = setup();
+        let path = s.source.join("any.bin");
+        let data = parakeet::tests::sample();
+        fs::write(&path, &data).unwrap();
+        import(&s.files, &s.catalogue, &path, None, &nothing).unwrap_err();
+
+        let listed = s.catalogue.iter_mut().find(|e| e.other_file.is_some());
+        let listed = listed.unwrap();
+        let other = listed.other_file.as_mut().unwrap();
+        other.bytes = data.len() as u64;
+        other.sha256 = sha256(&path, &CancelToken::default()).unwrap();
+        let listed = listed.clone();
+        let (entry, trusted) =
+            import(&s.files, &s.catalogue, &path, Some("Notes"), &nothing).unwrap();
+        assert!(!trusted);
+        assert_eq!(s.files.state(&entry), OnDisk::Installed);
+        assert_eq!(s.files.imported().len(), 1);
+        let d = &entry.descriptor;
+        assert_eq!(d.name, format!("{} (from Notes)", listed.descriptor.name));
+        assert_eq!(d.runtime, "transcribe.cpp");
+        assert_eq!(d.languages, listed.descriptor.languages);
+        assert_eq!(entry.other_file, listed.other_file);
+        assert_eq!(
+            fs::read(&path).unwrap(),
+            data,
+            "the other app keeps its file"
+        );
+    }
+
+    #[test]
+    fn a_failed_conversion_leaves_nothing() {
+        let s = setup();
+        let listed = s.catalogue.iter().find(|e| e.other_file.is_some()).unwrap();
+        let path = s.source.join("any.bin");
+        fs::write(&path, parakeet::tests::sample()).unwrap();
+        let left = |s: &Setup| s.files.disk_bytes();
+        let cancel = CancelToken::default();
+        cancel.cancel();
+        let error = convert(&s.files, listed, &path, None, &cancel).unwrap_err();
+        assert_eq!((error.code, left(&s)), (ErrorCode::Cancelled, 0));
+        fs::write(&path, &parakeet::tests::sample()[..9_000]).unwrap();
+        let error = convert(&s.files, listed, &path, None, &CancelToken::default()).unwrap_err();
+        assert_eq!((error.code, left(&s)), (ErrorCode::ModelIncompatible, 0));
+        assert!(s.files.imported().is_empty());
     }
 
     #[test]
@@ -320,7 +455,7 @@ mod tests {
         let s = setup();
         let one = s.source.join("segmentation.onnx");
         fs::write(&one, PARTS[0].1).unwrap();
-        let error = import(&s.files, &s.catalogue, &one, None).unwrap_err();
+        let error = import(&s.files, &s.catalogue, &one, None, &nothing).unwrap_err();
         assert!(error.message.contains("needs 2 files"), "{}", error.message);
 
         for (name, data) in [
@@ -330,14 +465,21 @@ mod tests {
         ] {
             let path = s.source.join(name);
             fs::write(&path, data).unwrap();
-            let error = import(&s.files, &s.catalogue, &path, None).unwrap_err();
+            let error = import(&s.files, &s.catalogue, &path, None, &nothing).unwrap_err();
             assert_eq!(error.code, ErrorCode::ModelIncompatible, "{name}");
             assert!(
                 !error.message.contains(name),
                 "errors do not carry file names"
             );
         }
-        assert!(import(&s.files, &s.catalogue, &s.source.join("absent"), None).is_err());
+        assert!(import(
+            &s.files,
+            &s.catalogue,
+            &s.source.join("absent"),
+            None,
+            &nothing
+        )
+        .is_err());
     }
 
     #[test]
@@ -346,7 +488,8 @@ mod tests {
         let path = s.source.join("whisper-large-v3-Q8_0.gguf");
         let data = super::super::gguf::tests::sample("whisper", "Whisper Large v3", &["en", "hi"]);
         fs::write(&path, data).unwrap();
-        let (entry, trusted) = import(&s.files, &s.catalogue, &path, Some("Handy")).unwrap();
+        let (entry, trusted) =
+            import(&s.files, &s.catalogue, &path, Some("Handy"), &nothing).unwrap();
         assert!(!trusted);
         let d = &entry.descriptor;
         assert_eq!(d.name, "Whisper Large v3 (from Handy)");
@@ -365,7 +508,7 @@ mod tests {
             super::super::gguf::tests::language_model("gemma4", ""),
         )
         .unwrap();
-        let (entry, trusted) = import(&s.files, &s.catalogue, &path, None).unwrap();
+        let (entry, trusted) = import(&s.files, &s.catalogue, &path, None, &nothing).unwrap();
         assert!(!trusted);
         let d = &entry.descriptor;
         assert_eq!(d.purpose, ModelPurpose::Summary);
@@ -378,11 +521,34 @@ mod tests {
     }
 
     #[test]
+    fn a_search_model_is_accepted_only_when_it_is_listed() {
+        let mut s = setup();
+        let path = s.source.join("any.gguf");
+        let data = super::super::gguf::tests::language_model("gemma-embedding", "Search");
+        fs::write(&path, &data).unwrap();
+        let error = import(&s.files, &s.catalogue, &path, None, &nothing).unwrap_err();
+        assert_eq!(error.code, ErrorCode::ModelIncompatible);
+
+        let listed = s
+            .catalogue
+            .iter_mut()
+            .find(|e| e.descriptor.purpose == ModelPurpose::Search)
+            .unwrap();
+        listed.descriptor.files[0].bytes = data.len() as u64;
+        listed.descriptor.files[0].sha256 = sha256(&path, &CancelToken::default()).unwrap();
+        let (entry, trusted) =
+            import(&s.files, &s.catalogue, &path, Some("Notes"), &nothing).unwrap();
+        assert!(trusted);
+        assert_eq!(entry.descriptor.purpose, ModelPurpose::Search);
+        assert_eq!(s.files.state(&entry), OnDisk::Installed);
+    }
+
+    #[test]
     fn an_unknown_whisper_file_is_accepted_as_unverified() {
         let s = setup();
         let path = s.source.join("my-finetune.bin");
         fs::write(&path, sample()).unwrap();
-        let (entry, trusted) = import(&s.files, &s.catalogue, &path, None).unwrap();
+        let (entry, trusted) = import(&s.files, &s.catalogue, &path, None, &nothing).unwrap();
         assert!(!trusted);
         assert_eq!(entry.descriptor.name, "my-finetune");
         let listed = s.files.imported();
@@ -391,7 +557,7 @@ mod tests {
 
         fs::write(&path, &sample()[..500]).unwrap();
         assert!(
-            import(&s.files, &s.catalogue, &path, None).is_err(),
+            import(&s.files, &s.catalogue, &path, None, &nothing).is_err(),
             "damaged"
         );
     }
@@ -402,7 +568,7 @@ mod tests {
         for (name, data) in PARTS {
             fs::write(s.source.join(name), data).unwrap();
         }
-        let (entry, _) = import(&s.files, &s.catalogue, &s.source, None).unwrap();
+        let (entry, _) = import(&s.files, &s.catalogue, &s.source, None, &nothing).unwrap();
         let path = s.files.dir(&entry.descriptor.id).join("segmentation.onnx");
         fs::write(path, b"FIRST").unwrap();
         assert_eq!(s.files.state(&entry), OnDisk::Changed);

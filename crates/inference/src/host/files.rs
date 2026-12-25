@@ -42,6 +42,16 @@ pub struct Files {
 impl Files {
     pub fn new(root: PathBuf) -> Result<Self> {
         fs::create_dir_all(&root).map_err(storage)?;
+        // Unlike a download, an import that was interrupted is not continued.
+        for item in fs::read_dir(root.join(PARTIAL))
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            if item.path().extension().is_some_and(|e| e == "import") {
+                let _ = fs::remove_dir_all(item.path());
+            }
+        }
         Ok(Self {
             root: root.canonicalize().map_err(storage)?,
         })

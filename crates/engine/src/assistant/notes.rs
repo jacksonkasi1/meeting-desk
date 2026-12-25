@@ -7,7 +7,7 @@ mod copied;
 
 use super::chat::{cut, lines, target};
 use super::kind::{ADD, REMOVE, REWORD};
-use super::material::gather;
+use super::material::{gather, Known};
 use super::rewrite::{self, Wish};
 use super::sources::without_numbers;
 use super::tidy::without_repeats;
@@ -221,6 +221,7 @@ fn new_text(mind: &mut Mind, q: &Question, entry: &LibraryEntry) -> Result<Optio
         None => gather(
             mind,
             std::slice::from_ref(entry),
+            Some(&Known::of(q)),
             &mut |_| Ok(words.clone()),
             room,
         )?,

@@ -2,9 +2,11 @@
 
 mod careless;
 mod chat;
+mod general;
 mod injection;
 #[path = "../../tests/library/mod.rs"]
 mod library;
+mod meaning;
 mod notes;
 mod organise;
 mod rest;
@@ -17,6 +19,8 @@ use std::sync::Arc;
 
 /// Words that only the instructions of one step have.
 const SORT_REQUEST: &str = "You sort requests";
+const ROUTE: &str = "Say what the message is about";
+const TALK: &str = "talk with them about anything";
 const WORDS: &str = "You help to search";
 const ANSWER: &str = "You answer a person's question";
 const DRAFT: &str = "You write a text that a person asks for";
@@ -30,6 +34,8 @@ struct Fake {
     /// What is expected to be asked, in order, with the answer to each.
     script: Vec<(&'static str, String)>,
     asked: Vec<(String, String)>,
+    /// Times it was asked whether the meetings are meant.
+    routed: usize,
 }
 
 impl ModelProvider for Fake {
@@ -58,6 +64,12 @@ impl TextProvider for Fake {
             + self.count_tokens(&prompt.material, cancel)?
             + prompt.max_tokens;
         assert!(all <= self.context, "a prompt beyond the context");
+        // Most tests are about meetings. Those about anything else say so.
+        let is_scripted = self.script.first().is_some_and(|(step, _)| *step == ROUTE);
+        if prompt.instructions.contains(ROUTE) && !is_scripted {
+            self.routed += 1;
+            return Ok(r#"{"about": "meetings"}"#.into());
+        }
         self.asked
             .push((prompt.instructions.clone(), prompt.material.clone()));
         assert!(!self.script.is_empty(), "asked: {}", prompt.instructions);
@@ -94,7 +106,8 @@ impl TextProvider for Fake {
 }
 
 struct Bed {
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
+    secrets: Arc<MemorySecretStore>,
     store: Store,
     launch: String,
     rent: String,
@@ -109,11 +122,13 @@ struct Bed {
 
 fn bed() -> Bed {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open(&dir.path().join("data"), Arc::new(MemorySecretStore::new())).unwrap();
+    let secrets = Arc::new(MemorySecretStore::new());
+    let store = Store::open(&dir.path().join("data"), secrets.clone()).unwrap();
     let rent = library::add(&store, &library::rent());
     let launch = library::add(&store, &library::launch());
     Bed {
-        _dir: dir,
+        dir,
+        secrets,
         store,
         launch,
         rent,
@@ -127,6 +142,7 @@ fn bed() -> Bed {
             context: 16_000,
             script: vec![],
             asked: vec![],
+            routed: 0,
         },
         earlier: vec![],
         live: None,
@@ -216,6 +232,18 @@ impl Bed {
                         read.insert(id.to_owned());
                     }
                     Step::Writing => {}
+                },
+                near: &mut |wish: &Near| {
+                    let model = &self.store.settings().unwrap().search_model;
+                    let vector = library::meaning(wish.question);
+                    let found = self.store.nearest_pieces(
+                        model,
+                        &vector,
+                        wish.meetings,
+                        wish.part,
+                        wish.limit,
+                    );
+                    found.unwrap()
                 },
             },
             Asked { ask, earlier },

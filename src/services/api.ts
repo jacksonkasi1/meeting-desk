@@ -9,6 +9,7 @@ import type {
   AssistantWriting,
   CallNotice,
   ChangeState,
+  Cleaned,
   Conversation,
   ConversationInfo,
   Dictation,
@@ -35,6 +36,8 @@ import type {
   RecordingStatus,
   RunningApp,
   Settings,
+  StorageKind,
+  StorageReport,
   SummaryBacklog,
   SummaryContent,
   SummaryDocument,
@@ -257,6 +260,9 @@ export const api = {
   correctedWord: (before: string, after: string) =>
     call<DictionaryWord | null>("corrected_word", { before, after }),
   chooseStorageFolder: () => call<Settings | null>("choose_storage_folder"),
+  storageReport: () => call<StorageReport>("storage_report"),
+  /** Cleans all of one kind. Ask the person first. */
+  cleanStorage: (kind: StorageKind) => call<Cleaned>("clean_storage", { kind }),
 };
 
 export interface AppEvents {
@@ -267,6 +273,8 @@ export interface AppEvents {
   /** An AI app has connected, given its name or gone. */
   "ai-apps-changed": null;
   "summaries-changed": null;
+  /** At most every few seconds while the index grows. */
+  "search-index-changed": null;
   /** The id of a conversation in which something other than text changed. */
   "assistant-changed": string;
   "assistant-writing": AssistantWriting;
@@ -298,6 +306,7 @@ export type ChangeEvent =
   | "settings-changed"
   | "ai-apps-changed"
   | "summaries-changed"
+  | "search-index-changed"
   | "quick-notes-changed";
 
 /** Subscribes to a backend event and returns a synchronous unsubscribe. */

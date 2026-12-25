@@ -1,4 +1,4 @@
-import { AudioLines, Blocks, BookA, Lock, Mic, Settings as Gear } from "lucide-react";
+import { AudioLines, Blocks, BookA, HardDrive, Lock, Mic, Settings as Gear } from "lucide-react";
 import { type ComponentType, type ReactNode, useLayoutEffect, useRef } from "react";
 import { COLUMN } from "@/components/page";
 import { TabPanel, TabRail, TabsRoot } from "@/components/ui/tabs";
@@ -13,6 +13,7 @@ import { GeneralSettings } from "./general-settings";
 import type { PanelProps } from "./panel";
 import { PrivacySettings } from "./privacy-settings";
 import { RecordingSettings } from "./recording-settings";
+import { StorageSettings } from "./storage-settings";
 
 interface Section {
   id: SettingsTab;
@@ -26,7 +27,8 @@ const SECTIONS: Section[] = [
   { id: "recording", label: "Recording", icon: <Mic />, Panel: RecordingSettings },
   { id: "dictation", label: "Dictation", icon: <AudioLines />, Panel: DictationSettings },
   { id: "dictionary", label: "Dictionary", icon: <BookA />, Panel: DictionarySettings },
-  { id: "privacy", label: "Privacy & storage", icon: <Lock />, Panel: PrivacySettings },
+  { id: "privacy", label: "Privacy", icon: <Lock />, Panel: PrivacySettings },
+  { id: "storage", label: "Storage", icon: <HardDrive />, Panel: StorageSettings },
   { id: "apps", label: "AI apps", icon: <Blocks />, Panel: AiAppsSettings },
 ];
 

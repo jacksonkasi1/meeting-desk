@@ -1,8 +1,9 @@
 //! Questions to the Assistant. They wait here and not in the database, where
 //! an unfinished answer counts as stopped after a restart.
 
+use super::index::{Beside, Known};
 use super::*;
-use crate::assistant::{self, Asked, Mind, Step};
+use crate::assistant::{self, Asked, Mind, Near, Step};
 use md_store::FinishedAnswer;
 use std::collections::{BTreeSet, VecDeque};
 
@@ -140,6 +141,7 @@ impl Inner {
         if let Some(summary) = lock(&self.writing).as_ref() {
             summary.cancel.cancel();
         }
+        self.pause_indexing();
         self.assistant_changed(&id);
         self.queue.wake();
         Ok(conversation)
@@ -238,8 +240,15 @@ impl Inner {
         let at = earlier.iter().position(|m| m.id == id).unwrap_or(0);
         earlier.truncate(at.saturating_sub(1));
         let settings = self.store.settings()?;
-        let model = self.model(desk, &settings, &cancel)?;
+        let speech = desk.beside || desk.shared;
+        let model = self.model(&mut desk.model, &settings, &cancel)?;
         let used = used_model(model);
+        let beside = Beside {
+            text: model.descriptor().memory_bytes,
+            speech,
+        };
+        let (search, mut known) = (&mut desk.search, Known::new());
+        let mut near = |wish: &Near| self.near(wish, search, &mut known, beside, &cancel);
         let mut tell = |step: Step| match step {
             Step::Reads(meeting) => {
                 if let Some(question) = lock(&self.questions).find(id) {
@@ -269,6 +278,7 @@ impl Inner {
             live: live.as_ref(),
             cancel: &cancel,
             tell: &mut tell,
+            near: &mut near,
         };
         let reply = assistant::answer(&mut mind, Asked { ask, earlier })?;
         Ok(FinishedAnswer {

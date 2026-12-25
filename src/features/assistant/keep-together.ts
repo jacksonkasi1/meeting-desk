@@ -4,6 +4,7 @@ export interface TextPiece {
   text: string;
   bold?: boolean;
   italic?: boolean;
+  code?: boolean;
 }
 export type Piece = TextPiece | { source: number };
 
@@ -17,6 +18,7 @@ const isText = (piece: Piece | undefined): piece is TextPiece => !!piece && "tex
 function flat(parts: Inline[], marks: Omit<TextPiece, "text"> = {}): Piece[] {
   return parts.flatMap((part): Piece[] => {
     if (part.kind === "text") return [{ text: part.text, ...marks }];
+    if (part.kind === "code") return [{ text: part.text, ...marks, code: true }];
     if (part.kind === "source") return [{ source: part.number }];
     return flat(part.children, { ...marks, [part.kind]: true });
   });

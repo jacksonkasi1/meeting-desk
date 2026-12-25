@@ -49,7 +49,7 @@ export function FixError({ error, models }: FixErrorProps) {
   }
   if (code && SETTINGS_ERRORS.includes(code)) {
     return (
-      <Button size="sm" onClick={() => go({ name: "settings", tab: "privacy" })}>
+      <Button size="sm" onClick={() => go({ name: "settings", tab: "storage" })}>
         Open Storage
       </Button>
     );

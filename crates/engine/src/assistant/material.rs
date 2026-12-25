@@ -4,10 +4,12 @@ mod chapter;
 
 use self::chapter::chapter;
 pub use self::chapter::heading;
-use super::running;
+use super::chat::is_empty_word;
+use super::ranking::{asked_about, near, share, Found};
+use super::request::Request;
 use super::sources::Piece;
-use super::Mind;
-use md_store::{FoundPassage, LibraryEntry};
+use super::{running, Mind, Question};
+use md_store::LibraryEntry;
 use md_types::*;
 use std::collections::{HashMap, HashSet};
 
@@ -23,6 +25,31 @@ const MOST_BRIEF: u32 = 2500;
 /// Meetings whose summaries are looked at, newest first.
 const MOST_MEETINGS: usize = 40;
 const MOST_PASSAGES: usize = 60;
+
+/// What the person asks about.
+pub struct Known {
+    /// To be found by its meaning.
+    pub question: String,
+    /// The words of the request, for names of people.
+    pub request: Request,
+}
+
+impl Known {
+    pub fn of(q: &Question) -> Self {
+        Self {
+            question: asked_about(q),
+            request: Request::new(&q.request.text),
+        }
+    }
+
+    /// Whether a person is named. "You" is in many questions.
+    pub fn gives(&self, name: &str) -> bool {
+        name.chars().count() > 2 && !is_empty_word(name) && self.request.gives(name)
+    }
+}
+
+/// The chapter, whether it is a written piece, and which one.
+type Place = (usize, bool, usize);
 
 /// The pieces of one meeting under its title.
 struct Chapter {
@@ -47,14 +74,15 @@ impl Material {
     }
 }
 
-/// `words` find passages when not everything fits.
+/// `words` and what is `about` it find passages when not everything fits.
 pub fn gather(
     mind: &mut Mind,
     entries: &[LibraryEntry],
+    about: Option<&Known>,
     words: &mut dyn FnMut(&mut Mind) -> Result<Vec<String>>,
     room: u32,
 ) -> Result<Material> {
-    let material = collect(mind, entries, words, room)?;
+    let material = collect(mind, entries, about, words, room)?;
     mind.reads(material.meetings());
     Ok(material)
 }
@@ -62,6 +90,7 @@ pub fn gather(
 fn collect(
     mind: &mut Mind,
     entries: &[LibraryEntry],
+    about: Option<&Known>,
     words: &mut dyn FnMut(&mut Mind) -> Result<Vec<String>>,
     room: u32,
 ) -> Result<Material> {
@@ -78,14 +107,18 @@ fn collect(
         if mind.count(&whole.text)? <= room {
             return Ok(whole);
         }
-        let found = find(mind, entries, words)?;
+        let found = find(mind, entries, about, words)?;
         return fit(mind, &[chapter], &found, room);
     }
-    let found = find(mind, entries, words)?;
-    // Those where something was found, and then the newest.
-    let hit: HashSet<&str> = found.iter().map(|f| f.meeting_id.as_str()).collect();
+    let found = find(mind, entries, about, words)?;
+    // Those where most was found, and then the newest.
+    let shares = found.meetings();
+    let share = |e: &LibraryEntry| shares.get(e.meeting_id.as_str()).copied();
     let mut order: Vec<&LibraryEntry> = entries.iter().collect();
-    order.sort_by_key(|e| !hit.contains(e.meeting_id.as_str()));
+    order.sort_by(|a, b| {
+        let (a, b) = (share(a).unwrap_or(0.0), share(b).unwrap_or(0.0));
+        b.total_cmp(&a)
+    });
     let mut chapters = vec![];
     for entry in order.into_iter().take(MOST_MEETINGS) {
         mind.cancel.check()?;
@@ -101,8 +134,9 @@ fn collect(
 fn find(
     mind: &mut Mind,
     entries: &[LibraryEntry],
+    about: Option<&Known>,
     words: &mut dyn FnMut(&mut Mind) -> Result<Vec<String>>,
-) -> Result<Vec<FoundPassage>> {
+) -> Result<Found> {
     let words = words(mind)?;
     let ids: Vec<String> = entries.iter().map(|e| e.meeting_id.clone()).collect();
     let mut found = mind.store.find_passages(&ids, &words, MOST_PASSAGES)?;
@@ -111,25 +145,24 @@ fn find(
             found.extend(running::find(live, &words));
         }
     }
+    let mut found = Found {
+        words: found,
+        ..Found::default()
+    };
+    if let Some(about) = about {
+        found.near = near(mind, &about.question, &ids);
+        found.people = Found::people(mind, about, &ids)?;
+    }
     Ok(found)
 }
 
 /// Chooses the passages that fit the question best, and as many summaries as
 /// there is room for.
-fn fit(
-    mind: &mut Mind,
-    chapters: &[Chapter],
-    found: &[FoundPassage],
-    room: u32,
-) -> Result<Material> {
-    let mut score: HashMap<&str, f32> = HashMap::new();
-    for f in found {
-        *score.entry(&f.segment_id).or_default() += f.score;
-    }
+fn fit(mind: &mut Mind, chapters: &[Chapter], found: &Found, room: u32) -> Result<Material> {
     let mut used = 0;
-    let mut chosen: HashSet<(usize, bool, usize)> = HashSet::new();
+    let mut chosen: HashSet<Place> = HashSet::new();
     let mut headed = HashSet::new();
-    let mut add = |mind: &mut Mind, at: (usize, bool, usize), most: u32| -> Result<bool> {
+    let mut add = |mind: &mut Mind, at: Place, most: u32| -> Result<bool> {
         let chapter = &chapters[at.0];
         let pieces = if at.1 {
             &chapter.written
@@ -154,27 +187,15 @@ fn fit(
         chosen.insert(at);
         Ok(true)
     };
-    // The best passages may take half, with what was said just before and after.
-    let mut best: Vec<((usize, usize), f32)> = vec![];
-    for (c, chapter) in chapters.iter().enumerate() {
-        for (p, piece) in chapter.spoken.iter().enumerate() {
-            let scores = piece
-                .segments
-                .iter()
-                .filter_map(|id| score.get(id.as_str()));
-            let sum: f32 = scores.sum();
-            if sum > 0.0 {
-                best.push(((c, p), sum));
-            }
-        }
-    }
-    best.sort_by(|a, b| b.1.total_cmp(&a.1));
-    for ((c, p), _) in &best {
-        if !add(mind, (*c, false, *p), room / 2)? {
+    // The best pieces may take half, with what was said just before and after.
+    let best = best(chapters, found);
+    for at in &best {
+        if !add(mind, *at, room / 2)? {
             break;
         }
     }
-    for ((c, p), _) in best.iter().take(8) {
+    let spoken = best.iter().filter(|(_, written, _)| !written);
+    for (c, _, p) in spoken.take(8) {
         for near in [p.wrapping_sub(1), p + 1] {
             add(mind, (*c, false, near), room / 2)?;
         }
@@ -210,8 +231,59 @@ fn fit(
     Ok(render(&all, Some(&chosen)))
 }
 
+/// The pieces a question is about, best first: by words, by meaning, or best
+/// by both.
+fn best(chapters: &[Chapter], found: &Found) -> Vec<Place> {
+    let mut score: HashMap<&str, f32> = HashMap::new();
+    for f in &found.words {
+        *score.entry(&f.segment_id).or_default() += f.score;
+    }
+    // The place of each, what its words say and its rank by meaning.
+    let mut hits: Vec<(Place, f32, Option<usize>)> = vec![];
+    for (c, chapter) in chapters.iter().enumerate() {
+        for (written, list) in [(false, &chapter.spoken), (true, &chapter.written)] {
+            for (p, piece) in list.iter().enumerate() {
+                let scores = piece.segments.iter().filter(|_| !written);
+                let sum: f32 = scores.filter_map(|id| score.get(id.as_str())).sum();
+                let source = &piece.source;
+                let rank = found.rank_near(&source.meeting_id, source.part, &piece.segments);
+                if sum > 0.0 || rank.is_some() {
+                    hits.push(((c, written, p), sum, rank));
+                }
+            }
+        }
+    }
+    // Stable, so equal ones stay in the order they were said.
+    hits.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let mut best: Vec<_> = hits
+        .into_iter()
+        .enumerate()
+        .map(|(place, (at, sum, rank))| {
+            let source = &piece_at(chapters, at).source;
+            let mut total = rank.map_or(0.0, share);
+            if sum > 0.0 {
+                total += share(place + 1);
+            }
+            if found.is_named(&source.meeting_id, source.speaker.as_deref()) {
+                total += share(1);
+            }
+            (at, total)
+        })
+        .collect();
+    best.sort_by(|a, b| b.1.total_cmp(&a.1));
+    best.into_iter().map(|(at, _)| at).collect()
+}
+
+fn piece_at(chapters: &[Chapter], (c, written, p): Place) -> &Piece {
+    let chapter = &chapters[c];
+    match written {
+        true => &chapter.written[p],
+        false => &chapter.spoken[p],
+    }
+}
+
 /// Numbers the pieces in the order they are read.
-fn render(chapters: &[&Chapter], chosen: Option<&HashSet<(usize, bool, usize)>>) -> Material {
+fn render(chapters: &[&Chapter], chosen: Option<&HashSet<Place>>) -> Material {
     let mut text = String::new();
     let mut pieces = vec![];
     let mut partly = false;

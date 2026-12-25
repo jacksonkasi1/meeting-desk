@@ -1,13 +1,10 @@
-import { Note } from "@/components/ui/note";
 import { Row, RowGroup } from "@/components/ui/rows";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { RETENTION_LABEL } from "@/lib/labels";
-import { useSettings } from "@/stores/settings";
 import type { RetentionPolicy } from "@/types";
 import type { PanelProps } from "./panel";
 import { PrivacyAdvanced } from "./privacy-advanced";
-import { StorageRows } from "./storage-rows";
 import { TranscriptRetention } from "./transcript-retention";
 
 const RETENTION: Record<RetentionPolicy, string> = {
@@ -24,16 +21,9 @@ const RETENTION_OPTIONS = (Object.keys(RETENTION) as RetentionPolicy[]).map((val
 }));
 
 export function PrivacySettings({ settings, update }: PanelProps) {
-  const folderMissing = useSettings((s) => s.info?.storageAvailable === false);
   return (
     <>
-      {folderMissing && (
-        <Note tone="warn" role="alert" className="mb-7">
-          The recordings folder isn't available. Reconnect the disk or choose another folder under
-          Storage. You can't record until then.
-        </Note>
-      )}
-      <RowGroup title="Privacy">
+      <RowGroup>
         <Row title="Delete recordings" description={RETENTION[settings.retention]}>
           <Select
             label="Delete recordings"
@@ -57,9 +47,6 @@ export function PrivacySettings({ settings, update }: PanelProps) {
             onChange={(blockNetwork) => update({ blockNetwork })}
           />
         </Row>
-      </RowGroup>
-      <RowGroup title="Storage">
-        <StorageRows savedPath={settings.storagePath} />
       </RowGroup>
       <PrivacyAdvanced settings={settings} update={update} />
     </>

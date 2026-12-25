@@ -1,6 +1,6 @@
 # Models
 
-How Meeting Desk finds, installs, isolates and measures its AI models. The code is in `crates/inference` (application side, Whisper, speaker separation), `crates/worker-gguf` (second speech runtime), `crates/worker-llama` (summaries) and `crates/worker-core` (what the workers share).
+How Meeting Desk finds, installs, isolates and measures its AI models. The code is in `crates/inference` (application side, Whisper, speaker separation), `crates/worker-gguf` (second speech runtime), `crates/worker-llama` (summaries and search) and `crates/worker-core` (what the workers share).
 
 ## Catalogue
 
@@ -59,6 +59,18 @@ MD_MODEL=<file.gguf> cargo test --release -p md-worker-llama --test measure -- -
 
 It prints load time, tokens per second for prompt and answer, peak memory and the answer. `crates/worker-llama/tests/measure.rs` lists the settings. The other tests of that crate make a model of 100 KB themselves; it writes nonsense but goes through everything else. The chat templates in `crates/worker-llama/tests/templates` are those of the listed models (Apache-2.0).
 
+## Search model
+
+EmbeddingGemma 300M turns a text into numbers that are close to those of a text with the same meaning. `md-worker-llama` runs it too, as another purpose (`search`) of the runtime `llama.cpp` and in a process of its own (`src/meaning.rs`).
+
+- **Request.** `MeaningProvider::meanings` takes any number of texts and says whether they are questions or passages, because the model was trained with a different form for each: `task: search result | query: ...` and `title: none | text: ...`. The application sends at most 32 texts at once, so that a question need not wait for a whole meeting.
+- **Answer.** One vector of 256 numbers and length 1 for each text, so the closeness of two is their dot product. The model gives 768 numbers and was trained so that the first 256 can be used alone. A vector of zeros or of no numbers is an error.
+- **Length.** At most 1,024 tokens of a text are read, its form included; the rest is left out. The model could read 2,048, but llama.cpp sets aside 1 MB for each token of the longest text so far, for probabilities that are not used here.
+- **Vectors hold what was said** in another form, so they are wiped like text in the worker and must be stored like it. Vectors of different models can't be compared.
+- **Only listed models.** An unknown GGUF file of this kind is refused, because the forms above belong to this model.
+
+`memoryBytes` is an estimate: the file, 1.1 GB for the longest text, and some working memory. Speed and quality have not been measured. The tests make a small model of the same family themselves (`crates/worker-llama/tests/search.rs`); it says nothing about meaning.
+
 ## Isolation
 
 Each model runs in a child process, so a native crash or running out of memory cannot end a recording, and unloading returns all memory.
@@ -86,7 +98,7 @@ An answer that only repeats the hints is thrown away. The effect on real speech 
 
 **Download** happens only after the user asks and network access is allowed: https only, resumable, checked for free space, and installed only when the SHA-256 matches.
 
-**Import, for computers without a connection.** Download the files listed in the catalogue on another computer, copy them over and choose the file or its folder in Settings. File names do not matter; files are recognised by SHA-256. Speaker separation needs both of its files. A model that is not in the list is accepted and marked as unverified if it is a Whisper model in GGML format, a GGUF speech model of a family transcribe.cpp knows, or a GGUF language model of a family llama.cpp knows that has a chat template. The kind is read from the file (`general.architecture`), not from its name. Models split over several files, helper files such as `mmproj`, and everything else are refused. Imported files are never run as programs, but they are read by native code, which is one reason for the sandbox.
+**Import, for computers without a connection.** Download the files listed in the catalogue on another computer, copy them over and choose the file or its folder in Settings. File names do not matter; files are recognised by SHA-256. Speaker separation needs both of its files, but a part that an installed model shares need not be given again. A model that is not in the list is accepted and marked as unverified if it is a Whisper model in GGML format, a GGUF speech model of a family transcribe.cpp knows, or a GGUF language model of a family llama.cpp knows that has a chat template. The kind is read from the file (`general.architecture`), not from its name. Models split over several files, helper files such as `mmproj`, and everything else are refused. Imported files are never run as programs, but they are read by native code, which is one reason for the sandbox.
 
 Any model can be removed at any time, also the one in use and the last one. If another of the same kind is installed, it takes over. Only a model that is working on a recording or a transcript at that moment has to finish first.
 
@@ -131,6 +143,18 @@ Speaker separation on synthetic conversations with overlap: 2, 3 and 4 people we
 
 It uses pyannote's segmentation model 3.0 and WeSpeaker voice prints, run by sherpa-onnx. Community-1 comes from the same model families but groups voices differently (VBx with PLDA), and this application does not have that step. Do not expect its published accuracy. Community-1 is offered on Hugging Face only after accepting its conditions with one's own account, so it is neither included nor downloaded.
 
+### TitaNet Large, a second speaker model
+
+It has the same segmentation model, and NVIDIA's TitaNet Large for the voice prints. **It has not been run on real meetings here, and not compared with the usual one.** WeSpeaker stays the recommended model.
+
+Each model has its own measure of likeness: a limit that suits WeSpeaker cuts one TitaNet voice into many people. So the limits belong to the model (`options` in the catalogue):
+
+- `threshold` 0.4 is strict on purpose. The diarizer then gives one person several numbers rather than one number to two people.
+- `voices` holds how alike strangers get (`strangers`, 0.50) and what is surely one person (`same`, 0.70). The worker joins the numbers by the average of all that was said under them, the likest two first (`join_voices` in `turns.rs`). Someone heard for less than 8 s needs only the middle of the two. If a meeting has an expected number of people, joining goes on until there are no more than that.
+- The engine's limits are on WeSpeaker's measure (0.30 and 0.55). `VoiceScale` brings the likenesses of other models onto it. For WeSpeaker it changes nothing.
+
+The two TitaNet figures come from one published comparison on a single call, where strangers stayed below 0.50 and halves of one voice were above 0.84. They are a starting point, not a measurement of ours.
+
 ### Tamil mixed with English
 
 Whisper Large v3 (Handy's GGUF file), ten sentences by one computer voice, letters wrong, 23 December 2026. English words written in Tamil letters count as wrong, so these figures only compare settings. "Far away" adds echo and room noise.
@@ -164,12 +188,13 @@ Read at the source on 22 December 2026. This is a summary, not legal advice.
 | Whisper (all) | MIT, OpenAI | Some Hugging Face cards say Apache-2.0 |
 | Cohere Transcribe (all) | Apache-2.0 | Cohere's own page for the March 2026 model asks for contact details first. The converted file used here is offered without that |
 | Qwen3-ASR | Apache-2.0 | |
-| Parakeet TDT 0.6B v3 | CC BY 4.0, NVIDIA | Credit required |
+| Parakeet TDT 0.6B v3 | CC BY 4.0, NVIDIA | Credit required. The file of ggml-org is rewritten into another format on the user's Mac; the weights stay as they are |
 | Parakeet Unified English 0.6B | NVIDIA Open Model License | States that commercial use is allowed. Also refers to NVIDIA's Trustworthy AI terms, contains an indemnity, and ends if one sues over the model. Have it reviewed before company use |
 | SraVaani 1.5 | MIT, ARTPARK-IISc | An unofficial conversion by V3SPER, checked by SHA-256. The makers declare MIT on their card but ask for a login to download their own files; the converted file used here is offered without that. Trained partly on public speech data with its own terms |
 | Nemotron 3.5 ASR | OpenMDW-1.1 | Free use; ends if one sues over the model |
 | Speaker segmentation 3.0 | MIT, (c) 2022 CNRS | |
 | WeSpeaker ResNet34-LM | CC BY 4.0 | Voice prints by the WeSpeaker project, trained on VoxCeleb. Used unchanged |
+| TitaNet Large | CC BY 4.0, NVIDIA | Voice prints from NVIDIA NeMo, converted to ONNX by the sherpa-onnx project. Used unchanged. Credit required |
 | Silero VAD 6.2.0 | MIT, Silero Team | Included in the application, with its licence in `crates/inference/assets` |
 
 Summary models, read at the source on 24 December 2026. None asks for an account. All are Apache-2.0, which allows commercial use.
@@ -184,6 +209,8 @@ Summary models, read at the source on 24 December 2026. None asks for an account
 | Granite 4.2 8B | IBM | IBM |
 
 Files from Unsloth and bartowski are unofficial conversions, pinned by SHA-256. The languages listed for a model are those its maker names; "multilingual" stands for makers that name a number only.
+
+Search model: EmbeddingGemma 300M by Google, file from ggml-org, under the Gemma Terms of Use, which include a policy of prohibited uses. Unlike those above, they were not read for this page. Have them reviewed before company use.
 
 The GGUF conversions of speech models are by the handy-computer project. transcribe.cpp, whisper.cpp, llama.cpp and ggml are MIT, sherpa-onnx is Apache-2.0.
 
@@ -216,13 +243,31 @@ cargo test -p md-inference --test real_models -- --ignored --nocapture --test-th
 | Handy | `~/Library/Application Support/com.pais.handy/models`, and the repositories of `handy-computer` in `~/.cache/huggingface/hub` |
 | FluidVoice | `~/Library/Caches/WhisperModels`, `~/Library/Application Support/FluidAudio/Models` and `~/Library/Application Support/FluidVoice/MeetingModels` |
 | Apps that sort models by use | `models/asr`, `llm`, `embed` and `voices` in the app's folder in `~/Library/Application Support`, if at least two of them exist |
-| Others | `.gguf` and `.bin` files in the snapshots of `~/.cache/huggingface/hub` |
+| Others | `.gguf`, `.bin` and `.onnx` files in the snapshots of `~/.cache/huggingface/hub` |
 
 - A file as large as one in the catalogue is offered under its name. Adding it compares the checksum. Language models are offered only if they are in the catalogue. Other files must have a complete GGUF header of a speech model (`gguf.rs`) or be a whole Whisper GGML file (`ggml.rs`). These count as imported and not checked by us.
-- Three known files are listed without a button, with the reason: a Parakeet v3 in a format of newer whisper.cpp versions, EmbeddingGemma (this app has no search by meaning) and TitaNet (its limits for telling voices apart have not been measured here).
+- A model of several files is known by its largest one. If the others are neither installed nor in a folder of another app, the row offers to download just those. Every download first uses matching files that are on this Mac, after comparing their checksum.
+- A Parakeet v3 in the format of newer whisper.cpp versions (ggml-org, `ggml-parakeet-tdt-0.6b-v3-q8_0.bin`) is converted once, see below.
 - The model is copied, so it keeps working when the other app deletes its own. APFS shares the space of the copy.
 - It is loaded before it replaces the model in use. If that fails, the copy is removed.
 - FluidVoice's own formats are folders (`host/fluid.rs` lists the known ones). A folder counts only when its essential files are there. Its small helper models are ignored, and any other model is mentioned as working only in that app.
+
+### Parakeet from whisper.cpp's format
+
+`parakeet.rs` writes the GGUF file that transcribe.cpp reads. Both formats hold the same 697 tensors with the same numbers, so nothing is computed: names and the description around them change, the weights are copied byte by byte.
+
+- Only the one published file is accepted, by its checksum. It is never changed.
+- Free space is checked first (669 MB; this copy does not share space with the original).
+- Names, shapes and storage types of all tensors must be exactly as expected before anything is written. Then the new file is read again and every tensor compared with its source.
+- After an error or a stop nothing is left. What a crash left is removed at the next start.
+
+Checked: the tensor list of the real file, and a tiny model without meaning that transcribe.cpp loaded and ran after the conversion. **Not checked: the words the converted real model writes.** To repeat both:
+
+```sh
+cargo build -p md-worker-gguf
+cargo test -p md-inference --lib converted -- --ignored
+MD_PARAKEET=<the file> cargo test -p md-inference --lib published_file -- --ignored
+```
 
 ### FluidVoice's own formats
 

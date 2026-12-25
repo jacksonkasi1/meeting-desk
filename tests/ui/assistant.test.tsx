@@ -58,7 +58,7 @@ it("says what it is doing before there are words", async () => {
   const answer = backend.state.assistant.conversations[0]?.messages[1];
   Object.assign(answer ?? {}, { text: "", state: { kind: "reading" } });
   await openEarlier(user, "What was decided?");
-  expect(pane().getByText("Reading your meetings…")).toBeVisible();
+  expect(pane().getByText("Thinking…")).toBeVisible();
 });
 
 it("shows words as they arrive, and can be stopped and tried again", async () => {

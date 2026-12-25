@@ -8,7 +8,7 @@ import type { Scenario } from "./mock/state";
 import { button, renderApp } from "./render-app";
 
 type User = Awaited<ReturnType<typeof renderApp>>;
-type Tab = "General" | "Recording" | "Privacy & storage";
+type Tab = "General" | "Recording" | "Privacy" | "Storage";
 
 async function openSettings(tab: Tab, scenario?: Scenario) {
   const user = await renderApp(scenario);
@@ -39,7 +39,8 @@ it("lists its sections", async () => {
     "Recording",
     "Dictation",
     "Dictionary",
-    "Privacy & storage",
+    "Privacy",
+    "Storage",
     "AI apps",
   ]);
 });
@@ -150,14 +151,14 @@ it("keeps the options of each chosen microphone", async () => {
 });
 
 it("saves when recordings are deleted and says what that means", async () => {
-  const user = await openSettings("Privacy & storage");
+  const user = await openSettings("Privacy");
   await pick(user, "Delete recordings", "After transcription");
   await saved({ retention: "after_transcription" });
   expect(screen.getByText(/can't play the audio/)).toBeVisible();
 });
 
 it("deletes transcripts only after a confirmation", async () => {
-  const user = await openSettings("Privacy & storage");
+  const user = await openSettings("Privacy");
   expect(screen.getByText(/Permanently deletes the whole meeting/)).toBeVisible();
   await pick(user, "Delete transcripts", "After 90 days");
   const dialog = await screen.findByRole("alertdialog");
@@ -175,39 +176,38 @@ it("deletes transcripts only after a confirmation", async () => {
 });
 
 it("blocks the internet", async () => {
-  const user = await openSettings("Privacy & storage");
+  const user = await openSettings("Privacy");
   await toggle(user, "Block internet access");
   await saved({ blockNetwork: true });
 });
 
 it("shows and changes where recordings are kept", async () => {
-  const user = await openSettings("Privacy & storage");
-  expect(screen.getByText("1.3 GB used, 212 GB free")).toBeVisible();
+  const user = await openSettings("Storage");
+  expect(await screen.findByText("212 GB")).toBeVisible();
   await user.click(button("Choose Folder…"));
   expect(await screen.findByText("/Volumes/Secure/Meetings")).toBeVisible();
 });
 
 it("warns about a missing disk without opening Advanced", async () => {
-  await openSettings("Privacy & storage", "disk-missing");
+  await openSettings("Storage", "disk-missing");
   expect(screen.getByRole("alert")).toHaveTextContent(/isn't available.*can't record/);
 });
 
 it("says what memory only risks before and after it is chosen", async () => {
-  const user = await openAdvanced("Privacy & storage");
+  const user = await openAdvanced("Privacy");
   expect(screen.getByText(/a recording is lost if the app stops/)).toBeVisible();
   await pick(user, "After a crash", "Memory only");
   await saved({ recovery: "memory_only" });
   expect(await screen.findByText(/that recording is lost and can't be recovered/)).toBeVisible();
 });
 
-it("lists the space used and the Mac under Advanced", async () => {
-  await openAdvanced("Privacy & storage");
+it("describes the Mac under Advanced", async () => {
+  await openAdvanced("Privacy");
   const { info } = useSettings.getState();
-  expect(screen.getByText("AI models").nextSibling).toHaveTextContent("4.6 GB");
   expect(screen.getByText("Chip").nextSibling).toHaveTextContent(info?.chip ?? "");
 });
 
-it.each<Tab>(["General", "Recording", "Privacy & storage"])(
+it.each<Tab>(["General", "Recording", "Privacy"])(
   "%s has no accessibility problems",
   async (tab) => {
     const user = await openSettings(tab);

@@ -8,13 +8,14 @@ mod gguf;
 mod import;
 mod memory;
 mod nearby;
+mod parakeet;
 mod process;
 mod providers;
 mod shared;
 
 use crate::catalogue::{self, Entry};
 use crate::protocol::{LoadSpec, Request};
-use crate::worker::{runtime, Place, FLUID_WORKER};
+use crate::worker::{runtime, voice_scale, Place, FLUID_WORKER};
 use files::{Files, OnDisk};
 use md_types::*;
 use process::Process;
@@ -43,6 +44,8 @@ struct Inner {
     workers: Mutex<HashMap<(String, bool), Weak<Shared>>>,
     /// Model ids chosen in the settings last seen.
     chosen: Mutex<Vec<String>>,
+    /// Files of other apps that may be parts of listed models, as last seen.
+    nearby: Mutex<Vec<PathBuf>>,
 }
 
 /// A running or failed download or check.
@@ -86,6 +89,7 @@ impl ModelManager {
             activity: Mutex::default(),
             workers: Mutex::default(),
             chosen: Mutex::default(),
+            nearby: Mutex::default(),
         })))
     }
 
@@ -95,6 +99,7 @@ impl ModelManager {
             settings.speech_model.clone(),
             settings.speaker_model.clone(),
             settings.summary_model.clone(),
+            settings.search_model.clone(),
         ];
         let listed = self.0.catalogue.iter().filter(|e| !e.descriptor.bundled);
         let mut all: Vec<ModelInfo> = listed.map(|e| self.info(e, false)).collect();
@@ -168,14 +173,15 @@ impl ModelManager {
 
     /// What other apps on this Mac have that could be used here.
     pub fn local_models(&self, home: &Path) -> LocalModels {
-        self.scan(home).1
+        self.scan(home).listed
     }
 
     /// Adds a model found by [`Self::local_models`]. The other app keeps its
     /// own; on the same disk the copy takes no extra space.
     pub fn add_local(&self, home: &Path, id: &str) -> Result<ModelInfo> {
-        let (found, _) = self.scan(home);
-        let wanted = found
+        let wanted = self
+            .scan(home)
+            .found
             .into_iter()
             .find(|f| f.model.id == id)
             .ok_or_else(|| {
@@ -191,23 +197,46 @@ impl ModelManager {
         }
     }
 
-    fn scan(&self, home: &Path) -> (Vec<nearby::Found>, LocalModels) {
+    fn scan(&self, home: &Path) -> nearby::Scan {
         let imported = self.0.files.imported();
         let installed = self.0.catalogue.iter().chain(&imported);
         let mut have = nearby::Have::default();
         for entry in installed.filter(|e| self.0.files.state(e) == OnDisk::Installed) {
             match fluid::kind(entry) {
                 Some(kind) => have.kinds.push(kind),
-                None => have
-                    .sizes
-                    .extend(entry.descriptor.files.iter().map(|f| f.bytes)),
+                None => {
+                    let own = entry.descriptor.files.iter().map(|f| f.bytes);
+                    let other = entry.other_file.iter().map(|o| o.bytes);
+                    have.sizes.extend(own.chain(other));
+                }
             }
         }
-        nearby::scan(home, &self.0.catalogue, &have)
+        let scan = nearby::scan(home, &self.0.catalogue, &have);
+        lock(&self.0.nearby).clone_from(&scan.parts);
+        scan
+    }
+
+    /// A file with the same contents that is on this Mac already: in another
+    /// model of ours, or in the folder of another app.
+    fn spare(&self, file: &ModelFile, cancel: &CancelToken) -> Option<PathBuf> {
+        let mut paths = Vec::new();
+        for entry in &self.0.catalogue {
+            let d = &entry.descriptor;
+            let same = d.files.iter().find(|f| f.sha256 == file.sha256);
+            if let Some(same) = same.filter(|_| self.0.files.state(entry) == OnDisk::Installed) {
+                paths.push(self.0.files.dir(&d.id).join(&same.name));
+            }
+        }
+        paths.extend(lock(&self.0.nearby).iter().cloned());
+        paths
+            .into_iter()
+            .find(|path| files::matches(path, file, cancel).is_ok())
     }
 
     fn import_from(&self, path: &Path, origin: Option<&str>) -> Result<ModelInfo> {
-        let (entry, trusted) = import::import(&self.0.files, &self.0.catalogue, path, origin)?;
+        let spare = |file: &ModelFile| self.spare(file, &CancelToken::default());
+        let (entry, trusted) =
+            import::import(&self.0.files, &self.0.catalogue, path, origin, &spare)?;
         self.added(entry, trusted)
     }
 
@@ -330,6 +359,12 @@ impl ModelManager {
         Ok(Box::new(self.provider(&entry, gpu && entry.descriptor.gpu)))
     }
 
+    /// Turns texts into vectors for searching by meaning.
+    pub fn meaning(&self, id: &str, gpu: bool) -> Result<Box<dyn MeaningProvider>> {
+        let entry = self.installed_entry(id, ModelPurpose::Search)?;
+        Ok(Box::new(self.provider(&entry, gpu && entry.descriptor.gpu)))
+    }
+
     /// Models of one kind that could be used now, imported ones last.
     pub fn installed(&self, purpose: ModelPurpose) -> Vec<ModelDescriptor> {
         let imported = self.0.files.imported();
@@ -342,6 +377,12 @@ impl ModelManager {
     /// Whether [`Self::embedder`] gives voice prints for this model.
     pub fn knows_voices(&self, id: &str) -> bool {
         self.entry(id).is_ok_and(|e| self.with_voices(&e).is_some())
+    }
+
+    /// How alike the voice prints of [`Self::embedder`] come out.
+    pub fn voice_scale(&self, id: &str) -> VoiceScale {
+        let entry = self.entry(id).ok().and_then(|e| self.with_voices(&e));
+        entry.map_or_else(VoiceScale::default, |e| voice_scale(&e.options))
     }
 
     fn with_voices(&self, entry: &Entry) -> Option<Entry> {
@@ -558,6 +599,7 @@ impl ModelManager {
         let mut before = 0;
         let mut told = Instant::now();
         for file in &entry.descriptor.files {
+            self.take_spare(file, &staged, cancel);
             downloader.fetch(file, &staged, cancel, &mut |received| {
                 let received_bytes = before + received;
                 let status = if received_bytes >= total_bytes {
@@ -577,6 +619,22 @@ impl ModelManager {
             before += file.bytes;
         }
         self.0.files.install(entry, &staged, false)
+    }
+
+    /// Puts a file that is on this Mac where the download would put it. The
+    /// download then checks it, and fetches it if something was wrong.
+    fn take_spare(&self, file: &ModelFile, staged: &Path, cancel: &CancelToken) {
+        let target = staged.join(&file.name);
+        if target.exists() {
+            return;
+        }
+        if let Some(path) = self.spare(file, cancel) {
+            if fs::copy(path, &target).is_err() {
+                let _ = fs::remove_file(target);
+                return;
+            }
+            let _ = fs::remove_file(staged.join(format!("{}.part", file.name)));
+        }
     }
 
     fn unpack_bundled(&self, entry: &Entry) -> Result<()> {
@@ -744,6 +802,138 @@ mod tests {
         assert_eq!(speech.load().unwrap_err().code, ErrorCode::ModelMissing);
         assert!(!dir.path().join("models").join(&a).exists());
         assert_eq!(manager.disk_bytes(), 0);
+    }
+
+    /// The part that both models have is the smaller one, as in reality.
+    fn contents(name: &str) -> String {
+        if name == "segmentation.onnx" {
+            "small".into()
+        } else {
+            name.into()
+        }
+    }
+
+    /// The files of the two speaker models replaced by small ones.
+    fn two_speaker_models(dir: &tempfile::TempDir) -> (ModelManager, [Entry; 2]) {
+        let mut catalogue = catalogue::built_in().unwrap();
+        let speakers = |e: &&mut Entry| {
+            e.descriptor.purpose == ModelPurpose::SpeakerDiarization
+                && e.descriptor.runtime == "sherpa-onnx"
+        };
+        for entry in catalogue.iter_mut().filter(speakers) {
+            for file in &mut entry.descriptor.files {
+                let data = contents(&file.name);
+                file.bytes = data.len() as u64;
+                file.sha256 = Sha256::digest(data)
+                    .iter()
+                    .map(|b| format!("{b:02x}"))
+                    .collect();
+                // Nobody answers there.
+                file.url = "https://127.0.0.1:9/none".into();
+            }
+        }
+        let mut both = catalogue.clone();
+        both.retain_mut(|e| speakers(&e));
+        let exe = fake_worker(dir, "exec /bin/sleep 60");
+        let manager = ModelManager::build(dir.path().join("models"), exe, catalogue).unwrap();
+        (manager, both.try_into().unwrap())
+    }
+
+    #[test]
+    fn a_found_speaker_model_needs_only_what_is_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let (manager, [usual, other]) = two_speaker_models(&dir);
+        let home = dir.path().join("home");
+        let models = home.join("Library/Application Support/Notes/models");
+        let names = |e: &Entry| e.file_names();
+        fs::create_dir_all(models.join("asr")).unwrap();
+        fs::create_dir_all(models.join("voices")).unwrap();
+        let theirs = models.join("voices/x.onnx");
+        fs::write(&theirs, contents(&names(&other)[1])).unwrap();
+
+        let found = manager.local_models(&home).models.remove(0);
+        let missing = found.missing.unwrap();
+        assert_eq!(missing.model_id, other.descriptor.id);
+        assert_eq!(missing.bytes, other.descriptor.files[0].bytes);
+
+        // The usual model brings the shared part.
+        let usb = dir.path().join("usb");
+        fs::create_dir(&usb).unwrap();
+        for name in names(&usual) {
+            fs::write(usb.join(&name), contents(&name)).unwrap();
+        }
+        manager.import(&usb).unwrap();
+        let found = manager.local_models(&home).models.remove(0);
+        assert_eq!(found.missing, None);
+
+        // Asked to download it, everything needed is here as well.
+        let id = &other.descriptor.id;
+        let installed = |id: &str| info(&manager, &Settings::default(), id).status;
+        manager.download(id, true, Arc::new(|| ())).unwrap();
+        for _ in 0..100 {
+            if installed(id) == ModelStatus::Installed {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(installed(id), ModelStatus::Installed);
+        assert!(manager.local_models(&home).models.is_empty());
+        manager.remove(id).unwrap();
+
+        let added = manager.add_local(&home, &found.id).unwrap();
+        assert_eq!(&added.descriptor.id, id);
+        assert!(!added.unverified && theirs.exists());
+
+        let scale = |id: &str| manager.voice_scale(id);
+        assert_eq!(scale(&usual.descriptor.id), VoiceScale::default());
+        assert!(scale(id).strangers > VoiceScale::default().strangers);
+        assert_eq!(scale("unknown"), VoiceScale::default());
+    }
+
+    /// The tiny model without meaning is read by the program that reads the
+    /// real ones, which refuses missing parts and wrong shapes.
+    #[test]
+    #[ignore = "needs cargo build -p md-worker-gguf"]
+    fn a_converted_model_can_be_read() {
+        let test = std::env::current_exe().unwrap();
+        let mut folders = test.ancestors();
+        let exe = folders
+            .find(|f| f.join("md-worker-gguf").is_file())
+            .unwrap()
+            .join("app");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("any.bin");
+        fs::write(&path, parakeet::tests::sample()).unwrap();
+        let mut catalogue = catalogue::built_in().unwrap();
+        let listed = catalogue.iter_mut().find(|e| e.other_file.is_some());
+        listed.unwrap().other_file = Some(catalogue::OtherFile {
+            bytes: fs::metadata(&path).unwrap().len(),
+            sha256: files::sha256(&path, &CancelToken::default()).unwrap(),
+        });
+        let manager = ModelManager::build(dir.path().join("models"), exe, catalogue).unwrap();
+        let id = manager.import(&path).unwrap().descriptor.id;
+        let mut speech = manager.speech_to_text(&id, false).unwrap();
+        speech.load().unwrap();
+        let pcm: Vec<i16> = (0..48_000).map(|i| (i * 37 % 4000) as i16).collect();
+        let options = TranscribeOptions::default();
+        let heard = speech.transcribe(&pcm, &options, &CancelToken::default());
+        println!("{heard:?}");
+        heard.unwrap();
+    }
+
+    #[test]
+    fn the_chosen_search_model_is_shown_as_in_use() {
+        let (dir, manager, [speech, _]) = setup("exec /bin/sleep 60");
+        fs::write(dir.path().join("md-worker-llama"), "").unwrap();
+        let settings = Settings::default();
+        let search = info(&manager, &settings, &settings.search_model);
+        assert!(search.active);
+        assert_eq!(search.descriptor.purpose, ModelPurpose::Search);
+
+        let refused = |id: &str| manager.meaning(id, false).err().unwrap().code;
+        assert_eq!(refused(&settings.search_model), ErrorCode::ModelMissing);
+        assert_eq!(refused(&speech), ErrorCode::ModelIncompatible);
+        assert!(manager.workers().is_empty(), "nothing was loaded for that");
     }
 
     #[test]

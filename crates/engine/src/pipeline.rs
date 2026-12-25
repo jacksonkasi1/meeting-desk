@@ -399,6 +399,7 @@ impl Pipeline<'_> {
         let mut diarizer = self.providers.diarizer(model)?;
         let mut embedder = self.providers.embedder(model)?;
         let knows_voices = self.providers.knows_voices(model);
+        let scale = self.providers.voice_scale(model);
         let at_once = if knows_voices {
             DIARIZE_MS
         } else {
@@ -407,7 +408,12 @@ impl Pipeline<'_> {
         let expected = self.meeting.expected_speakers;
         // The number of people on one track is known only when it is the one.
         let per_stretch = if tracks.len() == 1 { expected } else { None };
-        let stage = format!("speakers:{model}:{per_stretch:?}:{at_once}");
+        let mut stage = format!("speakers:{model}:{per_stretch:?}:{at_once}");
+        if scale != VoiceScale::default() {
+            // The voice prints may be borrowed from a model that is another
+            // one when the work goes on.
+            stage += &format!(":{}-{}", scale.strangers, scale.same);
+        }
 
         // Voice embeddings live only in this function and in the job's
         // checkpoints, which are deleted when the job finishes.
@@ -497,7 +503,7 @@ impl Pipeline<'_> {
         embedder.unload();
 
         let global = if knows_voices {
-            reconcile(&locals, expected)
+            reconcile(&locals, expected, scale)
         } else {
             (0..locals.len()).map(Some).collect()
         };
@@ -531,7 +537,7 @@ impl Pipeline<'_> {
             let Some(assigned) = voices::sole_speaker(turns, s.start_ms, s.end_ms) else {
                 continue;
             };
-            match voices::judge(&s.voice, assigned, &known[side(*track) as usize]) {
+            match voices::judge(&s.voice, assigned, &known[side(*track) as usize], scale) {
                 Verdict::Agrees => {}
                 Verdict::Doubtful => doubtful.push((*track, s.start_ms, s.end_ms)),
                 Verdict::Other(speaker) => voices::reassign(turns, s.start_ms, s.end_ms, speaker),

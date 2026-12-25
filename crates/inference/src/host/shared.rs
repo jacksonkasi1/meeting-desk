@@ -226,6 +226,7 @@ fn deadline(task: &Task, samples: usize) -> Duration {
         | Task::Listen { .. }
         | Task::Embed
         | Task::CountTokens(_) => Duration::from_secs(60) + audio,
+        Task::Meanings { texts, .. } => Duration::from_secs(60 + 30 * texts.len() as u64),
         Task::Write(request) => {
             let reading = Duration::from_millis(20) * request.material.len() as u32;
             Duration::from_secs(300) + reading + Duration::from_secs(1) * request.max_tokens

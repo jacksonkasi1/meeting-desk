@@ -1,4 +1,4 @@
-import { AudioLines, Cpu, FileBox, NotebookPen, Users } from "lucide-react";
+import { AudioLines, Cpu, FileBox, NotebookPen, TextSearch, Users } from "lucide-react";
 import type { ModelDescriptor } from "@/types";
 
 /**
@@ -70,6 +70,8 @@ export function ProviderIcon({ descriptor, unverified }: { descriptor: ModelDesc
         <FileBox strokeWidth={1.75} className="size-4.5" />
       ) : descriptor.purpose === "summary" ? (
         <NotebookPen strokeWidth={1.75} className="size-4.5" />
+      ) : descriptor.purpose === "search" ? (
+        <TextSearch strokeWidth={1.75} className="size-4.5" />
       ) : (
         <Cpu strokeWidth={1.75} className="size-4.5" />
       )}

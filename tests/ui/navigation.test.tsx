@@ -115,6 +115,7 @@ it.each([
   ["#/models", { name: "models" }],
   ["/assistant", { name: "assistant" }],
   ["settings/privacy", { name: "settings", tab: "privacy" }],
+  ["settings/storage", { name: "settings", tab: "storage" }],
   ["settings/unknown", { name: "settings" }],
   ["meeting/m-ready", { name: "transcript", id: "m-ready" }],
   ["nowhere", { name: "meetings" }],

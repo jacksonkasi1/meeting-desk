@@ -14,7 +14,8 @@ pub struct Piece {
     pub source: AssistantSource,
     /// All of it, as the model reads it.
     pub text: String,
-    /// The passages it consists of, if it was said.
+    /// The passages it consists of, if it was said, or the numbers of the
+    /// blocks if it is from the notes.
     pub segments: Vec<String>,
 }
 

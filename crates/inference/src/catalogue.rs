@@ -1,10 +1,10 @@
 //! The list of models the application trusts, as data.
 
 use crate::worker::runtime;
-use md_types::{AppError, ErrorCode, ModelDescriptor, Result};
+use md_types::{AppError, ErrorCode, ModelDescriptor, ModelFile, ModelPurpose, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 const BUILT_IN: &str = include_str!("../catalogue.json");
 
@@ -15,6 +15,17 @@ pub struct Entry {
     /// Settings for the runtime adapter, which checks them.
     #[serde(default)]
     pub options: Value,
+    /// The same model in a file that can be turned into ours.
+    #[serde(default, rename = "otherFile", skip_serializing_if = "Option::is_none")]
+    pub other_file: Option<OtherFile>,
+}
+
+/// Parakeet v3 as newer whisper.cpp versions read it, which other apps keep.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OtherFile {
+    pub bytes: u64,
+    pub sha256: String,
 }
 
 impl Entry {
@@ -39,7 +50,7 @@ pub fn built_in() -> Result<Vec<Entry>> {
 pub fn parse(json: &str) -> Result<Vec<Entry>> {
     let entries: Vec<Entry> = serde_json::from_str(json).map_err(|_| invalid("unreadable"))?;
     let mut ids = HashSet::new();
-    let mut hashes = HashSet::new();
+    let mut known: HashMap<&str, (&ModelFile, ModelPurpose)> = HashMap::new();
     for entry in &entries {
         check(entry)?;
         let d = &entry.descriptor;
@@ -47,7 +58,16 @@ pub fn parse(json: &str) -> Result<Vec<Entry>> {
             return Err(invalid(&d.id));
         }
         for file in &d.files {
-            if !file.url.starts_with("https://") || !hashes.insert(file.sha256.as_str()) {
+            // Models of one kind may share a part. It has to be the same in
+            // every respect, or one of the two entries is a mistake.
+            let same =
+                known
+                    .insert(&file.sha256, (file, d.purpose))
+                    .is_none_or(|(other, purpose)| {
+                        let equal = other.url == file.url && other.bytes == file.bytes;
+                        equal && purpose == d.purpose && d.files.len() > 1
+                    });
+            if !file.url.starts_with("https://") || !same {
                 return Err(invalid(&d.id));
             }
         }
@@ -66,16 +86,22 @@ pub fn check(entry: &Entry) -> Result<()> {
             (safe_name(&f.name) || in_folders && safe_path(&f.name))
                 && names.insert(f.name.as_str())
                 && f.bytes > 0
-                && f.sha256.len() == 64
-                && f.sha256
-                    .bytes()
-                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                && is_sha256(&f.sha256)
         });
     if !safe_name(&d.id) || !files_ok || d.memory_bytes == 0 || d.license.is_empty() {
         return Err(invalid(&d.id));
     }
+    let other = entry.other_file.as_ref();
+    if other.is_some_and(|o| o.bytes == 0 || !is_sha256(&o.sha256)) {
+        return Err(invalid(&d.id));
+    }
     let runtime = runtime(&d.runtime, d.purpose)?;
     (runtime.check)(&entry.options, &entry.file_names())
+}
+
+fn is_sha256(text: &str) -> bool {
+    let digit = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
+    text.len() == 64 && text.bytes().all(digit)
 }
 
 /// The models of one runtime are folders within their folder.
@@ -119,6 +145,7 @@ mod tests {
             settings.speech_model,
             settings.speaker_model,
             settings.summary_model,
+            settings.search_model,
         ] {
             assert!(entries.iter().any(|e| e.descriptor.id == id), "{id}");
         }
@@ -137,6 +164,24 @@ mod tests {
                 assert!(d.accuracy.is_empty() || d.languages.iter().all(rated));
             }
         }
+    }
+
+    #[test]
+    fn a_part_may_be_shared_but_not_disagreed_about() {
+        let entries = built_in().unwrap();
+        let speakers = |e: &&Entry| e.descriptor.purpose == ModelPurpose::SpeakerDiarization;
+        let two: Vec<_> = entries.iter().filter(speakers).collect();
+        assert_eq!(two.len(), 2);
+        let part = |e: &Entry| e.descriptor.files[0].sha256.clone();
+        assert_eq!(part(two[0]), part(two[1]));
+        // The one that lends its voice prints comes first.
+        assert!(two[0].descriptor.recommended && !two[1].descriptor.recommended);
+
+        let mut list: Value = serde_json::from_str(BUILT_IN).unwrap();
+        let entry = |e: &&mut Value| e["id"] == two[1].descriptor.id.as_str();
+        let shared = list.as_array_mut().unwrap().iter_mut().find(entry).unwrap();
+        shared["files"][0]["url"] = "https://example.com/other".into();
+        assert!(parse(&list.to_string()).is_err());
     }
 
     #[test]

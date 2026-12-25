@@ -25,6 +25,7 @@ pub mod reader;
 pub mod retention;
 mod session;
 pub mod speakers;
+mod storage;
 mod text;
 mod turns;
 pub mod voices;
@@ -56,10 +57,23 @@ pub trait Providers: Send + Sync {
         ))
     }
 
+    /// Fails without loading anything when the model is not installed.
+    fn meaning(&self, _id: &str, _gpu: bool) -> Result<Box<dyn MeaningProvider>> {
+        Err(AppError::new(
+            ErrorCode::ModelMissing,
+            "This model is not installed.",
+        ))
+    }
+
     /// Whether [`Self::embedder`] can compare voices. Some models only tell
     /// apart the people within one stretch.
     fn knows_voices(&self, _id: &str) -> bool {
         true
+    }
+
+    /// The measure of the voice prints [`Self::embedder`] gives.
+    fn voice_scale(&self, _id: &str) -> VoiceScale {
+        VoiceScale::default()
     }
 
     /// Installed speech models, for choosing one quick enough for live words.
@@ -92,8 +106,14 @@ impl Providers for md_inference::ModelManager {
     fn text(&self, id: &str, gpu: bool) -> Result<Box<dyn TextProvider>> {
         self.text(id, gpu)
     }
+    fn meaning(&self, id: &str, gpu: bool) -> Result<Box<dyn MeaningProvider>> {
+        self.meaning(id, gpu)
+    }
     fn knows_voices(&self, id: &str) -> bool {
         self.knows_voices(id)
+    }
+    fn voice_scale(&self, id: &str) -> VoiceScale {
+        self.voice_scale(id)
     }
     fn installed_speech(&self) -> Vec<ModelDescriptor> {
         self.models(&Settings::default())

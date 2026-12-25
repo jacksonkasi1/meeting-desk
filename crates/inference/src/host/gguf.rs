@@ -94,19 +94,77 @@ pub struct Model {
     pub languages: Vec<String>,
 }
 
+/// One tensor of a file.
+pub struct Tensor {
+    pub name: String,
+    pub shape: Vec<u64>,
+    /// ggml's number for the way it is stored.
+    pub kind: u32,
+    /// Where it begins in the file.
+    pub at: u64,
+}
+
+/// Every tensor in the order of the file. `None` when it is not a file of
+/// this format, or not a sensible one.
+pub fn tensors(path: &Path) -> io::Result<Option<Vec<Tensor>>> {
+    let mut input = BufReader::new(File::open(path)?);
+    let result = (|| {
+        if &bytes::<4>(&mut input)? != MAGIC || u32(&mut input)? != 3 {
+            return Err(invalid());
+        }
+        let (count, entries) = (u64(&mut input)?, u64(&mut input)?);
+        if count > 100_000 || entries > MAX_ENTRIES {
+            return Err(invalid());
+        }
+        for _ in 0..entries {
+            text(&mut input)?;
+            let kind = u32(&mut input)?;
+            skip_value(&mut input, kind)?;
+        }
+        let mut all = Vec::with_capacity(count as usize);
+        for _ in 0..count {
+            let name = text(&mut input)?;
+            let dimensions = u32(&mut input)?;
+            if dimensions > 4 {
+                return Err(invalid());
+            }
+            let shape = (0..dimensions)
+                .map(|_| u64(&mut input))
+                .collect::<io::Result<_>>()?;
+            all.push(Tensor {
+                name,
+                shape,
+                kind: u32(&mut input)?,
+                at: u64(&mut input)?,
+            });
+        }
+        // Files with another alignment say so; ours do not.
+        let data = input.stream_position()?.next_multiple_of(32);
+        for tensor in &mut all {
+            tensor.at = tensor.at.checked_add(data).ok_or_else(invalid)?;
+        }
+        Ok(all)
+    })();
+    match result {
+        Ok(all) => Ok(Some(all)),
+        Err(e) if is_format_error(&e) => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+fn is_format_error(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::UnexpectedEof | io::ErrorKind::InvalidData
+    )
+}
+
 /// `None` when the file is not a complete model of either kind.
 pub fn inspect(path: &Path) -> io::Result<Option<Model>> {
     let file = File::open(path)?;
     let length = file.metadata()?.len();
     match read(&mut BufReader::new(file), length) {
-        Err(e)
-            if matches!(
-                e.kind(),
-                io::ErrorKind::UnexpectedEof | io::ErrorKind::InvalidData
-            ) =>
-        {
-            Ok(None)
-        }
+        Err(e) if is_format_error(&e) => Ok(None),
         other => other,
     }
 }

@@ -38,7 +38,7 @@ it("puts a setting back when it cannot be saved", async () => {
 it("warns that memory-only recovery can lose a recording", async () => {
   const user = await renderApp();
   await user.click(button("Settings"));
-  await user.click(await screen.findByRole("tab", { name: "Privacy & storage" }));
+  await user.click(await screen.findByRole("tab", { name: "Privacy" }));
   await user.click(await screen.findByRole("button", { name: "Advanced" }));
   await user.click(await screen.findByRole("combobox", { name: "After a crash" }));
   await user.click(await screen.findByRole("option", { name: "Memory only" }));
@@ -48,7 +48,7 @@ it("warns that memory-only recovery can lose a recording", async () => {
 it("confirms before old transcripts are deleted automatically", async () => {
   const user = await renderApp();
   await user.click(button("Settings"));
-  await user.click(await screen.findByRole("tab", { name: "Privacy & storage" }));
+  await user.click(await screen.findByRole("tab", { name: "Privacy" }));
   await user.click(await screen.findByRole("combobox", { name: "Delete transcripts" }));
   await user.click(await screen.findByRole("option", { name: "After 90 days" }));
   expect(backend.state.settings.transcriptRetentionDays).toBeNull();

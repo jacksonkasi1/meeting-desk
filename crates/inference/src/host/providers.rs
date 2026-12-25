@@ -2,7 +2,7 @@
 
 use super::process::{crashed, Partial};
 use super::shared::Shared;
-use crate::protocol::{Response, Task, Writing, MAX_TEXT};
+use crate::protocol::{beginning, Response, Task, Writing, MAX_MEANINGS, MAX_TEXT};
 use md_types::*;
 use std::sync::Arc;
 use zeroize::Zeroizing;
@@ -166,6 +166,49 @@ impl TextProvider for Provider {
     }
 }
 
+impl MeaningProvider for Provider {
+    fn meanings(
+        &mut self,
+        texts: &[String],
+        of: MeaningOf,
+        cancel: &CancelToken,
+    ) -> Result<Vec<Vec<f32>>> {
+        let mut all = Vec::with_capacity(texts.len());
+        for texts in batches(texts) {
+            let wanted = texts.len();
+            match self.run(Task::Meanings { texts, of }, &[], cancel)? {
+                Response::Meanings(found)
+                    if found.len() == wanted && found.iter().all(|v| v.len() == MEANING_SIZE) =>
+                {
+                    all.extend(found);
+                }
+                _ => return Err(crashed()),
+            }
+        }
+        Ok(all)
+    }
+}
+
+/// Divides texts into requests a worker takes. One that is too long for a
+/// message is far too long for any model, which would leave out its end too.
+fn batches(texts: &[String]) -> impl Iterator<Item = Vec<Zeroizing<String>>> + '_ {
+    let mut rest = texts.iter().map(|t| beginning(t, MAX_TEXT));
+    let mut next = rest.next();
+    std::iter::from_fn(move || {
+        let mut batch = Vec::with_capacity(MAX_MEANINGS);
+        let mut bytes = 0;
+        while let Some(text) = next {
+            bytes += text.len();
+            if batch.len() == MAX_MEANINGS || bytes > MAX_TEXT {
+                break;
+            }
+            batch.push(Zeroizing::new(text.to_owned()));
+            next = rest.next();
+        }
+        (!batch.is_empty()).then_some(batch)
+    })
+}
+
 impl Provider {
     fn write(
         &mut self,
@@ -192,4 +235,33 @@ fn too_long() -> AppError {
         "The text is too long for this model",
     )
     .with_action("Give it less text at once")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn texts_are_divided_into_requests_that_fit() {
+        let sizes = |texts: &[String]| -> Vec<Vec<usize>> {
+            batches(texts)
+                .map(|b| b.iter().map(|t| t.len()).collect())
+                .collect()
+        };
+        assert!(sizes(&[]).is_empty());
+        assert_eq!(sizes(&[String::new()]), [[0]]);
+
+        let many: Vec<String> = (0..2 * MAX_MEANINGS + 1).map(|i| i.to_string()).collect();
+        let lengths: Vec<usize> = sizes(&many).iter().map(Vec::len).collect();
+        assert_eq!(lengths, [MAX_MEANINGS, MAX_MEANINGS, 1]);
+        let joined: Vec<String> = batches(&many).flatten().map(|t| t.to_string()).collect();
+        assert_eq!(joined, many, "in order, and none left out");
+
+        // Letters of three bytes, which are not cut in the middle.
+        let long = "அ".repeat(MAX_TEXT);
+        let small = "aaa".to_string();
+        let end = MAX_TEXT / 3 * 3;
+        let found = sizes(&[small.clone(), long, small.clone(), small]);
+        assert_eq!(found, [vec![3], vec![end], vec![3, 3]]);
+    }
 }

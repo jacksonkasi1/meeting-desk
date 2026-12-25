@@ -84,7 +84,7 @@ fn create(
     model.new_context(backend, params).ok()
 }
 
-fn fast_cores() -> i32 {
+pub fn fast_cores() -> i32 {
     system_value::<i32>(c"hw.perflevel0.physicalcpu").map_or(4, |n| n.clamp(1, 16))
 }
 

@@ -7,13 +7,15 @@ mod words;
 pub use words::*;
 
 use super::request::Request;
-use super::running::is_recent;
-use super::{fetch, Mind, Question, Turn};
+pub use super::running::is_recent;
+use super::{fetch, general, Mind, Question, Turn};
 use md_types::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Answer,
+    /// Not about the meetings. Decided after the others, see `general.rs`.
+    Talk,
     /// The person's own notes, as they are.
     Fetch,
     /// Changes the last answer in the conversation: "shorter, please".
@@ -94,6 +96,9 @@ fn by_words(q: &Question) -> Option<Kind> {
     if !selected && fetch::asks(r) {
         return Some(Kind::Fetch);
     }
+    if !selected && general::is_said(r) {
+        return Some(Kind::Answer);
+    }
     if !selected && is_vague(r) {
         return Some(Kind::Answer);
     }
@@ -123,7 +128,9 @@ fn by_words(q: &Question) -> Option<Kind> {
     if r.has(DRAFT) && !r.has(REMOVE) {
         return Some(Kind::Answer);
     }
-    if r.starts_with(OPEN)
+    // "Go on" and "go through the steps" lead nowhere.
+    let goes = r.first() != "go" || r.has(&["go to", "go back", "go into"]);
+    if r.starts_with(OPEN) && goes
         || r.has(&["take me", "bring me"])
         || r.has(RECORD)
         || r.first() == "show" && r.has(PLACES)
@@ -282,7 +289,7 @@ pub fn of_change(what: &ProposedChange) -> Kind {
 const INSTRUCTIONS: &str = "\
 You sort requests that people make in an app with their recorded meetings. Say what kind the request is. It may be in any language.
 
-- answer: a question about what was said, or a wish for ideas, a list, a comparison, a draft or an explanation
+- answer: a question about what was said, or a wish for ideas, a list, a comparison, a draft or an explanation; also anything that has nothing to do with the app, such as a general question, a story, a sum or code
 - summary: change the written summary of a meeting, its key points, decisions or action items
 - notes: write in the person's own notes, or change them
 - library: titles of meetings, or folders
@@ -293,6 +300,7 @@ You sort requests that people make in an app with their recorded meetings. Say w
 
 Examples:
 \"Anything still open with the landlord\" is answer
+\"Make a plan to learn Python in a month\" is answer
 \"Leave out the part about lunch in the key points\" is summary
 \"Ravi has to do the second action\" is summary
 \"Remember for me that the keys are with Asha\" is notes

@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { CopyButton } from "@/components/ui/copy-button";
 import type { AssistantSource } from "@/types";
 import { keepTogether, type Piece } from "./keep-together";
 import { type Block, closeMarks, type Inline, type Item, parseMarkdown } from "./markdown";
@@ -37,9 +38,21 @@ function BlockView({ block, sources }: { block: Block; sources: AssistantSource[
       </List>
     );
   }
+  if (block.kind === "code") return <Code text={block.text} />;
   const words = <Words parts={block.children} sources={sources} />;
   if (block.kind === "heading") return <h3 className="pt-1 font-semibold">{words}</h3>;
   return <p className="whitespace-pre-line">{words}</p>;
+}
+
+function Code({ text }: { text: string }) {
+  return (
+    <div className="relative rounded-control bg-press">
+      <pre className="overflow-x-auto py-2.5 pr-11 pl-3 font-mono text-caption whitespace-pre">
+        <code>{text}</code>
+      </pre>
+      <CopyButton label="Copy the code" hint="Copy" text={() => text} className="absolute top-1 right-1" />
+    </div>
+  );
 }
 
 function ItemView({ item, sources }: { item: Item; sources: AssistantSource[] }) {
@@ -74,7 +87,8 @@ function PieceView({ piece, sources }: { piece: Piece; sources: AssistantSource[
     const source = sources.find((s) => s.number === piece.source);
     return source && <SourceChip source={source} />;
   }
-  const { text, bold, italic } = piece;
+  const { text, bold, italic, code } = piece;
+  if (code) return <code className="rounded-control bg-press px-1 font-mono text-caption">{text}</code>;
   const words = italic ? <em>{text}</em> : text;
   return bold ? <strong className="font-semibold">{words}</strong> : words;
 }

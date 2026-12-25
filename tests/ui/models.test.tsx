@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { backend } from "./mock/backend";
 import type { Scenario } from "./mock/state";
+import { go } from "@/stores/nav";
 import { button, renderApp } from "./render-app";
 
 async function openModels(scenario?: Scenario) {
@@ -16,6 +17,7 @@ async function openModels(scenario?: Scenario) {
 const row = (name: string) => within(button(name).closest("li") ?? document.body);
 const group = (name: string) => within(screen.getByRole("region", { name }));
 const names = (title: string) => group(title).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+const tab = (name: RegExp | string) => screen.getByRole("tab", { name });
 const openModelMenu = async (user: Awaited<ReturnType<typeof renderApp>>, name: string) => {
   await user.click(screen.getByRole("button", { name: `More actions for ${name}` }));
   return within(await screen.findByRole("menu"));
@@ -28,19 +30,16 @@ it("opens on the model in use, without listing bundled ones", async () => {
   expect(main.getByText("In Use")).toBeVisible();
   expect(main.getByText("Recommended")).toBeVisible();
   expect(main.getAllByText("Recommended")).toHaveLength(1);
-  // One for speech and one for summaries.
-  expect(screen.getAllByText("Recommended")).toHaveLength(2);
+  expect(screen.getAllByText("Recommended")).toHaveLength(1);
   expect(screen.queryByText("Silero VAD")).toBeNull();
 });
 
-it("groups the others compactly: installed first, then available, speakers and summaries", async () => {
+it("groups the others compactly: installed first, then available", async () => {
   await openModels();
   expect(within(screen.getByRole("main")).getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
     "Active model",
     "Installed",
     "Available",
-    "Speakers",
-    "Summaries and Assistant",
   ]);
   expect(names("Installed")).toEqual(["Parakeet v3", "Tamil fine-tune"]);
 });
@@ -135,7 +134,8 @@ it("removes the one in use and carries on with another", async () => {
 
 it("removes the only model after saying what stops working", async () => {
   const { user } = await openModels();
-  const speakers = () => group("Speakers");
+  await user.click(tab("Speakers"));
+  const speakers = () => row("Pyannote 3.0 with WeSpeaker");
   const menu = await openModelMenu(user, "Pyannote 3.0 with WeSpeaker");
   await user.click(menu.getByRole("menuitem", { name: /^Remove/ }));
   expect(screen.getByRole("alertdialog")).toHaveTextContent("new transcripts won't tell speakers apart");
@@ -219,7 +219,8 @@ it("colours speed lightning icons for slow, fast and very fast models", async ()
 });
 
 it("lists the models that write summaries by use and fit, with their size", async () => {
-  await openModels();
+  const { user } = await openModels();
+  await user.click(tab("Summaries and Assistant"));
   expect(names("Summaries and Assistant")).toEqual(["Gemma 4 12B", "Ministral 8B", "Gemma 4 4B", "Qwen 4 32B"]);
   expect(row("Gemma 4 12B").getByText("In Use")).toBeVisible();
   // The larger of two recommended models that both run well here.
@@ -230,7 +231,8 @@ it("lists the models that write summaries by use and fit, with their size", asyn
 });
 
 it("claims no speed, accuracy or languages for a summary model", async () => {
-  const { open } = await openModels();
+  const { user, open } = await openModels();
+  await user.click(tab("Summaries and Assistant"));
   await open("Gemma 4 12B");
   const details = row("Gemma 4 12B");
   expect(details.getByText("Writes well in English, Hindi and Tamil.")).toBeVisible();
@@ -243,17 +245,41 @@ it("claims no speed, accuracy or languages for a summary model", async () => {
 
 it("downloads, switches and removes summary models like the others", async () => {
   const { user } = await openModels();
+  await user.click(tab("Summaries and Assistant"));
   await user.click(row("Gemma 4 4B").getByRole("button", { name: "Download" }));
   expect(await row("Gemma 4 4B").findByRole("progressbar", { name: "Downloading Gemma 4 4B" })).toBeVisible();
   await user.click(row("Ministral 8B").getByRole("button", { name: "Use Model" }));
   expect(await row("Ministral 8B").findByText("In Use")).toBeVisible();
   // The speech model in use is another matter.
+  await user.click(tab("Speech"));
   expect(group("Active model").getByRole("heading", { name: "Whisper Large v3" })).toBeVisible();
+  await user.click(tab("Summaries and Assistant"));
 
   await user.click((await openModelMenu(user, "Gemma 4 12B")).getByRole("menuitem", { name: /^Remove/ }));
   await user.click(button("Remove Model"));
   await user.click((await openModelMenu(user, "Ministral 8B")).getByRole("menuitem", { name: /^Remove/ }));
   expect(screen.getByRole("alertdialog")).toHaveTextContent("meetings won't be summarised until you choose another");
+});
+
+it("shows, removes and downloads the model for searching", async () => {
+  const { user, open } = await openModels();
+  const name = "EmbeddingGemma 300M";
+  await user.click(tab("Search"));
+  expect(names("Search")).toEqual([name]);
+  expect(row(name).getByText("In Use")).toBeVisible();
+  expect(row(name).getByText("Recommended")).toBeVisible();
+  expect(row(name).getByText("100+ languages")).toBeVisible();
+  expect(row(name).getByText("334 MB")).toBeVisible();
+  await open(name);
+  expect(row(name).getByText("Finds what was said by its meaning, in more than 100 languages.")).toBeVisible();
+  for (const claim of ["Speed", "Accuracy"]) expect(row(name).queryByText(claim)).toBeNull();
+
+  await user.click((await openModelMenu(user, name)).getByRole("menuitem", { name: /^Remove/ }));
+  expect(screen.getByRole("alertdialog")).toHaveTextContent("search will find only the words you type");
+  await user.click(button("Remove Model"));
+  await user.click(await row(name).findByRole("button", { name: "Download" }));
+  expect(await row(name).findByRole("progressbar", { name: `Downloading ${name}` })).toBeVisible();
+  expect(backend.called("download_model")).toEqual([{ id: "embeddinggemma-300m" }]);
 });
 
 it("does not ask for a summary model anywhere but in its own places", async () => {
@@ -263,14 +289,51 @@ it("does not ask for a summary model anywhere but in its own places", async () =
   expect(screen.queryByText(/don't show who spoke/)).toBeNull();
 });
 
-it("goes to a kind of model and shows which one is in view", async () => {
+it("has a tab for each kind of model, with only those in it", async () => {
   const { user } = await openModels();
-  const bar = within(screen.getByRole("navigation", { name: "Kinds of models" }));
-  const names = bar.getAllByRole("button").map((b) => b.textContent);
-  expect(names).toEqual(["Speech", "Speakers", "Summaries and Assistant"]);
-  expect(bar.getByRole("button", { name: "Speech" })).toHaveAttribute("aria-current", "location");
+  const list = within(screen.getByRole("tablist", { name: "Kinds of models" }));
+  const tabs = list.getAllByRole("tab").map((t) => t.textContent);
+  expect(tabs).toEqual(["Speech", "Speakers", "Summaries and Assistant", "Search"]);
+  expect(tab("Speech")).toHaveAttribute("aria-selected", "true");
+  expect(screen.queryByRole("heading", { name: "TitaNet Large" })).toBeNull();
 
-  await user.click(bar.getByRole("button", { name: "Summaries and Assistant" }));
-  expect(bar.getByRole("button", { name: "Summaries and Assistant" })).toHaveAttribute("aria-current", "location");
-  expect(bar.getByRole("button", { name: "Speech" })).not.toHaveAttribute("aria-current");
+  await user.click(tab("Speakers"));
+  expect(names("Speakers")).toEqual(["Pyannote 3.0 with WeSpeaker", "TitaNet Large"]);
+  expect(screen.queryByRole("heading", { name: "Whisper Large v3" })).toBeNull();
+});
+
+it("recommends one speaker model and is honest about the other", async () => {
+  const { user, open } = await openModels();
+  await user.click(tab("Speakers"));
+  expect(row("Pyannote 3.0 with WeSpeaker").getByText("Recommended")).toBeVisible();
+  expect(row("TitaNet Large").queryByText("Recommended")).toBeNull();
+  await open("TitaNet Large");
+  expect(row("TitaNet Large").getByText(/Not yet compared on real meetings/)).toBeVisible();
+  await user.click(row("TitaNet Large").getByRole("button", { name: "Download" }));
+  expect(backend.called("download_model")).toEqual([{ id: "pyannote-segmentation-3.0-titanet-large" }]);
+});
+
+it("leads from a missing speaker model to its tab", async () => {
+  const { user } = await openModels("no-speaker-model");
+  await user.click(button("Show Speakers"));
+  expect(tab("Speakers")).toHaveAttribute("aria-selected", "true");
+  expect(row("Pyannote 3.0 with WeSpeaker").getByRole("button", { name: "Download" })).toBeEnabled();
+});
+
+it("opens the tab another screen asks for, also a second time", async () => {
+  const { user } = await openModels();
+  const ask = () => act(() => go({ name: "models", show: "summaries" }));
+  ask();
+  expect(tab("Summaries and Assistant")).toHaveAttribute("aria-selected", "true");
+  await user.click(tab("Speech"));
+  ask();
+  expect(tab("Summaries and Assistant")).toHaveAttribute("aria-selected", "true");
+});
+
+it("opens an imported model in its own tab", async () => {
+  const { user } = await openModels();
+  backend.state.imported = backend.state.models.find((m) => m.descriptor.name === "TitaNet Large") ?? null;
+  await user.click(button("Import Local Model"));
+  expect(tab("Speakers")).toHaveAttribute("aria-selected", "true");
+  expect(button("TitaNet Large")).toHaveAttribute("aria-expanded", "true");
 });

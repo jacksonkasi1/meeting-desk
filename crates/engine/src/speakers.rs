@@ -1,7 +1,7 @@
 //! Joins the diarizer's per-stretch speaker numbers into meeting-wide
 //! speakers, so someone who returns after an hour keeps their label.
 
-use md_types::{SpeakerTurn, Track};
+use md_types::{SpeakerTurn, Track, VoiceScale};
 
 /// Minimum mean cosine similarity to treat two voices as one person. Tuned on
 /// the default embedding model; see docs/benchmark-results.md.
@@ -57,13 +57,19 @@ pub struct LocalSpeaker {
 }
 
 /// Returns a global speaker number per local speaker, or None where the voice
-/// could not be identified. Numbers follow order of appearance.
-pub fn reconcile(locals: &[LocalSpeaker], expected: Option<u32>) -> Vec<Option<usize>> {
+/// could not be identified. Numbers follow order of appearance. `scale` is that
+/// of the model the voices were characterised with.
+pub fn reconcile(
+    locals: &[LocalSpeaker],
+    expected: Option<u32>,
+    scale: VoiceScale,
+) -> Vec<Option<usize>> {
     let mut clusters: Vec<Vec<usize>> = (0..locals.len())
         .filter(|&i| locals[i].embedding.is_some())
         .map(|i| vec![i])
         .collect();
-    let compare = |a: &Vec<usize>, b: &Vec<usize>| Evidence::new(&locals[a[0]], &locals[b[0]]);
+    let compare =
+        |a: &Vec<usize>, b: &Vec<usize>| Evidence::new(&locals[a[0]], &locals[b[0]], scale);
     // What is known about each pair of clusters. Kept up to date on merging,
     // so an eight-hour meeting with several microphones stays quick.
     let mut pairs: Vec<Vec<Evidence>> = clusters
@@ -93,7 +99,7 @@ pub fn reconcile(locals: &[LocalSpeaker], expected: Option<u32>) -> Vec<Option<u
         // A few short remarks are all there is, so they have to do.
         people = std::mem::take(&mut others);
     }
-    join_brief(&mut people, others, locals);
+    join_brief(&mut people, others, locals, scale);
 
     people.iter_mut().for_each(|c| c.sort_unstable());
     people.sort_by_key(|c| c[0]);
@@ -128,7 +134,12 @@ fn is_person(members: &[usize], locals: &[LocalSpeaker]) -> bool {
 
 /// Gives voices heard only briefly, or not clearly, to the person they
 /// resemble. Unclear ones that resemble nobody are left without a name.
-fn join_brief(people: &mut Vec<Vec<usize>>, unclear: Vec<Vec<usize>>, locals: &[LocalSpeaker]) {
+fn join_brief(
+    people: &mut Vec<Vec<usize>>,
+    unclear: Vec<Vec<usize>>,
+    locals: &[LocalSpeaker],
+    scale: VoiceScale,
+) {
     let mut order: Vec<Vec<usize>> = std::mem::take(people);
     order.sort_by_key(|c| std::cmp::Reverse(clear_ms(c, locals)));
     let known = order.len();
@@ -137,7 +148,7 @@ fn join_brief(people: &mut Vec<Vec<usize>>, unclear: Vec<Vec<usize>>, locals: &[
         let nearest = people
             .iter()
             .enumerate()
-            .map(|(p, person)| (p, likeness(&members, person, locals)))
+            .map(|(p, person)| (p, likeness(&members, person, locals, scale)))
             .max_by(|a, b| a.1.total_cmp(&b.1));
         match nearest {
             Some((p, alike)) if brief && alike >= BRIEF_SAME_VOICE => people[p].extend(members),
@@ -147,11 +158,11 @@ fn join_brief(people: &mut Vec<Vec<usize>>, unclear: Vec<Vec<usize>>, locals: &[
     }
 }
 
-fn likeness(a: &[usize], b: &[usize], locals: &[LocalSpeaker]) -> f32 {
+fn likeness(a: &[usize], b: &[usize], locals: &[LocalSpeaker], scale: VoiceScale) -> f32 {
     let mut all: Option<Evidence> = None;
     for &x in a {
         for &y in b {
-            let evidence = Evidence::new(&locals[x], &locals[y]);
+            let evidence = Evidence::new(&locals[x], &locals[y], scale);
             match &mut all {
                 Some(sum) => sum.add(evidence),
                 None => all = Some(evidence),
@@ -180,10 +191,10 @@ struct Evidence {
 const NEVER: f32 = f32::NEG_INFINITY;
 
 impl Evidence {
-    fn new(x: &LocalSpeaker, y: &LocalSpeaker) -> Self {
+    fn new(x: &LocalSpeaker, y: &LocalSpeaker, scale: VoiceScale) -> Self {
         let weight = (x.speech_ms.min(30_000) * y.speech_ms.min(30_000)) as f32;
         Self {
-            sum: weight * similarity(x, y),
+            sum: weight * similarity(x, y, scale),
             weight,
             strict: x.track != y.track || x.stretch == y.stretch,
             apart: x.side != y.side,
@@ -225,9 +236,9 @@ fn closest(pairs: &[Vec<Evidence>]) -> Option<(usize, usize)> {
     best.map(|(a, b, _)| (a, b))
 }
 
-fn similarity(a: &LocalSpeaker, b: &LocalSpeaker) -> f32 {
+fn similarity(a: &LocalSpeaker, b: &LocalSpeaker, scale: VoiceScale) -> f32 {
     match (&a.embedding, &b.embedding) {
-        (Some(a), Some(b)) => cosine(a, b),
+        (Some(a), Some(b)) => scale.apply(cosine(a, b)),
         _ => 0.0,
     }
 }
@@ -307,6 +318,26 @@ pub fn clean_excerpts(turns: &[SpeakerTurn], speaker: u32) -> Vec<(i64, i64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// With the default model.
+    fn reconcile(locals: &[LocalSpeaker], expected: Option<u32>) -> Vec<Option<usize>> {
+        super::reconcile(locals, expected, VoiceScale::default())
+    }
+
+    #[test]
+    fn the_limits_follow_the_model() {
+        // cos 53 = 0.6: one person for the default model, and nearly as
+        // different as two people get for one whose prints are all more alike.
+        let (a, b) = ([1.0, 0.0, 0.0], [0.6, 0.8, 0.0]);
+        let locals = [local(0, 0, Some(a)), local(0, 1, Some(b))];
+        assert_eq!(reconcile(&locals, None), [Some(0), Some(0)]);
+        let other = VoiceScale {
+            strangers: 0.5,
+            same: 0.7,
+        };
+        let found = super::reconcile(&locals, None, other);
+        assert_eq!(found, [Some(0), Some(1)]);
+    }
 
     fn local(track: u32, stretch: u32, v: Option<[f32; 3]>) -> LocalSpeaker {
         LocalSpeaker {

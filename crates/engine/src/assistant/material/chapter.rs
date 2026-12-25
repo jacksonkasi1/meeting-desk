@@ -30,7 +30,7 @@ pub fn chapter(mind: &mut Mind, entry: &LibraryEntry, whole: bool) -> Result<Cha
     if summary.is_some() && mind.store.summary_document(id)?.edited {
         // With what a person added, wherever it stands.
         let blocks = mind.store.summary_blocks(id)?;
-        for text in packed(blocks.iter().map(|b| plain(b)), PART) {
+        for (text, _) in packed(blocks.iter().map(|b| plain(b)), PART) {
             written.push(piece(MeetingPart::Summary, format!("Summary: {text}")));
         }
     } else if let Some(summary) = summary {
@@ -56,15 +56,19 @@ pub fn chapter(mind: &mut Mind, entry: &LibraryEntry, whole: bool) -> Result<Cha
         );
     }
     let notes = mind.store.notes_blocks(id)?;
-    for text in packed(
+    for (text, blocks) in packed(
         notes.iter().map(|b| plain(b)),
         if whole { PART } else { PART / 2 },
     ) {
-        written.push(piece(MeetingPart::Notes, format!("Own notes: {text}")));
+        let text = format!("Own notes: {text}");
+        written.push(Piece {
+            segments: blocks.iter().map(usize::to_string).collect(),
+            ..piece(MeetingPart::Notes, text)
+        });
     }
     for (name, text) in mind.store.attached_text(id)? {
         let lines = text.split("\n\n").map(plain).filter(|t| !t.is_empty());
-        for text in packed(lines, PART)
+        for (text, _) in packed(lines, PART)
             .into_iter()
             .take(if whole { 12 } else { 2 })
         {
@@ -96,19 +100,22 @@ pub fn heading(entry: &LibraryEntry, draft: bool) -> String {
     }
 }
 
-/// Joins short texts up to `most` characters, and cuts long ones.
-fn packed(texts: impl Iterator<Item = String>, most: usize) -> Vec<String> {
-    let mut out: Vec<String> = vec![];
-    for text in texts.filter(|t| !t.is_empty()) {
+/// Joins short texts up to `most` characters, and cuts long ones. With the
+/// numbers of the texts in each.
+fn packed(texts: impl Iterator<Item = String>, most: usize) -> Vec<(String, Vec<usize>)> {
+    let mut out: Vec<(String, Vec<usize>)> = vec![];
+    for (number, text) in texts.enumerate().filter(|(_, t)| !t.is_empty()) {
         let length = text.chars().count();
         match out.last_mut() {
-            Some(last) if last.chars().count() + length < most => {
+            Some((last, numbers)) if last.chars().count() + length < most => {
                 last.push_str(" / ");
                 last.push_str(&text);
+                numbers.push(number);
             }
             _ => {
                 let letters: Vec<char> = text.chars().collect();
-                out.extend(letters.chunks(most).map(String::from_iter));
+                let cut = letters.chunks(most).map(String::from_iter);
+                out.extend(cut.map(|part| (part, vec![number])));
             }
         }
     }

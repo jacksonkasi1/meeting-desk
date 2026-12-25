@@ -38,6 +38,18 @@ it("reads bold, italic and sources, and nothing inside words", () => {
   expect(parseInline("**தமிழ்**")).toEqual([{ kind: "bold", children: [text("தமிழ்")] }]);
 });
 
+it("shows code as it is", () => {
+  expect(parseMarkdown("Try:\n```js\nconst a = b[0];\n\n- **x**\n```\nDone `c[1]`")).toEqual([
+    { kind: "paragraph", children: [text("Try:")] },
+    { kind: "code", text: "const a = b[0];\n\n- **x**" },
+    { kind: "paragraph", children: [text("Done "), { kind: "code", text: "c[1]" }] },
+  ]);
+  // Still being written.
+  expect(parseMarkdown("```\na[0]")).toEqual([{ kind: "code", text: "a[0]" }]);
+  expect(withoutSources("So [1]:\n```\na[0]\n```\nand `b[2]` [3]")).toBe("So:\n```\na[0]\n```\nand `b[2]`");
+  expect(plainText("```js\na[0]\n```")).toBe("a[0]");
+});
+
 it("does not show half a mark while text is written", () => {
   expect(closeMarks("One\n- **Start the")).toBe("One\n- **Start the**");
   expect(closeMarks("Agreed [1")).toBe("Agreed ");

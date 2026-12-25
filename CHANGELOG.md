@@ -2,6 +2,22 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/jacksonkasi1/meeting-desk/releases).
 
+## 0.8.0 (25 December 2026)
+
+### Added
+
+- **Ask the Assistant anything.** It now talks like any other AI chat: explanations, letters, translations, sums, ideas and code, from what your chosen model knows. Questions about your meetings still show where the answer comes from. It works without the internet, so it can't look up news or prices.
+- **Search by meaning.** With the small EmbeddingGemma model, the Assistant also finds what was said in other words, or in another language than your question. The index is made on this Mac when nothing else is running, is encrypted, and goes with the meeting.
+- **Storage** in Settings shows in one coloured bar what takes space: recordings, meetings and notes, the search index, AI models and the Trash. Clean each of them there. You are always asked first, and recordings without a finished transcript are kept.
+- **A second speaker model, TitaNet Large.** Download it here, or use the copy another app already has. It hasn't been compared on real meetings yet, so the usual model stays recommended.
+- **Parakeet v3 from more apps.** A copy in another file format is converted on this Mac instead of saying "Not used here". The original isn't changed. If its text looks wrong, download our own Parakeet v3 instead.
+- Answers show code in a box of its own, with a copy button.
+
+### Changed
+
+- **AI Models** has a tab for each kind: **Speech**, **Speakers**, **Summaries and Assistant**, and **Search**. Each shows its recommended model and what is already on this Mac.
+- **Privacy & storage** in Settings is now two sections, **Privacy** and **Storage**.
+
 ## 0.7.4 (25 December 2026)
 
 ### Added

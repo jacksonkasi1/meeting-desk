@@ -4,6 +4,7 @@
 
 use super::parts::whole;
 use crate::speakers::{cosine, Side};
+use md_types::VoiceScale;
 
 /// Likeness to a voice from which a line belongs to it.
 const SAME: f32 = 0.45;
@@ -33,8 +34,9 @@ struct Voice {
     lines: Vec<u32>,
 }
 
+/// The voices, and the measure of the model that made their prints.
 #[derive(Default)]
-pub struct Voices(Vec<Voice>);
+pub struct Voices(Vec<Voice>, VoiceScale);
 
 /// One settled line.
 pub struct Said {
@@ -47,6 +49,14 @@ pub struct Said {
 }
 
 impl Voices {
+    pub fn new(scale: VoiceScale) -> Self {
+        Self(vec![], scale)
+    }
+
+    fn alike_by(&self, a: &[f32], b: &[f32]) -> f32 {
+        self.1.apply(cosine(a, b))
+    }
+
     /// Returns every line that has another number now.
     pub fn add(&mut self, said: &Said, print: Option<Vec<f32>>) -> Vec<(u32, u32)> {
         let Some(print) = print.filter(|_| said.ms >= LEAST_MS) else {
@@ -57,7 +67,7 @@ impl Voices {
             .iter()
             .enumerate()
             .filter(|(_, v)| v.side == said.side)
-            .map(|(i, v)| (i, cosine(&print, &v.sum)))
+            .map(|(i, v)| (i, self.alike_by(&print, &v.sum)))
             .max_by(|a, b| a.1.total_cmp(&b.1));
         let i = match nearest {
             Some((i, alike)) if alike >= SAME => i,
@@ -174,7 +184,7 @@ impl Voices {
                     continue;
                 }
                 let both = x.number.is_some() && y.number.is_some();
-                let margin = cosine(&x.sum, &y.sum) - if both { SAME_VOICES } else { SAME };
+                let margin = self.alike_by(&x.sum, &y.sum) - if both { SAME_VOICES } else { SAME };
                 if margin >= 0.0 && best.is_none_or(|(_, _, m)| margin > m) {
                     best = Some((a, b, margin));
                 }
@@ -189,10 +199,9 @@ impl Voices {
         for i in 0..self.0.len() {
             let v = &self.0[i];
             let clear = v.longest >= SENTENCE_MS || v.ms >= SEVERAL_MS;
-            let known = self
-                .0
-                .iter()
-                .any(|k| k.number.is_some() && k.side == v.side && cosine(&k.sum, &v.sum) >= NEW);
+            let known = self.0.iter().any(|k| {
+                k.number.is_some() && k.side == v.side && self.alike_by(&k.sum, &v.sum) >= NEW
+            });
             if v.number.is_some() || !clear || known {
                 continue;
             }

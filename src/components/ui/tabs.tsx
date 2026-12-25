@@ -13,6 +13,8 @@ export interface TabItem {
   icon?: ReactNode;
   /** Behind the name, such as a wheel while something is being written. */
   after?: ReactNode;
+  /** What `after` means, for VoiceOver. */
+  afterLabel?: string;
   /** Shown when the tab is pointed at, such as "⌘1". */
   shortcut?: string;
 }
@@ -64,6 +66,7 @@ export function TabList({ label, tabs, className }: TabListProps) {
             )}
             {tab.label}
             {tab.after && <span aria-hidden>{tab.after}</span>}
+            {tab.afterLabel && <span className="sr-only">{`, ${tab.afterLabel}`}</span>}
           </Hint>
         </Radix.Trigger>
       ))}

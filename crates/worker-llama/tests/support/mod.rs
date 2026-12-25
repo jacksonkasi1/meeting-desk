@@ -1,4 +1,4 @@
-//! What the tests share: the worker and a language model of 100 KB.
+//! What the tests share: the worker and models of a few hundred KB.
 #![allow(dead_code)] // Each test binary uses its own part.
 
 use md_inference::ModelManager;
@@ -33,6 +33,7 @@ enum Value<'a> {
     Texts(Vec<String>),
     Fractions(Vec<f32>),
     Kinds(Vec<i32>),
+    Flag(bool),
 }
 
 const WIDTH: u64 = 64;
@@ -49,8 +50,8 @@ pub fn tiny_model(dir: &Path) -> PathBuf {
     model(dir, 16)
 }
 
-/// Each token takes 16 bytes of context for every unit of `key`.
-pub fn model(dir: &Path, key: u32) -> PathBuf {
+/// The marks of the format and a token for every byte.
+fn words() -> Vec<(String, i32)> {
     let mut words: Vec<(String, i32)> = vec![
         ("<unk>".into(), UNKNOWN),
         ("<s>".into(), CONTROL),
@@ -60,10 +61,110 @@ pub fn model(dir: &Path, key: u32) -> PathBuf {
         ("the".into(), NORMAL),
     ];
     words.extend((0..256).map(|b| (format!("<0x{b:02X}>"), BYTE)));
+    words
+}
+
+fn vocabulary(words: &[(String, i32)]) -> [(&'static str, Value<'static>); 6] {
+    [
+        ("tokenizer.ggml.model", Value::Text("llama")),
+        (
+            "tokenizer.ggml.tokens",
+            Value::Texts(words.iter().map(|w| w.0.clone()).collect()),
+        ),
+        (
+            "tokenizer.ggml.scores",
+            Value::Fractions(vec![0.0; words.len()]),
+        ),
+        (
+            "tokenizer.ggml.token_type",
+            Value::Kinds(words.iter().map(|w| w.1).collect()),
+        ),
+        ("tokenizer.ggml.bos_token_id", Value::Number(1)),
+        ("tokenizer.ggml.eos_token_id", Value::Number(2)),
+    ]
+}
+
+/// The same for a search model: the family of EmbeddingGemma, which reads a
+/// text as a whole, with `width` numbers for each text.
+pub fn search_model(dir: &Path, width: u64) -> PathBuf {
+    const HEADS: u64 = 4;
+    const EACH: u64 = 16;
+    /// Only each sixth sees the whole text, and llama.cpp expects both kinds.
+    const LAYERS: u32 = 6;
+    let words = words();
+    let count = words.len() as u64;
+    let mut header = vec![
+        ("general.architecture", Value::Text("gemma-embedding")),
+        ("general.name", Value::Text("Tiny search")),
+        ("gemma-embedding.context_length", Value::Number(2048)),
+        (
+            "gemma-embedding.embedding_length",
+            Value::Number(width as u32),
+        ),
+        ("gemma-embedding.block_count", Value::Number(LAYERS)),
+        (
+            "gemma-embedding.feed_forward_length",
+            Value::Number(INNER as u32),
+        ),
+        (
+            "gemma-embedding.attention.head_count",
+            Value::Number(HEADS as u32),
+        ),
+        (
+            "gemma-embedding.attention.key_length",
+            Value::Number(EACH as u32),
+        ),
+        (
+            "gemma-embedding.attention.value_length",
+            Value::Number(EACH as u32),
+        ),
+        (
+            "gemma-embedding.attention.sliding_window",
+            Value::Number(512),
+        ),
+        (
+            "gemma-embedding.attention.layer_norm_rms_epsilon",
+            Value::Fraction(1e-6),
+        ),
+        ("gemma-embedding.pooling_type", Value::Number(1)),
+        ("tokenizer.ggml.add_bos_token", Value::Flag(true)),
+        ("tokenizer.ggml.add_eos_token", Value::Flag(true)),
+    ];
+    header.extend(vocabulary(&words));
+    let heads = HEADS * EACH;
+    let mut tensors = vec![
+        ("token_embd.weight".to_string(), vec![width, count]),
+        ("output_norm.weight".to_string(), vec![width]),
+    ];
+    for layer in 0..LAYERS {
+        for (name, shape) in [
+            ("attn_norm", vec![width]),
+            ("attn_q", vec![width, heads]),
+            ("attn_k", vec![width, heads]),
+            ("attn_v", vec![width, heads]),
+            ("attn_output", vec![heads, width]),
+            ("attn_q_norm", vec![EACH]),
+            ("attn_k_norm", vec![EACH]),
+            ("post_attention_norm", vec![width]),
+            ("ffn_norm", vec![width]),
+            ("ffn_gate", vec![width, INNER]),
+            ("ffn_down", vec![INNER, width]),
+            ("ffn_up", vec![width, INNER]),
+            ("post_ffw_norm", vec![width]),
+        ] {
+            tensors.push((format!("blk.{layer}.{name}.weight"), shape));
+        }
+    }
+    write(dir.join("search.gguf"), &header, &tensors)
+}
+
+/// Each token takes 16 bytes of context for every unit of `key`.
+pub fn model(dir: &Path, key: u32) -> PathBuf {
+    let words = words();
     let count = words.len() as u64;
     let template =
         "{{ bos_token }}{% for m in messages %}<|user|>{{ m.content }}<|end|>{% endfor %}<|user|>";
-    let header = [
+    let mut header = vec![
         ("general.architecture", Value::Text("llama")),
         ("general.name", Value::Text("Tiny")),
         ("general.license", Value::Text("mit")),
@@ -80,22 +181,8 @@ pub fn model(dir: &Path, key: u32) -> PathBuf {
             "llama.attention.layer_norm_rms_epsilon",
             Value::Fraction(1e-5),
         ),
-        ("tokenizer.ggml.model", Value::Text("llama")),
-        (
-            "tokenizer.ggml.tokens",
-            Value::Texts(words.iter().map(|w| w.0.clone()).collect()),
-        ),
-        (
-            "tokenizer.ggml.scores",
-            Value::Fractions(vec![0.0; words.len()]),
-        ),
-        (
-            "tokenizer.ggml.token_type",
-            Value::Kinds(words.iter().map(|w| w.1).collect()),
-        ),
-        ("tokenizer.ggml.bos_token_id", Value::Number(1)),
-        ("tokenizer.ggml.eos_token_id", Value::Number(2)),
     ];
+    header.extend(vocabulary(&words));
     let heads = 4 * u64::from(key);
     let tensors = [
         ("token_embd.weight", vec![WIDTH, count]),
@@ -111,19 +198,26 @@ pub fn model(dir: &Path, key: u32) -> PathBuf {
         ("output_norm.weight", vec![WIDTH]),
         ("output.weight", vec![WIDTH, count]),
     ];
+    write(dir.join("tiny.gguf"), &header, &tensors)
+}
 
+fn write(
+    path: PathBuf,
+    header: &[(&str, Value)],
+    tensors: &[(impl AsRef<str>, Vec<u64>)],
+) -> PathBuf {
     let mut out = b"GGUF".to_vec();
     out.extend(3u32.to_le_bytes());
     out.extend((tensors.len() as u64).to_le_bytes());
     out.extend((header.len() as u64).to_le_bytes());
-    for (key, value) in &header {
+    for (key, value) in header {
         text(&mut out, key);
         put(&mut out, value);
     }
     let mut weights: Vec<u8> = Vec::new();
     let mut state = 1u32;
-    for (name, shape) in &tensors {
-        text(&mut out, name);
+    for (name, shape) in tensors {
+        text(&mut out, name.as_ref());
         out.extend((shape.len() as u32).to_le_bytes());
         shape.iter().for_each(|n| out.extend(n.to_le_bytes()));
         out.extend(0u32.to_le_bytes());
@@ -141,7 +235,6 @@ pub fn model(dir: &Path, key: u32) -> PathBuf {
     }
     out.resize(out.len().next_multiple_of(32), 0);
     out.extend(weights);
-    let path = dir.join("tiny.gguf");
     std::fs::write(&path, out).unwrap();
     path
 }
@@ -168,6 +261,10 @@ fn put(out: &mut Vec<u8>, value: &Value) {
         Value::Fraction(value) => {
             kind(None, 6);
             out.extend(value.to_le_bytes());
+        }
+        Value::Flag(value) => {
+            kind(None, 7);
+            out.push(u8::from(*value));
         }
         Value::Texts(values) => {
             kind(Some(values.len()), 8);

@@ -4,11 +4,13 @@
 //! it, goes first and is answered during a recording too.
 
 mod beside;
+mod index;
 mod questions;
 mod rest;
 mod tidy;
 
 pub(crate) use self::beside::{fit_together, LiveView};
+use self::index::{Indexing, Search};
 use self::questions::Questions;
 use self::rest::{Choice, Rest, Trouble, FIRST_DELAY};
 use self::tidy::Tidying;
@@ -37,6 +39,9 @@ struct Inner {
     /// Since something failed that is not about one meeting.
     rest: Mutex<Option<Rest>>,
     first_delay: Duration,
+    indexing: Mutex<Indexing>,
+    /// How long nobody has changed a meeting before it is read for searching.
+    quiet: Duration,
 }
 
 /// The summary being written now.
@@ -46,14 +51,33 @@ struct Writing {
     cancel: CancelToken,
 }
 
-/// The model and the right to have it loaded. The model goes first.
+/// The models and the right to have them loaded. The models go first.
 struct Desk {
     model: Option<(Choice, Box<dyn TextProvider>)>,
+    /// The small one for searching by meaning.
+    search: Option<Search>,
     room: TextRoom,
     /// Taken during a recording, for as long as that lasts.
     beside: bool,
     /// Its model stays while a person dictates.
     shared: bool,
+}
+
+impl Desk {
+    fn new(room: TextRoom) -> Self {
+        Self {
+            model: None,
+            search: None,
+            room,
+            beside: false,
+            shared: false,
+        }
+    }
+
+    fn text_memory(&self) -> u64 {
+        let model = self.model.as_ref();
+        model.map_or(0, |(_, m)| m.descriptor().memory_bytes)
+    }
 }
 
 enum Task {
@@ -158,6 +182,8 @@ impl Writer {
             tidying: Mutex::default(),
             rest: Mutex::default(),
             first_delay: FIRST_DELAY,
+            indexing: Mutex::default(),
+            quiet: index::QUIET,
         }))
     }
 
@@ -208,6 +234,7 @@ impl Writer {
         inner.store.queue_summary(meeting_id, true)?;
         // Saving works again.
         lock(&inner.rest).take_if(|r| r.is_about_storage());
+        inner.pause_indexing();
         inner.changed();
         inner.queue.wake();
         Ok(())
@@ -318,6 +345,10 @@ impl Inner {
                     self.refuse_questions(&e);
                 }
             }
+            if let Some(shared) = desk.as_mut().filter(|d| d.shared) {
+                // Only the text model was found to fit beside a dictation.
+                shared.search.take_if(|_| self.queue.is_dictating());
+            }
             if self.tidy_next(&mut desk, recording) {
                 idle_since = Instant::now();
                 continue;
@@ -336,12 +367,7 @@ impl Inner {
                     desk = if recording {
                         self.desk_beside()
                     } else {
-                        self.queue.text_room(awaited).map(|room| Desk {
-                            model: None,
-                            room,
-                            beside: false,
-                            shared: false,
-                        })
+                        self.queue.text_room(awaited).map(Desk::new)
                     };
                 }
                 if let Some(present) = &mut desk {
@@ -356,10 +382,20 @@ impl Inner {
                 self.queue.text_turn().want(false);
                 let keep = self.store.settings().map_or(0, |s| s.idle_unload_seconds);
                 let idle = idle_since.elapsed();
+                let over = idle >= Duration::from_secs(keep.into());
+                if !recording {
+                    if let Some(present) = desk.as_mut().filter(|_| over) {
+                        // It need not wait until the index is complete.
+                        present.model = None;
+                    }
+                    if self.index_next(&mut desk) {
+                        continue;
+                    }
+                }
                 let leaves = match &desk {
                     Some(d) if d.beside => self.leaves_early(idle),
                     Some(d) if d.shared && self.queue.is_dictating() => false,
-                    _ => idle >= Duration::from_secs(keep.into()),
+                    _ => over,
                 };
                 if leaves && desk.take().is_some() {
                     self.changed();
@@ -524,7 +560,7 @@ impl Inner {
         if !text::enough_words(&transcript) {
             return Err(too_short().into());
         }
-        let model = self.model(desk, &settings, &cancel)?;
+        let model = self.model(&mut desk.model, &settings, &cancel)?;
         let used = used_model(model);
         let mut progress = |done: f32| {
             if let Some(w) = lock(&self.writing).as_mut() {
@@ -559,14 +595,14 @@ impl Inner {
     /// one of the meeting.
     fn model<'a>(
         &self,
-        desk: &'a mut Desk,
+        present: &'a mut Option<(Choice, Box<dyn TextProvider>)>,
         settings: &Settings,
         cancel: &CancelToken,
     ) -> Result<&'a mut dyn TextProvider, Failure> {
         let wanted = choice(settings);
         // The old one goes before the new one comes.
-        desk.model.take_if(|(present, _)| *present != wanted);
-        let (_, model) = match &mut desk.model {
+        present.take_if(|(choice, _)| *choice != wanted);
+        let (_, model) = match present {
             Some(present) => present,
             empty => {
                 let model = text_model(&*self.providers, settings).map_err(not_loaded)?;

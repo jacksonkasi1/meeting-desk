@@ -17,6 +17,8 @@ pub enum Event {
     MeetingsChanged,
     JobsChanged,
     SummariesChanged,
+    /// At most every few seconds while the index grows.
+    SearchIndexChanged,
     /// The conversation in which a question, an answer or a change is new or
     /// has another state.
     AssistantChanged(String),
@@ -714,7 +716,17 @@ impl Engine {
     }
 
     pub fn settings_changed(&self) {
-        self.queue.wake();
+        self.writer.settings_changed();
+    }
+
+    /// How far the index for searching by meaning is, and what it takes.
+    pub fn search_index(&self) -> Result<SearchIndex> {
+        self.writer.search_index()
+    }
+
+    /// Deletes the index and turns searching by meaning off.
+    pub fn clear_search_index(&self) -> Result<()> {
+        self.writer.clear_search_index()
     }
 
     /// Quitting now would lose a recording for good, because its key is only

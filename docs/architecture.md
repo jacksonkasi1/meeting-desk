@@ -129,6 +129,8 @@ A model on this Mac writes them (`Settings.summary_model`). `crates/engine/src/w
 
 **The Assistant.** [The Assistant](assistant.md) says what it can do and how it thinks (`crates/engine/src/assistant/`). Questions wait in memory (`writer/questions.rs`) and go ahead of all summaries: one being written is interrupted, keeps its place and starts again afterwards. A transcription only delays an answer. During a recording questions are answered beside the live words if the Mac has room for both models. `stop_assistant` keeps what was written so far. The text travels through `TextProvider::generate_live` while it is written, at most fifteen times a second. An answer is only ever text and proposals; `Engine::apply_assistant_change` is called for a person's click and by nothing else.
 
+**The search index.** With it the Assistant finds what a question is about by its meaning ([details](assistant.md#searching-by-meaning)). Three tables hold it: `meaning_meetings` has one row for each meeting, with a revision that triggers raise whenever its words, names, title, summary or notes change; a meeting whose `indexed` revision or model is another one is still to be read. `meaning_pieces` says where each piece comes from, and `meaning_vectors` holds 256 numbers of one byte each and a scale, 260 bytes, so that a search reads little. A search compares all of them, which takes less than 0.1 s for 30,000 pieces, about a thousand hours of meetings. The writer builds the index when it has nothing else to do; its `Desk` may hold the search model beside the text model. `index_room` never asks an idle speech model to leave. `Engine::clear_search_index` deletes the index and turns the setting off in one transaction, and every batch checks the setting in its own, so nothing is written afterwards.
+
 ## Notes
 
 What a person writes about a meeting: one rich text with links, pictures and attached files, kept as a document of the editor. [My notes](notes.md) lists what may be in it, and `save_notes_document` refuses anything else. Notes can be written at any time, also during the recording.
@@ -220,6 +222,8 @@ edit_segment(id,text); reassign_segment(id, Option<speaker_id>); reassign_to_new
 summary(meeting_id)->MeetingSummary; queue_summary(meeting_id, asked:bool); next_summary()->Option<WaitingSummary{meeting_id,asked,backlog}>; waiting_summary(meeting_id)->Option<WaitingSummary>; title_is_free(meeting_id)->bool; drop_summary_request(meeting_id); fail_summary(meeting_id, &AppError)
 queue_backlog(letters:usize)->u32; drop_backlog(); summary_backlog(letters:usize)->SummaryBacklog
 save_summary(read:&Transcript, &Summary, title:Option<&str>, automatic:bool)->SavedSummary   // nothing once it is no longer waiting; outdated when `read` is
+// index for searching by meaning, deleted with the meeting. The Assistant's calls are in assistant.md
+search_index(model)->SearchIndex{bytes,indexed,meetings,..}; clear_search_index()   // also turns the setting off
 // notes: a document, pictures and files, deleted with the meeting. The Assistant's calls are in assistant.md
 notes_document(meeting_id)->NotesDocument; save_notes_document(meeting_id, &Value)   // replaces all; refuses what notes.md does not list
 add_note_picture(meeting_id, &[u8])->NoteFile; note_picture(meeting_id, id)->NotePicture{media_type,data}
@@ -287,6 +291,7 @@ Arguments are in camelCase. Every command can fail with an `AppError`, except `m
 | `recording-status` | RecordingStatus or null, about 10 per second |
 | `live-transcript` | LiveTranscript with only the lines that changed. Match them by `id`. `live_transcript` returns all lines |
 | `summaries-changed` | None. A summary, its state or its progress changed, or it may be outdated |
+| `search-index-changed` | None. The search index grew, was deleted or got other settings. At most every three seconds while it grows |
 | `notes-changed` | None. Notes were saved |
 | `assistant-changed` | The id of a conversation. Fetch it again |
 | `assistant-writing` | AssistantWriting: the answer so far |

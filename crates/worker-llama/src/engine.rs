@@ -35,7 +35,30 @@ pub fn quiet() {
 }
 
 pub fn load(spec: &LoadSpec) -> Result<Box<dyn Engine>> {
-    if spec.runtime != "llama.cpp" || spec.purpose != ModelPurpose::Summary {
+    let opened = open(spec, ModelPurpose::Summary)?;
+    let chat = Chat::new(opened.model)?;
+    let context = context::open(&opened.backend, opened.model, opened.file_bytes, opened.gpu)?;
+    // Dropping it would shut the library down.
+    std::mem::forget(opened.backend);
+    Ok(Box::new(Writer {
+        model: opened.model,
+        context,
+        chat,
+        gpu: opened.gpu,
+        file_bytes: opened.file_bytes,
+    }))
+}
+
+/// A model before it has a context.
+pub struct Opened {
+    pub backend: LlamaBackend,
+    pub model: &'static LlamaModel,
+    pub gpu: bool,
+    pub file_bytes: u64,
+}
+
+pub fn open(spec: &LoadSpec, purpose: ModelPurpose) -> Result<Opened> {
+    if spec.runtime != "llama.cpp" || spec.purpose != purpose {
         return Err(unusable());
     }
     gguf::check_language_model(&spec.options, &spec.files)?;
@@ -53,17 +76,12 @@ pub fn load(spec: &LoadSpec) -> Result<Box<dyn Engine>> {
     let model = LlamaModel::load_from_file(&backend, &path, &params).map_err(|_| unusable())?;
     // The process ends with its model, and the context borrows it until then.
     let model: &'static LlamaModel = Box::leak(Box::new(model));
-    let chat = Chat::new(model)?;
-    let context = context::open(&backend, model, file_bytes, gpu)?;
-    // Dropping it would shut the library down.
-    std::mem::forget(backend);
-    Ok(Box::new(Writer {
+    Ok(Opened {
+        backend,
         model,
-        context,
-        chat,
         gpu,
         file_bytes,
-    }))
+    })
 }
 
 fn has_gpu() -> bool {
@@ -75,7 +93,7 @@ fn has_gpu() -> bool {
     })
 }
 
-fn unusable() -> AppError {
+pub fn unusable() -> AppError {
     AppError::new(
         ErrorCode::ModelCorrupted,
         "The language model could not be loaded",

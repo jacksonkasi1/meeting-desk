@@ -13,7 +13,8 @@ pub struct Options {
     pub word_lag_ms: u16,
 }
 
-/// Language models take no settings: everything needed is in their file.
+/// Models of llama.cpp, for writing and for search, take no settings:
+/// everything needed is in their file.
 pub fn check_language_model(value: &Value, files: &[String]) -> Result<()> {
     let none = value.is_null() || value.as_object().is_some_and(|o| o.is_empty());
     if none && is_one_file(files) {

@@ -129,7 +129,8 @@ fn missing_models_are_reported_with_an_action() {
         .iter()
         .all(|m| m.status == ModelStatus::NotInstalled && !m.loaded));
     assert!(listed.iter().all(|m| !m.descriptor.bundled));
-    assert_eq!(listed.iter().filter(|m| m.active).count(), 3);
+    // One each for speech, speakers, summaries and search.
+    assert_eq!(listed.iter().filter(|m| m.active).count(), 4);
 
     let errors = [
         manager.speech_to_text(&settings.speech_model, true).err(),
@@ -138,6 +139,7 @@ fn missing_models_are_reported_with_an_action() {
         manager.validate_activation(&settings.speech_model).err(),
         manager.speech_to_text("nonsense", true).err(),
         manager.text(&settings.summary_model, true).err(),
+        manager.meaning(&settings.search_model, true).err(),
     ];
     for error in errors {
         let error = error.unwrap();

@@ -1,7 +1,7 @@
 //! Answers in words: questions, ideas, comparisons, drafts and translations.
 
 use super::kind::{self, ACTIONS, DRAFT, SO_FAR};
-use super::material::{gather, Material};
+use super::material::{gather, Known, Material};
 use super::request::{words, Request};
 use super::sources::{attribute, cite, without_numbers, Piece};
 use super::tidy::{without_gaps, without_made_up_years, without_repeats};
@@ -10,7 +10,7 @@ use crate::text::{day, plain};
 use md_types::*;
 
 /// Enough for a page, also in scripts that need more tokens.
-const LONGEST: u32 = 1800;
+pub const LONGEST: u32 = 1800;
 /// Characters of earlier answers that are repeated to the model.
 const SHOWN_LAST: usize = 1200;
 const SHOWN_OLDER: usize = 200;
@@ -39,6 +39,9 @@ const NO_NUMBERS: &str = "\
 
 const IDEAS: &str = "\
 - The person wants ideas. You may add your own, and say which facts come from the meetings by giving the number of the source, such as [3].";
+
+const BEYOND: &str = "
+- When the question turns out to be a general one, which has nothing to do with the meetings, answer it from what you know, without source numbers, and say that this is not from the meetings.";
 
 const DRAFTY: &str = "
 - One meeting is still being recorded. Its words are a rough draft with mistakes, and who speaks is only a guess: \"You\" is the person who asks. Do not mention this.
@@ -78,7 +81,9 @@ pub fn answer(mind: &mut Mind, q: &Question) -> Result<Reply> {
     };
     let language = r.wanted_language().unwrap_or(q.language);
     let instructions = format!(
-        "{task}\n\nRules:\n{form}\n{RULES}{}\n- {}",
+        "{task}\n\nRules:\n{form}\n{RULES}{}{}\n- {}",
+        // The smallest ones then mix up the two.
+        if mind.is_small() || draft { "" } else { BEYOND },
         if q.running.is_some() { DRAFTY } else { "" },
         in_language(language)
     );
@@ -160,6 +165,7 @@ fn material(mind: &mut Mind, q: &Question, room: u32) -> Result<Material> {
     gather(
         mind,
         entries,
+        Some(&Known::of(q)),
         &mut |mind| {
             let mut found = search.clone();
             // What was said may be in another language than the question.
@@ -336,19 +342,29 @@ const EMPTY: &[&str] = &[
     "mentioned",
 ];
 
+/// Whether it says nothing about what is asked for.
+pub fn is_empty_word(word: &str) -> bool {
+    EMPTY.contains(&word.to_lowercase().as_str())
+}
+
+fn telling_words(request: &str) -> Vec<String> {
+    let mut found = words(request);
+    found.retain(|w| w.chars().count() > 2 && !EMPTY.contains(&w.as_str()));
+    found
+}
+
+/// Whether the question says what it is about without the one before. "Last 3
+/// days, the rent" says enough by itself.
+pub fn stands_alone(q: &Question) -> bool {
+    let count = telling_words(&q.request.text).len();
+    count > 1 || count == 1 && q.reach.timed
+}
+
 /// From the question, and from the one before when it cannot stand alone.
 pub fn search_words(q: &Question) -> Vec<String> {
-    let of = |r: &str| -> Vec<String> {
-        let mut found = words(r);
-        found.retain(|w| w.chars().count() > 2 && !EMPTY.contains(&w.as_str()));
-        found
-    };
-    let mut found = of(&q.request.text);
-    // "last 3 days, the rent" says enough by itself.
-    if found.is_empty() || found.len() < 2 && !q.reach.timed {
-        if let Some(turn) = q.last() {
-            found.extend(of(&turn.request));
-        }
+    let mut found = telling_words(&q.request.text);
+    if let Some(turn) = q.last().filter(|_| !stands_alone(q)) {
+        found.extend(telling_words(&turn.request));
     }
     found.sort();
     found.dedup();

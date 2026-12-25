@@ -46,7 +46,7 @@ export function Answer({ message, last }: AnswerProps) {
 /** Shown until there are words to show. */
 const PROGRESS: Partial<Record<MessageState["kind"], string>> = {
   waiting: "Getting ready…",
-  reading: "Reading your meetings…",
+  reading: "Thinking…",
   writing: "Writing…",
 };
 

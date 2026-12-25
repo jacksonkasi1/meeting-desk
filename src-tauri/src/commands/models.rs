@@ -125,6 +125,7 @@ fn activate(app: &AppHandle, id: &str) -> Result<()> {
             ModelPurpose::SpeechToText => settings.speech_model = id.into(),
             ModelPurpose::SpeakerDiarization => settings.speaker_model = id.into(),
             ModelPurpose::Summary => settings.summary_model = id.into(),
+            ModelPurpose::Search => settings.search_model = id.into(),
             // There is only one, so there is nothing to choose.
             ModelPurpose::VoiceActivity => {}
         })?;
@@ -182,6 +183,7 @@ pub async fn remove_model(app: AppHandle, id: String) -> Result<()> {
                     &mut settings.speech_model,
                     &mut settings.speaker_model,
                     &mut settings.summary_model,
+                    &mut settings.search_model,
                 ] {
                     if *chosen == id {
                         chosen.clone_from(&next);

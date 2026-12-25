@@ -978,7 +978,11 @@
         "sha256": "5859f77944efcd8eafa23a6350731960b2b55b2203df51f319665c807d802cc7",
         "bytes": 739508576
       }
-    ]
+    ],
+    "otherFile": {
+      "bytes": 668757119,
+      "sha256": "4d64e9e96c2792186d072fde0034df0ad670cf680a2f53069052ead827fd600e"
+    }
   },
   {
     "id": "parakeet-unified-en-0.6b",
@@ -1705,6 +1709,34 @@
     ]
   },
   {
+    "id": "embeddinggemma-300m",
+    "name": "EmbeddingGemma 300M",
+    "version": "embeddinggemma-300M-Q8_0",
+    "maker": "Google",
+    "summary": "Finds what was said by its meaning, in more than 100 languages.",
+    "purpose": "search",
+    "runtime": "llama.cpp",
+    "languages": [
+      "multilingual"
+    ],
+    "platforms": [
+      "macos-aarch64"
+    ],
+    "memoryBytes": 1800000000,
+    "gpu": true,
+    "wordTimestamps": false,
+    "license": "Gemma Terms of Use (Google)",
+    "recommended": true,
+    "files": [
+      {
+        "name": "embeddinggemma-300M-Q8_0.gguf",
+        "url": "https://huggingface.co/ggml-org/embeddinggemma-300M-GGUF/resolve/0f741b5a6585bd53aeb15cd1372c56f2a0f65e12/embeddinggemma-300M-Q8_0.gguf",
+        "sha256": "b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63",
+        "bytes": 333590944
+      }
+    ]
+  },
+  {
     "id": "pyannote-segmentation-3.0-wespeaker",
     "name": "Speaker separation",
     "version": "pyannote segmentation 3.0 + WeSpeaker ResNet34-LM",
@@ -1742,6 +1774,48 @@
     "maker": "pyannote and WeSpeaker",
     "summary": "Finds who is speaking when. It is needed to put names to the words.",
     "speed": 52
+  },
+  {
+    "id": "pyannote-segmentation-3.0-titanet-large",
+    "name": "TitaNet Large",
+    "version": "pyannote segmentation 3.0 + NeMo TitaNet Large",
+    "purpose": "speaker_diarization",
+    "runtime": "sherpa-onnx",
+    "languages": [],
+    "platforms": [
+      "macos-aarch64"
+    ],
+    "memoryBytes": 1000000000,
+    "gpu": false,
+    "wordTimestamps": false,
+    "license": "MIT (segmentation, CNRS); CC BY 4.0 (TitaNet embedding, NVIDIA)",
+    "recommended": false,
+    "files": [
+      {
+        "name": "segmentation.onnx",
+        "url": "https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0/resolve/9403a6902bb58e3d5ae8c7e77c3422de279db2e0/model.onnx",
+        "sha256": "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079",
+        "bytes": 5992913
+      },
+      {
+        "name": "titanet.onnx",
+        "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/nemo_en_titanet_large.onnx",
+        "sha256": "d51abcf31717ef28162f26acb9d44dd4127c3d44c9b8624f699f3425daca8e77",
+        "bytes": 101405493
+      }
+    ],
+    "options": {
+      "segmentation": "segmentation.onnx",
+      "embedding": "titanet.onnx",
+      "threshold": 0.4,
+      "windowShift": 0.25,
+      "voices": {
+        "strangers": 0.5,
+        "same": 0.7
+      }
+    },
+    "maker": "pyannote and NVIDIA",
+    "summary": "Another way to tell speakers apart. Not yet compared on real meetings."
   },
   {
     "id": "silero-vad",

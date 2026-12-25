@@ -21,7 +21,7 @@ export function Ratings({ model }: { model: ModelDescriptor }) {
   if (model.purpose !== "speech_to_text") {
     return (
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-muted">
-        <Metric icon={Globe} label="Languages" value="Any language" />
+        <Metric icon={Globe} label="Languages" value={model.purpose === "search" ? compactLanguages(model) : "Any language"} />
         <Metric icon={HardDrive} label="Size" value={size} numeric />
       </div>
     );

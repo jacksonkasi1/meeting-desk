@@ -1,7 +1,7 @@
 import { Note } from "@/components/ui/note";
 import { Row } from "@/components/ui/rows";
 import { Select } from "@/components/ui/select";
-import { bytes, memory } from "@/lib/format";
+import { memory } from "@/lib/format";
 import { useSettings } from "@/stores/settings";
 import type { RecoveryPolicy, SystemInfo } from "@/types";
 import { AdvancedRows } from "./advanced-rows";
@@ -43,16 +43,13 @@ export function PrivacyAdvanced({ settings, update }: PanelProps) {
           className="w-56"
         />
       </Row>
-      {info && <Row title="Details" below={<Details info={info} />} />}
+      {info && <Row title="This Mac" below={<Details info={info} />} />}
     </AdvancedRows>
   );
 }
 
 function Details({ info }: { info: SystemInfo }) {
   const facts = [
-    ["Recordings", bytes(info.audioBytes)],
-    ["Transcripts", bytes(info.databaseBytes)],
-    ["AI models", bytes(info.modelBytes)],
     ["Chip", info.chip],
     ["Memory", memory(info.memoryBytes)],
   ];

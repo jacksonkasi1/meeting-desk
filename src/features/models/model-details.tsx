@@ -5,6 +5,7 @@ import type { ModelInfo } from "@/types";
 import { FactList } from "./fact-list";
 import {
   accuracySentence,
+  isSearch,
   isSpeech,
   languageSentence,
   memorySentence,
@@ -25,7 +26,7 @@ export function ModelDetails({ model }: { model: ModelInfo }) {
       {summary && <p className="text-label text-muted">{summary}</p>}
       <FactList
         facts={{
-          Languages: speech && languageSentence(descriptor),
+          Languages: (speech || isSearch(model)) && languageSentence(descriptor),
           Accuracy: speech && accuracySentence(descriptor),
           Speed: speech && descriptor.speed !== null && speedSentence(descriptor.speed),
           "While you record":

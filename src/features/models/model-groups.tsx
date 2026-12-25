@@ -1,38 +1,85 @@
+import { Button } from "@/components/ui/button";
 import { Note } from "@/components/ui/note";
 import { RowGroup } from "@/components/ui/rows";
-import { sectionMark } from "@/hooks/use-sections";
 import { onArrowKeys } from "@/hooks/use-arrow-keys";
 import { useSpeakerModelMissing } from "@/stores/models";
 import { useSettings } from "@/stores/settings";
 import type { ModelInfo } from "@/types";
-import { arrangeSpeechModels, arrangeSummaryModels, isInUse, isSpeech } from "./model-facts";
+import {
+  arrangeByUse,
+  arrangeSpeechModels,
+  arrangeSummaryModels,
+  isInUse,
+  isSearch,
+  isSpeakers,
+  isSpeech,
+  type ModelGroup,
+} from "./model-facts";
 import { ModelRow } from "./model-row";
 import type { ModelSection } from "./model-sections";
 
 interface ModelGroupsProps {
+  /** The kind that is shown. */
+  section: ModelSection;
   models: ModelInfo[];
   blocked: boolean;
   /** The model whose details are open. */
   openId: string | null;
   onOpen: (id: string | null) => void;
-  /** Starts at the models that write summaries. */
-  showSummaries?: boolean;
+  onGo: (section: ModelSection) => void;
 }
+
+const SPEAKERS_HINT = "Finds who is speaking when, so that a transcript shows a name beside the words.";
 
 const SUMMARY_HINT =
   "One model writes the summaries and answers in the Assistant. The recommended one gives the best answers this Mac can run well. Small ones make more mistakes.";
 
-const toTop = (element: HTMLElement | null) => element?.scrollIntoView({ block: "start" });
+const SEARCH_HINT =
+  "Helps the Assistant find what was said by its meaning, even when other words were used.";
 
-/** Compact groups: active/recommended model first, installed next, then available, speakers and summaries. */
-export function ModelGroups({ models, blocked, openId, onOpen, showSummaries }: ModelGroupsProps) {
+interface Arranged {
+  groups: (ModelGroup & { hint?: string })[];
+  /** The model that stands out: the one in use, or the one to start with. */
+  main?: ModelInfo;
+  recommended: (model: ModelInfo) => boolean;
+}
+
+/** What one kind of model needs on the screen. */
+function arrange(section: ModelSection, models: ModelInfo[], macBytes?: number, speechName?: string | null): Arranged {
+  const recommended = ({ descriptor }: ModelInfo) => descriptor.recommended;
+  switch (section) {
+    case "speech": {
+      const best = (model: ModelInfo) => isSpeech(model) && model.descriptor.name === speechName;
+      const { main, groups } = arrangeSpeechModels(models, best, macBytes);
+      const first = main && { title: isInUse(main) ? "Active model" : "Start here", models: [main] };
+      return { main, groups: first ? [first, ...groups] : groups, recommended: best };
+    }
+    case "speakers":
+      return {
+        groups: [{ title: "Speakers", hint: SPEAKERS_HINT, models: arrangeByUse(models.filter(isSpeakers)) }],
+        recommended,
+      };
+    case "summaries": {
+      const summaries = arrangeSummaryModels(models, macBytes);
+      return {
+        groups: [{ title: "Summaries and Assistant", hint: SUMMARY_HINT, models: summaries.models }],
+        recommended: (model) => model === summaries.recommended,
+      };
+    }
+    case "search":
+      return {
+        groups: [{ title: "Search", hint: SEARCH_HINT, models: arrangeByUse(models.filter(isSearch)) }],
+        recommended,
+      };
+  }
+}
+
+/** The models of one kind: the one in use first, then what is on this Mac, then the rest. */
+export function ModelGroups({ section, models, blocked, openId, onOpen, onGo }: ModelGroupsProps) {
   const info = useSettings((s) => s.info);
-  const summaries = arrangeSummaryModels(models, info?.memoryBytes);
-  const recommended = (model: ModelInfo) =>
-    model === summaries.recommended ||
-    (isSpeech(model) && model.descriptor.name === info?.recommendedSpeechModel);
-  const { main, groups } = arrangeSpeechModels(models, recommended, info?.memoryBytes);
-  const speakers = models.filter((m) => m.descriptor.purpose === "speaker_diarization");
+  const { groups, main, recommended } = arrange(section, models, info?.memoryBytes, info?.recommendedSpeechModel);
+  // Said beside the speech model while it is the one thing left to add.
+  const speakersMissing = useSpeakerModelMissing() && main !== undefined && isInUse(main);
 
   const row = (model: ModelInfo) => {
     const { id } = model.descriptor;
@@ -49,34 +96,21 @@ export function ModelGroups({ models, blocked, openId, onOpen, showSummaries }: 
       />
     );
   };
-  const group = (section: ModelSection, title: string, members: ModelInfo[], hint?: string) => (
-    <div key={title} {...sectionMark(section)} className="scroll-mt-4">
-      <RowGroup title={title} hint={hint}>
-        <ul className="@container divide-y divide-line">{members.map(row)}</ul>
-      </RowGroup>
-    </div>
-  );
-  const speakerGroup = speakers.length > 0 && group("speakers", "Speakers", speakers);
-  // Beside the speech model while it is the one thing left to add.
-  const addSpeakers = useSpeakerModelMissing() && main !== undefined && isInUse(main);
   return (
     <div onKeyDown={onArrowKeys}>
-      {main && group("speech", isInUse(main) ? "Active model" : "Start here", [main])}
-      {addSpeakers && speakerGroup && (
-        <>
-          <Note className="mb-4">
-            Transcripts don't show who spoke yet. Add the model below to tell people apart.
-          </Note>
-          {speakerGroup}
-        </>
+      {speakersMissing && (
+        <Note
+          className="mb-6"
+          action={<Button size="sm" onClick={() => onGo("speakers")}>Show Speakers</Button>}
+        >
+          Transcripts don't show who spoke yet. Add a model that tells people apart.
+        </Note>
       )}
-      {groups.map(({ title, models: members }) => group("speech", title, members))}
-      {!addSpeakers && speakerGroup}
-      {summaries.models.length > 0 && (
-        <div ref={showSummaries ? toTop : undefined}>
-          {group("summaries", "Summaries and Assistant", summaries.models, SUMMARY_HINT)}
-        </div>
-      )}
+      {groups.map(({ title, hint, models: members }) => (
+        <RowGroup key={title} title={title} hint={hint}>
+          <ul className="@container divide-y divide-line">{members.map(row)}</ul>
+        </RowGroup>
+      ))}
     </div>
   );
 }

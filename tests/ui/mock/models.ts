@@ -84,6 +84,9 @@ export const makeModels = (): ModelInfo[] => [
     active: true,
     descriptor: { version: "3.0", maker: "Pyannote and WeSpeaker", license: "MIT, CC BY 4.0", recommended: true, summary: "Works out who is speaking, in any language." },
   }),
+  model("pyannote-segmentation-3.0-titanet-large", "TitaNet Large", "speaker_diarization", { kind: "notInstalled" }, 0.107 * GB, 1 * GIB, {
+    descriptor: { version: "3.0", maker: "Pyannote and NVIDIA", license: "MIT, CC BY 4.0", summary: "Another way to tell speakers apart. Not yet compared on real meetings." },
+  }),
   // Sizes are invented too.
   model("gemma-4-4b", "Gemma 4 4B", "summary", { kind: "notInstalled" }, 2.9 * GB, 4 * GIB, {
     descriptor: { version: "4b", maker: "Google", runtime: "llama.cpp", license: "Apache 2.0", recommended: true, summary: "Small and quick, for Macs with less memory." },
@@ -97,6 +100,10 @@ export const makeModels = (): ModelInfo[] => [
   model("gemma-4-12b", "Gemma 4 12B", "summary", { kind: "installed" }, 7.6 * GB, 10 * GIB, {
     active: true,
     descriptor: { version: "12b", maker: "Google", runtime: "llama.cpp", license: "Apache 2.0", recommended: true, summary: "Writes well in English, Hindi and Tamil." },
+  }),
+  model("embeddinggemma-300m", "EmbeddingGemma 300M", "search", { kind: "installed" }, 0.334 * GB, 1.7 * GIB, {
+    active: true,
+    descriptor: { version: "300M", maker: "Google", runtime: "llama.cpp", license: "Gemma Terms of Use (Google)", languages: ["multilingual"], recommended: true, summary: "Finds what was said by its meaning, in more than 100 languages." },
   }),
   model("silero-vad", "Silero VAD", "voice_activity", { kind: "installed" }, 0.002 * GB, 0.05 * GIB, {
     active: true,
@@ -115,6 +122,8 @@ export const makeSettings = (): Settings => ({
   speechModel: "whisper-large-v3",
   speakerModel: "pyannote-segmentation-3.0-wespeaker",
   summaryModel: "gemma-4-12b",
+  searchModel: "embeddinggemma-300m",
+  searchByMeaning: true,
   autoSummary: true,
   autoTitle: true,
   hardwareAcceleration: true,

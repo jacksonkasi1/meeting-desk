@@ -229,6 +229,24 @@ impl Queue {
         Some(TextRoom(self.clone()))
     }
 
+    /// Room for reading meetings into the search index. Idle speech models are
+    /// not asked to leave for that: they go by themselves after a while.
+    pub(crate) fn index_room(&self) -> Option<TextRoom> {
+        let running = self.0.running();
+        let text = &self.0.text;
+        if self.is_busy(&running)
+            || self.0.listeners.rests()
+            || self.0.is_holding()
+            || text.is_trying()
+            || text.is_held()
+        {
+            return None;
+        }
+        text.take();
+        drop(running);
+        Some(TextRoom(self.clone()))
+    }
+
     /// Live words of a meeting are shown, or about to be.
     pub(crate) fn is_live(&self) -> bool {
         self.0.listeners.has(Kind::Meeting)

@@ -2,11 +2,11 @@
 
 use super::{repeats, LiveWords};
 use crate::text::{from_json, is_nothing, SPARE_TOKENS};
-use md_store::Store;
+use md_store::{NearPiece, Store};
 use md_types::*;
 use serde::de::DeserializeOwned;
 use std::sync::mpsc::RecvTimeoutError;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Tells whoever waits how far it is.
 pub(crate) enum Step<'a> {
@@ -35,6 +35,16 @@ pub(crate) struct Mind<'a> {
     pub live: Option<&'a LiveWords>,
     pub cancel: &'a CancelToken,
     pub tell: &'a mut dyn FnMut(Step),
+    /// Finds by meaning. Nothing when that is off or not possible now.
+    pub near: &'a mut dyn FnMut(&Near) -> Vec<NearPiece>,
+}
+
+/// What to look for by meaning.
+pub(crate) struct Near<'a> {
+    pub question: &'a str,
+    pub meetings: &'a [String],
+    pub part: Option<MeetingPart>,
+    pub limit: usize,
 }
 
 /// A model of this size writes slowly and keeps the graphics chip busy.
@@ -157,7 +167,7 @@ impl Mind<'_> {
             so_far(&last, tell);
         };
         let model = &mut *self.model;
-        let result = stoppable(self.cancel, &enough, || {
+        let result = stoppable(self.cancel, &enough, None, || {
             model.generate_live(&prompt, &mut keep, &enough)
         });
         self.cancel.check()?;
@@ -204,13 +214,20 @@ impl Mind<'_> {
     }
 }
 
-/// Runs `work`, which `enough` ends early. A person who cancels does too.
-fn stoppable<T>(cancel: &CancelToken, enough: &CancelToken, work: impl FnOnce() -> T) -> T {
+/// Runs `work`, which `enough` ends early. A person who cancels does too, and
+/// so does the time when there is a limit.
+pub(crate) fn stoppable<T>(
+    cancel: &CancelToken,
+    enough: &CancelToken,
+    limit: Option<Duration>,
+    work: impl FnOnce() -> T,
+) -> T {
+    let end = limit.map(|limit| Instant::now() + limit);
     let (done, finished) = std::sync::mpsc::channel::<()>();
     std::thread::scope(|scope| {
         scope.spawn(move || {
             while finished.recv_timeout(NOTICE) == Err(RecvTimeoutError::Timeout) {
-                if cancel.is_cancelled() {
+                if cancel.is_cancelled() || end.is_some_and(|end| Instant::now() >= end) {
                     enough.cancel();
                     break;
                 }

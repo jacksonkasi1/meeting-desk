@@ -43,15 +43,19 @@ impl Inner {
 
     pub(super) fn fits_beside_speech(&self, settings: &Settings) -> Result<bool> {
         let text = text_model(&*self.providers, settings)?;
+        let needed = text.descriptor().memory_bytes;
+        let speech = self.speech_memory(settings);
+        Ok(fit_together(crate::total_memory(), speech, needed))
+    }
+
+    pub(super) fn speech_memory(&self, settings: &Settings) -> u64 {
         // Which one listens depends on the language, so the largest counts.
         let speech = self.providers.installed_speech().into_iter();
         let speech = speech
             .filter(|m| m.live || m.id == settings.speech_model)
             .map(|m| m.memory_bytes)
             .max();
-        let needed = text.descriptor().memory_bytes;
-        let speech = speech.unwrap_or(0);
-        Ok(fit_together(crate::total_memory(), speech, needed))
+        speech.unwrap_or(0)
     }
 
     /// The live words have their model, so the memory left is really free.
@@ -64,10 +68,8 @@ impl Inner {
     pub(super) fn desk_beside(&self) -> Option<Desk> {
         let room = self.speech_is_settled().then(|| self.queue.room_beside())?;
         room.map(|room| Desk {
-            model: None,
-            room,
             beside: true,
-            shared: false,
+            ..Desk::new(room)
         })
     }
 

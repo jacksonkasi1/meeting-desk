@@ -62,13 +62,13 @@ say!(hello()
     "வணக்கம்!"
     "नमस्ते!");
 say!(welcome()
-    "You're welcome. Ask me whenever you need something from your meetings."
+    "You're welcome. Ask me whenever you need something."
     "மகிழ்ச்சி. உங்கள் கூட்டங்களைப் பற்றி எப்போது வேண்டுமானாலும் கேளுங்கள்."
     "खुशी हुई। अपनी मीटिंग के बारे में जब चाहें पूछें।");
 say!(can_do()
-    "I can answer questions about your meetings, write a follow-up, and change summaries, notes and titles when you ask."
-    "உங்கள் கூட்டங்களைப் பற்றிய கேள்விகளுக்குப் பதிலளிப்பேன், மின்னஞ்சல் எழுதுவேன், நீங்கள் கேட்டால் சுருக்கம், குறிப்புகள், தலைப்புகளை மாற்றுவேன்."
-    "मैं आपकी मीटिंग के सवालों के जवाब दे सकता हूँ, ईमेल लिख सकता हूँ, और आपके कहने पर सारांश, नोट्स और शीर्षक बदल सकता हूँ।");
+    "Ask me about your meetings or about anything else. I can also write texts, and change summaries, notes and titles when you ask."
+    "உங்கள் கூட்டங்களைப் பற்றியும் வேறு எதைப் பற்றியும் கேளுங்கள். மின்னஞ்சல் எழுதுவேன், நீங்கள் கேட்டால் சுருக்கம், குறிப்புகள், தலைப்புகளை மாற்றுவேன்."
+    "अपनी मीटिंग या किसी भी और बात के बारे में पूछें। मैं ईमेल लिख सकता हूँ, और आपके कहने पर सारांश, नोट्स और शीर्षक बदल सकता हूँ।");
 say!(can_do_now()
     "I follow this recording. Ask “What did I miss?”, or tell me what to write in your notes."
     "இந்தப் பதிவை நான் கவனிக்கிறேன். “நான் என்ன தவறவிட்டேன்?” என்று கேளுங்கள், அல்லது குறிப்புகளில் என்ன எழுத வேண்டும் என்று சொல்லுங்கள்."
@@ -214,6 +214,10 @@ say!(notes_found(count: usize)
     "Your own notes, from {count} place(s):"
     "உங்கள் குறிப்புகள், {count} இடங்களிலிருந்து:"
     "आपके अपने नोट्स, {count} जगहों से:");
+say!(notes_close(what: &str)
+    "None of your own notes mention “{what}”. These may be about it:"
+    "உங்கள் சொந்தக் குறிப்புகள் எதிலும் “{what}” இல்லை. இவை அதைப் பற்றியதாக இருக்கலாம்:"
+    "आपके अपने किसी नोट में “{what}” नहीं है। ये उसके बारे में हो सकते हैं:");
 say!(more_notes(left: usize)
     "There are {left} more. Name a word or a time to see fewer."
     "இன்னும் {left} உள்ளன. குறைவாகப் பார்க்க ஒரு சொல்லையோ காலத்தையோ சொல்லுங்கள்."

@@ -50,10 +50,18 @@ export const settingsCommands: Commands = {
     bus.emit("models-changed");
     return null;
   },
-  import_model: () => null,
+  import_model: (state) => state.imported,
   local_models: (state) => state.local,
   use_local_model: (state, { id }) => {
     const local = found(state.local.models.find((m) => m.id === id));
+    const listed = state.models.find((m) => m.descriptor.name === local.name && m.status.kind === "notInstalled");
+    if (listed) {
+      Object.assign(listed, { status: { kind: "installed" }, diskBytes: local.bytes });
+      for (const m of state.models) if (m.descriptor.purpose === local.purpose) m.active = m === listed;
+      state.local = { ...state.local, models: state.local.models.filter((m) => m !== local) };
+      bus.emit("models-changed");
+      return listed;
+    }
     const like = modelOf(state, "whisper-large-v3-q5");
     const added = {
       ...structuredClone(like),
@@ -64,7 +72,7 @@ export const settingsCommands: Commands = {
     };
     for (const other of state.models) if (other.descriptor.purpose === "speech_to_text") other.active = false;
     state.models.push(added);
-    state.local.models = state.local.models.filter((m) => m !== local);
+    state.local = { ...state.local, models: state.local.models.filter((m) => m !== local) };
     bus.emit("models-changed");
     return added;
   },

@@ -110,6 +110,7 @@ impl Writer {
         if let Some(summary) = lock(&inner.writing).as_ref() {
             summary.cancel.cancel();
         }
+        inner.pause_indexing();
         self.read_again();
         inner.queue.wake();
         from.recv_timeout(patience(text)).map_err(|_| {
@@ -159,7 +160,8 @@ impl Inner {
                 lock(&self.tidying).prepare = false;
                 let cancel = present.room.begin().ok_or_else(AppError::cancelled)?;
                 let settings = self.store.settings()?;
-                self.model(present, &settings, &cancel).map(|_| None)
+                self.model(&mut present.model, &settings, &cancel)
+                    .map(|_| None)
             }
         });
         let answer = match result.map_err(AppError::from) {
@@ -187,10 +189,8 @@ impl Inner {
         }
         let shared = self.fits_beside_speech(&self.store.settings().ok()?).ok()?;
         self.queue.tidy_room(shared).map(|room| Desk {
-            model: None,
-            room,
-            beside: false,
             shared,
+            ..Desk::new(room)
         })
     }
 
@@ -205,11 +205,12 @@ impl Inner {
         };
         let settings = self.store.settings()?;
         let mut mind = Mind {
-            model: self.model(desk, &settings, &cancel)?,
+            model: self.model(&mut desk.model, &settings, &cancel)?,
             store: &self.store,
             live: None,
             cancel: &cancel,
             tell: &mut |_| {},
+            near: &mut |_| vec![],
         };
         let new = match &work {
             Work::Tidy(wish) => assistant::spoken::tidy(&mut mind, &text, wish)?,

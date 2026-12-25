@@ -33,6 +33,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     sql(include_str!("schema/011_quick_notes.sql")),
     sql(include_str!("schema/012_trash_and_folder_looks.sql")),
     sql(include_str!("schema/013_dictations.sql")),
+    sql(include_str!("schema/014_meanings.sql")),
 ];
 
 pub(crate) fn migrate(db: &mut Connection, migrations: &[Migration]) -> R<()> {
@@ -293,6 +294,37 @@ mod tests {
             })
             .unwrap();
         assert_eq!(folder, (text("Risk"), text("folder"), text("gray")));
+    }
+
+    #[test]
+    fn meetings_from_before_the_index_wait_for_it() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.pragma_update(None, "foreign_keys", true).unwrap();
+        migrate(&mut db, &MIGRATIONS[..13]).unwrap();
+        db.execute_batch(
+            "INSERT INTO meetings (id, title, title_search, origin, created_at_ms, status, recovery)
+             VALUES ('m', 'Board', 'board', 'recorded', 5, 'ready', 'recoverable');
+             INSERT INTO transcript_segments
+                 (id, meeting_id, position, track_index, start_ms, end_ms, text, text_search, review)
+             VALUES ('s', 'm', 0, 0, 10, 20, 'Hello', 'hello', '[]');",
+        )
+        .unwrap();
+        migrate(&mut db, MIGRATIONS).unwrap();
+        let state = |db: &Connection| -> (String, i64, Option<i64>) {
+            let sql = "SELECT meeting_id, revision, indexed FROM meaning_meetings";
+            db.query_row(sql, [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                .unwrap()
+        };
+        assert_eq!(state(&db), ("m".into(), 1, None));
+        db.execute("UPDATE transcript_segments SET text = 'Bye'", [])
+            .unwrap();
+        assert_eq!(state(&db).1, 2);
+        // What goes with the meeting does not trip over the triggers.
+        db.execute("DELETE FROM meetings", []).unwrap();
+        let left: i64 = db
+            .query_row("SELECT count(*) FROM meaning_meetings", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(left, 0);
     }
 
     #[test]

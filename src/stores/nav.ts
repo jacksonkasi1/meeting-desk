@@ -3,7 +3,10 @@ import { useRecording } from "@/stores/recording";
 import { useStarting } from "@/stores/starting";
 import type { MeetingPart } from "@/types";
 
-export type SettingsTab = "general" | "recording" | "dictation" | "dictionary" | "privacy" | "apps";
+export type SettingsTab = "general" | "recording" | "dictation" | "dictionary" | "privacy" | "storage" | "apps";
+
+/** The kinds of models, each a tab of AI Models. */
+export type ModelSection = "speech" | "speakers" | "summaries" | "search";
 
 export type Route =
   | { name: "meetings" }
@@ -18,8 +21,8 @@ export type Route =
   | { name: "assistant" }
   | { name: "queue" }
   | { name: "trash" }
-  /** `show` scrolls to the models that write summaries. */
-  | { name: "models"; show?: "summaries" }
+  /** `show` opens the tab of one kind of model. */
+  | { name: "models"; show?: ModelSection }
   | { name: "settings"; tab?: SettingsTab };
 
 export type AppDialog = "help" | "search" | null;

@@ -2,6 +2,7 @@
 
 use super::chat::{search_words, translated_words};
 use super::kind::{NOTES, SUMMARY, TRANSCRIPT};
+use super::ranking::{asked_about, clearly_near};
 use super::request::Request;
 use super::scope::{best_title, says_this};
 use super::{reference, say, Mind, Question, Reply};
@@ -119,6 +120,13 @@ fn find(mind: &mut Mind, q: &Question) -> Result<Option<AppPlace>> {
     });
     let mut found = mind.store.find_passages(&ids, &words, 1)?;
     if found.is_empty() {
+        // Before the text model is asked for other words.
+        let near = clearly_near(mind, &asked_about(q), &ids, MeetingPart::Transcript, 1);
+        if let Some(near) = near.into_iter().next() {
+            let entry = among.iter().find(|e| e.meeting_id == near.meeting_id);
+            let first = near.passages.into_iter().next();
+            return Ok(entry.map(|e| meeting(e, Some(MeetingPart::Transcript), first)));
+        }
         let words = translated_words(mind, &r.text)?;
         found = mind.store.find_passages(&ids, &words, 1)?;
     }

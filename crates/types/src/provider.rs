@@ -133,6 +133,43 @@ pub trait SpeakerEmbeddingProvider: ModelProvider {
     fn embed(&mut self, pcm: &[i16], cancel: &CancelToken) -> Result<Option<Vec<f32>>>;
 }
 
+/// How alike the voice prints of one model come out. Every model has its own
+/// measure: what is one person for one model are two for another. All limits
+/// in the application are on the measure of the default model, and likenesses
+/// of other models are brought onto it with [`Self::apply`].
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VoiceScale {
+    /// The most alike two different people sound, as cosine similarity.
+    pub strangers: f32,
+    /// From here on two samples are of one person.
+    pub same: f32,
+}
+
+impl Default for VoiceScale {
+    fn default() -> Self {
+        Self {
+            strangers: 0.3,
+            same: 0.55,
+        }
+    }
+}
+
+impl VoiceScale {
+    pub fn apply(self, likeness: f32) -> f32 {
+        let usual = Self::default();
+        if self == usual {
+            return likeness;
+        }
+        let step = (usual.same - usual.strangers) / (self.same - self.strangers);
+        (usual.strangers + (likeness - self.strangers) * step).max(-1.0)
+    }
+
+    pub fn is_sensible(self) -> bool {
+        0.0 < self.strangers && self.strangers + 0.05 <= self.same && self.same < 1.0
+    }
+}
+
 /// One request to a language model.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Prompt {
@@ -166,3 +203,26 @@ pub trait TextProvider: ModelProvider {
         Ok(text)
     }
 }
+
+/// Whether a text is looked for or looked through. Models treat them apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MeaningOf {
+    Question,
+    Passage,
+}
+
+/// Turns texts into vectors whose dot product says how close their meanings
+/// are. They hold what was said in another form, so they are stored like it.
+pub trait MeaningProvider: ModelProvider {
+    /// One vector of [`MEANING_SIZE`] and length 1 for each text, in order.
+    /// What a text has beyond the model's limit is left out.
+    fn meanings(
+        &mut self,
+        texts: &[String],
+        of: MeaningOf,
+        cancel: &CancelToken,
+    ) -> Result<Vec<Vec<f32>>>;
+}
+
+/// Numbers kept of each vector. The first ones say most.
+pub const MEANING_SIZE: usize = 256;

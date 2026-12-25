@@ -26,7 +26,7 @@ export function AskBar({ column, facts = [], children }: AskBarProps) {
             <span className="truncate">{["Saved on this Mac", ...facts, "AI can make mistakes"].join(" · ")}</span>
           </p>
         )}
-        <Tooltip content={open ? "Close the Assistant" : "Ask about your meetings"} shortcut="⌘J">
+        <Tooltip content={open ? "Close the Assistant" : "Ask your meetings, or anything else"} shortcut="⌘J">
           <Button
             aria-label="Ask the Assistant"
             aria-expanded={open}

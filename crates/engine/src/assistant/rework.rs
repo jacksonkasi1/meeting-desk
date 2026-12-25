@@ -1,6 +1,6 @@
 //! "Shorter", "and in Tamil": changes the answer before.
 
-use super::chat::{answer, lines, target, write};
+use super::chat::{answer, lines, target, write, LONGEST};
 use super::kind;
 use super::notes::split_marks;
 use super::request::Request;
@@ -48,6 +48,13 @@ pub fn rework(mind: &mut Mind, q: &Question) -> Result<Reply> {
         q.request.text
     );
     let pieces = old_pieces(turn);
+    if pieces.is_empty() {
+        // "[0]" is part of such a text, for example of code.
+        let written = mind.write(&instructions, material, LONGEST, &mut |text, tell| {
+            tell(Step::SoFar(text, &[]));
+        })?;
+        return Ok(Reply::text(written.text.trim()));
+    }
     let written = write(mind, &instructions, material, &pieces)?;
     let (text, sources) = cite(&written, &pieces);
     Ok(Reply {

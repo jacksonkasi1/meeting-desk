@@ -31,7 +31,7 @@ The version you use is shown at the bottom of **Settings**, **General**. The [ch
 1. Open **AI Models**.
 2. Choose a speech model and download it. The recommended one is marked. Then choose **Use Model**.
 3. Download the speaker model too. Without it you still get the full text, but not who said what.
-4. For summaries, titles and the Assistant, download a model under **Summaries** too. The recommended one is marked. You can do this later.
+4. For summaries, titles and the Assistant, download a model under **Summaries and Assistant** too. For search by meaning, download the small one under **Search**. The recommended ones are marked. You can do both later.
 5. Choose **Start Recording**. It records at once. Allow the microphone when macOS asks. macOS then asks once more, for the sound of your Mac: choose **Allow** there too, or the other people on a call are not recorded. You can change the title, microphone and language while it records.
 
 Do you use Handy, FluidVoice or another AI app? Models they have already downloaded appear under **Already on this Mac**. Choose **Use Model**; nothing is downloaded again. This includes FluidVoice's Cohere, Parakeet and speaker models on macOS 26 or newer.
@@ -41,7 +41,9 @@ No internet on this Mac? Download the model files on another computer and use **
 ## Finding things
 
 - **Search** (⌘K) finds meetings by any word that was said, and folders and actions by name. ⌘[ and ⌘] go back and forward.
-- **Ask** (⌘J) opens the Assistant. It answers questions about one meeting or all of them and shows where the answer comes from. It can also rewrite, translate, take notes and sort meetings into folders. You see each change first and can undo it.
+- **Ask** (⌘J) opens the Assistant. It answers questions about one meeting or all of them and shows where the answer comes from. Ask it anything else too, such as an explanation, a letter, a translation or some code; it answers from what the chosen model knows, without the internet. It can also rewrite, translate, take notes and sort meetings into folders. You see each change first and can undo it.
+- **Search by meaning** helps the Assistant find what was said in other words or another language. It needs the small model under **Search** in **AI Models**. The index is made while the Mac has nothing else to do, stays on it and is encrypted.
+- **Storage**, in **Settings**, shows what recordings, meetings, the search index, models and the Trash take, and cleans each of them. You are asked first, and recordings without a finished transcript are kept.
 - **My notes** in a meeting, also while you record, take text, checklists, links, pictures and files. They save by themselves. You can edit the summary in the same way.
 - The **sparkle** below a summary or your notes opens a field at the bottom of the page: choose **Polish**, **More professional** or **More casual**, or say what to change. The **clock** beside it lists earlier versions; read one in full before you bring it back.
 - The **floating button** at the edge of the screen types what you say into any app. Press it or tap ⌥, speak, and press again. macOS asks once to allow this under **Accessibility**; without it the text is copied. Music and videos go silent while it listens. Undo is in its right-click menu. Drag the button to the left, bottom or right.

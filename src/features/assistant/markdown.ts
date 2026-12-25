@@ -1,6 +1,7 @@
 /** The little Markdown answers use. Anything else stays as it was written. */
 export type Inline =
   | { kind: "text"; text: string }
+  | { kind: "code"; text: string }
   | { kind: "bold" | "italic"; children: Inline[] }
   | { kind: "source"; number: number };
 
@@ -17,13 +18,14 @@ interface List {
   items: Item[];
 }
 
-export type Block = List | { kind: "heading" | "paragraph"; children: Inline[] };
+export type Block = List | { kind: "code"; text: string } | { kind: "heading" | "paragraph"; children: Inline[] };
 
 const HEADING = /^\s{0,3}#{1,6}\s+(.*?)\s*#*$/;
 const ITEM = /^(\s*)(?:[-*+•]|(\d{1,4})[.)])\s+(?:\[[ xX]\]\s+)?(.*)$/;
 const RULE = /^\s*([-*_])(?:\s*\1){2,}\s*$/;
+const FENCE = /^\s*```/;
 const INLINE =
-  /\*\*(\S(?:.*?\S)?)\*\*|\*([^\s*](?:[^*]*[^\s*])?)\*|_([^\s_](?:[^_]*[^\s_])?)_|\[(\d+(?:\s*,\s*\d+)*)\](?!\()/gsu;
+  /`([^`\n]+)`|\*\*(\S(?:.*?\S)?)\*\*|\*([^\s*](?:[^*]*[^\s*])?)\*|_([^\s_](?:[^_]*[^\s_])?)_|\[(\d+(?:\s*,\s*\d+)*)\](?!\()/gsu;
 const WORD = /[\p{L}\p{N}]/u;
 
 /** A mark inside a word, as in "file_name_2" or "2*3*4", is only a character. */
@@ -34,11 +36,12 @@ export function parseInline(text: string): Inline[] {
   const parts: Inline[] = [];
   let end = 0;
   for (const match of text.matchAll(INLINE)) {
-    const [found, bold, star, line, numbers] = match;
+    const [found, code, bold, star, line, numbers] = match;
     const italic = star ?? line;
     if (italic !== undefined && insideWord(text, match.index, match.index + found.length)) continue;
     if (match.index > end) parts.push({ kind: "text", text: text.slice(end, match.index) });
-    if (bold !== undefined) parts.push({ kind: "bold", children: parseInline(bold) });
+    if (code !== undefined) parts.push({ kind: "code", text: code });
+    else if (bold !== undefined) parts.push({ kind: "bold", children: parseInline(bold) });
     else if (italic !== undefined) parts.push({ kind: "italic", children: parseInline(italic) });
     else for (const n of numbers?.split(",") ?? []) parts.push({ kind: "source", number: Number(n) });
     end = match.index + found.length;
@@ -52,6 +55,8 @@ export function parseMarkdown(text: string): Block[] {
   let paragraph: string[] = [];
   /** The lists that are open, the outermost first, with how far each is indented. */
   let open: { indent: number; list: List }[] = [];
+  /** The lines of code whose end has not come yet. */
+  let code: string[] | null = null;
   const endParagraph = () => {
     if (paragraph.length) blocks.push({ kind: "paragraph", children: parseInline(paragraph.join("\n")) });
     paragraph = [];
@@ -79,6 +84,17 @@ export function parseMarkdown(text: string): Block[] {
   };
 
   for (const line of text.split(/\r?\n/)) {
+    if (FENCE.test(line)) {
+      if (code) blocks.push({ kind: "code", text: code.join("\n") });
+      endParagraph();
+      open = [];
+      code = code ? null : [];
+      continue;
+    }
+    if (code) {
+      code.push(line);
+      continue;
+    }
     const heading = HEADING.exec(line);
     const item = RULE.test(line) ? null : ITEM.exec(line);
     if (item) {
@@ -96,6 +112,7 @@ export function parseMarkdown(text: string): Block[] {
     }
   }
   endParagraph();
+  if (code?.length) blocks.push({ kind: "code", text: code.join("\n") });
   return blocks;
 }
 
@@ -109,10 +126,13 @@ export function closeMarks(text: string): string {
 /** For reading out and for places that know no Markdown. */
 export const plainText = (text: string): string =>
   withoutSources(text)
+    .replace(/^\s*```.*\n?/gm, "")
     .replace(/^\s{0,3}#{1,6}\s+/gm, "")
     .replace(/\*\*(?=\S)(.+?)\*\*/gs, "$1")
     .trim();
 
-/** Numbers of sources mean nothing outside the conversation. */
+/** Numbers of sources mean nothing outside the conversation. In code they are none. */
 export const withoutSources = (text: string): string =>
-  text.replace(/[ \t]*\[\d+(?:\s*,\s*\d+)*\](?!\()/g, "");
+  text.replace(/```[\s\S]*?(?:```|$)|`[^`\n]+`|[ \t]*\[\d+(?:\s*,\s*\d+)*\](?!\()/g, (found) =>
+    found.startsWith("`") ? found : "",
+  );

@@ -8,6 +8,7 @@
 mod chat;
 mod each;
 mod fetch;
+mod general;
 pub(crate) mod instruct;
 mod kind;
 mod language;
@@ -19,6 +20,7 @@ mod notes;
 mod passages;
 mod people;
 mod places;
+mod ranking;
 mod repeat;
 mod repeats;
 mod request;
@@ -39,7 +41,7 @@ mod translate;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use mind::{Mind, Step};
+pub(crate) use mind::{stoppable, Mind, Near, Step};
 pub(crate) use running::LiveWords;
 
 use self::kind::Kind;
@@ -117,6 +119,8 @@ fn turns(earlier: Vec<AssistantMessage>) -> Vec<Turn> {
 /// Everything known about a question before a model is asked.
 struct Question {
     request: Request,
+    /// As typed, with its lines.
+    typed: String,
     turns: Vec<Turn>,
     focus: Option<AssistantFocus>,
     reach: Reach,
@@ -152,11 +156,13 @@ impl Question {
 /// or the disk. A request it cannot deal with gets an answer that says so.
 pub(crate) fn answer(mind: &mut Mind, mut asked: Asked) -> Result<Reply> {
     let mut request = Request::new(&asked.ask.text);
+    let mut typed = std::mem::take(&mut asked.ask.text);
     if repeat::agrees(&request) && repeat::has_offer(&asked.earlier) {
         return Ok(Reply::text(say::press_apply(request.language())));
     }
     // "Once again" is the request before, and not a question about meetings.
     if let Some(before) = repeat::meant(&request, &mut asked.earlier) {
+        typed.clone_from(&before.text);
         request = before;
     }
     let live = mind.live.filter(|l| l.running);
@@ -175,12 +181,19 @@ pub(crate) fn answer(mind: &mut Mind, mut asked: Asked) -> Result<Reply> {
     let question = Question {
         language,
         request,
+        typed,
         turns,
         focus: asked.ask.focus,
         reach,
         running,
     };
     let mut kind = kind::of(mind, &question)?;
+    if kind == Kind::Rework && general::goes_on(&question) {
+        kind = Kind::Answer;
+    }
+    if kind == Kind::Answer && general::is_meant(mind, &question)? {
+        kind = Kind::Talk;
+    }
     if question.targets_running() {
         kind = match kind {
             // The summary comes after the recording, but the words are here.
@@ -209,6 +222,7 @@ pub(crate) fn answer(mind: &mut Mind, mut asked: Asked) -> Result<Reply> {
     mind.reads(selected.map(|f| f.meeting_id.as_str()));
     let reply = match kind {
         Kind::Answer => chat::answer(mind, &question),
+        Kind::Talk => general::talk(mind, &question),
         Kind::Fetch => fetch::fetch(mind, &question),
         Kind::Rework => rework::rework(mind, &question),
         Kind::Summary => summary::change(mind, &question),

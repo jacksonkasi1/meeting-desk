@@ -3,6 +3,7 @@
 
 use super::chat::{cut, search_words};
 use super::kind::{ADD, DRAFT, NOTES, POINTS, REMOVE, REWORD, SUMMARY};
+use super::ranking::clearly_near;
 use super::request::{appears, words, Request};
 use super::scope::says_this;
 use super::sources::{excerpt, without_numbers};
@@ -13,6 +14,8 @@ use md_types::*;
 /// Characters of one block, and of all of them.
 const BLOCK: usize = 600;
 const ALL: usize = 8000;
+/// Pieces of notes that are shown when none has the words.
+const MOST_CLOSE: usize = 3;
 
 /// Words that say what to do and not what to look for.
 const TASK: &[&str] = &[
@@ -73,6 +76,17 @@ struct Found {
     meeting_id: Option<String>,
 }
 
+impl Found {
+    fn with(&self, blocks: Vec<String>) -> Self {
+        Self {
+            title: self.title.clone(),
+            blocks,
+            meeting_id: self.meeting_id.clone(),
+            at_ms: self.at_ms,
+        }
+    }
+}
+
 pub fn fetch(mind: &mut Mind, q: &Question) -> Result<Reply> {
     let r = &q.request;
     let l = q.language;
@@ -108,25 +122,53 @@ pub fn fetch(mind: &mut Mind, q: &Question) -> Result<Reply> {
             mind.reads(note.meeting_id.as_deref());
         }
     }
-    for found in &mut all {
-        found
-            .blocks
-            .retain(|b| b.chars().any(char::is_alphanumeric));
-    }
-    all.retain(|f| !f.blocks.is_empty());
+    all.retain(|f| f.blocks.iter().any(|b| says_something(b)));
 
     let mut wanted: Vec<String> = search_words(q);
     // Only what this request says, not the one before.
     let said = words(&r.text);
     wanted.retain(|w| said.contains(w) && !TASK.contains(&w.as_str()) && !is_note(w));
-    let found = matching(all, &wanted);
+    let found = matching(&all, &wanted);
     if found.is_empty() {
+        let near = match wanted.is_empty() {
+            true => vec![],
+            false => close(mind, &wanted.join(" "), &all),
+        };
+        if !near.is_empty() {
+            let heading = say::notes_close(l, &wanted.join(" "));
+            return Ok(shown(mind, l, heading, near));
+        }
         return Ok(Reply::text(match wanted.is_empty() {
             true => say::no_own_notes(l),
             false => say::no_own_notes_about(l, &wanted.join(" ")),
         }));
     }
-    Ok(shown(mind, l, found))
+    let heading = say::notes_found(l, found.len());
+    Ok(shown(mind, l, heading, found))
+}
+
+fn says_something(block: &str) -> bool {
+    block.chars().any(char::is_alphanumeric)
+}
+
+/// Notes of meetings that are about it in other words, or in another language.
+/// Quick notes are not in the index.
+fn close(mind: &mut Mind, wanted: &str, all: &[Found]) -> Vec<Found> {
+    let ids: Vec<String> = all.iter().filter_map(|f| f.meeting_id.clone()).collect();
+    let near = clearly_near(mind, wanted, &ids, MeetingPart::Notes, MOST_CLOSE);
+    let some = all.iter().filter_map(|f| {
+        let here = near
+            .iter()
+            .filter(|p| Some(&p.meeting_id) == f.meeting_id.as_ref());
+        let mut numbers: Vec<usize> = here
+            .flat_map(|p| p.passages.iter().filter_map(|n| n.parse().ok()))
+            .collect();
+        numbers.sort_unstable();
+        let blocks = numbers.iter().filter_map(|n| f.blocks.get(*n));
+        let blocks: Vec<String> = blocks.filter(|b| says_something(b)).cloned().collect();
+        (!blocks.is_empty()).then(|| f.with(blocks))
+    });
+    some.collect()
 }
 
 fn is_note(word: &str) -> bool {
@@ -156,9 +198,13 @@ const TASK_OTHER: &[&str] = &[
 
 /// Blocks with all of the words, or else with any of them. A title that has
 /// them brings all of its notes.
-fn matching(all: Vec<Found>, wanted: &[String]) -> Vec<Found> {
+fn matching(all: &[Found], wanted: &[String]) -> Vec<Found> {
+    let telling = |f: &Found| -> Vec<String> {
+        let blocks = f.blocks.iter().filter(|b| says_something(b));
+        blocks.cloned().collect()
+    };
     if wanted.is_empty() {
-        return all;
+        return all.iter().map(|f| f.with(telling(f))).collect();
     }
     let with = |every: bool| -> Vec<Found> {
         let fits = |text: &str| {
@@ -170,16 +216,11 @@ fn matching(all: Vec<Found>, wanted: &[String]) -> Vec<Found> {
             }
         };
         let kept = all.iter().filter_map(|f| {
-            let blocks: Vec<String> = match fits(&f.title) {
-                true => f.blocks.clone(),
-                false => f.blocks.iter().filter(|b| fits(b)).cloned().collect(),
-            };
-            (!blocks.is_empty()).then(|| Found {
-                title: f.title.clone(),
-                blocks,
-                meeting_id: f.meeting_id.clone(),
-                ..*f
-            })
+            let mut blocks = telling(f);
+            if !fits(&f.title) {
+                blocks.retain(|b| fits(b));
+            }
+            (!blocks.is_empty()).then(|| f.with(blocks))
         });
         kept.collect()
     };
@@ -191,7 +232,7 @@ fn matching(all: Vec<Found>, wanted: &[String]) -> Vec<Found> {
     }
 }
 
-fn shown(mind: &mut Mind, l: &str, mut found: Vec<Found>) -> Reply {
+fn shown(mind: &mut Mind, l: &str, heading: String, mut found: Vec<Found>) -> Reply {
     found.sort_by_key(|f| std::cmp::Reverse(f.at_ms));
     let total = found.len();
     let mut text = String::new();
@@ -231,7 +272,7 @@ fn shown(mind: &mut Mind, l: &str, mut found: Vec<Found>) -> Reply {
             text.push_str(&format!("\n- {line}"));
         }
     }
-    let mut text = format!("{}{text}", say::notes_found(l, total));
+    let mut text = format!("{heading}{text}");
     if count < total {
         text.push_str(&format!("\n\n{}", say::more_notes(l, total - count)));
     }

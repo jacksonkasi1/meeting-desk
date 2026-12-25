@@ -173,7 +173,8 @@ it("reads well without speakers and says how to get them", async () => {
   expect(screen.queryByRole("group", { name: "Filter by speaker" })).toBeNull();
   expect(screen.getByText(/doesn't show who spoke/)).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Open AI Models" }));
-  expect(await screen.findByText(/Transcripts don't show who spoke yet/)).toBeVisible();
+  expect(await screen.findByRole("tab", { name: /^Speakers/, selected: true })).toBeVisible();
+  expect(screen.getByText(/shows a name beside the words/)).toBeVisible();
 });
 
 it("says how to see who spoke once the speaker model has been added", async () => {

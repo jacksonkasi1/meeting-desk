@@ -85,6 +85,14 @@
   --folder-red: #b63c4d;
   --folder-pink: #b02a6b;
 
+  /* What takes space, side by side in one bar. Told apart with any kind of
+     colour vision, and 3:1 against the page. */
+  --storage-audio: #1f66d1;
+  --storage-text: #c97a00;
+  --storage-index: #b53a86;
+  --storage-models: #0e9a6c;
+  --storage-trash: #55525c;
+
   /* The floating control and the dictation bar. Dark in both themes, because
      they lie over other apps. */
   --float: #1f1f22;
@@ -190,6 +198,11 @@
   --folder-red: #f098a5;
   --folder-pink: #f094bf;
 
+  --storage-audio: #3f86ea;
+  --storage-text: #cf8a05;
+  --storage-index: #bd4387;
+  --storage-models: #22b586;
+  --storage-trash: #cfcdd4;
 
   --brand-tile-dark: #18181a;
   --brand-tile-light: #f6f6f5;
@@ -263,6 +276,11 @@
   --color-folder-orange: var(--folder-orange);
   --color-folder-red: var(--folder-red);
   --color-folder-pink: var(--folder-pink);
+  --color-storage-audio: var(--storage-audio);
+  --color-storage-text: var(--storage-text);
+  --color-storage-index: var(--storage-index);
+  --color-storage-models: var(--storage-models);
+  --color-storage-trash: var(--storage-trash);
   --color-float: var(--float);
   --color-float-raised: var(--float-raised);
   --color-float-press: var(--float-press);

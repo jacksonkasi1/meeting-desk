@@ -3,3 +3,6 @@ node_modules/
 dist/
 *.log
 .DS_Store
+
+# Written by a plain cargo test. The app uses src/types/generated.
+/crates/types/bindings/

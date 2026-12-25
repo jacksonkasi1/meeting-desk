@@ -1,3 +1,6 @@
+mod index;
+
+use self::index::Reader;
 use super::*;
 use crate::assistant::LiveWords;
 use crate::live::Room;
@@ -19,6 +22,8 @@ struct Model {
     memory: AtomicU64,
     /// Every model that was loaded or could not be.
     tried: Mutex<Vec<String>>,
+    /// The model for searching by meaning, which most tests do not have.
+    reader: Arc<Reader>,
 }
 
 /// The last says whether this one is in memory.
@@ -120,6 +125,9 @@ impl Providers for OnlyText {
         };
         Ok(Box::new(Fake(self.0.clone(), descriptor, false)))
     }
+    fn meaning(&self, id: &str, _: bool) -> Result<Box<dyn MeaningProvider>> {
+        self.0.reader.model(id, self.text(id, false)?.descriptor())
+    }
 }
 
 struct Bench {
@@ -132,6 +140,7 @@ struct Bench {
     texts: Arc<Mutex<Vec<String>>>,
     secrets: Arc<MemorySecretStore>,
     live: Arc<Mutex<Option<LiveWords>>>,
+    index_news: Arc<AtomicU64>,
     dir: tempfile::TempDir,
 }
 
@@ -179,9 +188,14 @@ fn bench_with(first_delay: Duration) -> Bench {
     let seen = notices.clone();
     let texts: Arc<Mutex<Vec<String>>> = Arc::default();
     let read = texts.clone();
+    let index_news: Arc<AtomicU64> = Arc::default();
+    let news = index_news.clone();
     let events: Events = Arc::new(move |e| match e {
         Event::Notice(n) => lock(&seen).push(n),
         Event::AssistantWriting(w) => lock(&read).push(w.text),
+        Event::SearchIndexChanged => {
+            news.fetch_add(1, Ordering::SeqCst);
+        }
         _ => {}
     });
     let queue = Queue::new(store.clone(), providers.clone(), events.clone());
@@ -194,7 +208,9 @@ fn bench_with(first_delay: Duration) -> Bench {
         queue.clone(),
         Arc::new(move || lock(&heard).clone()),
     );
-    Arc::get_mut(&mut writer.0).unwrap().first_delay = first_delay;
+    let inner = Arc::get_mut(&mut writer.0).unwrap();
+    inner.first_delay = first_delay;
+    inner.quiet = Duration::ZERO;
     queue.spawn();
     writer.spawn();
     Bench {
@@ -206,6 +222,7 @@ fn bench_with(first_delay: Duration) -> Bench {
         texts,
         secrets,
         live,
+        index_news,
         dir,
     }
 }
@@ -263,7 +280,8 @@ impl Bench {
         }
     }
 
-    /// The word "who" makes it a plain question without asking the model.
+    /// "Who" makes it a question and "discussed" one about the meetings, both
+    /// without asking the model.
     fn question(&self, text: &str) -> Conversation {
         let ask = AssistantAsk {
             conversation_id: None,
@@ -317,7 +335,7 @@ fn a_recording_interrupts_writing_and_keeps_it_waiting() {
     assert!(matches!(b.state(), SummaryState::Waiting));
     assert_eq!(b.asked(), 1);
     // A question is answered beside it, and the summary waits on.
-    let id = b.question("Who starts?").info.id;
+    let id = b.question("Who starts, as we discussed?").info.id;
     b.wait("the question", || b.asked() == 2);
     b.model.endless.store(false, Ordering::SeqCst);
     b.wait("the answer", || b.answer(&id).state == MessageState::Done);
@@ -345,7 +363,7 @@ fn live_words_begin_once_the_model_has_left() {
 fn a_recording_that_starts_only_delays_an_answer() {
     let b = bench();
     b.model.endless.store(true, Ordering::SeqCst);
-    let id = b.question("Who starts?").info.id;
+    let id = b.question("Who starts, as we discussed?").info.id;
     b.wait("the question", || b.asked() > 0);
     b.queue.set_recording(true);
     b.wait("the second attempt", || b.asked() > 1);
@@ -409,7 +427,7 @@ fn too_little_memory_beside_a_recording_is_said_at_once() {
         }
         _ => false,
     };
-    let id = b.question("Who starts?").info.id;
+    let id = b.question("Who starts, as we discussed?").info.id;
     b.wait("the reason", || refused(&id));
     assert!(b.tried().is_empty(), "not even tried");
 
@@ -417,7 +435,7 @@ fn too_little_memory_beside_a_recording_is_said_at_once() {
     b.model.memory.store(0, Ordering::SeqCst);
     *lock(&b.model.broken) = Some(ErrorCode::InsufficientMemory);
     *lock(&b.live) = Some(live(LiveState::On, &b.meeting));
-    let id = b.question("Who starts?").info.id;
+    let id = b.question("Who starts, as we discussed?").info.id;
     b.wait("the reason", || refused(&id));
 }
 
@@ -425,7 +443,7 @@ fn too_little_memory_beside_a_recording_is_said_at_once() {
 fn the_model_leaves_when_the_recording_ends() {
     let b = bench();
     b.queue.set_recording(true);
-    let id = b.question("Who starts?").info.id;
+    let id = b.question("Who starts, as we discussed?").info.id;
     b.wait("the answer", || b.answer(&id).state == MessageState::Done);
     assert!(b.is_loaded());
     b.queue.set_recording(false);
@@ -436,7 +454,7 @@ fn the_model_leaves_when_the_recording_ends() {
 fn a_transcription_only_delays_an_answer() {
     let b = bench();
     b.model.endless.store(true, Ordering::SeqCst);
-    let id = b.question("Who starts?").info.id;
+    let id = b.question("Who starts, as we discussed?").info.id;
     b.wait("the question", || b.asked() > 0);
     b.queue.text_turn().recall();
     b.wait("the second attempt", || b.asked() > 1);
@@ -449,7 +467,7 @@ fn a_transcription_only_delays_an_answer() {
 fn a_question_interrupts_a_summary_which_starts_again() {
     let b = bench();
     b.write_endlessly();
-    let id = b.question("Who starts?").info.id;
+    let id = b.question("Who starts, as we discussed?").info.id;
     b.wait("the question", || b.asked() == 2);
     assert!(matches!(b.state(), SummaryState::Waiting));
     assert_eq!(b.answer(&id).state, MessageState::Writing);
@@ -463,7 +481,9 @@ fn a_question_interrupts_a_summary_which_starts_again() {
 #[test]
 fn questions_are_answered_in_order_with_the_model_loaded_once() {
     let b = bench();
-    let ids: Vec<_> = (0..4).map(|_| b.question("Who starts?").info.id).collect();
+    let ids: Vec<_> = (0..4)
+        .map(|_| b.question("Who starts, as we discussed?").info.id)
+        .collect();
     for id in &ids {
         b.wait("the answer", || b.answer(id).state == MessageState::Done);
     }
@@ -477,7 +497,7 @@ fn a_stopped_answer_keeps_its_text_and_can_be_asked_for_again() {
     let b = bench();
     b.model.endless.store(true, Ordering::SeqCst);
     *lock(&b.model.begins) = "We start in".into();
-    let first = b.question("Who starts?").info.id;
+    let first = b.question("Who starts, as we discussed?").info.id;
     let second = b.question("And when?").info.id;
     b.wait("some text", || !lock(&b.texts).is_empty());
     b.writer.stop_assistant(&second).unwrap();
@@ -504,7 +524,7 @@ fn a_stopped_answer_keeps_its_text_and_can_be_asked_for_again() {
 fn a_question_fails_with_the_reason_when_the_model_cannot_be_loaded() {
     let b = bench();
     *lock(&b.model.broken) = Some(ErrorCode::InsufficientMemory);
-    let id = b.question("Who starts?").info.id;
+    let id = b.question("Who starts, as we discussed?").info.id;
     b.wait("the reason", || {
         matches!(b.answer(&id).state, MessageState::Failed { error } if error.code == ErrorCode::InsufficientMemory)
     });
@@ -519,7 +539,7 @@ fn quitting_keeps_what_was_written() {
     let b = bench();
     b.model.endless.store(true, Ordering::SeqCst);
     *lock(&b.model.begins) = "We start in".into();
-    let id = b.question("Who starts?").info.id;
+    let id = b.question("Who starts, as we discussed?").info.id;
     b.wait("some text", || !lock(&b.texts).is_empty());
     b.queue.shutdown();
     b.wait("the end", || !b.writer.is_writing());

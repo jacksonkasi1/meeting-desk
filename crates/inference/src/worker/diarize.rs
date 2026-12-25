@@ -2,7 +2,7 @@
 
 use super::{audio, turns, Engine};
 use crate::protocol::{LoadSpec, Response, Task};
-use md_types::{AppError, ErrorCode, Result, SpeakerTurn, SAMPLE_RATE};
+use md_types::{AppError, ErrorCode, Result, SpeakerTurn, VoiceScale, SAMPLE_RATE};
 use serde::Deserialize;
 use serde_json::Value;
 use sherpa_onnx::{
@@ -27,6 +27,17 @@ struct Options {
     threshold: f32,
     /// How far the 10 s analysis window moves each step, as a fraction of it.
     window_shift: f32,
+    /// Given for a model whose limit above is strict, so that one voice may
+    /// get several numbers. They are joined afterwards by what whole voices
+    /// sound like, which one limit for short pieces cannot do.
+    #[serde(default)]
+    voices: Option<VoiceScale>,
+}
+
+/// The measure of the model's voice prints.
+pub fn scale(value: &Value) -> VoiceScale {
+    let options = serde_json::from_value::<Options>(value.clone());
+    options.ok().and_then(|o| o.voices).unwrap_or_default()
 }
 
 fn options(value: &Value, files: &[String]) -> Result<Options> {
@@ -38,8 +49,9 @@ fn options(value: &Value, files: &[String]) -> Result<Options> {
     };
     let options: Options = serde_json::from_value(value.clone()).map_err(|_| bad())?;
     let listed = files.contains(&options.segmentation) && files.contains(&options.embedding);
-    let sensible =
-        (0.0..2.0).contains(&options.threshold) && (0.05..=0.5).contains(&options.window_shift);
+    let sensible = (0.0..2.0).contains(&options.threshold)
+        && (0.05..=0.5).contains(&options.window_shift)
+        && options.voices.is_none_or(VoiceScale::is_sensible);
     if listed && sensible {
         Ok(options)
     } else {
@@ -103,6 +115,7 @@ pub fn load(spec: &LoadSpec) -> Result<Box<dyn Engine>> {
         diarizer,
         extractor,
         config,
+        voices: options.voices,
     }))
 }
 
@@ -110,6 +123,7 @@ struct Speakers {
     diarizer: OfflineSpeakerDiarization,
     extractor: SpeakerEmbeddingExtractor,
     config: OfflineSpeakerDiarizationConfig,
+    voices: Option<VoiceScale>,
 }
 
 impl Engine for Speakers {
@@ -131,7 +145,10 @@ impl Speakers {
         }
         let samples = audio::normalised(pcm);
         let limit = pcm.len() as i64 * 1000 / i64::from(SAMPLE_RATE);
-        let turns = self.turns(&samples, limit);
+        if self.voices.is_some() {
+            return self.turns(&samples, limit, expected);
+        }
+        let turns = self.turns(&samples, limit, None);
         // A stretch may hold fewer people than the meeting, so the expected
         // number is a ceiling, not a target.
         match expected {
@@ -139,7 +156,7 @@ impl Speakers {
                 let mut exact = self.config.clone();
                 exact.clustering.num_clusters = most as i32;
                 self.diarizer.set_config(&exact);
-                let turns = self.turns(&samples, limit);
+                let turns = self.turns(&samples, limit, None);
                 self.diarizer.set_config(&self.config);
                 turns
             }
@@ -147,7 +164,7 @@ impl Speakers {
         }
     }
 
-    fn turns(&self, samples: &[f32], limit: i64) -> Vec<SpeakerTurn> {
+    fn turns(&self, samples: &[f32], limit: i64, most: Option<u32>) -> Vec<SpeakerTurn> {
         let Some(result) = self.diarizer.process(samples) else {
             return vec![];
         };
@@ -169,7 +186,10 @@ impl Speakers {
         let voices: Vec<_> = (0..turns.len())
             .map(|index| self.turn_voice(samples, &turns, index))
             .collect();
-        turns::correct(&mut turns, &voices);
+        if let Some(scale) = self.voices {
+            turns::join_voices(&mut turns, &voices, scale, most);
+        }
+        turns::correct(&mut turns, &voices, self.voices.unwrap_or_default());
         turns::tidy(turns)
     }
 

@@ -97,7 +97,9 @@ impl Process {
         // The others do not check for cancellation while they run.
         let can_stop = matches!(
             &body,
-            Request::Run(Task::Transcribe(_) | Task::Write(_) | Task::CountTokens(_))
+            Request::Run(
+                Task::Transcribe(_) | Task::Write(_) | Task::CountTokens(_) | Task::Meanings { .. }
+            )
         );
         let request = Envelope {
             id,

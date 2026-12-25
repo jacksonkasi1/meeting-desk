@@ -26,7 +26,12 @@ sources: Array<TrackSource>,
 /**
  * Also record what the Mac plays: the other people on a call.
  */
-computerSound: boolean, speechModel: string, speakerModel: string, summaryModel: string, 
+computerSound: boolean, speechModel: string, speakerModel: string, summaryModel: string, searchModel: string, 
+/**
+ * Keep an index that finds passages by what they mean, not only by their
+ * words. Needs the search model.
+ */
+searchByMeaning: boolean, 
 /**
  * Summarise each meeting once its transcript is ready.
  */

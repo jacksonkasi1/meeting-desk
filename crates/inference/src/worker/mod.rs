@@ -63,6 +63,12 @@ pub const RUNTIMES: &[Runtime] = &[
         place: Place::Beside("md-worker-llama"),
     },
     Runtime {
+        key: LANGUAGE_RUNTIME,
+        purpose: ModelPurpose::Search,
+        check: gguf::check_language_model,
+        place: Place::Beside("md-worker-llama"),
+    },
+    Runtime {
         key: "fluidaudio",
         purpose: ModelPurpose::SpeechToText,
         check: |value, _| fluid::check(value, ModelPurpose::SpeechToText),
@@ -75,6 +81,11 @@ pub const RUNTIMES: &[Runtime] = &[
         place: Place::Beside(FLUID_WORKER),
     },
 ];
+
+/// How alike the voice prints of a speaker model come out.
+pub fn voice_scale(options: &Value) -> md_types::VoiceScale {
+    diarize::scale(options)
+}
 
 pub fn runtime(key: &str, purpose: ModelPurpose) -> Result<&'static Runtime> {
     RUNTIMES

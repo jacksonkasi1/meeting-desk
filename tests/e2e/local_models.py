@@ -48,7 +48,7 @@ try:
     speech = [m for m in found["models"] if m["purpose"] == "speech_to_text" and app in m["app"]]
     d.click("AI Models")
     d.wait(lambda: "Already on this Mac" in d.text(), 5, "the found models are not shown")
-    check("they are shown without asking", all(m["name"] in d.text() for m in found["models"]))
+    check("they are shown without asking", all(m["name"] in d.text() for m in found["models"] if m["purpose"] == "speech_to_text"))
     shot("found")
 
     def installed(name):
@@ -62,7 +62,7 @@ try:
 
     free = shutil.disk_usage(home).free
     began = time.time()
-    first = found["models"][0]
+    first = next(m for m in found["models"] if m["purpose"] == "speech_to_text")
     d.click("Use Model", "main button")
     chosen = d.wait(lambda: installed(first["name"]), 90, "the model was not used")
     check("one click uses it", chosen, f"{chosen['descriptor']['name']}, {time.time() - began:.1f} s")

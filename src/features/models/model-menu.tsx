@@ -1,14 +1,12 @@
 import { CheckCircle2, Ellipsis, FolderOpen, MemoryStick, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Confirm } from "@/components/ui/confirm";
 import { Menu, MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { useAction } from "@/hooks/use-action";
 import { bytes } from "@/lib/format";
 import { api } from "@/services/api";
-import { useModels } from "@/stores/models";
 import type { ModelInfo } from "@/types";
-import { removalSentence, replacementFor } from "./model-facts";
+import { RemoveModel } from "./remove-model";
 
 interface ModelMenuProps {
   model: ModelInfo;
@@ -17,7 +15,6 @@ interface ModelMenuProps {
 /** Secondary technical upkeep and removal actions for a model. */
 export function ModelMenu({ model }: ModelMenuProps) {
   const [asking, setAsking] = useState(false);
-  const replacement = useModels((s) => replacementFor(model, s.models ?? []));
   const { busy, run } = useAction();
   const { descriptor, status, loaded, diskBytes } = model;
   const { id, name } = descriptor;
@@ -67,16 +64,7 @@ export function ModelMenu({ model }: ModelMenuProps) {
           </>
         )}
       </Menu>
-      {asking && (
-        <Confirm
-          title={`Remove ${name}?`}
-          confirmLabel="Remove Model"
-          onConfirm={() => api.removeModel(id)}
-          onClose={() => setAsking(false)}
-        >
-          <p>{removalSentence(model, replacement)}</p>
-        </Confirm>
-      )}
+      {asking && <RemoveModel model={model} onClose={() => setAsking(false)} />}
     </>
   );
 }

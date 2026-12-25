@@ -72,8 +72,22 @@ const row = (page, nth) => page.getByRole("listitem").filter({ has: page.locator
 const then = (...steps) => async (page) => {
   for (const step of steps) await step(page);
 };
-const model = (name) => async (page) => {
+/** What other apps have on this Mac. */
+const foundModels = async (page) => {
+  await mock(page, `
+    const local = (id, name, purpose, bytes, missing = null) => ({ id, name, app: "Notes", purpose, bytes, missing });
+    backend.state.local = { unusableFrom: ["FluidVoice"], models: [
+      local("a", "Parakeet v3", "speech_to_text", 668757119),
+      local("b", "TitaNet Large", "speaker_diarization", 101405493, { modelId: "pyannote-segmentation-3.0-titanet-large", bytes: 5992913 }),
+      local("c", "EmbeddingGemma 300M", "search", 333590944),
+    ] };
+  `);
+  await button(page, "Scan This Mac");
+  await page.waitForTimeout(300);
+};
+const model = (name, tab) => async (page) => {
   await nav(page, "AI Models");
+  if (tab) await page.getByRole("tab", { name: tab }).click();
   await button(page, name);
 };
 /** The microphone of a text, some words in. */
@@ -380,16 +394,14 @@ export const SHOTS = {
   "76-models-technical": { act: then(model("Whisper Large v3"), (p) => button(p, "Technical details")) },
   "77-models-imported": { act: model(/^Tamil fine-tune/) },
   "78-models-too-big": { act: model(/^Voice XL/) },
+  "78b-models-speakers": { act: then((p) => nav(p, "AI Models"), foundModels, (p) => p.getByRole("tab", { name: /^Speakers/ }).click()) },
+  "78c-models-search": { act: then((p) => nav(p, "AI Models"), foundModels, (p) => p.getByRole("tab", { name: /^Search/ }).click()) },
+  "78d-models-found": { act: then((p) => nav(p, "AI Models"), foundModels) },
   "79-models-none": { scenario: "no-model", act: (p) => nav(p, "AI Models") },
-  "79b-models-speaker": { act: model(/^Pyannote/) },
+  "79b-models-speaker": { act: model(/^Pyannote/, /^Speakers/) },
   "79c-models-no-speaker": { scenario: "no-speaker-model", act: (p) => nav(p, "AI Models") },
   "79d-models-summaries": { scenario: "no-summary-model", act: then(summary, (p) => button(p, "Open AI Models")) },
-  "79f-models-section": { scenario: "no-summary-model", act: async (p) => {
-    await nav(p, "AI Models");
-    await p.getByRole("navigation", { name: "Kinds of models" }).getByRole("button", { name: "Speakers" }).click();
-    await p.waitForTimeout(700);
-  } },
-  "79e-models-summary-details": { act: model(/^Gemma 4 12B/) },
+  "79e-models-summary-details": { act: model(/^Gemma 4 12B/, /^Summaries/) },
   "80-settings-general": { act: settings("General") },
   "80b-settings-floating": { act: then(settings("Dictation"), (p) => p.getByText("Type into other apps").scrollIntoViewIfNeeded()) },
   "80c-settings-shortcut": { act: then(settings("Dictation"), (p) => button(p, /^Notetaker shortcut/), (p) => p.keyboard.press("m")) },
@@ -408,7 +420,15 @@ export const SHOTS = {
   "83-settings-privacy": { act: settings("Privacy") },
   "88-settings-ai-apps": { act: then(settings("AI apps"), (p) => p.getByRole("switch", { name: "Let AI apps read your meetings" }).click(), (p) => p.waitForTimeout(400)) },
   "84-settings-memory-only": { scenario: "no-model", act: then(settings("Privacy"), (p) => button(p, "Advanced")) },
-  "86-settings-disk-missing": { scenario: "disk-missing", act: settings("Privacy") },
+  "86-settings-disk-missing": { scenario: "disk-missing", act: settings("Storage") },
+  "85-settings-storage": { act: settings("Storage") },
+  "85b-settings-storage-end": { act: then(settings("Storage"), (p) => p.getByText("Recordings folder").scrollIntoViewIfNeeded()) },
+  "85c-settings-storage-empty": { scenario: "empty", act: settings("Storage") },
+  "85d-settings-storage-building": { scenario: "index-building", act: then(settings("Storage"), (p) => p.getByRole("switch", { name: "Search by meaning" }).scrollIntoViewIfNeeded()) },
+  "85e-settings-storage-no-model": { scenario: "no-search-model", act: then(settings("Storage"), (p) => p.getByRole("switch", { name: "Search by meaning" }).scrollIntoViewIfNeeded()) },
+  "85f-settings-storage-delete": { act: then(settings("Storage"), (p) => button(p, "Delete recordings…")) },
+  "85g-settings-storage-trash": { act: then(settings("Storage"), (p) => button(p, "Move to Trash: all meetings…"), (p) => button(p, "Move to Trash"), (p) => p.getByText("Moved 12 meetings to the Trash").first().waitFor()) },
+  "85h-settings-storage-beside": { act: then(settings("Storage"), beside) },
   "87-settings-delete": { act: async (p) => {
     await settings("Privacy")(p);
     await p.getByRole("combobox", { name: "Delete transcripts" }).click();

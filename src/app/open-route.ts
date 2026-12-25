@@ -3,7 +3,7 @@ import { expandAssistant } from "@/stores/assistant";
 import { go, type SettingsTab, startRecording, useNav } from "@/stores/nav";
 import type { MeetingPart } from "@/types";
 
-const SETTINGS_TABS: string[] = ["general", "recording", "dictation", "dictionary", "privacy", "apps"];
+const SETTINGS_TABS: string[] = ["general", "recording", "dictation", "dictionary", "privacy", "storage", "apps"];
 
 const PARTS: string[] = ["notes", "transcript", "summary"];
 

@@ -4,7 +4,7 @@
 
 use crate::wiped;
 use md_types::{
-    AppError, ModelPurpose, Prompt, Span, SpeakerTurn, SpeechSegment, TranscribeOptions,
+    AppError, MeaningOf, ModelPurpose, Prompt, Span, SpeakerTurn, SpeechSegment, TranscribeOptions,
 };
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Read, Write};
@@ -19,6 +19,19 @@ pub const MAX_PCM_SAMPLES: usize = 30 * 60 * md_types::SAMPLE_RATE as usize;
 /// Bytes of text in one request. JSON may need six times as many, and no
 /// context the workers open holds as much.
 pub const MAX_TEXT: usize = MAX_JSON / 7;
+/// Texts in one [`Task::Meanings`], which together hold at most [`MAX_TEXT`].
+/// Their vectors take about 150 KB of JSON, and someone who asks a question
+/// meanwhile waits for one such request only.
+pub const MAX_MEANINGS: usize = 32;
+
+/// At most so many bytes from the beginning of a text, ending with a letter.
+pub fn beginning(text: &str, most: usize) -> &str {
+    let mut end = most.min(text.len());
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LoadSpec {
@@ -72,6 +85,11 @@ pub enum Task {
     Embed,
     Write(Writing),
     CountTokens(Zeroizing<String>),
+    /// At most [`MAX_MEANINGS`] texts.
+    Meanings {
+        texts: Vec<Zeroizing<String>>,
+        of: MeaningOf,
+    },
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -102,6 +120,8 @@ pub enum Response {
     Spans(Vec<Span>),
     Turns(Vec<SpeakerTurn>),
     Embedding(Option<Vec<f32>>),
+    /// One for each text, in order.
+    Meanings(Vec<Vec<f32>>),
     /// All of the text so far. More of it, or the reply, follows.
     Partial(Zeroizing<String>),
     Text(Zeroizing<String>),
@@ -263,6 +283,33 @@ mod tests {
             panic!("another message");
         };
         assert_eq!(text.len(), MAX_TEXT);
+    }
+
+    #[test]
+    fn the_largest_answer_about_meanings_fits() {
+        // As many digits as such a number can have.
+        let vectors = vec![vec![-1.234_567_9e-10_f32; md_types::MEANING_SIZE]; MAX_MEANINGS];
+        let reply = Envelope {
+            id: 1,
+            body: Response::Meanings(vectors.clone()),
+            peak_bytes: 0,
+        };
+        let mut wire = Vec::new();
+        write_frame(&mut wire, &reply, &[]).unwrap();
+        let back = read_frame::<Response>(&mut wire.as_slice()).unwrap();
+        let Response::Meanings(found) = back.unwrap().envelope.body else {
+            panic!("another message");
+        };
+        assert_eq!(found, vectors);
+    }
+
+    #[test]
+    fn a_beginning_ends_with_a_letter() {
+        let cut = |most| beginning("aஅb", most);
+        assert_eq!(
+            [0, 1, 3, 4, 5, 9].map(cut),
+            ["", "a", "a", "aஅ", "aஅb", "aஅb"]
+        );
     }
 
     #[test]

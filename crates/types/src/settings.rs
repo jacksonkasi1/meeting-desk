@@ -56,6 +56,10 @@ pub struct Settings {
     pub speech_model: String,
     pub speaker_model: String,
     pub summary_model: String,
+    pub search_model: String,
+    /// Keep an index that finds passages by what they mean, not only by their
+    /// words. Needs the search model.
+    pub search_by_meaning: bool,
     /// Summarise each meeting once its transcript is ready.
     pub auto_summary: bool,
     /// Name meetings after what was said. A title a person typed always stays.
@@ -108,6 +112,8 @@ impl Default for Settings {
             speech_model: "whisper-large-v3".into(),
             speaker_model: "pyannote-segmentation-3.0-wespeaker".into(),
             summary_model: "gemma-4-12b".into(),
+            search_model: "embeddinggemma-300m".into(),
+            search_by_meaning: true,
             auto_summary: true,
             auto_title: true,
             hardware_acceleration: true,

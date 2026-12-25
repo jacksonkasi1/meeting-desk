@@ -61,6 +61,12 @@ fn load(db: &Connection, meeting_id: &str) -> R<Option<Value>> {
         .optional()?)
 }
 
+/// Markdown of each text block.
+pub(crate) fn blocks(db: &Connection, meeting_id: &str) -> R<Vec<String>> {
+    let doc = load(db, meeting_id)?;
+    Ok(doc.as_ref().map(markdown::blocks).unwrap_or_default())
+}
+
 /// Replaces what search finds in a document.
 pub(crate) fn write_texts(db: &Connection, place: &Place, owner: &str, runs: &[String]) -> R<()> {
     let Place {
@@ -114,7 +120,6 @@ impl Store {
 
     /// Markdown of each text block, at the position `NotesSpot` calls it by.
     pub fn notes_blocks(&self, meeting_id: &str) -> Result<Vec<String>> {
-        let doc = self.0.read(|db| load(db, meeting_id))?;
-        Ok(doc.as_ref().map(markdown::blocks).unwrap_or_default())
+        self.0.read(|db| blocks(db, meeting_id))
     }
 }

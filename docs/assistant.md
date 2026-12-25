@@ -1,12 +1,13 @@
 # The Assistant
 
-One Assistant for the whole app. It answers questions about meetings and proposes changes. The panel beside a page and the full screen show the same conversations; there is no other place in the app where a person talks to a model.
+One Assistant for the whole app. It answers questions about meetings, talks about anything else like any other chat, and proposes changes. The panel beside a page and the full screen show the same conversations; there is no other place in the app where a person talks to a model.
 
 Everything happens on this Mac, with the model chosen for summaries. Conversations are kept in the encrypted database.
 
 ## Rules
 
 - **Nothing changes until a person clicks Apply.** The model can only propose. `Open` only goes somewhere, on a click.
+- **General chat is kept apart from the meetings** (`general.rs`). A question that is not about them is answered from what the model knows, with the chat so far and nothing of any meeting, so it can neither mix the two up nor wait for meetings to be read. Clear words decide first ("decided", "in the meeting", "in general", "Translate this: ..."); otherwise a very short request asks the model, which sees only the message, the one before it, whether a meeting is open and whether the last answer came from meetings. In doubt it is about the meetings. The answer has no sources, and the model is told to say when it is not sure and that it has no internet.
 - **Small talk needs no model.** "hi", "thanks" and "what can you do?" get a fixed short answer (`small_talk.rs`). A change is proposed only when the message has a word that asks for one (`kind::may_change`), whatever the model says.
 - **It never goes round in circles.** `repeats.rs` watches the text while it is written, stops the model at sentences that repeat or begin alike, and keeps what came before. With nothing left it asks what was meant.
 - **A change is shown once.** While the open page shows it in its text, with Reject and Apply below, the conversation has one line for it (`stores/proposals.ts`). Otherwise the conversation shows all of it.
@@ -27,8 +28,8 @@ Everything happens on this Mac, with the model chosen for summaries. Conversatio
 
 1. `ask_assistant` saves the question and an answer in the state `waiting`, wakes the writer thread and returns the conversation.
 2. The writer runs questions before every waiting summary. A summary being written gives way and starts again afterwards.
-3. `reading`: a first, very short request decides **what kind of request it is** (answer, change the summary, write in the notes, titles and folders, names of speakers, correct the transcript, do something with a meeting, go somewhere) and which words to look for. Its grammar allows only those kinds. Simple, clear cases are decided in code without the model. The smallest model on offer (Qwen 3.5 2B) has to get this right, so every prompt asks for one thing.
-4. The material is collected: the selection, the summary, the notes, files attached to them, and passages of the transcript. A meeting that fits is given whole; of longer ones and of many meetings, the passages that match best and the summaries.
+3. `reading`: a first, very short request decides **what kind of request it is** (answer, which general chat is a part of until the next step, change the summary, write in the notes, titles and folders, names of speakers, correct the transcript, do something with a meeting, go somewhere) and which words to look for. Its grammar allows only those kinds. Simple, clear cases are decided in code without the model. The smallest model on offer (Qwen 3.5 2B) has to get this right, so every prompt asks for one thing.
+4. The material is collected: the selection, the summary, the notes, files attached to them, and passages of the transcript. A meeting that fits is given whole; of longer ones and of many meetings, the passages that match best by words and by meaning (see below) and the summaries.
 5. `writing`: an answer is plain text and appears while it is written (`assistant-writing`). A change has a grammar of its own kind and is checked in code: names, numbers and blocks must exist, and something must really change.
 6. The answer is saved with its sources and proposed changes, and `assistant-changed` is sent.
 
@@ -37,6 +38,18 @@ The person's language is the language of the answer, unless they ask for another
 The changes offered beside a text (polish, a more professional or casual tone, shorter) are asked one line at a time (`assistant/restyle.rs`). Marks at the beginning of a line stay out of it. A result without a name, a number or a link the line had is refused, and the line stays as it was.
 
 Every meeting whose words the model was given is kept with the answer (`FinishedAnswer.read`, column `messages.about`). Deleting that meeting clears the answer, even when it names no source.
+
+## Searching by meaning
+
+"What is the price?" should also find "the yearly charge is 1,200 rupees", and what was said about it in Tamil. For that a small search model (`Settings.search_model`, about 0.6 GB) turns texts into vectors whose closeness says how close their meanings are.
+
+- **What is read.** Every meeting outside the Trash is cut into pieces of about 300 words (`crates/store/src/meaning/`): the transcript between passages, and between speakers where that is possible, with the names; the summary under its title; the notes between blocks. Files attached to notes and Quick Notes are not read and are found by words only.
+- **When.** `writer/index.rs` reads eight pieces at a time, the newest meeting first, and only when nothing is recorded, transcribed, dictated, asked or written. All of these interrupt it. It starts by itself, goes on after a restart, and reads again only the pieces that changed, 20 seconds after the last change. Without the model, or with `search_by_meaning` off, it does nothing and says nothing. After an error it pauses like summaries do.
+- **A question** gets a vector of its own, together with the question before when it cannot stand alone. Meetings and passages found by words and by meaning are brought together by their ranks (`assistant/ranking.rs`), and passages of a person who is named count for more. So an old meeting that holds the answer comes before newer ones that do not. The time asked about and the meetings chosen for the conversation narrow everything first.
+- "Find my notes about ..." and "open the part where ..." search by meaning only when no words match, and only take what is clearly close (`CLEAR`). Such notes are shown as "may be about it".
+- **It never makes a question fail.** The search model is loaded beside the text model only if both, and a speech model that is there, take at most two thirds of the memory. If it is missing, fails or takes longer than six seconds, the answer is made from what words find. The same holds for meetings that are not read yet.
+
+`LEAST` and `CLEAR` in `assistant/ranking.rs` are the closeness below which nothing counts as found. They depend on the model.
 
 ## During a recording
 
@@ -68,6 +81,10 @@ settle_change(message_id, change_id, ChangeState, Option<&NotesUndo>) -> Assista
 notes_change_undo(message_id, change_id) -> NotesUndo
 meetings_in(&AssistantScope) -> Vec<LibraryEntry>    // newest first
 find_passages(meeting_ids: &[String], words: &[String], limit) -> Vec<FoundPassage> // best first: meeting_id, segment_id, score
+next_unread(model, most, quiet, except) -> Option<UnreadMeeting>  // texts the search index does not have yet
+save_meanings(&UnreadMeeting, vectors) -> bool       // false, and nothing kept, when the meeting changed or the index is not wanted
+nearest_pieces(model, vector, meeting_ids, part, limit) -> Vec<NearPiece> // closest first: meeting_id, part, passages, score
+has_meanings(model, meeting_ids) -> bool
 notes_blocks(meeting_id) -> Vec<String>              // Markdown of each block, numbered as NotesSpot says
 attached_text(meeting_id) -> Vec<(String, String)>   // name and text of files that have any
 ```

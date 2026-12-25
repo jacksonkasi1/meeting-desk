@@ -41,7 +41,7 @@ export function Composer() {
           ref={field}
           rows={1}
           aria-label="Ask the Assistant"
-          placeholder="Ask, or say what to change"
+          placeholder="Ask anything, or say what to change"
           value={draft}
           onChange={(event) => useAssistant.setState({ draft: event.target.value })}
           onKeyDown={onKeyDown}

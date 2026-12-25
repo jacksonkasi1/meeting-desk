@@ -4,7 +4,7 @@
 
 use super::{fluid, ggml, gguf};
 use crate::catalogue::Entry;
-use md_types::{LocalModel, LocalModels, ModelPurpose, NotUsed, OtherModel};
+use md_types::{LocalModel, LocalModels, MissingPart, ModelPurpose};
 use md_worker_core::fluid::Kind;
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -15,27 +15,6 @@ pub const FLUID_VOICE: &str = "FluidVoice";
 const OTHER: &str = "another app";
 /// Some apps sort their models into these folders inside "models".
 const SORTED: [&str; 4] = ["asr", "llm", "embed", "voices"];
-/// Models worth naming although they cannot be used here: file, size, name.
-const NOT_USED: [(&str, u64, &str, NotUsed); 3] = [
-    (
-        "ggml-parakeet-tdt-0.6b-v3-q8_0.bin",
-        668_757_119,
-        "Parakeet TDT 0.6B v3",
-        NotUsed::Format,
-    ),
-    (
-        "embeddinggemma-300M-Q8_0.gguf",
-        333_590_944,
-        "EmbeddingGemma 300M",
-        NotUsed::Search,
-    ),
-    (
-        "nemo_en_titanet_large.onnx",
-        101_405_493,
-        "TitaNet Large",
-        NotUsed::Voices,
-    ),
-];
 /// A folder with more than this is not a folder of models.
 const MAX_FILES: usize = 500;
 
@@ -58,18 +37,40 @@ pub struct Have {
     pub kinds: Vec<Kind>,
 }
 
-pub fn scan(home: &Path, catalogue: &[Entry], have: &Have) -> (Vec<Found>, LocalModels) {
+pub struct Scan {
+    pub found: Vec<Found>,
+    pub listed: LocalModels,
+    /// Files that by their size may be parts of listed models.
+    pub parts: Vec<PathBuf>,
+}
+
+pub fn scan(home: &Path, catalogue: &[Entry], have: &Have) -> Scan {
+    // Follows the links of the shared cache; a broken one is skipped.
+    let files: Vec<(String, PathBuf, u64)> = candidates(home)
+        .into_iter()
+        .filter_map(|(app, path)| {
+            let bytes = fs::metadata(&path).ok()?.len();
+            Some((app, path, bytes))
+        })
+        .collect();
+    let mut here = have.sizes.clone();
+    here.extend(files.iter().map(|(_, _, bytes)| bytes));
+    let parts = files
+        .iter()
+        .filter(|(_, _, bytes)| {
+            let mut listed = catalogue.iter().flat_map(|e| &e.descriptor.files);
+            listed.any(|f| f.bytes == *bytes)
+        })
+        .map(|(_, path, _)| path.clone())
+        .collect();
+
     let mut found: Vec<Found> = Vec::new();
-    for (app, path) in candidates(home) {
-        // Follows the links of the shared cache; a broken one is skipped.
-        let Ok(bytes) = fs::metadata(&path).map(|m| m.len()) else {
-            continue;
-        };
+    for (app, path, bytes) in files {
         let known = |f: &Found| f.model.bytes == bytes;
         if have.sizes.contains(&bytes) || found.iter().any(known) {
             continue;
         }
-        let Some((name, purpose)) = describe(&path, bytes, catalogue) else {
+        let Some((name, purpose, missing)) = describe(&path, bytes, catalogue, &here) else {
             continue;
         };
         found.push(Found {
@@ -79,6 +80,7 @@ pub fn scan(home: &Path, catalogue: &[Entry], have: &Have) -> (Vec<Found>, Local
                 app,
                 purpose,
                 bytes,
+                missing,
             },
             source: Source::File(path),
         });
@@ -94,19 +96,23 @@ pub fn scan(home: &Path, catalogue: &[Entry], have: &Have) -> (Vec<Found>, Local
             app: FLUID_VOICE.into(),
             purpose: package.kind.purpose(),
             bytes: package.bytes,
+            missing: None,
         },
         source: Source::Fluid(package),
     }));
     let listed = LocalModels {
         models: found.iter().map(|f| f.model.clone()).collect(),
-        others: not_used(home),
         unusable_from: if others {
             vec![FLUID_VOICE.into()]
         } else {
             vec![]
         },
     };
-    (found, listed)
+    Scan {
+        found,
+        listed,
+        parts,
+    }
 }
 
 fn id(path: &Path) -> String {
@@ -114,17 +120,32 @@ fn id(path: &Path) -> String {
     hash.iter().take(8).map(|b| format!("{b:02x}")).collect()
 }
 
-/// Its name and use, if this app can probably run it. Adding it checks the
-/// contents. Of language models only listed ones are offered: other apps keep
-/// many that are of no use for meetings.
-fn describe(path: &Path, bytes: u64, catalogue: &[Entry]) -> Option<(String, ModelPurpose)> {
-    let listed = catalogue
-        .iter()
-        .filter(|e| !e.descriptor.bundled && e.descriptor.files.len() == 1)
-        .find(|e| e.descriptor.files[0].bytes == bytes);
-    if let Some(entry) = listed {
+/// Its name and use, and what is still missing, if this app can probably run
+/// it. Adding it checks the contents. Of language models only listed ones are
+/// offered: other apps keep many that are of no use for meetings. `here` are
+/// the sizes of all files on this Mac.
+fn describe(
+    path: &Path,
+    bytes: u64,
+    catalogue: &[Entry],
+    here: &[u64],
+) -> Option<(String, ModelPurpose, Option<MissingPart>)> {
+    for entry in catalogue.iter().filter(|e| !e.descriptor.bundled) {
         let d = &entry.descriptor;
-        return Some((d.name.clone(), d.purpose));
+        // The largest part is what one would call the model.
+        let is_it = d.files.iter().map(|f| f.bytes).max() == Some(bytes);
+        if is_it {
+            let rest = d.files.iter().filter(|f| !here.contains(&f.bytes));
+            let missing: u64 = rest.map(|f| f.bytes).sum();
+            let missing = (missing > 0).then(|| MissingPart {
+                model_id: d.id.clone(),
+                bytes: missing,
+            });
+            return Some((d.name.clone(), d.purpose, missing));
+        }
+        if entry.other_file.as_ref().is_some_and(|o| o.bytes == bytes) {
+            return Some((d.name.clone(), d.purpose, None));
+        }
     }
     let name = match gguf::inspect(path) {
         Ok(Some(model)) if model.kind == gguf::Kind::Language => None,
@@ -135,7 +156,7 @@ fn describe(path: &Path, bytes: u64, catalogue: &[Entry]) -> Option<(String, Mod
             .and(stem(path))
             .map(|stem| ggml::title(&stem).unwrap_or(stem)),
     };
-    Some((name?, ModelPurpose::SpeechToText))
+    Some((name?, ModelPurpose::SpeechToText, None))
 }
 
 fn stem(path: &Path) -> Option<String> {
@@ -153,26 +174,6 @@ fn sorted(home: &Path) -> Vec<(String, PathBuf)> {
             sorts.then_some((name, models))
         })
         .collect()
-}
-
-fn not_used(home: &Path) -> Vec<OtherModel> {
-    let mut all = Vec::new();
-    for (app, models) in sorted(home) {
-        for (file, bytes, name, reason) in NOT_USED {
-            let is_it = |folder: &&str| {
-                fs::metadata(models.join(folder).join(file)).is_ok_and(|m| m.len() == bytes)
-            };
-            if SORTED.iter().any(is_it) {
-                all.push(OtherModel {
-                    name: name.into(),
-                    app: app.clone(),
-                    bytes,
-                    reason,
-                });
-            }
-        }
-    }
-    all
 }
 
 fn candidates(home: &Path) -> Vec<(String, PathBuf)> {
@@ -217,7 +218,7 @@ pub fn children(folder: &Path) -> Vec<PathBuf> {
 
 fn files(folder: &Path) -> impl Iterator<Item = PathBuf> {
     children(folder).into_iter().filter(|path| {
-        let model = |e: &std::ffi::OsStr| e == "gguf" || e == "bin";
+        let model = |e: &std::ffi::OsStr| e == "gguf" || e == "bin" || e == "onnx";
         path.extension().is_some_and(model) && path.is_file()
     })
 }
@@ -270,7 +271,7 @@ mod tests {
         fs::create_dir_all(support.join("FluidAudio/Models/parakeet-coreml")).unwrap();
 
         let catalogue = catalogue::built_in().unwrap();
-        let (_, all) = scan(home, &catalogue, &Have::default());
+        let Scan { listed: all, .. } = scan(home, &catalogue, &Have::default());
         let seen: Vec<_> = all
             .models
             .iter()
@@ -290,7 +291,7 @@ mod tests {
             sizes: vec![shared.len() as u64],
             ..Default::default()
         };
-        let (_, rest) = scan(home, &catalogue, &have);
+        let Scan { listed: rest, .. } = scan(home, &catalogue, &have);
         assert_eq!(rest.models.len(), 2, "what is installed is not offered");
     }
 
@@ -302,29 +303,18 @@ mod tests {
             models.join("asr/ggml-base-q5_1.bin"),
             &ggml::tests::sample(),
         );
-        put(models.join("voices/nemo_en_titanet_large.onnx"), b"");
-        let (file, bytes, name, reason) = NOT_USED[2];
-        // Only its length is looked at, so the test file has no contents.
-        let voices = fs::File::create(models.join("voices").join(file)).unwrap();
-        voices.set_len(bytes).unwrap();
+        put(models.join("voices/unknown.onnx"), b"onnx");
         // One such folder alone says nothing.
         let plain = home.path().join("Library/Application Support/Game/models");
         put(plain.join("asr/ggml-tiny.bin"), &ggml::tests::sample());
 
-        let (_, all) = scan(
+        let Scan { listed: all, .. } = scan(
             home.path(),
             &catalogue::built_in().unwrap(),
             &Have::default(),
         );
         let seen: Vec<_> = all.models.iter().map(|m| (&*m.name, &*m.app)).collect();
         assert_eq!(seen, [("Whisper Base (compact)", "Notes")]);
-        let other = OtherModel {
-            name: name.into(),
-            app: "Notes".into(),
-            bytes,
-            reason,
-        };
-        assert_eq!(all.others, [other]);
     }
 
     #[test]
@@ -339,19 +329,120 @@ mod tests {
             .find(|e| e.descriptor.purpose == ModelPurpose::Summary)
             .unwrap();
         listed.descriptor.files[0].bytes = data.len() as u64;
-        let (_, all) = scan(home.path(), &catalogue, &Have::default());
+        let Scan { listed: all, .. } = scan(home.path(), &catalogue, &Have::default());
         assert_eq!(all.models.len(), 1);
         assert_eq!(all.models[0].purpose, ModelPurpose::Summary);
     }
 
     #[test]
+    fn the_search_model_of_another_app_is_offered() {
+        let home = tempfile::tempdir().unwrap();
+        let models = home.path().join("Library/Application Support/Notes/models");
+        fs::create_dir_all(models.join("asr")).unwrap();
+        fs::create_dir_all(models.join("embed")).unwrap();
+        let catalogue = catalogue::built_in().unwrap();
+        let listed = catalogue
+            .iter()
+            .find(|e| e.descriptor.purpose == ModelPurpose::Search)
+            .unwrap();
+        let bytes = listed.descriptor.files[0].bytes;
+        // Only its length is looked at, so the test file has no contents.
+        let file = fs::File::create(models.join("embed/any-name.gguf")).unwrap();
+        file.set_len(bytes).unwrap();
+
+        let Scan { listed: all, .. } = scan(home.path(), &catalogue, &Have::default());
+        let [model] = &all.models[..] else {
+            panic!("{} models", all.models.len());
+        };
+        assert_eq!(model.purpose, ModelPurpose::Search);
+        assert_eq!(
+            (&*model.name, &*model.app, model.bytes),
+            (&*listed.descriptor.name, "Notes", bytes)
+        );
+
+        let have = Have {
+            sizes: vec![bytes],
+            ..Default::default()
+        };
+        assert!(scan(home.path(), &catalogue, &have)
+            .listed
+            .models
+            .is_empty());
+    }
+
+    /// Only lengths are looked at, so the files have no contents.
+    fn hollow(path: PathBuf, bytes: u64) {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::File::create(path).unwrap().set_len(bytes).unwrap();
+    }
+
+    #[test]
+    fn a_model_of_two_files_says_which_part_is_missing() {
+        let home = tempfile::tempdir().unwrap();
+        let models = home.path().join("Library/Application Support/Notes/models");
+        let catalogue = catalogue::built_in().unwrap();
+        let speakers = |e: &&Entry| e.descriptor.purpose == ModelPurpose::SpeakerDiarization;
+        let entry = catalogue.iter().rfind(speakers).unwrap();
+        let [small, large] = &entry.descriptor.files[..] else {
+            panic!("two files");
+        };
+        fs::create_dir_all(models.join("asr")).unwrap();
+        hollow(models.join("voices/any.onnx"), large.bytes);
+        let look = |have: &Have| scan(home.path(), &catalogue, have);
+
+        let all = look(&Have::default());
+        let [model] = &all.listed.models[..] else {
+            panic!("{} models", all.listed.models.len());
+        };
+        assert_eq!(model.name, entry.descriptor.name);
+        assert_eq!(model.purpose, ModelPurpose::SpeakerDiarization);
+        let missing = MissingPart {
+            model_id: entry.descriptor.id.clone(),
+            bytes: small.bytes,
+        };
+        assert_eq!(model.missing, Some(missing));
+        assert_eq!(all.parts, [models.join("voices/any.onnx")]);
+
+        // The other speaker model has the same small part.
+        let have = Have {
+            sizes: vec![small.bytes],
+            ..Default::default()
+        };
+        assert_eq!(look(&have).listed.models[0].missing, None);
+
+        hollow(models.join("voices/segments.onnx"), small.bytes);
+        let all = look(&Have::default());
+        assert_eq!(all.listed.models.len(), 1, "a part is not a model");
+        assert_eq!(all.listed.models[0].missing, None);
+        assert_eq!(all.parts.len(), 2);
+    }
+
+    #[test]
+    fn a_listed_model_in_another_format_is_offered() {
+        let home = tempfile::tempdir().unwrap();
+        let models = home.path().join("Library/Application Support/Notes/models");
+        let catalogue = catalogue::built_in().unwrap();
+        let entry = catalogue.iter().find(|e| e.other_file.is_some()).unwrap();
+        fs::create_dir_all(models.join("voices")).unwrap();
+        let bytes = entry.other_file.as_ref().unwrap().bytes;
+        hollow(models.join("asr/any.bin"), bytes);
+        let all = scan(home.path(), &catalogue, &Have::default());
+        let [model] = &all.listed.models[..] else {
+            panic!("{} models", all.listed.models.len());
+        };
+        assert_eq!(model.purpose, ModelPurpose::SpeechToText);
+        assert_eq!((&model.name, model.bytes), (&entry.descriptor.name, bytes));
+        assert_eq!(model.missing, None);
+    }
+
+    #[test]
     fn a_mac_without_other_apps_has_nothing_to_show() {
         let home = tempfile::tempdir().unwrap();
-        let (_, all) = scan(
+        let Scan { listed: all, .. } = scan(
             home.path(),
             &catalogue::built_in().unwrap(),
             &Have::default(),
         );
-        assert!(all.models.is_empty() && all.others.is_empty() && all.unusable_from.is_empty());
+        assert!(all.models.is_empty() && all.unusable_from.is_empty());
     }
 }

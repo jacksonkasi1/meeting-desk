@@ -1,4 +1,4 @@
-import type { ConnectedAiApp, AccessibilityState, Dictation, DictationStatus, DictionaryWord, Folder, InputDevice, Job, LiveTranscript, LocalModels, MeetingSummary, MicPermission, RecordingStatus, SummaryBacklog, TrackLevel, TrackSource, Transcript, TrashedMeeting } from "@/types";
+import type { ConnectedAiApp, AccessibilityState, Dictation, DictationStatus, DictionaryWord, Folder, InputDevice, Job, LiveTranscript, LocalModels, ModelInfo, MeetingSummary, MicPermission, RecordingStatus, SummaryBacklog, TrackLevel, TrackSource, Transcript, TrashedMeeting } from "@/types";
 import type { NoteNode } from "@/lib/note-blocks";
 import { computerSource, isComputer } from "@/lib/sources";
 import { makeAssistant } from "./assistant";
@@ -42,6 +42,8 @@ export type Scenario =
   | "summary-failed"
   | "no-summary-model"
   | "summaries-missing"
+  | "index-building"
+  | "no-search-model"
   | "summaries-running"
   | "notes"
   | "quick-notes"
@@ -94,7 +96,11 @@ export function makeState(scenario: Scenario) {
     trashedJobs: [] as Job[],
     jobs: scenario === "empty" ? [] : makeJobs(meetings),
     models: makeModels(),
-    local: { models: [], others: [], unusableFrom: [] } as LocalModels,
+    /** Meetings in the index for searching by meaning. */
+    indexed: scenario === "index-building" ? 3 : scenario === "no-search-model" ? 0 : meetings.length,
+    /** What choosing a file brings. */
+    imported: null as ModelInfo | null,
+    local: { models: [], unusableFrom: [] } as LocalModels,
     settings: makeSettings(),
     aiApps: [] as ConnectedAiApp[],
     info: makeSystemInfo(),
@@ -132,6 +138,12 @@ export function makeState(scenario: Scenario) {
     for (const model of state.models) {
       if (model.descriptor.purpose !== "summary") continue;
       Object.assign(model, { status: { kind: "notInstalled" }, loaded: false, diskBytes: 0 });
+    }
+  }
+  if (scenario === "no-search-model") {
+    for (const model of state.models) {
+      if (model.descriptor.purpose !== "search") continue;
+      Object.assign(model, { status: { kind: "notInstalled" }, active: false, diskBytes: 0 });
     }
   }
   if (scenario === "mic-denied") state.permission = "denied";

@@ -76,6 +76,7 @@ impl App {
             let awake = Mutex::new(None);
             Arc::new(move |event: Event| match event {
                 Event::MeetingsChanged => send(&handle, "meetings-changed", ()),
+                Event::SearchIndexChanged => send(&handle, "search-index-changed", ()),
                 Event::JobsChanged => {
                     send(&handle, "jobs-changed", ());
                     send(&handle, "models-changed", ());

@@ -67,7 +67,7 @@ PLAYWRIGHT_CORE=<path to playwright-core> CHROMIUM=<browser executable> \
 
 ## End-to-end tests
 
-`tests/e2e/desk.py` starts a `dev-harness` build and operates its real window. It can click, type, call commands, take pictures, and end the app abruptly. `tests/e2e/run.py` uses it for one workflow with real models: live words, import, transcription, recording, pause, speakers, editing, search, quitting and a crash while recording, audio removal and a restart. `tests/e2e/first_day.py` does the same for a new user with one small speech model and no speaker model. `tests/e2e/while_recording.py` starts a recording, uses the rest of the app meanwhile and comes back. `tests/e2e/local_models.py` uses every model other apps downloaded, or those of one app. `tests/e2e/mixed_languages.py` transcribes a meeting that mixes languages, with the languages chosen and not; `MD_MODELS=<folder>` picks another speech model. `tests/e2e/two_models.py` checks that a quick model writes the live words while a large one writes the final transcript. `tests/e2e/version_history.py` transcribes a meeting with two models, checks what the history keeps and says, and starts the app without its keys. `tests/e2e/summaries.py` drops a folder of audio, then checks the summaries, titles, notes and a restart with a real summary model. `tests/e2e/assistant.py` asks the Assistant, applies and undoes changes, and drops pictures, files and links on the notes. `tests/e2e/thoughts.py` writes during a recording, stops and restarts; like `while_recording.py` it needs no models. Neither do `tests/e2e/floating.py`, `small_windows.py` and `notetaker.py`, which operate the floating button, Quick Notes and the Notetaker. Their windows come to the front, so do not type meanwhile. `crates/inference/tests/fluidvoice.rs` times each of FluidVoice's models through the confined worker. `tests/e2e/screens.py` takes pictures of every screen in four sizes, light and dark, and reports content that is cut off or a page that ignores the theme. A person still has to look at the pictures. During the run it also looks for network connections, readable text on disk and transcript text in the log.
+`tests/e2e/desk.py` starts a `dev-harness` build and operates its real window. It can click, type, call commands, take pictures, and end the app abruptly. `tests/e2e/run.py` uses it for one workflow with real models: live words, import, transcription, recording, pause, speakers, editing, search, quitting and a crash while recording, audio removal and a restart. `tests/e2e/first_day.py` does the same for a new user with one small speech model and no speaker model. `tests/e2e/while_recording.py` starts a recording, uses the rest of the app meanwhile and comes back. `tests/e2e/local_models.py` uses every model other apps downloaded, or those of one app. `tests/e2e/mixed_languages.py` transcribes a meeting that mixes languages, with the languages chosen and not; `MD_MODELS=<folder>` picks another speech model. `tests/e2e/two_models.py` checks that a quick model writes the live words while a large one writes the final transcript. `tests/e2e/version_history.py` transcribes a meeting with two models, checks what the history keeps and says, and starts the app without its keys. `tests/e2e/summaries.py` drops a folder of audio, then checks the summaries, titles, notes and a restart with a real summary model. `tests/e2e/assistant.py` asks the Assistant, applies and undoes changes, and drops pictures, files and links on the notes. `tests/e2e/thoughts.py` writes during a recording, stops and restarts; like `while_recording.py` it needs no models. `tests/e2e/storage.py` makes a two-second recording, then cleans meetings and the Trash in Settings, Storage; it needs no models either. Neither do `tests/e2e/floating.py`, `small_windows.py` and `notetaker.py`, which operate the floating button, Quick Notes and the Notetaker. Their windows come to the front, so do not type meanwhile. `crates/inference/tests/fluidvoice.rs` times each of FluidVoice's models through the confined worker. `tests/e2e/screens.py` takes pictures of every screen in four sizes, light and dark, and reports content that is cut off or a page that ignores the theme. A person still has to look at the pictures. During the run it also looks for network connections, readable text on disk and transcript text in the log.
 
 ```sh
 python3 tests/fixtures/make.py <fixtures>      # board.wav, board.ref and others
@@ -79,6 +79,7 @@ python3 tests/e2e/thoughts.py [pictures]
 python3 tests/e2e/floating.py [pictures]
 python3 tests/e2e/dictation_words.py [pictures]
 python3 tests/e2e/typing.py
+python3 tests/e2e/storage.py [pictures]
 python3 tests/e2e/assistant.py <installed models> <summary model file> <its id> <folder of audio> [pictures]
 python3 tests/e2e/local_models.py <meeting.wav with its .ref> [pictures] [Handy or FluidVoice]
 python3 tests/e2e/mixed_languages.py <meeting.wav> <language>...
@@ -170,6 +171,21 @@ Version 0.4.4 no longer destroys a closed small window. `tests/e2e/closed_window
 Version 0.4.3 changes how the Assistant reads the answers of a model. The new cases are tested with written answers such as "null" (`crates/engine/src/assistant/tests/careless.rs`). No real model was run, so how good its names and folders are was not measured.
 
 Version 0.4.2 renews the Accessibility permission after an update and silences other sounds during dictation. The interface and Rust tests passed again, and `cargo test -p md-audio --lib hush -- --ignored` silenced this Mac's real output and set it back. That macOS then asks and typing works needs a person at System Settings and is not covered by a test.
+
+Version 0.8.0, 25 December 2026, the same Mac. No AI model was run:
+
+| Check | Result |
+|---|---|
+| Interface tests | 661 passed. Types and lint clean |
+| Rust workspace | 1,033 passed, 29 ignored; most of those need real models. Formatting and Clippy clean |
+| `tests/e2e/storage.py`, measuring and cleaning in Settings, Storage, in the real app, also after opening it again | 7 of 7 passed |
+| `tests/e2e/library.py` in the real app | 16 of 16 passed |
+| The new screens in pictures | A selection looked at, in light and dark |
+| General chat: which questions a real model takes for general ones, and how good its answers are | **Not tested** |
+| Searching by meaning with the real EmbeddingGemma: quality, speed, memory, battery | **Not tested** |
+| TitaNet Large on any audio, and the words the converted Parakeet v3 writes | **Not tested** |
+
+Version 0.7.4, 25 December 2026, the same Mac. No AI model was run: 945 Rust tests passed, 26 ignored. Of 637 interface tests two ran out of time on the busy Mac and passed when run again. The real app was not run, and nothing was tried with a real voice.
 
 Version 0.7.2, 24 December 2026, the same Mac. No AI model was run:
 

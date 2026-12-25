@@ -256,6 +256,7 @@ fn wipe(response: Response) {
         }
         Response::Line(Some(mut text)) => text.zeroize(),
         Response::Embedding(Some(mut values)) => values.zeroize(),
+        Response::Meanings(mut vectors) => vectors.zeroize(),
         _ => {}
     }
 }

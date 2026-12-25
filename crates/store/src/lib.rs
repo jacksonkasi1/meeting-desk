@@ -17,6 +17,7 @@ mod jobs;
 mod keychain;
 mod library;
 mod maintenance;
+mod meaning;
 mod meetings;
 mod notes;
 mod os;
@@ -39,7 +40,8 @@ pub use jobs::JobUpdate;
 #[cfg(target_os = "macos")]
 pub use keychain::KeychainStore;
 pub use library::LibraryEntry;
-pub use maintenance::Sizes;
+pub use maintenance::{Holdings, Sizes};
+pub use meaning::{NearPiece, UnreadMeeting};
 pub use meetings::{NewMeeting, NewTrack};
 pub use notes::{NotePicture, SavedNoteFile, MAX_NOTE_FILE_BYTES, MAX_PICTURE_BYTES};
 pub use people::Person;

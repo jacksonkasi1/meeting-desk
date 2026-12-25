@@ -145,12 +145,18 @@ fn backup_plist() -> Vec<u8> {
 }
 
 pub(crate) fn free_bytes(path: &Path) -> Result<u64> {
+    disk_space(path).map(|(free, _)| free)
+}
+
+/// Free and total bytes of the disk that holds `path`.
+pub(crate) fn disk_space(path: &Path) -> Result<(u64, u64)> {
     let path = c_path(path)?;
     // SAFETY: `statfs` is plain data and is filled in before it is read.
     unsafe {
         let mut stat: libc::statfs = std::mem::zeroed();
         check(libc::statfs(path.as_ptr(), &mut stat))?;
-        Ok(stat.f_bavail * u64::from(stat.f_bsize))
+        let block = u64::from(stat.f_bsize);
+        Ok((stat.f_bavail * block, stat.f_blocks * block))
     }
 }
 

@@ -67,7 +67,7 @@ export function suggestionsFor(scope: AssistantScope, quote: Quote | null, recor
     const suggestions = quote.part === "transcript" ? ABOUT_PASSAGE : ABOUT_WORDS;
     return { title: "Ask about the selected text", suggestions };
   }
-  if (scope.kind === "all") return { title: "Ask about your meetings", suggestions: ABOUT_ALL };
+  if (scope.kind === "all") return { title: "Ask about your meetings, or anything else", suggestions: ABOUT_ALL };
   if (scope.kind === "meetings" && scope.ids.length === 1) {
     return { title: "Ask about this meeting", suggestions: scope.ids[0] === recordedId ? WHILE_RECORDING : ABOUT_MEETING };
   }

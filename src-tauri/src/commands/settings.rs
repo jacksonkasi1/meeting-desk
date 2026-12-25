@@ -42,6 +42,7 @@ pub async fn update_settings(app: AppHandle, settings: Settings) -> Result<Setti
             next.speech_model.clone_from(&now.speech_model);
             next.speaker_model.clone_from(&now.speaker_model);
             next.summary_model.clone_from(&now.summary_model);
+            next.search_model.clone_from(&now.search_model);
             next.ai_apps = now.ai_apps;
             next.floating.accessibility_was_allowed = now.floating.accessibility_was_allowed;
             *now = next;

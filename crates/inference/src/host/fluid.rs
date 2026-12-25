@@ -357,6 +357,7 @@ fn describe(
         },
         options: serde_json::to_value(options)
             .map_err(|_| AppError::internal("Settings not written"))?,
+        other_file: None,
     };
     catalogue::check(&entry)?;
     Ok(entry)

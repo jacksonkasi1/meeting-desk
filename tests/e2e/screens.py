@@ -130,7 +130,7 @@ def ai_models():
     d.click("AI Models")
     d.wait(lambda: "Whisper" in d.text(), 5)
     yield "models"
-    # One of each kind: in use, installed, not installed, and for speakers.
+    # In use, installed and not installed.
     firsts = d.js("[...document.querySelectorAll('main section')].map((s) => s.querySelector('li [data-nav-item]')?.innerText.trim()).filter(Boolean)")
     for name in firsts:
         d.click(name, "main button")
@@ -138,6 +138,9 @@ def ai_models():
         yield f"models-{slug(name)}"
     d.click("Technical details", row=firsts[-1])
     yield "models-technical-details"
+    for tab in ("Speakers", "Summaries and Assistant", "Search"):
+        d.click(tab, "[role=tab]")
+        yield f"models-{slug(tab)}"
 
 
 def settings():

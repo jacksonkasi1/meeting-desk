@@ -62,10 +62,12 @@ pub fn before(text: &str, done: bool) -> Option<&str> {
 fn sentences(text: &str, done: bool) -> Vec<Sentence> {
     let mut out = vec![];
     let mut line_at = 0;
+    let mut code = false;
     for line in text.split_inclusive('\n') {
         let start = line.trim_start();
-        // The rows of a table may well be the same.
-        if !start.starts_with('|') {
+        code ^= start.starts_with("```");
+        // The rows of a table and lines of code may well be the same.
+        if !code && !start.starts_with('|') {
             let digits = start.trim_start_matches(|c: char| c.is_ascii_digit());
             let numbered = digits.len() < start.len() && digits.starts_with(['.', ')']);
             let item = numbered || start.starts_with(['-', '*', '•']) && !start.starts_with("**");

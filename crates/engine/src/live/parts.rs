@@ -4,7 +4,7 @@
 
 use crate::reader::{ms_to_samples, samples_to_ms};
 use crate::speakers::cosine;
-use md_types::Word;
+use md_types::{VoiceScale, Word};
 use std::ops::Range;
 
 /// Lines leave room for this many numbers, so that their parts stay in order.
@@ -78,13 +78,13 @@ pub struct Part {
 }
 
 /// Joins neighbouring pieces of one voice.
-pub fn join(pieces: Vec<(Range<i64>, Option<Vec<f32>>)>) -> Vec<Part> {
+pub fn join(pieces: Vec<(Range<i64>, Option<Vec<f32>>)>, scale: VoiceScale) -> Vec<Part> {
     let mut out: Vec<Part> = vec![];
     for (span, print) in pieces {
         let ms = span.end - span.start;
         let print = print.map(|p| p.iter().map(|x| x * ms as f32).collect::<Vec<_>>());
         let last = out.last_mut().filter(|part| match (&part.print, &print) {
-            (Some(a), Some(b)) => cosine(a, b) >= APART,
+            (Some(a), Some(b)) => scale.apply(cosine(a, b)) >= APART,
             _ => true,
         });
         let Some(part) = last else {
@@ -146,13 +146,16 @@ mod tests {
     #[test]
     fn neighbouring_pieces_of_one_voice_are_one_part() {
         let (ann, bob) = (Some(vec![1.0, 0.0]), Some(vec![0.0, 1.0]));
-        let parts = join(vec![
-            (0..2000, ann.clone()),
-            (2200..4000, Some(vec![0.9, 0.2])),
-            (4200..6000, bob.clone()),
-            (6200..6700, None),
-            (6900..9000, ann),
-        ]);
+        let parts = join(
+            vec![
+                (0..2000, ann.clone()),
+                (2200..4000, Some(vec![0.9, 0.2])),
+                (4200..6000, bob.clone()),
+                (6200..6700, None),
+                (6900..9000, ann),
+            ],
+            VoiceScale::default(),
+        );
         let spans: Vec<_> = parts.iter().map(|p| p.span.clone()).collect();
         assert_eq!(spans, [0..4000, 4200..6700, 6900..9000]);
         assert_eq!(parts[0].speech_ms, 3800);

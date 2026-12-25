@@ -4,69 +4,80 @@ import { Row, RowGroup } from "@/components/ui/rows";
 import { useAction } from "@/hooks/use-action";
 import { bytes } from "@/lib/format";
 import { api } from "@/services/api";
-import type { LocalModel, LocalModels as Found, ModelPurpose, NotUsed, OtherModel } from "@/types";
+import { useModels } from "@/stores/models";
+import type { LocalModel } from "@/types";
 import { onlyThereSentence } from "./use-local-models";
 
-/** What a model does, when it is not the usual thing. */
-const PURPOSE: Partial<Record<ModelPurpose, string>> = {
-  speaker_diarization: "Tells speakers apart",
-  summary: "Writes summaries",
-};
+interface LocalModelsProps {
+  /** Those of one kind. */
+  models: LocalModel[];
+  /** Apps with other models of this kind that only they can run. */
+  onlyThere?: string[];
+  blocked: boolean;
+}
 
-/** Why a model is shown without a button. */
-const NOT_USED: Record<NotUsed, string> = {
-  format: "Its file opens only in that app",
-  search: "Only for searching, which Meeting Desk does without a model",
-  voices: "Tells speakers apart, but isn’t tested with Meeting Desk",
-};
-
-/** Models other apps downloaded, ready to use here without a download. */
-export function LocalModels({ found }: { found: Found | null }) {
-  if (!found || found.models.length + found.others.length === 0) return null;
+/** Models other apps downloaded, ready to use here. */
+export function LocalModels({ models, onlyThere = [], blocked }: LocalModelsProps) {
+  if (models.length === 0) return null;
   return (
     <RowGroup title="Already on this Mac">
-      {found.models.map((model) => (
-        <LocalModelRow key={model.id} model={model} />
+      {models.map((model) => (
+        <LocalModelRow key={model.id} model={model} blocked={blocked} />
       ))}
-      {found.others.map((model) => (
-        <OtherModelRow key={`${model.app} ${model.name}`} model={model} />
-      ))}
-      {found.unusableFrom.length > 0 && (
-        <p className="py-3 text-label text-muted">{onlyThereSentence(found.unusableFrom)}</p>
+      {onlyThere.length > 0 && (
+        <p className="py-3 text-label text-muted">{onlyThereSentence(onlyThere)}</p>
       )}
     </RowGroup>
   );
 }
 
-function OtherModelRow({ model }: { model: OtherModel }) {
+function LocalModelRow({ model, blocked }: { model: LocalModel; blocked: boolean }) {
+  const { busy, run } = useAction();
+  const nameId = useId();
+  const { name, missing } = model;
+  const description = [
+    `Downloaded by ${model.app}`,
+    bytes(model.bytes),
+    missing && "A small part is missing",
+  ];
   return (
-    <Row
-      title={model.name}
-      description={`${NOT_USED[model.reason]} · Downloaded by ${model.app} · ${bytes(model.bytes)}`}
-    >
-      <span className="text-label text-muted">Not used here</span>
+    <Row title={<span id={nameId}>{name}</span>} description={description.filter(Boolean).join(" · ")}>
+      {missing ? (
+        <DownloadRest missing={missing} blocked={blocked} describedBy={nameId} />
+      ) : (
+        <Button
+          size="sm"
+          disabled={busy}
+          aria-describedby={nameId}
+          onClick={() => void run(() => api.useLocalModel(model.id), `${name} is in use`)}
+        >
+          {busy ? "Getting ready…" : "Use Model"}
+        </Button>
+      )}
     </Row>
   );
 }
 
-function LocalModelRow({ model }: { model: LocalModel }) {
+interface DownloadRestProps {
+  missing: NonNullable<LocalModel["missing"]>;
+  blocked: boolean;
+  describedBy: string;
+}
+
+/** Downloads what the other app does not have. The row of the model below shows how far it is. */
+function DownloadRest({ missing, blocked, describedBy }: DownloadRestProps) {
   const { busy, run } = useAction();
-  const nameId = useId();
+  const loading = useModels((s) =>
+    s.models?.some((m) => m.descriptor.id === missing.modelId && m.status.kind === "downloading"),
+  );
   return (
-    <Row
-      title={<span id={nameId}>{model.name}</span>}
-      description={[PURPOSE[model.purpose], `Downloaded by ${model.app}`, bytes(model.bytes)]
-        .filter(Boolean)
-        .join(" · ")}
+    <Button
+      size="sm"
+      disabled={blocked || busy || loading}
+      aria-describedby={describedBy}
+      onClick={() => void run(() => api.downloadModel(missing.modelId))}
     >
-      <Button
-        size="sm"
-        disabled={busy}
-        aria-describedby={nameId}
-        onClick={() => void run(() => api.useLocalModel(model.id), `${model.name} is in use`)}
-      >
-        {busy ? "Getting ready…" : "Use Model"}
-      </Button>
-    </Row>
+      Download {bytes(missing.bytes)}
+    </Button>
   );
 }

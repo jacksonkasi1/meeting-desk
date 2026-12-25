@@ -110,7 +110,8 @@ fn listen(
         return Ok(());
     }
     let mut embedder = providers.embedder(model)?;
-    let mut voices = Voices::default();
+    let scale = providers.voice_scale(model);
+    let mut voices = Voices::new(scale);
     let mut failures = 0;
     let result = loop {
         // Ends with the preview, which holds the other end.
@@ -119,7 +120,7 @@ fn listen(
             break Err(e);
         }
         voices.forget(&job.yours);
-        match find(&job.spoken, embedder.as_mut(), cancel) {
+        match find(&job.spoken, embedder.as_mut(), scale, cancel) {
             Ok(parts) => {
                 failures = 0;
                 name(job.spoken, parts, &mut voices, page);
@@ -139,6 +140,7 @@ fn listen(
 fn find(
     spoken: &Spoken,
     embedder: &mut dyn SpeakerEmbeddingProvider,
+    scale: VoiceScale,
     cancel: &CancelToken,
 ) -> Result<Vec<Part>> {
     let mut found = vec![];
@@ -148,7 +150,7 @@ fn find(
         let print = embedder.embed(pcm, cancel)?;
         found.push((piece, print));
     }
-    Ok(parts::join(found))
+    Ok(parts::join(found, scale))
 }
 
 /// Shows who said each part.

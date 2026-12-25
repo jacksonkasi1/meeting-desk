@@ -130,6 +130,7 @@ mod tests {
             (QUICK_NOTES, "delete_trashed"),
             (QUICK_NOTES, "get_transcript"),
             (QUICK_NOTES, "remove_model"),
+            (NOTETAKER, "clean_storage"),
             ("other", "get_settings"),
         ] {
             assert!(!may_call(window, command), "{window} {command}");

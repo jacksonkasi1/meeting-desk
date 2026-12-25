@@ -236,7 +236,7 @@ fn find(mind: &mut Mind, q: &Question, entry: &LibraryEntry, most: u32) -> Resul
         .room(&instructions, 100)?
         .saturating_sub(mind.count(&q.request.text)? + 60);
     let entries = std::slice::from_ref(entry);
-    let sources = gather(mind, entries, &mut |_| Ok(vec![]), room.min(most))?;
+    let sources = gather(mind, entries, None, &mut |_| Ok(vec![]), room.min(most))?;
     if sources.pieces.is_empty() {
         return Ok(None);
     }

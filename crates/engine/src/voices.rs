@@ -4,6 +4,7 @@
 
 use crate::align::{Heard, Turn};
 use crate::speakers::cosine;
+use md_types::VoiceScale;
 
 /// Shorter sentences give an unreliable voice comparison.
 const MIN_MS: i64 = 1_200;
@@ -47,9 +48,15 @@ pub enum Verdict {
     Other(usize),
 }
 
-pub fn judge(voice: &[f32], assigned: Option<usize>, known: &[Vec<f32>]) -> Verdict {
+/// `scale` is that of the model the voices were characterised with.
+pub fn judge(
+    voice: &[f32],
+    assigned: Option<usize>,
+    known: &[Vec<f32>],
+    scale: VoiceScale,
+) -> Verdict {
     let score = |s: usize| match known.get(s) {
-        Some(k) if !k.is_empty() => cosine(voice, k),
+        Some(k) if !k.is_empty() => scale.apply(cosine(voice, k)),
         _ => -1.0,
     };
     let Some(best) = (0..known.len()).max_by(|a, b| score(*a).total_cmp(&score(*b))) else {
@@ -172,6 +179,11 @@ pub fn reassign(turns: &mut Vec<Turn>, start: i64, end: i64, speaker: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// With the default model.
+    fn judge(voice: &[f32], assigned: Option<usize>, known: &[Vec<f32>]) -> Verdict {
+        super::judge(voice, assigned, known, VoiceScale::default())
+    }
 
     fn turn(start_ms: i64, end_ms: i64, s: usize) -> Turn {
         Turn {

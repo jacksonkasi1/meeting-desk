@@ -49,8 +49,9 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
           Open it and click Summary. AI Models lists the models that can write it.
         </Topic>
         <Topic title="Ask the Assistant">
-          Ask about one meeting or all of them, or say what to change, such as titles, folders, a
-          summary or your notes. Nothing changes until you apply it.
+          Ask about one meeting, all of them, or anything else, such as an explanation or a letter.
+          Or say what to change: titles, folders, a summary or your notes. Nothing changes until you
+          apply it.
         </Topic>
         <Topic
           title="If no sound is picked up"

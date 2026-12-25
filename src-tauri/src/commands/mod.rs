@@ -14,6 +14,7 @@ mod notes;
 mod quick_notes;
 mod recording;
 mod settings;
+mod storage;
 mod summaries;
 mod transcript;
 mod trash;
@@ -127,6 +128,8 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         settings::system_info,
         settings::early_notices,
         settings::choose_storage_folder,
+        storage::storage_report,
+        storage::clean_storage,
         ai_apps::ai_apps_info,
         ai_apps::set_ai_apps_access,
         quick_notes::quick_notes,

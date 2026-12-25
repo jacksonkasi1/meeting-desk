@@ -366,6 +366,7 @@ fn everything(f: &Fixture) -> Vec<(String, String, Vec<String>)> {
         .prepare(
             "SELECT name, sql FROM sqlite_master WHERE type = 'table'
              AND name NOT LIKE 'quick_%' AND name NOT LIKE 'sqlite_%'
+             AND name NOT LIKE 'meaning_%'
              AND name NOT IN ('trash_clock', 'dictations') ORDER BY name",
         )
         .unwrap();
@@ -436,6 +437,14 @@ fn a_database_from_0_3_0_opens_unchanged() {
                DROP TABLE quick_note_texts; DROP TABLE quick_note_versions;
                DROP TABLE quick_note_pictures; DROP TABLE quick_note_files;
                DROP TABLE quick_notes; DROP TABLE quick_desk;
+               DROP TRIGGER meaning_meeting; DROP TRIGGER meaning_title;
+               DROP TRIGGER meaning_words; DROP TRIGGER meaning_added;
+               DROP TRIGGER meaning_removed; DROP TRIGGER meaning_names;
+               DROP TRIGGER meaning_summary; DROP TRIGGER meaning_summary_added;
+               DROP TRIGGER meaning_summary_removed; DROP TRIGGER meaning_notes;
+               DROP TRIGGER meaning_notes_removed;
+               DROP TABLE meaning_vectors; DROP TABLE meaning_pieces;
+               DROP TABLE meaning_meetings;
                DROP TABLE trash_clock; DROP TABLE dictations; DROP INDEX meetings_trashed;
                ALTER TABLE meetings DROP COLUMN trashed_at_ms;
                ALTER TABLE meetings DROP COLUMN trashed_count_ms;
