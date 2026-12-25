@@ -1,6 +1,7 @@
 import type { SyntheticEvent } from "react";
 import { ContextMenu } from "@/components/ui/context-menu";
 import { onArrowKeys } from "@/hooks/use-arrow-keys";
+import { useDay } from "@/hooks/use-day";
 import type { MeetingListItem } from "@/types";
 import { byDay } from "./by-day";
 import { MeetingDialogs } from "./meeting-dialogs";
@@ -23,6 +24,8 @@ const rowOf = (target: EventTarget) => (target as HTMLElement).closest<HTMLEleme
 export function MeetingList({ items, query, previewId, onPoint }: MeetingListProps) {
   const { selection, asking, close, ask, actionsFor, onClick } = useMeetingList(items);
   const { ids } = selection;
+  // The headings name days as they are counted today.
+  useDay();
   const renaming = asking?.kind === "rename" ? asking.meetings[0]?.id : undefined;
   const point = ({ target }: SyntheticEvent) => {
     // Events from a row's open menu bubble here too, from outside any row.
