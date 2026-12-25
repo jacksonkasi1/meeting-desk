@@ -93,15 +93,23 @@ export function askAbout(selection: AssistantSelection, meetingId?: string, ask?
   else if (ask) set((s) => ({ draft: s.draft || ask.text }));
 }
 
-/** Opens the Assistant for the meeting in view and sends the question. */
-export function askAssistant(text: string): void {
+/** Asks about the meeting in view. The place that shows the conversation is already open. */
+export function askInPlace(text: string): void {
   const question = text.trim();
   if (!question) return;
   const seen = inView();
   if (seen && !covers(scopeFor(get().scope, seen), seen.focus.meetingId)) newConversation();
-  openAssistant();
   set({ history: false });
   void send(question);
+}
+
+/** Opens the Assistant for the meeting in view and sends the question. */
+export function askAssistant(text: string): void {
+  if (!text.trim()) return;
+  const seen = inView();
+  if (seen && !covers(scopeFor(get().scope, seen), seen.focus.meetingId)) newConversation();
+  openAssistant();
+  askInPlace(text);
 }
 
 /** Text selected beside the open Assistant is what "this" means. */

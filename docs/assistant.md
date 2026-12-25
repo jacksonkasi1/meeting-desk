@@ -106,5 +106,6 @@ attached_text(meeting_id) -> Vec<(String, String)>   // name and text of files t
 ## In the window
 
 - `stores/assistant.ts` holds the conversation, the panel's width and whether it is open. Both views read it.
+- The Notetaker shows the same conversation in a sheet above its question field (`stores/quick-chat.ts`, [floating](floating.md)). `askInPlace` asks without opening anything else.
 - `stores/assistant-focus.ts` knows the meeting, part, selection and cursor a person is looking at. Screens report to it; they know nothing else of the Assistant.
 - `stores/notes-edits.ts` makes the changes to notes, whether the editor is open or not.

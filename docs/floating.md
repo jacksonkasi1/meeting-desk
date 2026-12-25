@@ -68,9 +68,11 @@ The chevron opens a native menu: Microphone and Computer Sound (tick), Microphon
 ### Notetaker window
 420 × 560 pt, smallest 360 × 420. Clicking the button or ⌥M starts recording as the app does (`useStarting`) and opens it. If a recording runs, it only opens. **Nothing stops a recording by accident**: Stop is in the window, the chevron's menu and the menu bar.
 
-Header: title, time, level, Pause, Stop, Expand, close. Tabs **My notes**, **Transcript** (live, with speakers), **Summary** (says that it comes after the meeting; then shows it). Below: the Assistant's question field, which opens the shared conversation about this meeting. My notes is the same document as in the meeting, and has the same name everywhere.
+Header: title, time, level, Pause, Stop, Expand, close. Tabs **My notes**, **Transcript** (live, with speakers), **Summary** (says that it comes after the meeting; then shows it). Below: the chat (see there). My notes is the same document as in the meeting, and has the same name everywhere.
 
 Expand opens the main window at the recording and closes this one. Minimise and close keep recording; the pill shows the red dot.
+
+**The chat** (`features/notetaker/quick-chat.tsx`) is one sheet at the foot of the meeting. Closed it is the question field alone, with a suggestion in it and, while a meeting is recorded, a round Stop at its left. Turning to the field opens it: the conversation of the Assistant stands above the field, the meeting stays in view above the sheet and goes on following its newest line. Its upper edge changes its height (pointer, arrow keys, double-click for the usual one, remembered). Its buttons: New conversation, Open the full chat (the same conversation in place of the meeting, and back), and Hide, which is also Escape; the conversation and what is typed stay. Hidden, the field says quietly that an answer is being written or has come. Proposed changes are decided in the sheet with the same buttons as everywhere; the full chat only gives them more room.
 
 ### Quick Notes window
 500 × 420 pt, rounded, warm light frame (`--sidebar`) around a white page (`--canvas`); follows the light/dark setting. The cursor is ready at once.
@@ -490,7 +492,7 @@ Until both exist the buttons are not shown ("Do not add a control until it works
 |---|---|
 | `float.html`, `notetaker.html`, `quick-notes.html`, `src/entries/*.tsx` | One small entry each. `vite.config.ts` lists them as inputs |
 | `src/features/float/` | `float.tsx`, `pill.tsx`, `buttons.tsx`, `float-tooltip.tsx`, `live-words.tsx`, `result-card.tsx`, `use-float.ts`, `use-pointer.ts` |
-| `src/features/notetaker/` | `notetaker.tsx`, `notetaker-header.tsx`, `notetaker-tabs.tsx`, `ask-line.tsx` |
+| `src/features/notetaker/` | `notetaker.tsx`, `notetaker-header.tsx`, `meeting-tabs.tsx`, `quick-chat.tsx` |
 | `src/features/quick-notes/` | `quick-notes.tsx`, `rail.tsx`, `note-list.tsx`, `note-row.tsx`, `note-tabs.tsx`, `note-tools.tsx`, `history.tsx`, `attach.tsx`, `use-quick-shortcuts.ts` |
 | `src/features/settings/floating.tsx`, `shortcut-field.tsx` | Settings |
 | `src/stores/quick-notes.ts`, `src/hooks/use-dictation-insert.ts` | |

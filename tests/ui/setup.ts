@@ -17,6 +17,7 @@ import { useModels } from "@/stores/models";
 import { useNav } from "@/stores/nav";
 import { useNotesStore } from "@/stores/notes";
 import { useProposals } from "@/stores/proposals";
+import { useQuickChat } from "@/stores/quick-chat";
 import { useQuickNotes } from "@/stores/quick-notes";
 import { useRecording } from "@/stores/recording";
 import { useSettings } from "@/stores/settings";
@@ -100,6 +101,7 @@ const stores: Resettable[] = [
   useNotesStore,
   usePreview,
   useProposals,
+  useQuickChat,
   useQuickNotes,
   useRecording,
   useSettings,

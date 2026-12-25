@@ -65,10 +65,13 @@ it("opens the recording of the main window, and closes without stopping it", asy
   expect(backend.called("stop_recording")).toHaveLength(0);
 });
 
-it("answers a question in place of the meeting", async () => {
+it("answers a question above the field, with the meeting still in view", async () => {
   const user = await show();
   await user.type(await screen.findByRole("textbox", { name: "Ask anything" }), "Who is late?{Enter}");
   await waitFor(() => expect(backend.called("ask_assistant")).toHaveLength(1));
+  expect(await screen.findByRole("region", { name: "Quick chat" })).toBeVisible();
+  expect(await tab("My notes")).toBeVisible();
+  await user.click(await button("Open the full chat"));
   await user.click(await button("Back to the meeting"));
   expect(await tab("My notes")).toBeVisible();
 });
