@@ -5,10 +5,11 @@
 #[allow(dead_code)]
 mod support;
 
-use md_engine::Engine;
-use md_store::{NewMeeting, NewTrack, Store};
+use md_engine::{Engine, Event};
+use md_store::{NewMeeting, NewSegment, NewTrack, Store};
 use md_types::*;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use support::*;
 
 const ANN: i16 = 20_000;
@@ -143,8 +144,9 @@ fn a_further_part_is_added_and_its_voices_are_the_people_from_before() {
     assert_eq!(after.segments[0].id, before.segments[0].id);
     assert_eq!(after.segments[1], before.segments[1]);
     assert_eq!(after.segments[2].track_index, 1);
-    // Only the new part went through the speech model.
-    assert_eq!(b.fakes.transcribed.load(Ordering::SeqCst) - windows, 2);
+    // Only the new part went through the speech model: as much as the first
+    // part alone took, not both again.
+    assert_eq!(b.fakes.transcribed.load(Ordering::SeqCst), 2 * windows);
     assert!(!engine.store.has_unwritten_part(&id).unwrap());
     // Undo takes back the corrections, never the part.
     assert!(engine.store.undo(&id).unwrap());
@@ -218,7 +220,7 @@ fn without_the_earlier_audio_only_the_new_part_is_written_and_its_speakers_are_n
 }
 
 #[test]
-fn without_a_model_for_voices_the_microphone_is_one_more_speaker() {
+fn without_a_model_for_voices_one_microphone_names_nobody() {
     let b = Bench::new();
     b.fakes.no_speaker_model.store(true, Ordering::SeqCst);
     let engine = b.start(b.store());
@@ -230,11 +232,75 @@ fn without_a_model_for_voices_the_microphone_is_one_more_speaker() {
     let all = said(&engine, &id);
     assert_eq!(all.len(), before.len() + 2);
     assert_eq!(all[..before.len()], before[..]);
-    // Each recording is its own track, and nobody can say it is the same
-    // person at it, so the new one is not given the earlier name silently.
-    let names: Vec<&str> = all.iter().map(|l| l.0.as_str()).collect();
-    assert_eq!(names[before.len()], names[before.len() + 1]);
-    assert!(!names[..before.len()].contains(&names[before.len()]));
+    // One microphone tells nothing about who speaks, before or after.
+    assert!(all.iter().all(|l| l.0 == "nobody"));
+    assert!(engine.store.transcript(&id).unwrap().speakers.is_empty());
+}
+
+/// A call without a model for voices: the microphone is the person at the
+/// Mac and the computer sound is the others, in every part.
+#[test]
+fn the_sides_of_a_call_stay_the_same_people_even_without_the_earlier_audio() {
+    let b = Bench::new();
+    b.fakes.no_speaker_model.store(true, Ordering::SeqCst);
+    let engine = b.start(b.store());
+    let store = &engine.store;
+    let call = || {
+        let mut tracks = microphone();
+        tracks.push(NewTrack {
+            label: COMPUTER_SOUND_NAME.into(),
+            participant: None,
+        });
+        tracks
+    };
+    let new = NewMeeting {
+        title: "Call".into(),
+        origin: MeetingOrigin::Recorded,
+        source_name: None,
+        language: Some("en".into()),
+        expected_speakers: None,
+    };
+    let (meeting, tracks) = store
+        .create_meeting(new, RecoveryPolicy::Recoverable, &call())
+        .unwrap();
+    let id = meeting.id;
+    let here = [(1000, 0), (3000, ANN), (6000, 0)];
+    let there = [(6000, 0), (3000, BOB), (1000, 0)];
+    write(store, &id, &tracks[0], 0, &here);
+    let end = write(store, &id, &tracks[1], 0, &there);
+    store.set_meeting_duration(&id, end).unwrap();
+    store.finish_audio(&id).unwrap();
+    engine.enqueue(&id).unwrap();
+    wait_for(&engine, &id, finished);
+    let before = said(&engine, &id);
+    assert_eq!(
+        before,
+        [
+            line("Speaker 1", "voice0 speaks.", 1),
+            line("Speaker 2", "voice1 speaks.", 6)
+        ]
+    );
+    store.dispose_audio(&id).unwrap();
+
+    let part = store
+        .begin_part(&id, RecoveryPolicy::Recoverable, &call())
+        .unwrap();
+    // The other side speaks first now.
+    write(store, &id, &part.tracks[1], part.starts_at_ms, &here);
+    let end = write(store, &id, &part.tracks[0], part.starts_at_ms, &there);
+    store.set_meeting_duration(&id, end).unwrap();
+    store.finish_audio(&id).unwrap();
+    engine.enqueue(&id).unwrap();
+    wait_for(&engine, &id, finished);
+    let all = said(&engine, &id);
+    assert_eq!(all[..2], before[..]);
+    assert_eq!(
+        all[2..],
+        [
+            line("Speaker 2", "voice0 speaks.", 11),
+            line("Speaker 1", "voice1 speaks.", 16)
+        ]
+    );
 }
 
 #[test]
@@ -251,8 +317,10 @@ fn a_failed_part_keeps_everything_and_can_be_tried_again() {
     assert_ne!(m.status, MeetingStatus::Recording);
     assert_eq!(said(&engine, &id), before);
     assert!(engine.store.has_unwritten_part(&id).unwrap());
-    let failed = engine.store.jobs().unwrap();
-    assert_eq!(failed[0].state, JobState::Failed);
+    let jobs = engine.store.jobs().unwrap();
+    let failed = jobs.iter().find(|j| j.id == job.id).unwrap();
+    assert_eq!(failed.state, JobState::Failed);
+    assert!(failed.can_retry);
 
     // Its audio is not cleaned away meanwhile, whatever the setting.
     let mut settings = engine.store.settings().unwrap();
@@ -264,7 +332,9 @@ fn a_failed_part_keeps_everything_and_can_be_tried_again() {
 
     *b.fakes.crash_after.lock().unwrap() = None;
     engine.retry(&job.id).unwrap();
-    let m = wait_for(&engine, &id, finished);
+    let m = wait_for(&engine, &id, |m| {
+        finished(m) && m.audio_state == AudioState::Disposed
+    });
     assert_eq!(m.status, MeetingStatus::Ready);
     assert_eq!(said(&engine, &id).len(), before.len() + 2);
     assert!(!engine.store.has_unwritten_part(&id).unwrap());
@@ -292,6 +362,7 @@ fn a_crash_while_recording_further_leaves_the_first_part_whole() {
         &sound,
     );
     // Quit without stopping: the meeting is left as being recorded.
+    engine.shutdown();
     drop(engine);
 
     let engine = b.start(b.store());
@@ -324,6 +395,7 @@ fn a_crash_before_any_sound_puts_the_meeting_back() {
         .store
         .begin_part(&id, RecoveryPolicy::Recoverable, &microphone())
         .unwrap();
+    engine.shutdown();
     drop(engine);
 
     let engine = b.start(b.store());
@@ -339,32 +411,61 @@ fn a_crash_before_any_sound_puts_the_meeting_back() {
         .all(|j| j.state == JobState::Completed));
 }
 
+/// As after a crash between saving the words and closing the job: the job
+/// runs again and finds its part written.
 #[test]
 fn a_part_whose_words_were_saved_is_not_written_twice() {
     let b = Bench::new();
-    let engine = b.start(b.store());
+    let store = b.store();
+    let (reader, done) = (store.clone(), Arc::new(AtomicBool::new(false)));
+    let providers = Arc::new(FakeProviders(b.fakes.clone()));
+    let engine = b.start_with(store, providers, move |e| {
+        let thread = std::thread::current();
+        let working = thread.name().is_some_and(|n| n.starts_with("processing"));
+        if !working
+            || !matches!(e, Event::JobsChanged)
+            || !reader.jobs().is_ok_and(|j| j.len() == 2)
+        {
+            return;
+        }
+        let jobs = reader.jobs().unwrap();
+        let Some(job) = jobs.iter().find(|j| j.state == JobState::Preparing) else {
+            return;
+        };
+        if done.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let words = NewSegment {
+            track_index: 1,
+            start_ms: 11_000,
+            end_ms: 14_000,
+            speaker: None,
+            text: "Saved before.".into(),
+            language: None,
+            review: vec![],
+        };
+        reader
+            .append_transcript(
+                &job.id,
+                &job.meeting_id,
+                &[],
+                &[words],
+                &UsedModels::default(),
+            )
+            .unwrap();
+    });
     let id = first_part(&engine);
     second_part(&engine, &id);
-    let job = engine.enqueue(&id).unwrap();
-    wait_for(&engine, &id, finished);
-    assert_eq!(said(&engine, &id).len(), 4);
-    // As after a crash between saving the words and closing the job.
-    drop(engine);
-    let store = b.store();
-    let waiting = md_store::JobUpdate {
-        state: Some(JobState::Queued),
-        ..Default::default()
-    };
-    store.update_job(&job.id, waiting).unwrap();
-    store
-        .set_meeting_status(&id, MeetingStatus::Queued)
-        .unwrap();
     let windows = b.fakes.transcribed.load(Ordering::SeqCst);
-    let engine = b.start(store);
+    engine.enqueue(&id).unwrap();
     let m = wait_for(&engine, &id, finished);
     assert_eq!(m.status, MeetingStatus::Ready);
-    assert_eq!(said(&engine, &id).len(), 4);
+    let all = said(&engine, &id);
+    assert_eq!(all.len(), 3);
+    assert_eq!(all[2], line("nobody", "Saved before.", 11));
     assert_eq!(b.fakes.transcribed.load(Ordering::SeqCst), windows);
+    let jobs = engine.store.jobs().unwrap();
+    assert!(jobs.iter().all(|j| j.state == JobState::Completed));
 }
 
 #[test]
