@@ -38,7 +38,7 @@ pub fn sort(mind: &mut Mind, q: &Question, folders: &[Folder]) -> Result<Reply> 
     } else {
         &q.reach.all
     };
-    let places = if r.has(&["month*", "மாத", "महीन"]) {
+    let places = if by_month(r) {
         entries.iter().map(|e| Some(month(e))).collect()
     } else {
         match given(r, folders).as_slice() {
@@ -53,6 +53,31 @@ pub fn sort(mind: &mut Mind, q: &Question, folders: &[Folder]) -> Result<Reply> 
         .filter_map(|(e, place)| Some(change(e, None, Some(place?))))
         .collect();
     propose(mind, q, changes, left)
+}
+
+/// A folder for each month is wanted. "The meetings of last month" names a
+/// time, and says nothing of how to sort them.
+fn by_month(r: &Request) -> bool {
+    r.has(&[
+        "by month",
+        "by months",
+        "by the month",
+        "per month",
+        "each month",
+        "every month",
+        "into months",
+        "monthly",
+        "month wise",
+        "monthwise",
+        "மாத வாரியாக",
+        "மாதம் வாரியாக",
+        "மாதவாரியாக",
+        "ஒவ்வொரு மாத",
+        "हर महीने",
+        "महीने के हिसाब",
+        "महीनों के हिसाब",
+        "महीने के अनुसार",
+    ])
 }
 
 /// The folders to use, when the person says which.
