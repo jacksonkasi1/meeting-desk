@@ -85,15 +85,22 @@ impl Store {
     pub fn holdings(&self) -> Result<Holdings> {
         self.0.read(|db| {
             let number = |sql: &str| db.query_row(sql, [], |r| r.get::<_, u32>(0));
-            let audio_of = |trashed: &str| {
-                let sql = format!(
-                    "SELECT coalesce(sum(c.bytes), 0), count(DISTINCT m.id)
-                     FROM meetings m JOIN audio_chunks c ON c.meeting_id = m.id
-                     WHERE m.trashed_at_ms IS {trashed}"
-                );
-                db.query_row(&sql, [], |r| Ok((r.get::<_, u64>(0)?, r.get::<_, u32>(1)?)))
-            };
-            let (bytes, recordings) = audio_of("NULL")?;
+            // Every block is read once, for the Trash and the rest together.
+            let mut audio = db.prepare(
+                "SELECT m.trashed_at_ms IS NOT NULL, sum(a.bytes), count(*)
+                 FROM (SELECT meeting_id, sum(bytes) AS bytes FROM audio_chunks
+                       GROUP BY meeting_id) a
+                 JOIN meetings m ON m.id = a.meeting_id GROUP BY 1",
+            )?;
+            let mut rows = audio.query([])?;
+            let (mut bytes, mut recordings, mut trashed_bytes) = (0u64, 0u32, 0u64);
+            while let Some(row) = rows.next()? {
+                if row.get(0)? {
+                    trashed_bytes = row.get(1)?;
+                } else {
+                    (bytes, recordings) = (row.get(1)?, row.get(2)?);
+                }
+            }
             let meetings = number(&format!(
                 "SELECT count(*) FROM meetings m WHERE {TRANSCRIBED} AND {AT_REST}"
             ))?;
@@ -104,7 +111,7 @@ impl Store {
                     kept: recordings - meetings,
                 },
                 trash: StoredTrash {
-                    bytes: audio_of("NOT NULL")?.0,
+                    bytes: trashed_bytes,
                     meetings: number(
                         "SELECT count(*) FROM meetings WHERE trashed_at_ms IS NOT NULL",
                     )?,

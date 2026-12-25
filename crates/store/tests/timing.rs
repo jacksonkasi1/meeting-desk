@@ -72,6 +72,22 @@ fn fill(f: &Fixture) -> String {
             )
             .unwrap();
         }
+        // An hour on two microphones, kept by every fourth meeting.
+        if m % 4 == 0 {
+            let mut chunk = tx
+                .prepare_cached(
+                    "INSERT INTO audio_chunks (meeting_id, track_index, seq, start_us, end_us,
+                         samples, gap_before, bytes) VALUES (?1, ?2, ?3, ?4, ?5, 160000, 0, 320076)",
+                )
+                .unwrap();
+            for t in 0..2 {
+                for seq in 0..360i64 {
+                    chunk
+                        .execute((&id, t, seq, seq * 10_000_000, (seq + 1) * 10_000_000))
+                        .unwrap();
+                }
+            }
+        }
         let mut insert = tx
             .prepare_cached(
                 "INSERT INTO transcript_segments (id, meeting_id, position, track_index, start_ms,
@@ -186,12 +202,30 @@ fn a_large_library() {
         store.meetings_in(&AssistantScope::All).unwrap()
     });
     time("summary backlog", || store.summary_backlog(200).unwrap());
-    time("holdings", || store.holdings().unwrap());
+    time("storage: holdings", || store.holdings().unwrap());
+    time("storage: sizes", || store.sizes().unwrap());
     time("settings, 1,000 times", || {
         for _ in 0..1000 {
             store.settings().unwrap();
         }
     });
+    time("one meeting, 1,000 times", || {
+        for m in 0..1000 {
+            store.meeting(&format!("m{m:05}")).unwrap();
+        }
+    });
+    time("one job, 1,000 times", || {
+        for m in 0..1000 {
+            store.job(&format!("m{m:05}j")).unwrap();
+        }
+    });
+    // What the queue and the writer ask while nothing is to be done.
+    time("idle: claim the next job", || store.claim_next().unwrap());
+    let quiet = Duration::ZERO;
+    let unread = time("idle: the next meeting to index, none read", || {
+        store.next_unread("model", 8, quiet, &[]).unwrap()
+    });
+    assert!(unread.is_some());
     time("next summary and waiting job, 1,000 times", || {
         for _ in 0..1000 {
             store.next_summary().unwrap();
