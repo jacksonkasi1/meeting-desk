@@ -1,8 +1,9 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { DictationHistory } from "@/features/settings/dictation-history";
+import { useNav } from "@/stores/nav";
 import { useSettings } from "@/stores/settings";
 import { backend } from "./mock/backend";
 import { button } from "./render-app";
@@ -29,29 +30,20 @@ const on = () => backend.state.settings.dictationHistory;
 
 beforeEach(() => backend.reset());
 
-it("keeps nothing until a person wants that", async () => {
-  const user = await open(false, []);
-  expect(toggle()).not.toBeChecked();
-  expect(screen.queryByRole("button", { name: "Show" })).toBeNull();
-  await user.click(toggle());
-  await waitFor(() => expect(on()).toBe(true));
-  await user.click(await screen.findByRole("button", { name: "Show" }));
-  expect(await screen.findByText("Nothing here yet.")).toBeInTheDocument();
+it("is on for a new person, and leads to the page of the dictations", async () => {
+  const user = await open(backend.state.settings.dictationHistory, []);
+  expect(toggle()).toBeChecked();
+  await user.click(button("Open"));
+  expect(useNav.getState().route).toEqual({ name: "dictations" });
 });
 
-it("shows, finds and deletes dictations", async () => {
-  const user = await open(true);
-  await user.click(button("Show"));
-  expect(await screen.findAllByRole("listitem")).toHaveLength(2);
-  expect(screen.getByText("uh see you on friday")).toBeInTheDocument();
-  await user.type(screen.getByRole("searchbox"), "milk");
-  await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(1));
-  await user.click(screen.getByRole("button", { name: /^Delete the dictation/ }));
-  expect(await screen.findByText("Nothing found.")).toBeInTheDocument();
-  expect(backend.state.dictations).toHaveLength(1);
-  await user.click(button("Delete All…"));
-  await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete All" }));
-  await waitFor(() => expect(backend.state.dictations).toEqual([]));
+it("keeps nothing for a person who does not want that", async () => {
+  const user = await open(false, []);
+  expect(toggle()).not.toBeChecked();
+  expect(screen.queryByRole("button", { name: "Open" })).toBeNull();
+  await user.click(toggle());
+  await waitFor(() => expect(on()).toBe(true));
+  expect(await screen.findByRole("button", { name: "Open" })).toBeVisible();
 });
 
 it("asks what happens to the old ones when it is switched off", async () => {
@@ -63,7 +55,7 @@ it("asks what happens to the old ones when it is switched off", async () => {
   await user.click(await screen.findByRole("button", { name: "Keep Them" }));
   await waitFor(() => expect(on()).toBe(false));
   expect(backend.state.dictations).toHaveLength(2);
-  expect(button("Show")).toBeInTheDocument();
+  expect(button("Open")).toBeInTheDocument();
 
   await user.click(toggle());
   await waitFor(() => expect(on()).toBe(true));

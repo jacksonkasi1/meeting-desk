@@ -1,4 +1,4 @@
-use crate::db::{json, to_json};
+use crate::db::{to_json, unreadable};
 use crate::error::R;
 use crate::Store;
 use md_types::{Result, Settings};
@@ -46,7 +46,11 @@ pub(crate) fn load(db: &Connection) -> R<Settings> {
         .query_row(
             "SELECT value FROM application_settings WHERE key = ?1",
             [SETTINGS],
-            |r| json(r, 0),
+            |r| {
+                let text: String = r.get(0)?;
+                // An earlier version may have saved them: see `from_saved`.
+                Settings::from_saved(&text).map_err(|_| unreadable(0))
+            },
         )
         .optional()?;
     Ok(saved.unwrap_or_default())

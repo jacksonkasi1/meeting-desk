@@ -33,6 +33,35 @@ pub enum Shortcut {
     Mouse { button: u8 },
 }
 
+impl Shortcut {
+    /// Whether macOS would take both for the same press. It does not tell the
+    /// two Option keys of a combination apart.
+    pub fn collides(&self, other: &Shortcut) -> bool {
+        let held = |modifiers: &[ModifierKey]| {
+            let mut held: Vec<u8> = modifiers
+                .iter()
+                .map(|key| match key {
+                    ModifierKey::RightOption => ModifierKey::Option as u8,
+                    key => *key as u8,
+                })
+                .collect();
+            held.sort_unstable();
+            held.dedup();
+            held
+        };
+        match (self, other) {
+            (
+                Shortcut::Keys { modifiers, code },
+                Shortcut::Keys {
+                    modifiers: others,
+                    code: other,
+                },
+            ) => code == other && held(modifiers) == held(others),
+            _ => self == other,
+        }
+    }
+}
+
 /// Where the control rests on a screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
@@ -61,6 +90,9 @@ pub struct FloatingSettings {
     pub quick_notes: Option<Shortcut>,
     /// Types the last dictation again.
     pub paste_last: Option<Shortcut>,
+    /// Set by the app: `paste_last` got its key once, so that taking the key
+    /// away lasts. Settings saved before there was one do not have it.
+    pub paste_last_given: bool,
     /// Changes the selected text by what is said. Only a chosen shortcut makes
     /// it read one.
     pub rewrite: Option<Shortcut>,
@@ -71,14 +103,39 @@ pub struct FloatingSettings {
     pub notetaker_on_top: bool,
 }
 
+/// V, as in the Paste of every app.
+const PASTE_LAST_KEY: u16 = 9;
+
+fn option(code: u16) -> Option<Shortcut> {
+    Some(Shortcut::Keys {
+        modifiers: vec![ModifierKey::Option],
+        code,
+    })
+}
+
+impl FloatingSettings {
+    /// For settings saved before pasting had a key of its own: it gets ⌥V,
+    /// unless they use that for something else. `own` is the key they chose
+    /// themselves. Only once, as `paste_last_given` says from then on.
+    pub fn give_paste_last(&mut self, own: Option<Shortcut>) {
+        let key = option(PASTE_LAST_KEY);
+        let others = [
+            &self.dictate,
+            &self.notetaker,
+            &self.quick_notes,
+            &self.rewrite,
+        ];
+        let taken = others
+            .into_iter()
+            .flatten()
+            .any(|other| key.as_ref().is_some_and(|key| key.collides(other)));
+        self.paste_last = own.or(if taken { None } else { key });
+        self.paste_last_given = true;
+    }
+}
+
 impl Default for FloatingSettings {
     fn default() -> Self {
-        let option = |code| {
-            Some(Shortcut::Keys {
-                modifiers: vec![ModifierKey::Option],
-                code,
-            })
-        };
         Self {
             show: true,
             live_words: true,
@@ -90,7 +147,8 @@ impl Default for FloatingSettings {
             }),
             notetaker: option(46),   // M
             quick_notes: option(12), // Q
-            paste_last: None,
+            paste_last: option(PASTE_LAST_KEY),
+            paste_last_given: true,
             rewrite: None,
             accessibility_was_allowed: false,
             notetaker_on_top: false,
@@ -344,6 +402,22 @@ mod tests {
             added: false,
         };
         assert!(!format!("{card:?} {words:?} {offer:?}").contains("marker"));
+    }
+
+    #[test]
+    fn the_two_option_keys_are_one_to_macos() {
+        let keys = |modifiers: &[ModifierKey], code| Shortcut::Keys {
+            modifiers: modifiers.to_vec(),
+            code,
+        };
+        let v = keys(&[ModifierKey::Option], 9);
+        assert!(v.collides(&keys(&[ModifierKey::RightOption], 9)));
+        assert!(!v.collides(&keys(&[ModifierKey::Option], 46)));
+        assert!(!v.collides(&keys(&[ModifierKey::Option, ModifierKey::Shift], 9)));
+        let lone = Shortcut::Modifier {
+            key: ModifierKey::Option,
+        };
+        assert!(!v.collides(&lone) && lone.collides(&lone.clone()));
     }
 
     #[test]

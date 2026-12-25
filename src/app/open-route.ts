@@ -16,6 +16,7 @@ export function openRoute(path: string): void {
   switch (name) {
     case "meetings":
     case "queue":
+    case "dictations":
     case "trash":
       go({ name });
       break;

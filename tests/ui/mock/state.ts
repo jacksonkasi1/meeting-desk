@@ -49,11 +49,29 @@ export type Scenario =
   | "summaries-running"
   | "notes"
   | "quick-notes"
+  | "dictations"
+  | "dictations-off"
   | "assistant"
   | "assistant-empty"
   | "assistant-writing"
   | "assistant-failed"
   | "assistant-changes";
+
+const SAID = [
+  ["Mail", "Thanks for the quick answer. Tuesday at ten works for me.", "uh thanks for the quick answer tuesday at ten works for me"],
+  ["Notes", "Ideas for the workshop:\n- start with the customer story\n- keep the demo under five minutes", null],
+  [null, "Can you send me the numbers for the third quarter?", null],
+  ["Messages", "On my way, ten minutes.", null],
+] as const;
+
+/** Enough for a list that is drawn in steps, over several days. */
+function makeDictations(): Dictation[] {
+  const now = Date.now();
+  return Array.from({ length: 90 }, (_, i) => {
+    const [app, text, spoken] = SAID[i % SAID.length] ?? SAID[0];
+    return { id: 90 - i, createdAtMs: now - i * 5 * 3_600_000 - 600_000, app, text, spoken };
+  });
+}
 
 const DEVICES: InputDevice[] = [
   { id: "builtin", name: "MacBook Pro Microphone", channels: 1, isDefault: true },
@@ -160,6 +178,8 @@ export function makeState(scenario: Scenario) {
     }
     state.permission = state.computerPermission = "not_determined";
   }
+  if (scenario === "dictations" || scenario === "dictations-off") state.dictations = makeDictations();
+  if (scenario === "dictations-off") state.settings.dictationHistory = false;
   if (scenario === "mic-denied") state.permission = "denied";
   if (scenario === "call-denied") state.computerPermission = "denied";
   if (scenario === "mic-new") state.permission = "not_determined";

@@ -6,7 +6,7 @@ use crate::meetings::found;
 use crate::search::{fold, needle};
 use crate::Store;
 use md_types::{Dictation, Result};
-use rusqlite::Transaction;
+use rusqlite::{OptionalExtension, Row, Transaction};
 
 /// The oldest go when there are more.
 pub const MOST: u32 = 500;
@@ -47,16 +47,19 @@ impl Store {
                 "SELECT id, created_at_ms, app, text, spoken FROM dictations
                  WHERE ?1 IS NULL OR instr(text_search, ?1) > 0 ORDER BY id DESC",
             )?;
-            let rows = statement.query_map([&needle], |r| {
-                Ok(Dictation {
-                    id: r.get(0)?,
-                    created_at_ms: r.get(1)?,
-                    app: r.get(2)?,
-                    text: r.get(3)?,
-                    spoken: r.get(4)?,
-                })
-            })?;
+            let rows = statement.query_map([&needle], entry)?;
             Ok(rows.collect::<rusqlite::Result<_>>()?)
+        })
+    }
+
+    /// The newest one, to paste it again after the app was opened.
+    pub fn last_dictation(&self) -> Result<Option<Dictation>> {
+        self.0.read(|db| {
+            let mut statement = db.prepare_cached(
+                "SELECT id, created_at_ms, app, text, spoken FROM dictations
+                 ORDER BY id DESC LIMIT 1",
+            )?;
+            Ok(statement.query_row([], entry).optional()?)
         })
     }
 
@@ -85,6 +88,16 @@ impl Store {
         }
         Ok(expired)
     }
+}
+
+fn entry(r: &Row) -> rusqlite::Result<Dictation> {
+    Ok(Dictation {
+        id: r.get(0)?,
+        created_at_ms: r.get(1)?,
+        app: r.get(2)?,
+        text: r.get(3)?,
+        spoken: r.get(4)?,
+    })
 }
 
 fn expire(tx: &Transaction, oldest: i64) -> R<bool> {

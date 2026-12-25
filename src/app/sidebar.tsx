@@ -1,4 +1,4 @@
-import { CircleHelp, Cpu, FileText, type LucideIcon, MessageCircle, Moon, Search, Settings, StickyNote, Sun, Trash2 } from "lucide-react";
+import { CircleHelp, Cpu, FileText, type LucideIcon, MessageCircle, Mic, Moon, Search, Settings, StickyNote, Sun, Trash2 } from "lucide-react";
 import { FolderNav } from "@/app/folder-nav";
 import { NavItem } from "@/app/nav-item";
 import { ProcessingStatus } from "@/app/processing-status";
@@ -46,6 +46,7 @@ export function Sidebar() {
           onClick={toMeetings}
         />
         <NavItem icon={<Quiet icon={MessageCircle} />} label="Ask" current={route === "assistant"} onClick={expandAssistant} />
+        <NavItem icon={<Quiet icon={Mic} />} label="Dictations" {...place("dictations")} />
         <NavItem
           icon={<Quiet icon={StickyNote} />}
           label="Quick Notes"
@@ -65,7 +66,7 @@ export function Sidebar() {
   );
 }
 
-type Destination = "meetings" | "trash" | "models" | "settings";
+type Destination = "meetings" | "dictations" | "trash" | "models" | "settings";
 
 /** The menu entry each screen belongs to. */
 const SECTION: Record<Route["name"], Destination | null> = {
@@ -74,6 +75,7 @@ const SECTION: Record<Route["name"], Destination | null> = {
   queue: "meetings",
   recording: null,
   assistant: null,
+  dictations: "dictations",
   trash: "trash",
   models: "models",
   settings: "settings",

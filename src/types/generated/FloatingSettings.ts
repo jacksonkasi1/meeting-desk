@@ -20,6 +20,11 @@ hush: boolean, place: FloatPlace, dictate: Shortcut | null, notetaker: Shortcut 
  */
 pasteLast: Shortcut | null, 
 /**
+ * Set by the app: `paste_last` got its key once, so that taking the key
+ * away lasts. Settings saved before there was one do not have it.
+ */
+pasteLastGiven: boolean, 
+/**
  * Changes the selected text by what is said. Only a chosen shortcut makes
  * it read one.
  */

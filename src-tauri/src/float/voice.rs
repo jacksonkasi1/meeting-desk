@@ -3,7 +3,7 @@
 
 use super::control::Input;
 use super::offer::Offer;
-use super::{access, apps, learn, lock, target, Desk, Float, Msg, QUICK};
+use super::{access, apps, last_text, learn, target, Desk, Float, Msg, QUICK};
 use crate::state::App;
 use md_engine::{changed_word, Change};
 use md_types::*;
@@ -25,7 +25,7 @@ impl Desk {
         self.repeats = true;
         self.app_in_front = apps::Known::default();
         self.circle_at = Some(Instant::now() + QUICK);
-        let text = lock(&self.float.shared.last).clone();
+        let text = last_text(&self.app);
         self.input_with_own(|own| Input::Again { own, text });
     }
 

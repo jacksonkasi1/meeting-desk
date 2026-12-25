@@ -76,7 +76,7 @@ export function FloatingSettings({ settings: { floating }, update }: PanelProps)
       />
       <ShortcutField
         title="Paste Last Dictation"
-        description="Types it again where the cursor is, for 10 minutes."
+        description="Types it again where the cursor is."
         value={floating.pasteLast}
         info={infoOf("paste_last")}
         refuse={refuse("paste_last")}

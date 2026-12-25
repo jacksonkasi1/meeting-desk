@@ -479,6 +479,21 @@ impl Engine {
         }
     }
 
+    /// The newest dictation of the history as it was typed, for pasting it
+    /// again when the one in memory is gone. None without a history: an entry
+    /// left from before it was turned off is not the last thing said.
+    pub fn last_dictation(&self) -> Option<zeroize::Zeroizing<String>> {
+        let wanted = self.store.settings().is_ok_and(|s| s.dictation_history);
+        let last = wanted.then(|| self.store.last_dictation()).transpose();
+        match last {
+            Ok(last) => last.flatten().map(|d| zeroize::Zeroizing::new(d.text)),
+            Err(e) => {
+                log::warn!("the last dictation could not be read: {:?}", e.code);
+                None
+            }
+        }
+    }
+
     /// Whether a selected text could be changed by voice now, so that nobody
     /// speaks in vain.
     pub fn can_change_text(&self) -> Result<()> {

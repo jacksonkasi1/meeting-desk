@@ -319,6 +319,8 @@ export interface AppEvents {
   "call-notice": CallNotice | null;
   navigate: string;
   "quick-notes-changed": null;
+  /** One was kept or deleted. */
+  "dictations-changed": null;
   /** To a small window: it is shown, for the first time or again. */
   "window-opened": null;
   /** To a small window: it was hidden, and its page ends later. */
@@ -337,7 +339,8 @@ export type ChangeEvent =
   | "ai-apps-changed"
   | "summaries-changed"
   | "search-index-changed"
-  | "quick-notes-changed";
+  | "quick-notes-changed"
+  | "dictations-changed";
 
 /** Subscribes to a backend event and returns a synchronous unsubscribe. */
 export const on = <K extends keyof AppEvents>(event: K, handler: (payload: AppEvents[K]) => void): (() => void) =>

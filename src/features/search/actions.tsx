@@ -20,6 +20,7 @@ export const ACTIONS: SearchAction[] = [
   { id: "import", label: "Import Audio", icon: <FileUp />, shortcut: "⌘O", run: () => void chooseAudio() },
   { id: "ask", label: "Ask", icon: <MessageCircle />, shortcut: "⌘J", run: expandAssistant },
   { id: "note", label: "Quick Notes", icon: <StickyNote />, run: () => void attempt(() => windows.openQuickNotes(null)) },
+  { id: "dictations", label: "Dictations", icon: <Mic />, run: () => go({ name: "dictations" }) },
   { id: "models", label: "AI Models", icon: <Cpu />, run: () => go({ name: "models" }) },
   { id: "trash", label: "Trash", icon: <Trash2 />, run: () => go({ name: "trash" }) },
   { id: "connect-online", label: "Connect Codex or Antigravity", icon: <Plug />, run: () => go({ name: "settings", tab: "apps" }) },

@@ -4,13 +4,12 @@ import { Dialog } from "@/components/ui/dialog";
 import { Row, RowGroup } from "@/components/ui/rows";
 import { Switch } from "@/components/ui/switch";
 import { api } from "@/services/api";
+import { go } from "@/stores/nav";
 import { attempt } from "@/stores/toasts";
-import { DictationList } from "./dictation-list";
 import type { PanelProps } from "./panel";
 
-/** Whether dictations are kept, and those that are. */
+/** Whether dictations are kept, and the way to the page that shows them. */
 export function DictationHistory({ settings: { dictationHistory: on }, update }: PanelProps) {
-  const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false);
   /** Some can be left from before it was switched off. */
   const [some, setSome] = useState(false);
@@ -34,10 +33,6 @@ export function DictationHistory({ settings: { dictationHistory: on }, update }:
     update({ dictationHistory: false });
     setAsking(false);
   };
-  const close = () => {
-    setOpen(false);
-    void look();
-  };
 
   return (
     <RowGroup title="History">
@@ -49,10 +44,9 @@ export function DictationHistory({ settings: { dictationHistory: on }, update }:
       </Row>
       {(on || some) && (
         <Row title="Your dictations">
-          <Button size="sm" onClick={() => setOpen(true)}>Show</Button>
+          <Button size="sm" onClick={() => go({ name: "dictations" })}>Open</Button>
         </Row>
       )}
-      {open && <DictationList onClose={close} />}
       {asking && (
         <Dialog
           open

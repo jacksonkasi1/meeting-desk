@@ -199,6 +199,11 @@ impl Float {
     }
 
     /// The newest first.
+    /// A deleted dictation is not pasted again from memory either.
+    pub fn forget_last(&self) {
+        *lock(&self.shared.last) = None;
+    }
+
     pub fn times(&self) -> Vec<DictationTimes> {
         lock(&self.shared.times).iter().cloned().collect()
     }
@@ -290,8 +295,7 @@ pub fn menu(app: &AppHandle, action: Option<FloatAction>) -> tauri::Result<()> {
     if typed.is_some_and(|typed| typed.can_undo()) {
         menu.append(&item(UNDO, "Undo Dictation")?)?;
     }
-    let has_last = lock(&app.state::<App>().float.shared.last).is_some();
-    if has_last {
+    if last_text(app).is_some() {
         menu.append(&item(PASTE_LAST, "Paste Last Dictation")?)?;
         menu.append(&item(COPY_LAST, "Copy Last Dictation")?)?;
         menu.append(&PredefinedMenuItem::separator(app)?)?;
@@ -343,8 +347,8 @@ pub fn on_menu(app: &AppHandle, id: &str) {
             std::thread::spawn(move || target::undo(&app, typed));
         }
         COPY_LAST => {
-            if let Some(text) = &*lock(&app.state::<App>().float.shared.last) {
-                clipboard::write(text);
+            if let Some(text) = last_text(app) {
+                clipboard::write(&text);
             }
         }
         PASTE_LAST => {
@@ -395,6 +399,19 @@ pub fn on_main<T: Send + 'static>(
     })
     .ok()?;
     from.recv().ok()
+}
+
+/// What Paste Last Dictation types: the one in memory, and when that is gone,
+/// as after the app was opened again, the newest of the history.
+fn last_text(app: &AppHandle) -> Option<Zeroizing<String>> {
+    let state = app.state::<App>();
+    let remembered = lock(&state.float.shared.last).clone();
+    remembered.or_else(|| state.engine.last_dictation())
+}
+
+/// Tells the page of the dictations that there is one more, or fewer.
+pub fn dictations_changed(app: &AppHandle) {
+    let _ = app.emit("dictations-changed", ());
 }
 
 /// Changes one of the control's own settings.
@@ -934,6 +951,7 @@ impl Desk {
             if is_new && !secret {
                 let engine = &app.state::<App>().engine;
                 engine.keep_dictation(&dictated, name.as_deref());
+                dictations_changed(&app);
             }
         };
         let inserted = move |outcome| Msg::Control(Input::Inserted { id, outcome });
