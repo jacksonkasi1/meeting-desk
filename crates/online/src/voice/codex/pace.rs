@@ -11,6 +11,8 @@ use zeroize::Zeroize;
 const LATE: usize = 5 * FRAME;
 /// Frames of a pause that stay, so that sentences do not run together.
 const PAUSE: usize = 10;
+/// With more than this waiting, half of that.
+const FAR_BEHIND: usize = 25 * FRAME;
 /// What is cut out at once: one or more periods of a voice.
 const LEAST: usize = FRAME / 4;
 const MOST: usize = FRAME * 3 / 5;
@@ -37,7 +39,8 @@ impl Pace {
                 break;
             }
             self.quiet += 1;
-            if self.quiet <= PAUSE || waiting.len() < LATE {
+            let far = waiting.len() > FAR_BEHIND;
+            if self.quiet <= if far { PAUSE / 2 } else { PAUSE } || waiting.len() < LATE {
                 return;
             }
             drop_first(waiting, FRAME);

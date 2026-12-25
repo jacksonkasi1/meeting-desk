@@ -2,6 +2,14 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/jacksonkasi1/meeting-desk/releases).
 
+## 0.10.5 (25 December 2026)
+
+### Fixed
+
+- **Less waiting after you stop.** The click of the key that ends a dictation could be taken for speech, and then the app waited for a word that never came. So short a sound no longer counts.
+- **Tidying is asked once.** When a correction was refused, the model was asked a second time while you waited. Now your words are written as you said them. Tidying also gives up sooner if the model is slow, and reads shorter instructions when your text cannot be a list.
+- **Codex connects while the microphone opens,** not after it, and what you said meanwhile catches up sooner because longer pauses are shortened more.
+
 ## 0.10.4 (25 December 2026)
 
 ### Added

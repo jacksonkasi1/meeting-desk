@@ -451,6 +451,28 @@ fn the_first_words_wait_in_memory_while_a_model_loads() {
     assert_eq!(finishing.join().unwrap(), "w5 w6 w7");
 }
 
+/// The call connects while the microphone opens.
+#[test]
+fn a_service_and_the_microphone_begin_together() {
+    let desk = Desk::new();
+    desk.settings(|s| {
+        s.online.connected.push(OnlineApp::Codex);
+        s.online.voice = Some(VoiceService::Codex);
+    });
+    desk.start();
+    desk.hear(1000, 5000);
+    desk.hear(1000, 0);
+    wait("a line", || desk.shows("w5 "));
+    assert_eq!(desk.finish(), "w5");
+
+    let refused = AppError::new(ErrorCode::PermissionDenied, "Not allowed.");
+    *lock(&desk.microphone.error) = Some(refused.clone());
+    desk.dictations.start(true).unwrap();
+    wait("the reason", || {
+        desk.was_told(|e| *e == DictationEvent::Ended(Some(refused.clone())))
+    });
+}
+
 /// What a person waits for without a text model: the last word is let end, and
 /// nothing else.
 #[test]

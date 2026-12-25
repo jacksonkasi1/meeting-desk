@@ -405,7 +405,7 @@ The rest uses the chosen summary model; without one it does not happen.
 
 - `finish_dictation` returns the tidied words. `writer/tidy.rs` does the waiting and the memory, `assistant/spoken.rs` asks the model and checks the result.
 - **Memory.** If both models fit, the text model loads once the speech model is ready, while the person still speaks, and stays through the next dictation (`TextTurn.shared`). Nothing else is written with it meanwhile. If they do not fit, the speech model leaves after the dictation first. A recording or a transcription takes the memory back as always; during a recording the rules for questions apply (`writer/beside.rs`).
-- **Time.** At most 6 s and 1 s more for each 60 letters, never above 20 s. Then the words are written as they were spoken. Cancelling ends it at once.
+- **Time.** At most 3 s and 1 s more for each 60 letters, never above 20 s. Then the words are written as they were spoken. Cancelling ends it at once.
 - **Checks.** A correction must keep every number and name, the language and most of the words, so that a question is not answered instead of written. A style may not bring in numbers that were neither said nor described; all but Short and My own must keep every number and name. What fails stays as it was spoken. A changed word that is no name or number is not noticed.
 - **Line breaks** come from a list, "new line" or a style. In another app such a text is pasted, because a typed line break would send a message in a chat; it stays on the clipboard then. In our notes the lines become paragraphs and lists.
 - Nothing is stored or logged but the settings.

@@ -231,20 +231,38 @@ impl Listening<'_> {
     fn run(&self, models: &mut Loaded) -> Result<Option<AppError>> {
         let quit = &self.inner.quit;
         let (ear, heard, overflow) = Ear::new(self.run.words.clone());
-        let microphone = (self.inner.open)(&self.settings.sources, Box::new(ear))?;
-        if !self.run.opened(microphone) {
-            // Given up, or finished, while it was opening.
-            return self.run.check().map(|()| None);
-        }
         let language = self.settings.default_language.clone();
         let mut listener = Listener::new(Speakers::none());
         listener.language = Languages::new(language, self.settings.candidate_languages.clone());
         listener.language.hints = Dictionary::new(&self.settings.dictionary).hints();
         listener.drafts = self.run.words.are_shown();
 
+        let open = || {
+            let microphone = (self.inner.open)(&self.settings.sources, Box::new(ear))?;
+            Ok::<_, AppError>(self.run.opened(microphone))
+        };
+        let options = listener.language.options();
+        // A call takes over a second to connect and needs nothing of this Mac,
+        // so it does not wait for the microphone, nor the other way round.
+        let opened = if crate::voice::is_online(&models.model.0) && !models.ready {
+            std::thread::scope(|scope| {
+                let microphone = scope.spawn(open);
+                self.room.clear(&models.model, quit);
+                let ready = models.warm_up(self.room, &options, quit);
+                let fault = || AppError::internal("The microphone could not be opened.");
+                let opened = microphone.join().map_err(|_| fault())??;
+                ready.map(|()| opened)
+            })?
+        } else {
+            open()?
+        };
+        if !opened {
+            // Given up, or finished, while it was opening.
+            return self.run.check().map(|()| None);
+        }
         self.room.clear(&models.model, quit);
         self.run.check()?;
-        models.warm_up(self.room, &listener.language.options(), quit)?;
+        models.warm_up(self.room, &options, quit)?;
         self.run.words.send(DictationEvent::ModelReady);
 
         let mut began = None;

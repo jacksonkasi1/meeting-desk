@@ -8,7 +8,7 @@ use std::sync::mpsc::{channel, Sender};
 use zeroize::Zeroizing;
 
 /// How long a person waits at most, by the length of what they said.
-const FIRST: Duration = Duration::from_secs(6);
+const FIRST: Duration = Duration::from_secs(3);
 const LETTERS_A_SECOND: usize = 60;
 const LONGEST: Duration = Duration::from_secs(20);
 

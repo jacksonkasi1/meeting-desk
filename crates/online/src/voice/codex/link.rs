@@ -46,6 +46,8 @@ pub struct State {
     /// had been going on by then, in ms.
     pub spoke: Option<(Instant, u64)>,
     loudest: f32,
+    /// Loud frames in a row, up to now.
+    loud: usize,
     frames: u64,
     /// Where in the call the service placed its last word, in ms.
     placed_ms: Option<u64>,
@@ -106,11 +108,12 @@ impl State {
 
     fn speech_waits(&self) -> bool {
         let (a, b) = self.waiting.as_slices();
-        let loud = |s: &[i16]| {
-            s.chunks(FRAME)
-                .any(|f| level(f.iter()) > quiet(self.loudest))
-        };
-        loud(a) || loud(b)
+        let mut loud = self.loud;
+        a.chunks(FRAME).chain(b.chunks(FRAME)).any(|f| {
+            let is_loud = level(f.iter()) > quiet(self.loudest);
+            loud = if is_loud { loud + 1 } else { 0 };
+            loud >= SPEECH
+        })
     }
 
     /// Notes what is being sent.
@@ -118,7 +121,12 @@ impl State {
         self.frames += 1;
         let level = level(frame.iter());
         self.loudest = (self.loudest * 0.998).max(level);
-        if level > quiet(self.loudest) {
+        self.loud = if level > quiet(self.loudest) {
+            self.loud + 1
+        } else {
+            0
+        };
+        if self.loud >= SPEECH {
             self.spoke = Some((Instant::now(), self.frames * TICK_MS));
         }
     }
@@ -152,6 +160,9 @@ const MOST_LATE: Duration = Duration::from_millis(1000);
 /// Of the loudest lately, below which nobody speaks.
 const QUIET: f32 = 0.04;
 const SILENT: f32 = 30.0;
+/// Loud frames that may be speech: 60 ms. The key that ends a dictation makes a
+/// shorter sound, and no word comes of it.
+const SPEECH: usize = 3;
 
 fn quiet(loudest: f32) -> f32 {
     (loudest * QUIET).max(SILENT)
@@ -452,5 +463,29 @@ impl Link {
                 _ => None,
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_click_of_a_key_is_no_speech() {
+        let mut state = State::default();
+        let loud = [6000; FRAME];
+        let still = [2; FRAME];
+        (0..20).for_each(|_| state.sends(&loud));
+        let spoke = state.spoke.unwrap();
+        assert_eq!(spoke.1, 20 * TICK_MS);
+        (0..30).for_each(|_| state.sends(&still));
+        state.waiting.extend([loud, loud, still].concat());
+        assert!(!state.speech_waits(), "nothing is waited for");
+        (0..2).for_each(|_| state.sends(&loud));
+        assert_eq!(state.spoke, Some(spoke));
+        state.waiting.extend([loud, loud, loud].concat());
+        assert!(state.speech_waits());
+        (0..3).for_each(|_| state.sends(&loud));
+        assert!(state.spoke.unwrap().1 > spoke.1);
     }
 }

@@ -58,14 +58,26 @@ pub fn tidy(mind: &mut Mind, text: &str, wish: &WritingSettings) -> Result<Optio
     if wish.fix_grammar {
         // Only a text without a list, and short enough to be read at once.
         let short = text.lines().count() == 1 && text.chars().count() < PIECE;
-        if wish.format && short {
-            if let Some(new) = listed(mind, text)? {
-                return Ok(Some(new));
-            }
+        // Asked once only: somebody waits for it, and what was refused as a
+        // whole is hardly better in parts.
+        if wish.format && short && may_be_list(text) {
+            return listed(mind, text);
         }
         return corrected(mind, text);
     }
     Ok(None)
+}
+
+/// Whether points may be named in it, so that the longer instructions for
+/// lists are worth reading.
+fn may_be_list(text: &str) -> bool {
+    const SIGNS: &[&str] = &[
+        "and", "then", "number", "first", "second", "next", "one", "two",
+    ];
+    text.contains(',')
+        || words(text)
+            .iter()
+            .any(|w| SIGNS.contains(&&**w) || w == "1")
 }
 
 /// Corrected as a whole, so that points a person counted can become a list.
@@ -416,6 +428,15 @@ mod tests {
             ..clear
         };
         assert!(!is_restyled(said, list, &unformatted, ""));
+    }
+
+    #[test]
+    fn only_what_may_be_a_list_is_read_as_one() {
+        assert!(may_be_list("The pile number one, call Asha"));
+        assert!(may_be_list(
+            "wake up early have breakfast and clean the car"
+        ));
+        assert!(!may_be_list("Could you please send me that file?"));
     }
 
     #[test]
