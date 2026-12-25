@@ -10,10 +10,12 @@ interface ActionMenuProps {
   /** Asked for when the menu opens. */
   groups: () => MenuGroups;
   align?: "start" | "end";
+  /** Above its button, for one at the lower edge. */
+  side?: "top" | "bottom";
 }
 
 /** The "…" menu of a thing. */
-export function ActionMenu({ trigger, groups, align = "end" }: ActionMenuProps) {
+export function ActionMenu({ trigger, groups, align = "end", side }: ActionMenuProps) {
   const { onChoose, onCloseAutoFocus } = useMenuChoice();
   return (
     <Dropdown.Root>
@@ -21,6 +23,7 @@ export function ActionMenu({ trigger, groups, align = "end" }: ActionMenuProps) 
       <Dropdown.Portal>
         <Dropdown.Content
           align={align}
+          side={side}
           sideOffset={4}
           collisionPadding={8}
           onCloseAutoFocus={onCloseAutoFocus}

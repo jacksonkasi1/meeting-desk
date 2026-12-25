@@ -155,6 +155,4 @@ export const transcriptCommands: Commands = {
     recordVersion(state, updated, target.isOriginal ? "Restored original" : "Restored version");
     return updated;
   },
-  play_segment: () => null,
-  stop_playback: () => null,
 };

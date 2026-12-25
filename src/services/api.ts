@@ -37,6 +37,7 @@ import type {
   OnlineApp,
   OnlineAppInfo,
   OnlineModel,
+  Playback,
   RecordingStatus,
   RunningApp,
   Settings,
@@ -159,8 +160,17 @@ export const api = {
     call<TranscriptVersion>("get_transcript_version", { meetingId, versionId }),
   restoreTranscriptVersion: (meetingId: string, versionId: string) =>
     call<Transcript>("restore_transcript_version", { meetingId, versionId }),
-  playSegment: (id: string) => call<unknown>("play_segment", { id }),
+
+  // Listening again
+  playMeeting: (meetingId: string, fromMs: number, speed: number) =>
+    call<Playback>("play_meeting", { meetingId, fromMs: Math.round(fromMs), speed }),
+  playSegment: (id: string, speed: number) => call<Playback>("play_segment", { id, speed }),
+  pausePlayback: () => call<unknown>("pause_playback"),
+  setPlaybackSpeed: (speed: number) => call<unknown>("set_playback_speed", { speed }),
+  playbackState: () => call<Playback | null>("playback_state"),
   stopPlayback: () => call<unknown>("stop_playback"),
+  /** Erases the recording for good. The words stay. */
+  deleteMeetingAudio: (meetingId: string) => call<unknown>("delete_meeting_audio", { meetingId }),
 
   // Summaries
   getSummary: (meetingId: string) => call<MeetingSummary>("get_summary", { meetingId }),
@@ -323,6 +333,8 @@ export interface AppEvents {
   "window-opened": null;
   /** To a small window: it was hidden, and its page ends later. */
   "window-closed": null;
+  /** How far the sound of a meeting is, or null when none is loaded any more. */
+  playback: Playback | null;
   /** `window` may write the text `key` from now on. */
   "notes-claimed": { key: string; window: string };
   /** The key of a text that no window holds any more, or that is handed over. */

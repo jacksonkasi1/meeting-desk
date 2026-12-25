@@ -2,6 +2,7 @@ import { type KeyboardEvent, type Ref, useMemo } from "react";
 import { READING } from "@/components/page";
 import { ContextMenu } from "@/components/ui/context-menu";
 import { cn } from "@/lib/cn";
+import type { Away } from "@/features/playback/follow";
 import type { Segment, Speaker } from "@/types";
 import { type SegmentHandlers, segmentMenu } from "./segment-menu";
 import { SegmentRow } from "./segment-row";
@@ -20,6 +21,11 @@ interface SegmentListProps {
   activeId: string | null;
   editingId: string | null;
   playingId: string | null;
+  /** The passage being heard, and what to do when a person scrolls away from it. */
+  heardId: string | null;
+  onAway: (away: Away) => void;
+  /** Room below the last passage for the player that lies over the list. */
+  underPlayer: boolean;
   /** The passage a link just led to. */
   markedId: string | null;
   onActive: (id: string) => void;
@@ -67,7 +73,7 @@ export function SegmentList(props: SegmentListProps) {
       data-ask="transcript"
       className="gutter min-h-0 flex-1 overflow-y-auto"
     >
-      <ContextMenu label="Passage" groupsFor={groupsFor} className={cn(READING, "pb-10")}>
+      <ContextMenu label="Passage" groupsFor={groupsFor} className={cn(READING, props.underPlayer ? "pb-24" : "pb-10")}>
         <div
           role="list"
           aria-label="Transcript"
@@ -87,6 +93,7 @@ export function SegmentList(props: SegmentListProps) {
                 data-segment-id={segment.id}
                 aria-setsize={segments.length}
                 aria-posinset={index + 1}
+                aria-current={segment.id === props.heardId || undefined}
                 tabIndex={index === activeIndex ? 0 : -1}
                 onFocus={() => segment.id !== activeId && onActive(segment.id)}
                 onKeyDown={(event) => onKeyDown(event, segment, index)}
@@ -106,6 +113,7 @@ export function SegmentList(props: SegmentListProps) {
                   active={index === activeIndex}
                   editing={segment.id === editingId}
                   playing={segment.id === playingId}
+                  heard={segment.id === props.heardId}
                   marked={segment.id === props.markedId}
                   onSave={props.onSave}
                   onCancel={props.onCancel}

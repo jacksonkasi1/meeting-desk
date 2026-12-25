@@ -1,6 +1,9 @@
-import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { READING } from "@/components/page";
 import { TabPanel } from "@/components/ui/tabs";
+import { seek, togglePassage, usePlayer } from "@/features/playback/player";
+import { useHeardPassage } from "@/features/playback/use-heard-passage";
+import { useMeetingPlayer } from "@/features/playback/use-meeting-player";
 import { SummaryPanel } from "@/features/summary/summary-panel";
 import type { Resource } from "@/hooks/use-resource";
 import { useSearchRequest } from "@/hooks/use-search-request";
@@ -16,7 +19,6 @@ import { TranscriptHeader } from "./transcript-header";
 import { TranscriptPanel } from "./transcript-panel";
 import { useEdits } from "./use-edits";
 import { usePassage } from "./use-passage";
-import { usePlayback } from "./use-playback";
 import { useReturnToPlace } from "./use-return-to-place";
 import { useSearch } from "./use-search";
 import { useSegments } from "./use-segments";
@@ -64,8 +66,15 @@ export function TranscriptView(props: TranscriptViewProps) {
   if (view !== "transcript" && search.open) search.close();
   const searching = { search, onSearch: find };
   const edits = useEdits(meeting.id, onEdited);
-  const { playingId, toggle } = usePlayback();
   const audible = meeting.audioState === "available";
+  useMeetingPlayer(meeting, audible, view === "transcript");
+  const playingId = usePlayer((s) => (s.playing ? s.passageId : null));
+  const heardId = useHeardPassage(visible);
+  // Wherever the sound is moved to, the list goes along again.
+  const seekTo = useCallback((ms: number) => {
+    seek(ms);
+    list.current?.follow();
+  }, []);
 
   const undo = () => void edits.undo();
   useUndoKey(undo, canUndo && view === "transcript");
@@ -92,9 +101,10 @@ export function TranscriptView(props: TranscriptViewProps) {
       assignNew: (segment) => setDialog({ speakerFor: segment }),
       copy: (segment) => void edits.copy(segment.text),
       flag: (segment) => void edits.flag(segment),
-      play: audible ? toggle : null,
+      play: audible ? togglePassage : null,
+      seek: audible ? (segment) => seekTo(segment.startMs) : null,
     }),
-    [edits, audible, toggle, setActiveId, setEditingId],
+    [edits, audible, seekTo, setActiveId, setEditingId],
   );
 
   const tools =
@@ -134,7 +144,7 @@ export function TranscriptView(props: TranscriptViewProps) {
           value="transcript"
           forceMount
           hidden={view !== "transcript"}
-          className="flex min-h-0 flex-1 flex-col outline-none"
+          className="relative flex min-h-0 flex-1 flex-col outline-none"
         >
           <TranscriptPanel
             ref={list}
@@ -146,6 +156,8 @@ export function TranscriptView(props: TranscriptViewProps) {
             activeId={passage.activeId}
             editingId={passage.editingId}
             playingId={playingId}
+            heardId={audible ? heardId : null}
+            onSeek={audible ? seekTo : null}
             markedId={markedId}
             onActive={setActiveId}
             onSave={(id, text) => {

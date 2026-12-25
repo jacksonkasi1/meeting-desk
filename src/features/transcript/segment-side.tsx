@@ -58,7 +58,11 @@ export function SegmentSide(props: SegmentSideProps) {
             <>
               <PlayButton segment={segment} play={handlers.play} playing={playing} tabIndex={tabIndex} />
               <span className="px-1.5">
-                <PassageTime ms={segment.startMs} />
+                <PassageTime
+                  ms={segment.startMs}
+                  onSeek={handlers.seek && (() => handlers.seek?.(segment))}
+                  tabIndex={tabIndex}
+                />
               </span>
             </>
           )}

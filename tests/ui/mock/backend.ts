@@ -7,6 +7,7 @@ import { folderCommands } from "./commands-folders";
 import { meetingCommands } from "./commands-meetings";
 import { notesCommands } from "./commands-notes";
 import { onlineCommands } from "./commands-online";
+import { haltPlayback, playbackCommands } from "./commands-playback";
 import { quickNoteCommands } from "./commands-quick-notes";
 import { halt, recordingCommands } from "./commands-recording";
 import { settingsCommands } from "./commands-settings";
@@ -28,6 +29,7 @@ const COMMANDS: Commands = {
   ...floatingCommands,
   ...recordingCommands,
   ...transcriptCommands,
+  ...playbackCommands,
   ...settingsCommands,
   ...storageCommands,
   ...aiAppsCommands,
@@ -49,6 +51,7 @@ export const backend = {
     halt();
     haltAssistant();
     haltDictation();
+    haltPlayback();
     this.state = makeState(scenario);
     this.calls = [];
     this.failures.clear();
