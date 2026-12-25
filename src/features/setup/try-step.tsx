@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { FIELD } from "@/components/ui/input";
 import { Keycaps } from "@/components/ui/keycaps";
 import { Note } from "@/components/ui/note";
@@ -7,6 +8,8 @@ import { useDictationField } from "@/features/dictation/dictate-button";
 import { DictationHere } from "@/features/dictation/dictation-here";
 import { MicButton } from "@/features/dictation/mic-button";
 import { labelKeys, shortcutKeys } from "@/features/settings/shortcut";
+import { ShortcutField } from "@/features/settings/shortcut-field";
+import { refuseTaken } from "@/features/settings/shortcut-uses";
 import { useShortcutsInfo } from "@/features/settings/use-shortcuts-info";
 import { cn } from "@/lib/cn";
 import { useSettings } from "@/stores/settings";
@@ -26,8 +29,9 @@ export function TryStep() {
   const show = useSetup((s) => s.show);
   const field = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState("");
-  const chosen = useSettings((s) => s.settings?.floating.dictate ?? null);
-  const { infoOf, access } = useShortcutsInfo();
+  const floating = useSettings((s) => s.settings?.floating);
+  const chosen = floating?.dictate ?? null;
+  const { infoOf, access, choose } = useShortcutsInfo();
   const keys = keysNow(chosen, infoOf("dictate"));
   const ready = useWordsReadiness().state === "ready";
   const worked = text.trim() !== "";
@@ -45,6 +49,19 @@ export function TryStep() {
         <Note tone="warn" className="mb-4" action={<Button size="sm" onClick={() => show("words")}>Choose</Button>}>
           Dictation needs something that writes down your words. Choose it first.
         </Note>
+      )}
+      {floating && (
+        <Card className="mb-5 px-4">
+          <ShortcutField
+            title="Dictate"
+            description="Tap to start and stop, or hold it while you speak. Press the box on the right to choose another."
+            value={chosen}
+            info={infoOf("dictate")}
+            allowLone
+            refuse={refuseTaken(floating, "dictate")}
+            onChange={(shortcut) => void choose("dictate", shortcut)}
+          />
+        </Card>
       )}
       <p id="try-how" className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
         {keys ? (
@@ -75,7 +92,7 @@ export function TryStep() {
             It works. Dictation is ready in every app.
           </p>
         )}
-        {!keys && <p>No shortcut is set for dictation. Choose one in Settings, under Dictation.</p>}
+        {!keys && <p>No shortcut is set for dictation. Choose one above.</p>}
         {access && !access.allowed && (
           <p>
             In other apps your words are copied and you press ⌘V, until typing into other apps is allowed.{" "}

@@ -63,7 +63,8 @@ export function ShortcutField({ title, description, value, info, allowLone = fal
       <button
         ref={button}
         type="button"
-        aria-label={`${title} shortcut: ${waiting ? "press the keys" : name}`}
+        // A lone key is drawn with its name, and is read as it is drawn.
+        aria-label={`${title} shortcut: ${waiting ? "press the keys" : value?.kind === "modifier" ? shortcutKeys(value, name).join(" ") : name}`}
         aria-describedby={text ? note : undefined}
         onClick={waiting ? stop : start}
         className={cn(FIELD, "h-8 w-32 px-1.5 text-label", waiting && "border-accent-solid", (waiting || !value) && "text-muted")}
