@@ -46,7 +46,7 @@ try:
     d.call("activate_model", id="sravaani-1.5")
     settings = {**d.call("get_settings")[1], "speakerModel": "pyannote-segmentation-3.0-wespeaker", "defaultLanguage": "en"}
     d.call("update_settings", settings=settings)
-    d.click("Start Recording", "main button")
+    d.click("Start Recording", "button")
     first = d.wait(status, 15, "recording did not start")
     check("a recording includes the sound of the Mac without being told", "computer-sound" in [s["deviceId"] for s in first["sources"]])
     live = lambda: d.call("live_transcript", meetingId=first["meetingId"])[1]

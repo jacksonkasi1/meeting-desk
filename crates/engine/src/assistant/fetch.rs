@@ -74,6 +74,8 @@ struct Found {
     at_ms: i64,
     blocks: Vec<String>,
     meeting_id: Option<String>,
+    /// The meeting a quick note was added to.
+    added_to: Option<String>,
 }
 
 impl Found {
@@ -82,6 +84,7 @@ impl Found {
             title: self.title.clone(),
             blocks,
             meeting_id: self.meeting_id.clone(),
+            added_to: self.added_to.clone(),
             at_ms: self.at_ms,
         }
     }
@@ -104,6 +107,7 @@ pub fn fetch(mind: &mut Mind, q: &Question) -> Result<Reply> {
                 at_ms: entry.created_at_ms,
                 blocks: mind.store.notes_blocks(&entry.meeting_id)?,
                 meeting_id: Some(entry.meeting_id.clone()),
+                added_to: None,
             });
         }
     }
@@ -117,9 +121,8 @@ pub fn fetch(mind: &mut Mind, q: &Question) -> Result<Reply> {
                 at_ms: note.updated_at_ms,
                 blocks: mind.store.quick_note_blocks(&note.id)?,
                 meeting_id: None,
+                added_to: note.meeting_id.clone(),
             });
-            // So that the answer goes when that meeting does.
-            mind.reads(note.meeting_id.as_deref());
         }
     }
     all.retain(|f| f.blocks.iter().any(|b| says_something(b)));
@@ -243,6 +246,9 @@ fn shown(mind: &mut Mind, l: &str, heading: String, mut found: Vec<Found>) -> Re
             break;
         }
         count += 1;
+        // So that the answer goes when that meeting does. Only for what is
+        // shown: an answer does not go with a meeting it says nothing of.
+        mind.reads(f.added_to.as_deref());
         let title = match plain(&f.title) {
             title if title.is_empty() => say::quick_note(l),
             title => title.replace(['*', '[', ']'], ""),

@@ -45,6 +45,10 @@ pub struct Fakes {
     pub followed_ms: AtomicUsize,
     /// What it still knows of the line that ended.
     pub rest_of_line: Mutex<Option<String>>,
+    /// How often it is asked for that before it tells.
+    pub rest_waits: AtomicUsize,
+    /// The speech model does not say when each word was said.
+    pub no_word_times: AtomicBool,
     /// Voice services that were asked for, with the key they were given.
     pub services: Mutex<Vec<(VoiceService, Option<String>)>>,
     /// The person switched the voice service off.
@@ -211,6 +215,7 @@ impl SpeechToTextProvider for Fake {
         } else {
             " speaks.".into()
         };
+        let timed = !self.0.no_word_times.load(Ordering::SeqCst);
         Ok(runs(pcm)
             .into_iter()
             .map(|(start_ms, end_ms, who)| {
@@ -226,10 +231,14 @@ impl SpeechToTextProvider for Fake {
                     end_ms,
                     text: format!(" voice{who}{last}"),
                     language: options.language.clone().or(Some("en".into())),
-                    words: vec![
-                        word(&format!(" voice{who}"), start_ms, start_ms + half),
-                        word(&last, start_ms + half, end_ms),
-                    ],
+                    words: if timed {
+                        vec![
+                            word(&format!(" voice{who}"), start_ms, start_ms + half),
+                            word(&last, start_ms + half, end_ms),
+                        ]
+                    } else {
+                        vec![]
+                    },
                     no_speech_probability: 0.0,
                     confidence: 0.9,
                 }
@@ -260,6 +269,11 @@ impl SpeechToTextProvider for Fake {
     }
 
     fn rest_of_line(&mut self) -> Option<String> {
+        let waits = &self.0.rest_waits;
+        if waits.load(Ordering::SeqCst) > 0 {
+            waits.fetch_sub(1, Ordering::SeqCst);
+            return None;
+        }
         self.0.rest_of_line.lock().unwrap().take()
     }
 

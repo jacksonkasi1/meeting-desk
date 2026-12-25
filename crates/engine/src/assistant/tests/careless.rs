@@ -157,6 +157,25 @@ fn own_notes_are_fetched_word_for_word_without_a_model() {
 }
 
 #[test]
+fn fetched_notes_go_only_with_the_meetings_they_show() {
+    let mut b = bed();
+    let quick = |text: &str, meeting: &str| {
+        let id = b.store.new_quick_note().unwrap();
+        let doc = serde_json::json!({"type": "doc", "content": [
+            {"type": "paragraph", "content": [{"type": "text", "text": text}]}
+        ]});
+        b.store.save_quick_note(&id, &doc, 0, false).unwrap();
+        b.store.attach_quick_note(&id, Some(meeting)).unwrap();
+    };
+    quick("Deposit receipt is in the blue file", &b.rent);
+    quick("Order the balloons", &b.launch);
+    let reply = b.ask("Get my notes about the deposit");
+    assert!(reply.text.contains("blue file") && !reply.text.contains("balloons"));
+    let read: Vec<_> = b.read.iter().cloned().collect();
+    assert_eq!(read, [b.rent.clone()]);
+}
+
+#[test]
 fn every_meeting_gets_a_title_without_a_model_reading_the_request() {
     let mut b = unnamed();
     // A title that shares its only word with the request is not what is meant.
@@ -208,4 +227,56 @@ fn good_titles_are_said_to_be_good() {
     let reply = b.ask("Give every meeting a clear title");
     assert!(reply.changes.is_empty());
     assert!(reply.text.contains("already say"), "{}", reply.text);
+}
+
+#[test]
+fn a_question_about_deleting_deletes_nothing() {
+    let asked = |text: &str| {
+        let mut b = bed();
+        b.expect(ANSWER, "I do not know.");
+        let reply = b.ask(text);
+        assert!(reply.changes.is_empty(), "{text}");
+    };
+    asked("Somebody said to drop the Salem meeting, who?");
+    asked("Anyone say we should delete the Salem recording?");
+
+    for wish in [
+        "Delete the Salem meeting",
+        "Can you delete the Salem meeting?",
+        "The Salem meeting, could you delete it?",
+    ] {
+        let reply = bed().ask(wish);
+        let deletes = matches!(&reply.changes[..], [ProposedChange::DeleteMeeting { .. }]);
+        assert!(deletes, "{wish}");
+    }
+}
+
+#[test]
+fn asking_for_a_title_or_a_folder_changes_nothing() {
+    for text in [
+        "Give me the title of this meeting",
+        "Remind me what the title of the rent meeting was",
+        "Show me the titles of the meetings from last week",
+        "I need to know in which folder the rent meeting is",
+        "The transcript mentions a fix, what was it?",
+    ] {
+        let mut b = bed();
+        b.expect(ANSWER, "I do not know.");
+        let reply = b.beside(b.view(MeetingPart::Transcript), text);
+        assert!(reply.changes.is_empty(), "{text}");
+        assert_eq!(reply.text, "I do not know.", "{text}");
+    }
+
+    // A wish for a title still gets one.
+    let mut b = bed();
+    b.expect(
+        UNDERSTAND,
+        r#"{"do": "titles", "folder": null, "name": null}"#,
+    );
+    b.expect(TITLE, r#"{"title": "Rent for the Salem branch"}"#);
+    let reply = b.beside(
+        b.view(MeetingPart::Summary),
+        "Give this meeting a better title",
+    );
+    assert_eq!(Bed::plan(&reply).len(), 1);
 }

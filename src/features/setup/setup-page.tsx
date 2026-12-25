@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
+import { SetupStatus } from "./setup-status";
 import { type SetupStep, stepAfter, stepBefore, useSetup } from "@/stores/setup";
 
 interface SetupPageProps {
@@ -25,7 +26,7 @@ export function SetupPage({ step, title, text, done = false, actions, children }
   return (
     <>
       <main className="gutter min-h-0 flex-1 overflow-y-auto bg-canvas">
-        <div className="mx-auto w-full max-w-settings animate-rise-in px-5 pt-8 pb-10 @xl:px-8">
+        <div className="mx-auto w-full max-w-settings animate-rise-in px-5 pt-8 pb-10 @xl:px-8 @5xl:pt-14">
           <h1 ref={heading} tabIndex={-1} className="text-title font-semibold tracking-tight outline-none">
             {title}
           </h1>
@@ -34,7 +35,11 @@ export function SetupPage({ step, title, text, done = false, actions, children }
         </div>
       </main>
       <footer className="flex h-footer shrink-0 items-center justify-between gap-3 border-t border-line bg-canvas px-5 @xl:px-8">
-        <div>{before && <Button variant="ghost" onClick={() => show(before)}>Back</Button>}</div>
+        <div className="flex min-w-0 items-center gap-4">
+          {before && <Button variant="ghost" onClick={() => show(before)}>Back</Button>}
+          {/* The last step shows the download itself. */}
+          {step !== "done" && <SetupStatus />}
+        </div>
         <div className="flex items-center gap-2">
           {actions ??
             (after && (

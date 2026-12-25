@@ -15,6 +15,8 @@ export function useLiveTarget(
   target: LiveTarget | null,
   scroller: RefObject<HTMLDivElement | null>,
   leave: () => void,
+  /** Draws the words of that time, if they are not drawn. */
+  show?: (atMs: number) => void,
 ): number | null {
   const [marked, setMarked] = useState<number | null>(null);
   const [followed, setFollowed] = useState<LiveTarget | null>(null);
@@ -27,6 +29,7 @@ export function useLiveTarget(
   const reveal = useEffectEvent(() => {
     if (!scroller.current || atMs === null) return;
     leave();
+    show?.(atMs);
     returnTo(scroller.current, { atMs, offset: ABOVE });
   });
   useEffect(() => {

@@ -6,7 +6,7 @@ export const STEP = 60;
 const AHEAD = "1200px";
 
 /** What scrolls `node`, so that "near" is measured inside of it. */
-function scrollerOf(node: HTMLElement): HTMLElement | null {
+export function scrollerOf(node: HTMLElement): HTMLElement | null {
   for (let parent = node.parentElement; parent; parent = parent.parentElement) {
     if (/auto|scroll/.test(getComputedStyle(parent).overflowY)) return parent;
   }

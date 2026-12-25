@@ -13,7 +13,7 @@ interface SettingsState {
 }
 
 // update_settings replaces every field, so saves run in order, each starting
-// from the result of the one before.
+// from what is saved by then.
 let saves: Promise<unknown> = Promise.resolve();
 
 const request = latestOnly();
@@ -38,10 +38,12 @@ export const useSettings = create<SettingsState>((set, get) => ({
     const save = saves.then(async () => {
       const before = get().settings;
       if (!before) return false;
-      const next = { ...before, ...patch };
-      set({ settings: next });
+      set({ settings: { ...before, ...patch } });
       try {
-        const saved = await api.updateSettings(next);
+        // Something else may have saved since this page read its settings,
+        // such as the microphones of a recording begun from the menu bar.
+        const latest = await api.getSettings();
+        const saved = await api.updateSettings({ ...latest, ...patch });
         request(); // An answer from before the save is out of date.
         set({ settings: saved });
         return true;

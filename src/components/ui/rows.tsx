@@ -1,24 +1,29 @@
 import { type ReactNode, useId } from "react";
 import { Card } from "@/components/ui/card";
+import { cn } from "@/lib/cn";
 
 interface RowGroupProps {
   title?: string;
+  /** The title is only read out: what stands above, such as a tab, already says it. */
+  titleHidden?: boolean;
   /** One line under the title. */
   hint?: ReactNode;
   children: ReactNode;
 }
 
 /** A card of rows under an optional heading. */
-export function RowGroup({ title, hint, children }: RowGroupProps) {
+export function RowGroup({ title, titleHidden = false, hint, children }: RowGroupProps) {
   const id = useId();
   return (
     <section aria-labelledby={title && id} className="mb-7">
       {title && (
-        <h2 id={id} className="mb-2 px-1 text-label font-medium text-muted">
+        <h2 id={id} className={titleHidden ? "sr-only" : "mb-2 px-1 text-label font-medium text-muted"}>
           {title}
         </h2>
       )}
-      {hint && <p className="-mt-1 mb-2.5 max-w-prose px-1 text-label text-muted">{hint}</p>}
+      {hint && (
+        <p className={cn("mb-2.5 max-w-prose px-1 text-label text-muted", title && !titleHidden && "-mt-1")}>{hint}</p>
+      )}
       <Card className="divide-y divide-line px-4">{children}</Card>
     </section>
   );

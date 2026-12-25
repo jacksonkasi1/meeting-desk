@@ -126,7 +126,7 @@ class Desk:
 
     def start_recording(self, title):
         """One click records from the microphones chosen before; returns the status."""
-        self.click("Start Recording", "main button")
+        self.click("Start Recording", "button")
         self.wait(lambda: self.js("!!document.querySelector('[role=timer]')"), 15, "recording did not start")
         self.click(". Rename", "main button")
         self.js(f"__t.type(document.activeElement, {json.dumps(title)}); 0")
@@ -142,7 +142,7 @@ class Desk:
 
     def open_setup(self):
         """Opens what can be changed while recording."""
-        self.click("Microphone and language: ", "main button")
+        self.click("Microphone and language: ", "button")
         self.wait(lambda: self.js("!!document.querySelector('[role=dialog]')"), 5, "the choices did not open")
 
     def type(self, name, text):

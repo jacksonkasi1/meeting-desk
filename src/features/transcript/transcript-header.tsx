@@ -2,13 +2,13 @@ import { Search, Undo2 } from "lucide-react";
 import { type ReactNode, type Ref, useRef } from "react";
 import { EditableTitle, type TitleHandle } from "@/components/editable-title";
 import { PageTools } from "@/components/page-tools";
-import { CopyButton } from "@/components/ui/copy-button";
 import { IconButton } from "@/components/ui/icon-button";
 import { dateTime } from "@/lib/format";
 import { AUDIO_LABEL, STATUS_LABEL } from "@/lib/labels";
 import { api } from "@/services/api";
 import { attempt } from "@/stores/toasts";
 import type { Meeting } from "@/types";
+import { CopyMenu } from "./copy-menu";
 import { FinishReview } from "./finish-review";
 import type { HeaderTools } from "./header-tools";
 import { MeetingFacts } from "./meeting-facts";
@@ -24,9 +24,11 @@ interface TranscriptHeaderProps {
   aside?: ReactNode;
   /** The names of those who spoke. */
   people?: string[];
+  /** All the words, whichever view is showing. */
+  copyTranscript?: () => string;
 }
 
-export function TranscriptHeader({ meeting, tools, searchRef, aside, people }: TranscriptHeaderProps) {
+export function TranscriptHeader({ meeting, tools, searchRef, aside, people, copyTranscript }: TranscriptHeaderProps) {
   const title = useRef<TitleHandle>(null);
   return (
     <header className="pt-6 pb-2">
@@ -36,6 +38,7 @@ export function TranscriptHeader({ meeting, tools, searchRef, aside, people }: T
         ) : (
           <>
             {tools && <Tools {...tools} />}
+            <CopyMenu meetingId={meeting.id} transcript={tools ? copyTranscript : undefined} />
             <FinishReview meeting={meeting} />
             <TranscriptMenu meeting={meeting} tools={tools} onRename={() => title.current?.edit()} />
           </>
@@ -55,7 +58,7 @@ export function TranscriptHeader({ meeting, tools, searchRef, aside, people }: T
   );
 }
 
-function Tools({ onSearch, copy, onUndo }: HeaderTools) {
+function Tools({ onSearch, onUndo }: HeaderTools) {
   return (
     <>
       {onUndo && (
@@ -63,7 +66,6 @@ function Tools({ onSearch, copy, onUndo }: HeaderTools) {
           <Undo2 />
         </IconButton>
       )}
-      {copy && <CopyButton label="Copy transcript" text={copy} />}
       <IconButton label="Find in transcript" shortcut="⌘F" onClick={onSearch}>
         <Search />
       </IconButton>

@@ -1,5 +1,5 @@
 import { Tooltip as Radix } from "radix-ui";
-import type { ComponentProps, FocusEvent, ReactNode } from "react";
+import { type ComponentProps, type FocusEvent, type ReactNode, useState } from "react";
 
 /** After one tooltip the next opens at once, for this long. */
 const FOLLOWING_MS = 1000;
@@ -22,22 +22,26 @@ interface TooltipProps {
 }
 
 export function Tooltip({ content, shortcut, side, children }: TooltipProps) {
+  // There are hundreds of these on a screen and one is open: what it shows is only made then.
+  const [open, setOpen] = useState(false);
   return (
-    <Radix.Root>
+    <Radix.Root open={open} onOpenChange={setOpen}>
       <Radix.Trigger asChild onFocus={onlyForKeys}>
         {children}
       </Radix.Trigger>
-      <Radix.Portal>
-        <Radix.Content
-          side={side}
-          sideOffset={6}
-          collisionPadding={8}
-          className="z-50 max-w-64 rounded-control bg-ink px-2 py-1 text-caption text-canvas shadow-pop data-[state=delayed-open]:animate-fade-in"
-        >
-          {content}
-          {shortcut && <kbd className="ml-2 font-sans opacity-65">{shortcut}</kbd>}
-        </Radix.Content>
-      </Radix.Portal>
+      {open && (
+        <Radix.Portal>
+          <Radix.Content
+            side={side}
+            sideOffset={6}
+            collisionPadding={8}
+            className="z-50 max-w-64 rounded-control bg-ink px-2 py-1 text-caption text-canvas shadow-pop data-[state=delayed-open]:animate-fade-in"
+          >
+            {content}
+            {shortcut && <kbd className="ml-2 font-sans opacity-65">{shortcut}</kbd>}
+          </Radix.Content>
+        </Radix.Portal>
+      )}
     </Radix.Root>
   );
 }
