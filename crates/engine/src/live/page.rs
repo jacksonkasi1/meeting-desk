@@ -50,8 +50,14 @@ impl Lines for Page {
         last.text.push_str(rest);
         let changed = last.clone();
         self.send(&text, vec![changed]);
-        if let Some(kept) = lock(&self.kept).as_mut().and_then(|k| k.last_mut()) {
-            kept.text.push_str(rest);
+        // Of that line, not of one that has ended since: both began together.
+        let began = text.lines.iter().find(|l| whole(l.id) == line);
+        let began = began.map(|l| l.start_ms);
+        if let Some(kept) = lock(&self.kept).as_mut() {
+            let own = kept.iter_mut().rev().find(|k| Some(k.start_ms) == began);
+            if let Some(kept) = own {
+                kept.text.push_str(rest);
+            }
         }
     }
 
@@ -146,5 +152,44 @@ impl Page {
             message: text.message.clone(),
             lines,
         }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_rest_of_a_line_is_kept_with_that_line_when_another_has_ended_since() {
+        let page = Page {
+            text: Arc::new(Mutex::new(LiveTranscript {
+                meeting_id: String::new(),
+                state: LiveState::On,
+                message: None,
+                lines: vec![],
+            })),
+            events: Arc::new(|_| {}),
+            kept: Arc::new(Mutex::new(Some(vec![]))),
+        };
+        for (id, start_ms, text) in [(8, 1000, "The others"), (16, 4000, "Yes.")] {
+            page.line(LiveLine {
+                id,
+                start_ms,
+                text: text.into(),
+                settled: true,
+                speaker: None,
+            });
+            page.said(Kept {
+                start_ms,
+                end_ms: start_ms + 2000,
+                text: text.into(),
+                computer: id == 8,
+            });
+        }
+        page.rest(8, " went on.");
+        let kept = lock(&page.kept).clone().unwrap();
+        let texts: Vec<_> = kept.iter().map(|k| k.text.as_str()).collect();
+        assert_eq!(texts, ["The others went on.", "Yes."]);
+        assert_eq!(lock(&page.text).lines[0].text, "The others went on.");
     }
 }
