@@ -1,13 +1,16 @@
 import { ArrowDown } from "lucide-react";
-import { memo, type RefObject, useLayoutEffect } from "react";
+import { memo, type RefObject, useLayoutEffect, useMemo } from "react";
+import { flushSync } from "react-dom";
 import { READING } from "@/components/page";
 import { ContextMenu } from "@/components/ui/context-menu";
 import { IconButton } from "@/components/ui/icon-button";
 import type { LiveLine } from "@/types";
-import { LiveLines } from "./live-lines";
+import { groupLiveLines } from "./group-live-lines";
+import { LiveGroups } from "./live-lines";
 import { liveMenu } from "./live-menu";
 import { useFollow } from "./use-follow";
 import { type LiveTarget, useLiveTarget } from "./use-live-target";
+import { useTail } from "./use-tail";
 
 interface LiveFeedProps {
   lines: LiveLine[];
@@ -22,7 +25,16 @@ interface LiveFeedProps {
 /** Memoised: the recording around it updates ten times a second. */
 export const LiveFeed = memo(function LiveFeed({ lines, waiting, scrollerRef, target }: LiveFeedProps) {
   const { ref, away, onScroll, jump, leave } = useFollow(lines);
-  const markedMs = useLiveTarget(target ?? null, ref, leave);
+  // After hours there are thousands of lines. Only the end of them is drawn, and more for who scrolls up.
+  const groups = useMemo(() => groupLiveLines(lines), [lines]);
+  const { from, start, showFrom } = useTail(groups.length, away);
+  const drawn = useMemo(() => (from > 0 ? groups.slice(from) : groups), [groups, from]);
+  const show = (atMs: number) => {
+    const at = groups.findLastIndex(({ blocks }) => (blocks[0]?.startMs ?? 0) <= atMs);
+    // At once, so that the place can be scrolled to.
+    flushSync(() => showFrom(Math.max(0, at)));
+  };
+  const markedMs = useLiveTarget(target ?? null, ref, leave, show);
   useLayoutEffect(() => {
     if (scrollerRef) scrollerRef.current = ref.current;
   }, [scrollerRef, ref]);
@@ -46,7 +58,10 @@ export const LiveFeed = memo(function LiveFeed({ lines, waiting, scrollerRef, ta
           className={`${READING} flex min-h-full flex-col pt-5 pb-6`}
         >
           {lines.length > 0 ? (
-            <LiveLines lines={lines} markedMs={markedMs} />
+            <>
+              <div ref={start} aria-hidden />
+              <LiveGroups groups={drawn} markedMs={markedMs} />
+            </>
           ) : (
             <p role="status" className="m-auto text-center text-reading text-muted">
               {waiting}
