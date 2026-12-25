@@ -25,6 +25,19 @@ it("follows macOS until a theme is chosen", async () => {
   expect(backend.state.settings.appearance).toBe("light");
 });
 
+it("keeps what was saved elsewhere since the page read its settings", async () => {
+  const user = await renderApp();
+  await user.click(button("Settings"));
+  const login = await screen.findByRole("switch", { name: "Open at login" });
+  // A recording begun from the menu bar remembers its microphones; the page has not heard yet.
+  const chosen = backend.state.settings.sources.map((source) => ({ ...source, deviceId: "desk-mic" }));
+  expect(chosen).toHaveLength(1);
+  backend.state.settings = { ...backend.state.settings, sources: chosen };
+  await user.click(login);
+  await waitFor(() => expect(backend.state.settings.startAtLogin).toBe(true));
+  expect(backend.state.settings.sources).toEqual(chosen);
+});
+
 it("puts a setting back when it cannot be saved", async () => {
   const user = await renderApp();
   await user.click(button("Settings"));
