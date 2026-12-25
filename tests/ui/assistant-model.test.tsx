@@ -68,7 +68,7 @@ it("changes to an online model and back", async () => {
 it("leads to the models", async () => {
   const user = await openPanel("assistant-empty");
   await user.click((await openMenu(user)).getByRole("button", { name: "Manage models…" }));
-  expect(await screen.findByRole("region", { name: "Use an online model" })).toBeVisible();
+  expect(await screen.findByRole("region", { name: "Connect Codex or Antigravity" })).toBeVisible();
 });
 
 it("says why there is no answer while the internet is blocked", async () => {
@@ -88,4 +88,12 @@ it("needs no model on this Mac once an online one is chosen", async () => {
   connect();
   expect(await pane().findByRole("textbox", { name: "Ask the Assistant" })).toBeVisible();
   expect(pane().queryByRole("button", { name: "Open AI Models" })).toBeNull();
+});
+
+it("leads from the menu to connecting an app, in Settings", async () => {
+  const user = await openPanel("assistant-empty");
+  await user.click((await openMenu(user)).getByRole("button", { name: "Connect Codex or Antigravity…" }));
+  const group = within(await screen.findByRole("region", { name: "Connect Codex or Antigravity" }));
+  expect(await group.findByRole("button", { name: "Connect", description: "Codex" })).toBeEnabled();
+  expect(screen.getByRole("tab", { name: "AI apps" })).toHaveAttribute("aria-selected", "true");
 });

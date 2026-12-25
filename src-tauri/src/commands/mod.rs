@@ -134,6 +134,7 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         ai_apps::ai_apps_info,
         ai_apps::set_ai_apps_access,
         online::online_apps,
+        online::online_app_icons,
         online::connect_online_app,
         online::disconnect_online_app,
         online::choose_online_model,

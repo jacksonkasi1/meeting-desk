@@ -8,6 +8,8 @@ interface OnlineState {
   apps: OnlineAppInfo[] | null;
   checking: boolean;
   error: AppError | null;
+  /** The apps' own icons. Null until they were asked for. */
+  icons: Partial<Record<OnlineApp, string>> | null;
   /** Asks the apps, which takes some seconds. What is known stays meanwhile. */
   check: () => Promise<void>;
 }
@@ -16,6 +18,7 @@ export const useOnline = create<OnlineState>((set, get) => ({
   apps: null,
   checking: false,
   error: null,
+  icons: null,
   check: async () => {
     if (get().checking) return;
     set({ checking: true, error: null });
@@ -34,6 +37,13 @@ export function checkUnlessReady(wanted: OnlineApp[]): void {
   if (!wanted.every(ready)) void check();
 }
 
+/** Once is enough. Without an icon a plain sign is drawn. */
+export function loadIcons(): void {
+  if (useOnline.getState().icons) return;
+  useOnline.setState({ icons: {} });
+  void api.onlineAppIcons().then((icons) => useOnline.setState({ icons }), () => undefined);
+}
+
 /** The online model that answers for the Assistant, or null for the one on this Mac. */
 export const useOnlineModel = () => useSettings((s) => s.settings?.online.assistant ?? null);
 
@@ -41,16 +51,10 @@ const keep = (settings: Settings) => useSettings.setState({ settings });
 const current = () => useSettings.getState().settings?.online;
 
 /**
- * Only after the person has read what is sent. Its first model answers from
- * then on. Rejects if the app is not ready.
+ * Only after the person has read what is sent. Its first model answers and
+ * writes summaries from then on. Rejects if the app is not ready.
  */
-export async function connectOnline(app: OnlineApp): Promise<void> {
-  const before = current();
-  // Whole meetings go only to the company they were switched on for. Before
-  // connecting, so that none is sent in between.
-  if (before?.summaries && before.assistant?.app !== app) keep(await api.setOnlineSummaries(false));
-  keep(await api.connectOnlineApp(app));
-}
+export const connectOnline = async (app: OnlineApp) => keep(await api.connectOnlineApp(app));
 
 export const disconnectOnline = async (app: OnlineApp) => keep(await api.disconnectOnlineApp(app));
 

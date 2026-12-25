@@ -4,6 +4,8 @@ import { bus } from "./bus";
 import { fail } from "./fail";
 import type { State } from "./state";
 
+const ICON = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
 /** As the backend does: only models of connected apps, and nothing left on without one. */
 function save(state: State, patch: Partial<OnlineSettings>) {
   const online = { ...state.settings.online, ...patch };
@@ -16,11 +18,12 @@ function save(state: State, patch: Partial<OnlineSettings>) {
 
 export const onlineCommands: Commands = {
   online_apps: (state) => structuredClone(state.onlineApps),
+  online_app_icons: () => ({ codex: ICON, antigravity: ICON }),
   connect_online_app: (state, { app }) => {
     const [first] = state.onlineApps.find((info) => info.app === app)?.models ?? [];
     if (!first) fail("invalid_state", "This app is not ready.", "Sign in there, then try again.");
     const others = state.settings.online.connected.filter((one) => one !== app);
-    return save(state, { connected: [...others, app], assistant: first });
+    return save(state, { connected: [...others, app], assistant: first, summaries: true });
   },
   disconnect_online_app: (state, { app }) =>
     save(state, { connected: state.settings.online.connected.filter((one) => one !== app) }),

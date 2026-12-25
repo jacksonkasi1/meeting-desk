@@ -214,6 +214,14 @@ say!(titles_left(left: usize)
     "Not renamed, because there are no words in them: {left}."
     "சொற்கள் எதுவும் இல்லாததால் பெயர் மாற்றாதவை: {left}."
     "कोई शब्द न होने से नाम नहीं बदला: {left}।");
+say!(title_not_found()
+    "I could not find a better title in what was said. Tell me the one you want, for example: “Rename this to Rent talk”."
+    "பேசியதில் சிறந்த தலைப்பு கிடைக்கவில்லை. வேண்டிய தலைப்பைச் சொல்லுங்கள்."
+    "कही गई बातों में बेहतर शीर्षक नहीं मिला। मनचाहा शीर्षक बताएं।");
+say!(titles_fine(looked: usize)
+    "I looked at {looked} meeting(s). Their titles already say what they are about. To change one, tell me which and the new title."
+    "{looked} கூட்டங்களைப் பார்த்தேன். அவற்றின் தலைப்புகள் ஏற்கனவே தெளிவாக உள்ளன. ஒன்றை மாற்ற, எது என்றும் புதிய தலைப்பையும் சொல்லுங்கள்."
+    "मैंने {looked} मीटिंग देखीं। उनके शीर्षक पहले से साफ़ हैं। किसी को बदलने के लिए उसका नाम और नया शीर्षक बताएं।");
 say!(titles_nothing(left: usize)
     "The other meetings already have names. There are no words in {left} meeting(s), so I have nothing to name them after. Open one and tell me the name you want."
     "மற்ற கூட்டங்களுக்கு ஏற்கனவே பெயர் உள்ளது. {left} கூட்டங்களில் சொற்கள் எதுவும் இல்லை, அதனால் பெயர் வைக்க முடியவில்லை. ஒன்றைத் திறந்து வேண்டிய பெயரைச் சொல்லுங்கள்."

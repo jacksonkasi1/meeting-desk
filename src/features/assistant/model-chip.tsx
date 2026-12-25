@@ -1,5 +1,6 @@
-import { ChevronDown, Cloud } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { useState } from "react";
+import { OnlineAppIcon } from "@/components/online-app-icon";
 import { Button } from "@/components/ui/button";
 import { Popover } from "@/components/ui/popover";
 import { useModels } from "@/stores/models";
@@ -26,7 +27,7 @@ export function ModelChip() {
           aria-label={`Model: ${name}, ${online ? "online" : "on this Mac"}`}
           className="h-titlebar max-w-40 min-w-0 shrink gap-1 px-1.5 text-caption [&_svg]:size-3.5"
         >
-          {online && <Cloud aria-hidden />}
+          {online && <OnlineAppIcon app={online.app} className="size-3.5" />}
           <span className="truncate">{name}</span>
           <ChevronDown aria-hidden />
         </Button>

@@ -6,7 +6,6 @@ const UNDERSTAND: &str = "You read what a person wants done";
 const TITLES: &str = "You give recorded meetings titles";
 const TITLE: &str = "You give a recorded meeting a title";
 const LABELS: &str = "say for each one";
-const WISH: &str = r#"{"do": "titles", "folder": null, "name": null}"#;
 
 /// As the application names a recording by itself.
 fn unnamed() -> Bed {
@@ -23,7 +22,6 @@ fn unnamed() -> Bed {
 #[test]
 fn the_word_null_is_never_a_title() {
     let mut b = unnamed();
-    b.expect(UNDERSTAND, WISH);
     b.expect(TITLES, r#"{"1": "null", "2": "Null."}"#);
     // Each then gets a question of its own.
     b.expect(TITLE, r#"{"title": "Opening the Coimbatore branch"}"#);
@@ -48,7 +46,6 @@ fn a_meeting_without_words_keeps_its_name() {
         ..library::rent()
     };
     library::add(&b.store, &empty);
-    b.expect(UNDERSTAND, WISH);
     b.expect(TITLES, r#"{"1": "Untitled", "2": "none", "3": "null"}"#);
     let reply = b.ask("Give all my meetings better titles");
     assert!(reply.changes.is_empty());
@@ -157,4 +154,58 @@ fn own_notes_are_fetched_word_for_word_without_a_model() {
     assert!(reply.text.contains("“elephants”"), "{}", reply.text);
     let reply = b.ask("get my notes from 40 days ago");
     assert!(reply.text.contains("no notes"));
+}
+
+#[test]
+fn every_meeting_gets_a_title_without_a_model_reading_the_request() {
+    let mut b = unnamed();
+    // A title that shares its only word with the request is not what is meant.
+    b.store.rename_meeting(&b.rent, "Clear").unwrap();
+    b.expect(
+        TITLES,
+        r#"{"1": "Opening the Coimbatore branch", "2": "Rent for the Salem branch"}"#,
+    );
+    let reply = b.ask("Give every meeting a clear title");
+    let titles: Vec<_> = Bed::plan(&reply).iter().map(|p| p.1).collect();
+    assert_eq!(
+        titles,
+        [
+            Some("Opening the Coimbatore branch"),
+            Some("Rent for the Salem branch")
+        ]
+    );
+}
+
+#[test]
+fn a_folder_nobody_named_does_not_spoil_titles() {
+    let mut b = unnamed();
+    let odd = r#"{"do": "titles", "folder": "Everything", "name": null}"#;
+    b.expect(UNDERSTAND, odd);
+    // An online model leaves out the one it has nothing for.
+    b.expect(TITLES, r#"{"1": "Opening the Coimbatore branch"}"#);
+    b.expect(TITLE, r#"{"title": "Rent for the Salem branch"}"#);
+    let reply = b.ask("Give my meetings better titles");
+    assert_eq!(Bed::plan(&reply).len(), 2);
+}
+
+#[test]
+fn the_words_decide_when_the_model_cannot_say() {
+    let mut b = unnamed();
+    b.expect(UNDERSTAND, "Sure, I can help with that.");
+    b.expect(UNDERSTAND, "{}");
+    b.expect(
+        TITLES,
+        r#"{"1": "Opening the Coimbatore branch", "2": "Rent for the Salem branch"}"#,
+    );
+    let reply = b.ask("Give my meetings better titles");
+    assert_eq!(Bed::plan(&reply).len(), 2);
+}
+
+#[test]
+fn good_titles_are_said_to_be_good() {
+    let mut b = bed();
+    b.expect(TITLES, r#"{"1": null, "2": null}"#);
+    let reply = b.ask("Give every meeting a clear title");
+    assert!(reply.changes.is_empty());
+    assert!(reply.text.contains("already say"), "{}", reply.text);
 }

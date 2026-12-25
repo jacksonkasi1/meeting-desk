@@ -8,9 +8,9 @@ Related: [assistant](assistant.md), [security](security.md), [model management](
 
 | Decision | At first | What it allows |
 |---|---|---|
-| Connect an app | Off | Its models can be chosen. A dialog says before what is sent, and to whom |
+| Connect an app, in Settings › AI apps or AI Models | Off | Its first model answers and writes summaries. A dialog says before what is sent, and to whom |
 | The Assistant's model | On this Mac | Questions, and the parts of meetings, notes and names needed to answer |
-| Also write summaries and titles with it | Off | The words of every new meeting. Ends when a model of another app is chosen |
+| Write summaries and titles with it | On after connecting, as the dialog says | The words of every new meeting. Ends when a model of another app is chosen |
 
 - **Dictated and selected text stays on this Mac**, whatever is chosen (`crates/engine/src/writer/chosen.rs`).
 - **No model steps in for another.** If an online model fails, the answer says so. A local one is never replaced by an online one, or the other way round.
@@ -37,4 +37,4 @@ Related: [assistant](assistant.md), [security](security.md), [model management](
 
 ## Tests
 
-`crates/online/src/tests.rs` uses small scripts in place of the programs, so nothing is sent. `cargo run -p md-online --example apps` lists the real apps and their models, without asking a model anything.
+`crates/online/src/tests.rs` uses small scripts in place of the programs, so nothing is sent. `cargo run -p md-online --example apps` lists the real apps and their models, without asking a model anything. `cargo run -p md-online --example ask` sends one made-up question to each of them, which counts towards the allowance.

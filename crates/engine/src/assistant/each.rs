@@ -57,11 +57,15 @@ pub fn each<T: Clone>(
                 grammar,
                 max_tokens,
                 |found: Map<String, Value>| {
+                    // A model without a grammar leaves out those it has
+                    // nothing for. With most of them gone it lost its way.
                     let value = |(n, e): (usize, &LibraryEntry)| {
-                        let value = found.get(&n.to_string())?;
-                        Some(check(value, e))
+                        found.get(&n.to_string()).map(|v| check(v, e))
                     };
-                    (1..).zip(part).map(value).collect::<Option<Vec<_>>>()
+                    let values: Vec<_> = (1..).zip(part).map(value).collect();
+                    let given = values.iter().flatten().count();
+                    (given * 2 >= part.len())
+                        .then(|| values.into_iter().map(Option::flatten).collect::<Vec<_>>())
                 },
             )?;
             out.extend(found.unwrap_or_else(|| vec![None; part.len()]));

@@ -43,7 +43,7 @@ No internet on this Mac? Download the model files on another computer and use **
 - **Search** (⌘K) finds meetings by any word that was said, and folders and actions by name. ⌘[ and ⌘] go back and forward.
 - **Ask** (⌘J) opens the Assistant. It answers questions about one meeting or all of them and shows where the answer comes from. Ask it anything else too, such as an explanation, a letter, a translation or some code; it answers from what the chosen model knows, without the internet. It can also rewrite, translate, take notes and sort meetings into folders. You see each change first and can undo it.
 - **Similar names:** ask about a name that is spelled differently in the meeting, and the Assistant looks for the closest one and tells you. Say "check similar spellings" to look again.
-- **Online models:** use **Codex** with your ChatGPT plan, or **Antigravity** with your Google account, in place of the model on your Mac. Choose **Connect** in **AI Models**, **Summaries and Assistant**, then pick a model below the question field. Off until you connect it. What you ask and the parts of your meetings needed to answer are then sent to that company; recordings never are. See [Online models](docs/online-models.md).
+- **Online models:** use **Codex** with your ChatGPT plan, or **Antigravity** with your Google account, in place of the model on your Mac. Choose **Connect** in **Settings**, **AI apps**, then pick a model below the question field. It answers, makes the changes you ask for, and writes the summaries and titles of new meetings; one switch keeps summaries on your Mac. Off until you connect it. What you ask and the parts of your meetings needed to answer are then sent to that company; recordings never are. See [Online models](docs/online-models.md).
 - **Search by meaning** helps the Assistant find what was said in other words or another language. It needs the small model under **Search** in **AI Models**. The index is made while the Mac has nothing else to do, stays on it and is encrypted.
 - **Storage**, in **Settings**, shows what recordings, meetings, the search index, models and the Trash take, and cleans each of them. You are asked first, and recordings without a finished transcript are kept.
 - **My notes** in a meeting, also while you record, take text, checklists, links, pictures and files. They save by themselves. You can edit the summary in the same way.
@@ -102,3 +102,11 @@ While it records you can look at other meetings, models and settings. The record
 - [Reference analysis](docs/reference-analysis.md)
 - [Third-party notices](THIRD_PARTY_NOTICES.md)
 - [Engineering rules](AGENTS.md)
+
+## Contributors
+
+Thank you to everyone who has worked on Meeting Desk.
+
+<a href="https://github.com/jacksonkasi1/meeting-desk/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=jacksonkasi1/meeting-desk" alt="The people who contributed to Meeting Desk" />
+</a>

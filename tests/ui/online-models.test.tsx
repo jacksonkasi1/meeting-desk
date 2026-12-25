@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it } from "vitest";
-import { useOnline } from "@/stores/online";
+import { answerOnline, useOnline } from "@/stores/online";
 import type { OnlineState } from "@/types";
 import { backend } from "./mock/backend";
 import type { Scenario } from "./mock/state";
@@ -8,10 +8,10 @@ import { button, renderApp } from "./render-app";
 
 const ASTRA = { app: "codex", id: "gpt-6.3-astra", name: "GPT-6.3-Astra" } as const;
 const GEMINI = { app: "antigravity", id: "gemini-9", name: "Gemini 9" } as const;
-const SUMMARIES = "Also write summaries and titles with it";
+const SUMMARIES = "Write summaries and titles with it";
 
 const online = () => backend.state.settings.online;
-const group = () => within(screen.getByRole("region", { name: "Use an online model" }));
+const group = () => within(screen.getByRole("region", { name: "Connect Codex or Antigravity" }));
 const press = (name: string, app: string) => group().findByRole("button", { name, description: app });
 const setState = (app: string, state: OnlineState) => {
   const info = backend.state.onlineApps.find((one) => one.app === app);
@@ -22,7 +22,7 @@ async function openSummaries(prepare?: () => void, scenario?: Scenario) {
   const user = await renderApp(scenario, prepare);
   await user.click(button("AI Models"));
   await user.click(await screen.findByRole("tab", { name: "Summaries and Assistant" }));
-  await screen.findByRole("region", { name: "Use an online model" });
+  await screen.findByRole("region", { name: "Connect Codex or Antigravity" });
   return user;
 }
 
@@ -30,7 +30,7 @@ const connected = (summaries = false) => () => {
   backend.state.settings.online = { connected: ["codex"], assistant: ASTRA, summaries };
 };
 
-beforeEach(() => useOnline.setState({ apps: null, checking: false, error: null }));
+beforeEach(() => useOnline.setState({ apps: null, checking: false, error: null, icons: null }));
 
 it("says what is sent, and to whom, before it connects", async () => {
   const user = await openSummaries();
@@ -39,6 +39,7 @@ it("says what is sent, and to whom, before it connects", async () => {
   expect(dialog).toHaveTextContent(
     "What you ask, and the parts of your meetings, notes and names needed to answer, are sent to OpenAI. Recordings (sound) are never sent.",
   );
+  expect(dialog).toHaveTextContent("It also writes the summaries and titles of new meetings, so their words are sent too.");
   expect(dialog).toHaveTextContent("It uses your ChatGPT plan's allowance.");
   expect(dialog).toHaveTextContent("Check that your organisation allows this before you use it for confidential meetings.");
   await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -47,7 +48,7 @@ it("says what is sent, and to whom, before it connects", async () => {
   await user.click(await press("Connect", "Codex"));
   await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Connect" }));
   expect(await press("Disconnect", "Codex")).toBeVisible();
-  await waitFor(() => expect(online()).toEqual({ connected: ["codex"], assistant: ASTRA, summaries: false }));
+  await waitFor(() => expect(online()).toEqual({ connected: ["codex"], assistant: ASTRA, summaries: true }));
   expect(screen.queryByRole("alertdialog")).toBeNull();
 });
 
@@ -98,22 +99,28 @@ it("sends whole meetings only once that is switched on", async () => {
   const user = await openSummaries(connected());
   const toggle = group().getByRole("switch", { name: SUMMARIES });
   expect(toggle).not.toBeChecked();
-  expect(group().getByText("Then the words of every new meeting are sent there.")).toBeVisible();
+  expect(group().getByText("The words of every new meeting are sent there.")).toBeVisible();
   expect(group().getByText(/Dictation always stays on this Mac/)).toBeVisible();
   await user.click(toggle);
   await waitFor(() => expect(toggle).toBeChecked());
   expect(online().summaries).toBe(true);
 });
 
-it("does not carry that over to another company", async () => {
-  const user = await openSummaries(() => {
+it("does not carry that over to a model of another company", async () => {
+  await openSummaries(() => {
     connected(true)();
+    backend.state.settings.online.connected = ["codex", "antigravity"];
     setState("antigravity", "ready");
   });
-  await user.click(await press("Connect", "Antigravity"));
-  await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Connect" }));
-  await waitFor(() => expect(online().assistant).toEqual(GEMINI));
+  await answerOnline(GEMINI);
+  expect(online().assistant).toEqual(GEMINI);
   expect(online().summaries).toBe(false);
+});
+
+it("shows the icons of the apps", async () => {
+  await openSummaries(connected());
+  await waitFor(() => expect(document.querySelector('img[data-app="codex"]')).toBeInTheDocument());
+  expect(backend.called("online_app_icons")).toHaveLength(1);
 });
 
 it("connects nothing and asks no app while the internet is blocked", async () => {

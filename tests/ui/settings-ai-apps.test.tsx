@@ -35,10 +35,10 @@ it("is off until a person switches it on, and says what that means", async () =>
   expect(toggle(READ)).not.toBeChecked();
   expect(toggle(CHANGE)).toBeDisabled();
   expect(screen.getByText(/may send what it reads to its own online service/)).toBeInTheDocument();
-  expect(screen.queryByText("Connect an app")).toBeNull();
+  expect(screen.queryByText("Set up the other app")).toBeNull();
 
   await user.click(toggle(READ));
-  expect(await screen.findByText("Connect an app")).toBeInTheDocument();
+  expect(await screen.findByText("Set up the other app")).toBeInTheDocument();
   expect(access()).toEqual({ read: true, change: false });
   await user.click(toggle(CHANGE));
   await waitFor(() => expect(access()).toEqual({ read: true, change: true }));
@@ -46,7 +46,7 @@ it("is off until a person switches it on, and says what that means", async () =>
   // Reading again later does not bring changes back.
   await user.click(toggle(READ));
   await waitFor(() => expect(access()).toEqual({ read: false, change: false }));
-  expect(screen.queryByText("Connect an app")).toBeNull();
+  expect(screen.queryByText("Set up the other app")).toBeNull();
   await user.click(toggle(READ));
   await waitFor(() => expect(toggle(READ)).toBeChecked());
   expect(toggle(CHANGE)).not.toBeChecked();

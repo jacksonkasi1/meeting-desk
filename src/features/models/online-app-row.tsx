@@ -1,5 +1,5 @@
-import { Cloud } from "lucide-react";
 import { useId, useState } from "react";
+import { OnlineAppIcon } from "@/components/online-app-icon";
 import { Button } from "@/components/ui/button";
 import { Row } from "@/components/ui/rows";
 import { useAction } from "@/hooks/use-action";
@@ -37,7 +37,7 @@ export function OnlineAppRow({ app, info, online, blocked }: OnlineAppRowProps) 
       <Row
         title={
           <span className="flex items-center gap-2">
-            <Cloud aria-hidden strokeWidth={1.75} className="size-4 shrink-0 text-muted" />
+            <OnlineAppIcon app={app} className="size-5" />
             <span id={nameId}>{name}</span>
           </span>
         }

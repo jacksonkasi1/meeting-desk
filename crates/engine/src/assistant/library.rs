@@ -41,6 +41,16 @@ struct Wish {
     name: Option<String>,
 }
 
+impl Wish {
+    fn only(what: Do) -> Self {
+        Self {
+            what,
+            folder: None,
+            name: None,
+        }
+    }
+}
+
 const INSTRUCTIONS: &str = "\
 You read what a person wants done with the list of their recorded meetings and their folders, and put it into a fixed form. The request may be in any language.
 
@@ -80,16 +90,14 @@ pub fn organise(mind: &mut Mind, q: &Question) -> Result<Reply> {
     }
     let folders = mind.store.folders()?;
     let wish = match clearly(r) {
-        Some(what) => Wish {
-            what,
-            folder: None,
-            name: None,
-        },
+        Some(what) => Wish::only(what),
         None => {
-            let Some(wish) = understand(mind, r, &folders)? else {
-                return Ok(Reply::text(say::not_understood(l)));
-            };
-            wish
+            // The words are a safer guide than an answer of no use.
+            let read = understand(mind, r, &folders)?;
+            match read.or_else(|| roughly(r).map(Wish::only)) {
+                Some(wish) => wish,
+                None => return Ok(Reply::text(say::not_understood(l))),
+            }
         }
     };
     let folder = wish.folder.as_deref().and_then(|name| usable(name, FOLDER));
@@ -147,8 +155,26 @@ fn clearly(r: &Request) -> Option<Do> {
         "बांट",
     ]);
     let removes = r.has(super::kind::REMOVE) || r.has(&["rename"]);
-    (every && makes && !removes).then_some(Do::Sort)
+    if every && makes && !removes {
+        return Some(Do::Sort);
+    }
+    // "Rename all calls to Rent" and "called Rent" give a name to be read.
+    let names = r.quoted().is_some() || r.has(&["to", "as", "called", "named"]);
+    let all = r.has(&["every", "each", "all"]);
+    (all && r.has(TITLE_WORDS) && !r.has(super::kind::FOLDER) && !names).then_some(Do::Titles)
 }
+
+/// The likeliest wish, when a model could not say.
+fn roughly(r: &Request) -> Option<Do> {
+    if r.has(super::kind::FOLDER) {
+        let changes = r.has(super::kind::REMOVE) || r.has(super::kind::TITLE);
+        return (!changes && about_many(r)).then_some(Do::Sort);
+    }
+    r.has(super::kind::TITLE).then_some(Do::Titles)
+}
+
+/// Those of `kind::TITLE` in English.
+const TITLE_WORDS: &[&str] = &["rename", "retitle", "title*"];
 
 fn understand(mind: &mut Mind, r: &Request, folders: &[Folder]) -> Result<Option<Wish>> {
     let names: Vec<_> = folders
@@ -172,8 +198,10 @@ fn understand(mind: &mut Mind, r: &Request, folders: &[Folder]) -> Result<Option
     };
     mind.read(INSTRUCTIONS, material, grammar, 160, |w: Wish| {
         let folder = given(w.folder.clone());
-        // A name that nobody gave was made up.
-        (w.folder.is_none() || folder.is_some()).then_some(Wish {
+        // A name that nobody gave was made up. That spoils only what is done
+        // with that folder: titles need none, and sorting finds its own.
+        let needless = matches!(w.what, Do::Titles | Do::Sort);
+        (needless || w.folder.is_none() || folder.is_some()).then_some(Wish {
             what: w.what,
             folder,
             name: given(w.name),
@@ -226,10 +254,8 @@ fn change_folder(q: &Question, wish: &Wish, name: Option<&str>, folders: &[Folde
     }
 }
 
-/// Whether the open meeting is meant: "this", or nothing else is named.
-fn about_this(q: &Question) -> bool {
-    let r = &q.request;
-    let many = r.has(&[
+fn about_many(r: &Request) -> bool {
+    r.has(&[
         "meetings",
         "calls",
         "recordings",
@@ -239,7 +265,13 @@ fn about_this(q: &Question) -> bool {
         "கூட்டங்கள",
         "मीटिंग्स",
         "सभी",
-    ]);
+    ])
+}
+
+/// Whether the open meeting is meant: "this", or nothing else is named.
+fn about_this(q: &Question) -> bool {
+    let r = &q.request;
+    let many = about_many(r);
     says_this(r)
         || !many && r.has(&["this", "it", "இதை", "இந்த", "இதன்", "इसे", "इस", "इसका"])
         || !many && q.reach.named.is_empty()

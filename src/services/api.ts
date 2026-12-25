@@ -250,6 +250,8 @@ export const api = {
   // Online models, through AI apps the person is signed in to
   /** Always all of them. It asks the apps themselves, which takes some seconds. */
   onlineApps: () => call<OnlineAppInfo[]>("online_apps"),
+  /** Pictures of the apps that are on this Mac. */
+  onlineAppIcons: () => call<Partial<Record<OnlineApp, string>>>("online_app_icons"),
   /** Its first model answers from then on. Rejects if the app is not ready. Ask the person first. */
   connectOnlineApp: (app: OnlineApp) => call<Settings>("connect_online_app", { app }),
   disconnectOnlineApp: (app: OnlineApp) => call<Settings>("disconnect_online_app", { app }),

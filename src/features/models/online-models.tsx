@@ -11,7 +11,7 @@ import { useSettings } from "@/stores/settings";
 import { OnlineAppRow } from "./online-app-row";
 
 const HINT =
-  "The Assistant can answer with a model of an AI app you already use. This needs the internet. Dictation always stays on this Mac.";
+  "Use their models for questions, changes, summaries and titles, with the account you already have. This needs the internet. Dictation always stays on this Mac.";
 
 /** The AI apps whose online models may answer in place of the one on this Mac. */
 export function OnlineModels({ blocked }: { blocked: boolean }) {
@@ -24,7 +24,7 @@ export function OnlineModels({ blocked }: { blocked: boolean }) {
   }, [blocked, check]);
   if (!online) return null;
   return (
-    <RowGroup title="Use an online model" hint={HINT}>
+    <RowGroup title="Connect Codex or Antigravity" hint={HINT}>
       {blocked && (
         <Note
           className="my-1 px-0"
@@ -55,11 +55,11 @@ export function OnlineModels({ blocked }: { blocked: boolean }) {
       ))}
       {online.assistant && (
         <Row
-          title="Also write summaries and titles with it"
-          description="Then the words of every new meeting are sent there."
+          title="Write summaries and titles with it"
+          description="The words of every new meeting are sent there."
         >
           <Switch
-            label="Also write summaries and titles with it"
+            label="Write summaries and titles with it"
             checked={online.summaries}
             disabled={busy}
             onChange={(on) => void run(() => setOnlineSummaries(on))}

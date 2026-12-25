@@ -18,6 +18,10 @@ export function ConnectOnline({ app, onClose }: { app: OnlineApp; onClose: () =>
         What you ask, and the parts of your meetings, notes and names needed to answer, are sent
         to {company}. Recordings (sound) are never sent.
       </p>
+      <p>
+        It also writes the summaries and titles of new meetings, so their words are sent too. You
+        can turn that off after connecting.
+      </p>
       <p>{terms}</p>
       <p>Check that your organisation allows this before you use it for confidential meetings.</p>
     </Confirm>

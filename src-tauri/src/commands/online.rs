@@ -2,14 +2,37 @@
 //! a page with old settings can never connect one again.
 
 use super::blocking;
+use crate::app_icon;
+use crate::float::on_main;
 use crate::state::App;
 use md_types::*;
+use std::collections::HashMap;
 use tauri::{AppHandle, Emitter, Manager};
 
 /// Takes some seconds: the apps are asked.
 #[tauri::command]
 pub async fn online_apps() -> Result<Vec<OnlineAppInfo>> {
     blocking(|| Ok(md_online::apps())).await
+}
+
+/// The apps' own icons. One that is not found is left out.
+#[tauri::command]
+pub async fn online_app_icons(handle: AppHandle) -> Result<HashMap<OnlineApp, String>> {
+    blocking(move || {
+        let icons = on_main(&handle, |_| {
+            let icon = |app: &OnlineApp| Some((*app, app_icon::of(bundles(*app))?));
+            OnlineApp::ALL.iter().filter_map(icon).collect()
+        });
+        Ok(icons.unwrap_or_default())
+    })
+    .await
+}
+
+fn bundles(app: OnlineApp) -> &'static [&'static str] {
+    match app {
+        OnlineApp::Codex => &["com.openai.codex", "com.openai.chat"],
+        OnlineApp::Antigravity => &["com.google.antigravity"],
+    }
 }
 
 fn change(handle: &AppHandle, how: impl Fn(&mut OnlineSettings)) -> Result<Settings> {
@@ -48,9 +71,8 @@ pub async fn connect_online_app(handle: AppHandle, app: OnlineApp) -> Result<Set
             if !settings.connected.contains(&app) {
                 settings.connected.push(app);
             }
-            // Agreed to for the app before, not for this one.
-            let same_app = settings.assistant.as_ref().is_some_and(|m| m.app == app);
-            settings.summaries &= same_app;
+            // The dialog named this app and this use of it.
+            settings.summaries = true;
             settings.assistant = Some(first.clone());
         })
     })

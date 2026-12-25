@@ -2,24 +2,30 @@ import { CopyButton } from "@/components/ui/copy-button";
 import { ErrorNote } from "@/components/ui/note";
 import { Row, RowGroup } from "@/components/ui/rows";
 import { Switch } from "@/components/ui/switch";
+import { OnlineModels } from "@/features/models/online-models";
 import { dateTime } from "@/lib/format";
 import { useSettings } from "@/stores/settings";
 import type { AiAppsAccess, ConnectedAiApp } from "@/types";
 import { useAiApps } from "./use-ai-apps";
 
-/** Whether other AI apps on this Mac may read the meetings, and how to connect one. */
+/**
+ * Both ways of working with other AI apps: their models answer in here, or
+ * they read the meetings themselves.
+ */
 export function AiAppsSettings() {
   const access = useSettings((s) => s.settings?.aiApps);
+  const blocked = useSettings((s) => s.settings?.blockNetwork ?? false);
   const { info, error, busy, setAccess } = useAiApps();
   if (!access) return null;
   return (
     <>
+      <OnlineModels blocked={blocked} />
       <Access access={access} busy={busy} onChange={setAccess} />
       {access.read && error && <ErrorNote error={error} className="mb-7" />}
       {access.read && info && (
         <>
           <RowGroup
-            title="Connect an app"
+            title="Set up the other app"
             hint="Do this once in each app. Then restart that app. Meeting Desk has to be open while it reads."
           >
             <Copyable
@@ -50,7 +56,7 @@ interface AccessProps {
 
 function Access({ access: { read, change }, busy, onChange }: AccessProps) {
   return (
-    <RowGroup>
+    <RowGroup title="Use your meetings in other apps" hint="The other way round: you ask in Claude or another AI app, and it looks into your meetings.">
       <Row
         title="Let AI apps read your meetings"
         description={

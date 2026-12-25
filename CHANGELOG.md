@@ -2,6 +2,23 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/jacksonkasi1/meeting-desk/releases).
 
+## 0.9.1 (25 December 2026)
+
+### Changed
+
+- **Connect Codex and Antigravity in Settings.** They are now the first thing under **Settings**, **AI apps**. Disconnect and connect again there whenever you like. The same section stays in **AI Models**.
+- **Quicker ways there.** The model menu below the question field has **Connect Codex or Antigravity**, and so does the search (⌘K).
+- **AI apps** now says clearly which part is which: using their models in Meeting Desk, or using your meetings in other apps.
+- **Codex and Antigravity have their own icons**, below the question field, in the model menu and in Settings.
+- **A newly connected app does more by itself.** It answers, makes changes, and writes the summaries and titles of new meetings. The dialog says so before you connect, and one switch keeps summaries on your Mac.
+
+### Fixed
+
+- **"Give every meeting a clear title" works again.** It could end with "I could not work out what to change", because one odd word in a model's reply spoiled the whole request, or because a meeting's title shared a word with it. Requests for all meetings no longer depend on that reply.
+- When all titles are good already, the Assistant says so.
+
+The README now shows everyone who contributed.
+
 ## 0.9.0 (25 December 2026)
 
 ### Added

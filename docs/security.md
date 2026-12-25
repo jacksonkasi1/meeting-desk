@@ -182,7 +182,7 @@ Off by default. When a person switches it on, other programs of the same user ca
 
 Off by default. A person can connect Codex or Antigravity, and then what they ask and the parts of meetings needed to answer are sent to OpenAI or Google. This is the one way in which the app itself sends what was said. [Online models](online-models.md) has the rules.
 
-- **Only after a dialog** that says what is sent and to whom. Summaries of every meeting need a second switch, and dictated text and sound are never sent.
+- **Only after a dialog** that says what is sent and to whom. It names summaries of new meetings too, which a switch turns off. Dictated text and sound are never sent.
 - **The apps' programs are trusted.** They run as the person, outside the restrictions of our own workers, because they need the network and their sign-in. Their tools are off, and the first use of one ends the program. This rests on what the programs report of themselves.
 - **Words said in a meeting** could try to steer such a model as they could a local one. Changes it suggests are shown before they are made, as always.
 - **On disk.** While Antigravity answers, its files with the question are unencrypted in a folder that only this user can open, outside backups. They are deleted afterwards, which does not promise that nothing can be recovered from the disk.

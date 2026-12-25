@@ -134,10 +134,6 @@ fn titles_are_given_found_and_checked() {
     );
 
     b.earlier.clear();
-    b.expect(
-        UNDERSTAND,
-        r#"{"do": "titles", "folder": null, "name": null}"#,
-    );
     b.expect(TITLES, r#"{"1": null, "2": "Rent for the Salem branch"}"#);
     let reply = b.ask("Give all my meetings better titles");
     assert_eq!(

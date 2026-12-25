@@ -1,7 +1,8 @@
-import { Cloud, Laptop, SlidersHorizontal } from "lucide-react";
+import { Laptop, Plug, SlidersHorizontal } from "lucide-react";
 import { type ReactNode, useEffect, useId } from "react";
+import { OnlineAppIcon } from "@/components/online-app-icon";
 import { onArrowKeys } from "@/hooks/use-arrow-keys";
-import { modelsOf, ONLINE_APPS } from "@/lib/online-apps";
+import { modelsOf, ONLINE_APP_IDS, ONLINE_APPS } from "@/lib/online-apps";
 import { useModels } from "@/stores/models";
 import { go } from "@/stores/nav";
 import { answerHere, answerOnline, checkUnlessReady, useOnline } from "@/stores/online";
@@ -27,6 +28,7 @@ export function ModelList({ onDone }: { onDone: () => void }) {
     onDone();
     void attempt(action);
   };
+  const others = ONLINE_APP_IDS.filter((app) => !connected.includes(app));
   return (
     <div onKeyDown={onArrowKeys}>
       {here.length > 0 && (
@@ -47,6 +49,17 @@ export function ModelList({ onDone }: { onDone: () => void }) {
         <OnlineSection key={app} app={app} blocked={blocked} choose={choose} />
       ))}
       <div className="mt-1 border-t border-line pt-1">
+        {others.length > 0 && (
+          <Choice
+            icon={Plug}
+            onClick={() => {
+              onDone();
+              go({ name: "settings", tab: "apps" });
+            }}
+          >
+            Connect {others.map((app) => ONLINE_APPS[app].name).join(" or ")}…
+          </Choice>
+        )}
         <Choice
           icon={SlidersHorizontal}
           onClick={() => {
@@ -86,7 +99,7 @@ function OnlineSection({ app, blocked, choose }: OnlineSectionProps) {
       {modelsOf(app, info, chosen).map((model) => (
         <Choice
           key={model.id}
-          icon={Cloud}
+          picture={<OnlineAppIcon app={app} />}
           on={chosen?.app === app && chosen.id === model.id}
           disabled={blocked}
           onClick={choose(() => answerOnline(model))}

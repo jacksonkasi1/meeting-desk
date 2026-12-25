@@ -57,7 +57,7 @@ const connectOnline = (page) => mock(page, `
 const summaryModels = async (page) => {
   await nav(page, "AI Models");
   await page.getByRole("tab", { name: "Summaries and Assistant" }).click();
-  await page.getByText("Use an online model").scrollIntoViewIfNeeded();
+  await page.getByText("Connect Codex or Antigravity").scrollIntoViewIfNeeded();
   await page.waitForTimeout(400);
 };
 const ask = (p) => p.keyboard.press("Meta+j");
@@ -430,6 +430,7 @@ export const SHOTS = {
   "82-settings-recording-advanced": { act: then(settings("Recording"), (p) => button(p, "Advanced")) },
   "82b-settings-live-unsupported": { scenario: "live-off", act: settings("Recording") },
   "83-settings-privacy": { act: settings("Privacy") },
+  "88b-settings-connect-online": { act: settings("AI apps") },
   "88-settings-ai-apps": { act: then(settings("AI apps"), (p) => p.getByRole("switch", { name: "Let AI apps read your meetings" }).click(), (p) => p.waitForTimeout(400)) },
   "84-settings-memory-only": { scenario: "no-model", act: then(settings("Privacy"), (p) => button(p, "Advanced")) },
   "86-settings-disk-missing": { scenario: "disk-missing", act: settings("Storage") },

@@ -35,15 +35,20 @@ pub fn titles(mind: &mut Mind, q: &Question, given: Option<&str>) -> Result<Repl
     let one = q
         .reach
         .target(r)
-        .filter(|_| about_this(q) || q.reach.named.len() == 1);
+        .filter(|_| about_this(q) || q.reach.named.len() == 1)
+        // "Every meeting" is never one that shares a word with the request.
+        .filter(|_| says_this(r) || !r.has(&["every", "each", "all"]));
     let given = given.or(r.quoted()).and_then(|t| usable(t, TITLE));
     if let Some(entry) = one {
         let title = match given.filter(|t| !same(t, &entry.title)) {
             Some(title) => Some(title),
-            None => find(mind, q, entry, READ_ONE)?,
+            None => find(mind, q, entry, READ_ONE)?.or_else(|| match says_nothing(&entry.title) {
+                true => opening(&entry.about),
+                false => None,
+            }),
         };
         let Some(title) = title else {
-            return Ok(Reply::text(say::not_understood(q.language)));
+            return Ok(Reply::text(say::title_not_found(q.language)));
         };
         return propose(mind, q, vec![change(entry, Some(title), None)], 0);
     }
@@ -71,7 +76,15 @@ pub fn titles(mind: &mut Mind, q: &Question, given: Option<&str>) -> Result<Repl
         value: format!("value ::= \"null\" | \"\\\"\" char{{1,{TITLE}}} \"\\\"\"\n{CHAR}"),
         tokens_each: 60,
     };
-    let entries = match q.reach.named.is_empty() {
+    // "Clear" in one title does not make "a clear title for every meeting"
+    // a request about that one.
+    let every = r.has(&[
+        "every meeting",
+        "each meeting",
+        "all meetings",
+        "all my meetings",
+    ]);
+    let entries = match q.reach.named.is_empty() || every && !q.reach.timed {
         true => &q.reach.all,
         false => &q.reach.named,
     };
@@ -120,6 +133,8 @@ pub fn titles(mind: &mut Mind, q: &Question, given: Option<&str>) -> Result<Repl
     let mut reply = propose(mind, q, changes, 0)?;
     if reply.changes.is_empty() && left > 0 {
         reply.text = say::titles_nothing(q.language, left);
+    } else if reply.changes.is_empty() {
+        reply.text = say::titles_fine(q.language, entries.len());
     } else if left > 0 {
         reply.text.push(' ');
         reply.text.push_str(&say::titles_left(q.language, left));
