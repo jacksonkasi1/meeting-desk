@@ -39,7 +39,7 @@ export function PrivacySettings({ settings, update }: PanelProps) {
         />
         <Row
           title="Block internet access"
-          description="Only downloading AI models uses the internet. Blocking stops that too."
+          description="Only downloading AI models, and online models you connect, use the internet. Blocking stops both."
         >
           <Switch
             label="Block internet access"

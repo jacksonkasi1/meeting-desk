@@ -1,0 +1,103 @@
+//! Which model writes what. An online one is used only where a person chose
+//! it, and never in place of another that fails.
+
+use super::rest::Choice;
+use crate::Providers;
+use md_types::*;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Use {
+    Answer,
+    /// Summaries and titles.
+    Summary,
+    /// Dictated and selected text, which always stays on this Mac.
+    Dictation,
+}
+
+fn online(settings: &Settings, what: Use) -> Option<&OnlineModel> {
+    let online = &settings.online;
+    let model = online.assistant.as_ref();
+    model.filter(|m| {
+        online.connected.contains(&m.app)
+            && match what {
+                Use::Answer => true,
+                Use::Summary => online.summaries,
+                Use::Dictation => false,
+            }
+    })
+}
+
+/// "Block internet access" counts for these models too.
+pub(super) fn allowed(settings: &Settings, what: Use) -> Result<()> {
+    if settings.block_network && online(settings, what).is_some() {
+        return Err(AppError::new(
+            ErrorCode::Network,
+            "Internet access is blocked, so the online model cannot answer.",
+        )
+        .with_action("Choose the model on this Mac, or allow internet access in Settings."));
+    }
+    Ok(())
+}
+
+pub(super) fn text_model(
+    providers: &dyn Providers,
+    settings: &Settings,
+    what: Use,
+) -> Result<Box<dyn TextProvider>> {
+    allowed(settings, what)?;
+    if let Some(model) = online(settings, what) {
+        return providers.online(model);
+    }
+    let model = providers.text(&settings.summary_model, settings.hardware_acceleration);
+    model.map_err(|e| match e.code {
+        ErrorCode::ModelMissing => {
+            AppError::new(ErrorCode::ModelMissing, "No summary model is installed.")
+                .with_action("Download a summary model in AI Models.")
+        }
+        _ => e,
+    })
+}
+
+/// Tells one model from another.
+pub(super) fn choice(settings: &Settings, what: Use) -> Choice {
+    match online(settings, what) {
+        Some(model) => (format!("online:{}:{}", model.app.name(), model.id), false),
+        None => {
+            let gpu = settings.hardware_acceleration;
+            (settings.summary_model.clone(), gpu)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_online_model_is_used_only_where_it_was_chosen() {
+        let model = OnlineModel {
+            app: OnlineApp::Codex,
+            id: "m".into(),
+            name: "M".into(),
+        };
+        let mut settings = Settings::default();
+        let is_online = |s: &Settings, what| choice(s, what).0.starts_with("online:");
+        assert!(!is_online(&settings, Use::Answer), "off at first");
+
+        settings.online.assistant = Some(model);
+        assert!(!is_online(&settings, Use::Answer), "not connected");
+
+        settings.online.connected = vec![OnlineApp::Codex];
+        assert!(is_online(&settings, Use::Answer));
+        assert!(!is_online(&settings, Use::Summary));
+
+        settings.online.summaries = true;
+        assert!(is_online(&settings, Use::Summary));
+        assert!(!is_online(&settings, Use::Dictation));
+
+        settings.block_network = true;
+        assert!(allowed(&settings, Use::Answer).is_err());
+        assert!(allowed(&settings, Use::Summary).is_err());
+        assert!(allowed(&settings, Use::Dictation).is_ok());
+    }
+}

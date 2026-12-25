@@ -4,7 +4,7 @@ import { Row, RowGroup } from "@/components/ui/rows";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { ChooseSummaryModel } from "@/features/summary/summary-buttons";
-import { useSummaryModelMissing } from "@/stores/models";
+import { useLocalWriterMissing } from "@/stores/models";
 import type { WritingSettings as Writing } from "@/types";
 import { AppStyles } from "./app-styles";
 import type { PanelProps } from "./panel";
@@ -15,7 +15,7 @@ const MOST = 1000;
 
 /** What happens to dictated words before they are written. */
 export function WritingSettings({ settings: { writing }, update }: PanelProps) {
-  const missing = useSummaryModelMissing();
+  const missing = useLocalWriterMissing();
   const change = (patch: Partial<Writing>) => update({ writing: { ...writing, ...patch } });
   const { format, fixGrammar, restyle, style, ownStyle, symbols, sendByVoice, autoSend, appStyles } = writing;
   return (
@@ -54,7 +54,7 @@ export function WritingSettings({ settings: { writing }, update }: PanelProps) {
           missing &&
           (fixGrammar || restyle) && (
             <Note className="px-0" action={<ChooseSummaryModel size="sm" />}>
-              This starts once you choose a model for summaries.
+              This starts once you choose a model on this Mac for summaries.
             </Note>
           )
         }

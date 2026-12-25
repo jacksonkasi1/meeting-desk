@@ -4,6 +4,7 @@ import type { Appearance } from "./Appearance";
 import type { CallReminders } from "./CallReminders";
 import type { DictionaryWord } from "./DictionaryWord";
 import type { FloatingSettings } from "./FloatingSettings";
+import type { OnlineSettings } from "./OnlineSettings";
 import type { RecoveryPolicy } from "./RecoveryPolicy";
 import type { RetentionPolicy } from "./RetentionPolicy";
 import type { TrackSource } from "./TrackSource";
@@ -89,4 +90,4 @@ matchSimilarWords: boolean,
 /**
  * Keep what was dictated, encrypted, for a limited time.
  */
-dictationHistory: boolean, callReminders: CallReminders, aiApps: AiAppsAccess, };
+dictationHistory: boolean, callReminders: CallReminders, aiApps: AiAppsAccess, online: OnlineSettings, };

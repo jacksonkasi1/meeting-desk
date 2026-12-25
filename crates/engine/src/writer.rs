@@ -4,12 +4,14 @@
 //! it, goes first and is answered during a recording too.
 
 mod beside;
+mod chosen;
 mod index;
 mod questions;
 mod rest;
 mod tidy;
 
 pub(crate) use self::beside::{fit_together, LiveView};
+use self::chosen::{choice, text_model, Use};
 use self::index::{Indexing, Search};
 use self::questions::Questions;
 use self::rest::{Choice, Rest, Trouble, FIRST_DELAY};
@@ -97,7 +99,7 @@ impl From<AppError> for Failure {
     fn from(error: AppError) -> Self {
         // Also possible once the model is loaded, and no fault of the meeting.
         match error.code {
-            ErrorCode::InsufficientMemory => Self::Model(error),
+            ErrorCode::InsufficientMemory | ErrorCode::Network => Self::Model(error),
             _ => Self::Other(error),
         }
     }
@@ -124,7 +126,8 @@ pub(crate) fn queue_automatic(
     meeting_id: &str,
 ) -> Result<bool> {
     let settings = store.settings()?;
-    if !wants_automatic(store, &settings, meeting_id)? || text_model(providers, &settings).is_err()
+    if !wants_automatic(store, &settings, meeting_id)?
+        || text_model(providers, &settings, Use::Summary).is_err()
     {
         return Ok(false);
     }
@@ -134,22 +137,6 @@ pub(crate) fn queue_automatic(
     }
     store.queue_summary(meeting_id, false)?;
     Ok(true)
-}
-
-fn text_model(providers: &dyn Providers, settings: &Settings) -> Result<Box<dyn TextProvider>> {
-    let model = providers.text(&settings.summary_model, settings.hardware_acceleration);
-    model.map_err(|e| match e.code {
-        ErrorCode::ModelMissing => {
-            AppError::new(ErrorCode::ModelMissing, "No summary model is installed.")
-                .with_action("Download a summary model in AI Models.")
-        }
-        _ => e,
-    })
-}
-
-fn choice(settings: &Settings) -> Choice {
-    let gpu = settings.hardware_acceleration;
-    (settings.summary_model.clone(), gpu)
 }
 
 fn too_short() -> AppError {
@@ -230,7 +217,7 @@ impl Writer {
         if !text::enough_words(&transcript) {
             return Err(too_short());
         }
-        text_model(&*inner.providers, &inner.store.settings()?)?;
+        text_model(&*inner.providers, &inner.store.settings()?, Use::Summary)?;
         inner.store.queue_summary(meeting_id, true)?;
         // Saving works again.
         lock(&inner.rest).take_if(|r| r.is_about_storage());
@@ -248,7 +235,7 @@ impl Writer {
     /// behind all others, and also for a model that cannot be loaded now.
     pub fn ask_all(&self) -> Result<()> {
         let inner = &self.0;
-        text_model(&*inner.providers, &inner.store.settings()?)?;
+        text_model(&*inner.providers, &inner.store.settings()?, Use::Summary)?;
         inner.store.queue_backlog(text::FEWEST_LETTERS)?;
         // A person is there to hear whether it works now.
         *lock(&inner.rest) = None;
@@ -320,6 +307,17 @@ impl Writer {
         choose()
     }
 
+    /// Whatever is being written with an online model begins again, now with
+    /// what the settings say.
+    pub fn online_changed(&self) {
+        self.read_again();
+        if let Some(summary) = lock(&self.0.writing).as_ref() {
+            summary.cancel.cancel();
+        }
+        *lock(&self.0.rest) = None;
+        self.0.queue.wake();
+    }
+
     pub fn is_writing(&self) -> bool {
         lock(&self.0.writing).is_some() || !lock(&self.0.questions).is_empty()
     }
@@ -341,7 +339,7 @@ impl Inner {
             }
             if recording && !lock(&self.questions).is_empty() {
                 // Nobody should wait for the end of a recording.
-                if let Err(e) = self.has_room_beside() {
+                if let Err(e) = self.has_room_beside(Use::Answer) {
                     self.refuse_questions(&e);
                 }
             }
@@ -415,7 +413,7 @@ impl Inner {
             return None;
         }
         let next = self.store.next_summary().and_then(|waiting| {
-            let chosen = choice(&self.store.settings()?);
+            let chosen = choice(&self.store.settings()?, Use::Summary);
             let rest = lock(&self.rest);
             Ok(waiting.filter(|w| {
                 !rest
@@ -463,7 +461,8 @@ impl Inner {
             (Err(e), _) => Some((Trouble::Storage, e, true)),
             (Ok(told), Failure::Model(e)) => {
                 // Without one, it failed before there was anything to load.
-                let model = used.or_else(|| self.store.settings().ok().map(|s| choice(&s)));
+                let model =
+                    used.or_else(|| self.store.settings().ok().map(|s| choice(&s, Use::Summary)));
                 Some((Trouble::Model(model.unwrap_or_default()), e, !told))
             }
             (Ok(_), Failure::Other(_)) => None,
@@ -483,6 +482,11 @@ impl Inner {
                 (
                     "A summary could not be saved. It will be tried again later.",
                     "Check that the disk is available and has free space.",
+                )
+            } else if error.code == ErrorCode::Network {
+                (
+                    "The online model could not write a summary. The waiting summaries will be tried again later.",
+                    "Check the internet connection, or choose the model on this Mac.",
                 )
             } else {
                 (
@@ -560,7 +564,7 @@ impl Inner {
         if !text::enough_words(&transcript) {
             return Err(too_short().into());
         }
-        let model = self.model(&mut desk.model, &settings, &cancel)?;
+        let model = self.model(&mut desk.model, &settings, Use::Summary, &cancel)?;
         let used = used_model(model);
         let mut progress = |done: f32| {
             if let Some(w) = lock(&self.writing).as_mut() {
@@ -597,15 +601,18 @@ impl Inner {
         &self,
         present: &'a mut Option<(Choice, Box<dyn TextProvider>)>,
         settings: &Settings,
+        what: Use,
         cancel: &CancelToken,
     ) -> Result<&'a mut dyn TextProvider, Failure> {
-        let wanted = choice(settings);
+        let wanted = choice(settings, what);
+        // One that is loaded may have been forbidden since.
+        chosen::allowed(settings, what).map_err(not_loaded)?;
         // The old one goes before the new one comes.
         present.take_if(|(choice, _)| *choice != wanted);
         let (_, model) = match present {
             Some(present) => present,
             empty => {
-                let model = text_model(&*self.providers, settings).map_err(not_loaded)?;
+                let model = text_model(&*self.providers, settings, what).map_err(not_loaded)?;
                 empty.insert((wanted, model))
             }
         };

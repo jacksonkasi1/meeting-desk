@@ -123,7 +123,7 @@ impl Inner {
                     .with_action("Try again when some have been answered."),
             );
         }
-        text_model(&*self.providers, &self.store.settings()?).map(|_| ())
+        text_model(&*self.providers, &self.store.settings()?, Use::Answer).map(|_| ())
     }
 
     fn enqueue(&self, conversation: Conversation, answer: String) -> Result<Conversation> {
@@ -241,7 +241,7 @@ impl Inner {
         earlier.truncate(at.saturating_sub(1));
         let settings = self.store.settings()?;
         let speech = desk.beside || desk.shared;
-        let model = self.model(&mut desk.model, &settings, &cancel)?;
+        let model = self.model(&mut desk.model, &settings, Use::Answer, &cancel)?;
         let used = used_model(model);
         let beside = Beside {
             text: model.descriptor().memory_bytes,

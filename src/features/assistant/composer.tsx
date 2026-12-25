@@ -6,6 +6,8 @@ import { DictateButton } from "@/features/dictation/dictate-button";
 import { useAssistant } from "@/stores/assistant";
 import { isAnswering } from "@/stores/assistant-state";
 import { send, stop } from "@/stores/assistant-talk";
+import { ModelChip } from "./model-chip";
+import { OnlineCaption } from "./online-caption";
 import { QuoteLine } from "./quote-line";
 import { ScopeChip } from "./scope-chip";
 
@@ -48,8 +50,10 @@ export function Composer() {
           className="block max-h-48 w-full resize-none bg-transparent px-3 pt-2.5 pb-1 outline-none placeholder:text-muted"
         />
         <div className="flex items-center justify-between gap-2 p-1.5">
-          <ScopeChip />
-          <span className="flex-1" />
+          <div className="flex min-w-0 flex-1 items-center">
+            <ScopeChip />
+            <ModelChip />
+          </div>
           <DictateButton field={field} label="Dictate your question" className={SEND} />
           {answering ? (
             <IconButton label="Stop" variant="secondary" onClick={stop} className={SEND}>
@@ -69,6 +73,7 @@ export function Composer() {
           )}
         </div>
       </div>
+      <OnlineCaption />
     </div>
   );
 }

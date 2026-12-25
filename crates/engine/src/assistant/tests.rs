@@ -1,5 +1,6 @@
 //! Whole requests with a model that answers from a script.
 
+mod alike;
 mod careless;
 mod chat;
 mod general;

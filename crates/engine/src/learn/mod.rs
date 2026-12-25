@@ -1,7 +1,7 @@
 //! Learns a name from the one word a person corrected. The same rule holds for
 //! a transcript line and for the text field a dictation was typed into.
 
-mod known;
+pub mod known;
 pub(crate) mod sound;
 
 pub(crate) use known::is_known;

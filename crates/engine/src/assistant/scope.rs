@@ -45,12 +45,13 @@ const AHEAD: &[&str] = &[
 
 impl Reach {
     /// `running` is the meeting being recorded, which "this meeting" means
-    /// when no other is open.
+    /// when no other is open. With `ever`, a time that is named does not count.
     pub fn new(
         store: &Store,
         ask: &AssistantAsk,
         request: &Request,
         running: Option<&str>,
+        ever: bool,
     ) -> Result<Self> {
         let all = store.meetings_in(&ask.scope)?;
         let looked_at = ask.focus.as_ref().map(|f| f.meeting_id.as_str());
@@ -65,7 +66,7 @@ impl Reach {
         };
         let now = crate::retention::now_ms();
         let everything = ask.scope == AssistantScope::All;
-        let period = period(request, now).filter(|(from, to)| {
+        let period = period(request, now).filter(|_| !ever).filter(|(from, to)| {
             // "What is due today?" is about today, and not about a recording
             // of today. Neither is a time that the chosen meetings are not of.
             let some = all.iter().any(|e| (*from..*to).contains(&e.created_at_ms));

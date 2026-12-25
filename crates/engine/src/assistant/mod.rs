@@ -5,6 +5,7 @@
 //! what it says is checked against what there is. Nothing here changes
 //! anything.
 
+mod alike;
 mod chat;
 mod each;
 mod fetch;
@@ -128,6 +129,11 @@ struct Question {
     running: Option<LibraryEntry>,
     /// What a person reads: names of languages in English, for the model.
     language: &'static str,
+    /// Names the meetings spell in another way.
+    names: Vec<alike::Alike>,
+    /// What the person said when the question before was to be looked at more
+    /// closely. `request` is then that question.
+    closer: Option<Request>,
 }
 
 impl Question {
@@ -165,6 +171,10 @@ pub(crate) fn answer(mind: &mut Mind, mut asked: Asked) -> Result<Reply> {
         typed.clone_from(&before.text);
         request = before;
     }
+    let closer = repeat::closer(&request, &mut asked.earlier).map(|before| {
+        typed.clone_from(&before.text);
+        std::mem::replace(&mut request, before)
+    });
     let live = mind.live.filter(|l| l.running);
     if let Some(kind) = small_talk::of(&request) {
         let text = say::small_talk(request.language(), kind, live.is_some());
@@ -172,13 +182,14 @@ pub(crate) fn answer(mind: &mut Mind, mut asked: Asked) -> Result<Reply> {
     }
     let turns = turns(asked.earlier);
     let running = live.map(|l| l.words.meeting_id.as_str());
-    let reach = Reach::new(mind.store, &asked.ask, &request, running)?;
+    let ever = closer.as_ref().is_some_and(repeat::wants_all);
+    let reach = Reach::new(mind.store, &asked.ask, &request, running, ever)?;
     let running = match running {
         Some(id) => scope::one(mind.store, id)?,
         None => None,
     };
     let language = request.language();
-    let question = Question {
+    let mut question = Question {
         language,
         request,
         typed,
@@ -186,7 +197,10 @@ pub(crate) fn answer(mind: &mut Mind, mut asked: Asked) -> Result<Reply> {
         focus: asked.ask.focus,
         reach,
         running,
+        names: vec![],
+        closer,
     };
+    question.names = names(mind, &question)?;
     let mut kind = kind::of(mind, &question)?;
     if kind == Kind::Rework && general::goes_on(&question) {
         kind = Kind::Answer;
@@ -238,6 +252,19 @@ pub(crate) fn answer(mind: &mut Mind, mut asked: Asked) -> Result<Reply> {
         Err(e) if e.code == ErrorCode::InvalidInput => Ok(Reply::text(say::too_long(language))),
         other => other,
     }
+}
+
+/// Names of the request, and of the one before that it may go on about.
+fn names(mind: &Mind, q: &Question) -> Result<Vec<alike::Alike>> {
+    if q.selection().is_some() {
+        return Ok(vec![]);
+    }
+    let entries = q.reach.to_read(&q.request).iter();
+    let ids: Vec<String> = entries.map(|e| e.meeting_id.clone()).collect();
+    let mut texts = vec![q.request.text.as_str()];
+    texts.extend(q.closer.as_ref().map(|r| r.text.as_str()));
+    texts.extend(q.last().map(|t| t.request.as_str()));
+    alike::find(mind.store, &ids, &texts, q.closer.is_some())
 }
 
 fn reference(entry: &LibraryEntry) -> MeetingRef {

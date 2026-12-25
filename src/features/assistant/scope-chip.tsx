@@ -33,7 +33,7 @@ export function ScopeChip() {
           variant="ghost"
           size="sm"
           aria-label={`Asking about: ${label}`}
-          className="h-titlebar min-w-0 shrink gap-1.5 px-2 text-caption [&_svg]:size-3.5"
+          className="h-titlebar min-w-0 shrink gap-1 px-1.5 text-caption [&_svg]:size-3.5"
         >
           <Icon aria-hidden />
           <span className="truncate">{label}</span>

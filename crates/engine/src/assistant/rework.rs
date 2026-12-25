@@ -55,7 +55,7 @@ pub fn rework(mind: &mut Mind, q: &Question) -> Result<Reply> {
         })?;
         return Ok(Reply::text(written.text.trim()));
     }
-    let written = write(mind, &instructions, material, &pieces)?;
+    let written = write(mind, &instructions, material, &pieces, "")?;
     let (text, sources) = cite(&written, &pieces);
     Ok(Reply {
         text,

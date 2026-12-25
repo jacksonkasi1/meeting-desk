@@ -50,6 +50,16 @@ const failImports = (page) => mock(page, `
     if (command === "import_audio" && !args.path.includes("1.")) backend.failNext(command, { code: "audio_corrupted", message: "The file is damaged and can't be read.", action: null });
     return invoke(command, args);
   };`);
+const connectOnline = (page) => mock(page, `
+  const [assistant] = backend.state.onlineApps[0].models;
+  backend.state.settings = { ...backend.state.settings, online: { connected: ["codex"], assistant, summaries: false } };
+  bus.emit("settings-changed");`);
+const summaryModels = async (page) => {
+  await nav(page, "AI Models");
+  await page.getByRole("tab", { name: "Summaries and Assistant" }).click();
+  await page.getByText("Use an online model").scrollIntoViewIfNeeded();
+  await page.waitForTimeout(400);
+};
 const ask = (p) => p.keyboard.press("Meta+j");
 const notes = (page) => page.getByRole("tab", { name: "My notes" }).click();
 const live = async (page) => {
@@ -374,6 +384,8 @@ export const SHOTS = {
   "57h-ai-closed": { scenario: "summary", act: then(review, askAi, (p) => p.keyboard.press("Escape"), (p) => p.waitForTimeout(300)) },
   "57i-ai-dictating": { scenario: "summary", act: then(review, askAi, dictate("Dictate your question")) },
   "57j-ai-no-model": { scenario: "no-summary-model", act: then(review, notes, (p) => p.getByRole("textbox", { name: "My notes", exact: true }).click(), (p) => p.keyboard.type("Call Karthik"), askAi) },
+  "56d-assistant-online": { scenario: "assistant-empty", act: then(connectOnline, review, ask) },
+  "56e-assistant-model-menu": { scenario: "assistant-empty", act: then(connectOnline, review, ask, (p) => button(p, /^Model: /), (p) => p.waitForTimeout(400)) },
   "57k-ai-beside-assistant": { scenario: "summary", act: then(review, beside, askAi) },
   "57l-notes-formatting": { scenario: "notes", act: then(review, notes, (p) => button(p, "Formatting")) },
   "57m-history": { scenario: "summary", act: then(review, earlier) },
@@ -444,6 +456,10 @@ export const SHOTS = {
   "91f-beside-settings": { act: then(settings("Recording"), beside) },
   "91g-beside-queue": { act: then(openQueue, beside) },
   "91h-beside-selected": { act: then(beside, (p) => p.getByRole("checkbox", { name: "Select Incident review" }).click()) },
+  "92-online-models": { act: summaryModels },
+  "92b-online-connect": { act: then(summaryModels, (p) => button(p, "Connect")) },
+  "92c-online-connected": { act: then(connectOnline, summaryModels) },
+  "92d-online-blocked": { scenario: "offline", act: summaryModels },
   "90-toast": { act: then(model(/^Parakeet v3$/), (p) => button(p, "Use Model")) },
   ...FLOAT_SHOTS,
   ...SMALL_SHOTS,

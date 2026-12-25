@@ -1,4 +1,5 @@
 mod index;
+mod online;
 
 use self::index::Reader;
 use super::*;
@@ -124,6 +125,9 @@ impl Providers for OnlyText {
             ..descriptor.unwrap()
         };
         Ok(Box::new(Fake(self.0.clone(), descriptor, false)))
+    }
+    fn online(&self, model: &OnlineModel) -> Result<Box<dyn TextProvider>> {
+        self.text(&format!("online-{}", model.id), false)
     }
     fn meaning(&self, id: &str, _: bool) -> Result<Box<dyn MeaningProvider>> {
         self.0.reader.model(id, self.text(id, false)?.descriptor())

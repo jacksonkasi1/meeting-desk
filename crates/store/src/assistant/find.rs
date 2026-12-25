@@ -33,6 +33,22 @@ fn presence(text: &str, word: &str) -> f32 {
 }
 
 impl Store {
+    /// Hands over the words of every passage of these meetings.
+    pub fn each_passage(&self, meeting_ids: &[String], tell: &mut dyn FnMut(&str)) -> Result<()> {
+        self.0.read(|db| {
+            let mut statement = db.prepare_cached(
+                "SELECT g.text FROM transcript_segments g
+                 JOIN meetings m ON m.id = g.meeting_id AND m.trashed_at_ms IS NULL
+                 WHERE g.meeting_id IN (SELECT value FROM json_each(?1))",
+            )?;
+            let mut rows = statement.query([to_json(&meeting_ids)?])?;
+            while let Some(row) = rows.next()? {
+                tell(row.get_ref(0)?.as_str().map_err(rusqlite::Error::from)?);
+            }
+            Ok(())
+        })
+    }
+
     /// The passages in which most of `words` are said, best first. A word that
     /// few passages hold counts for more.
     pub fn find_passages(

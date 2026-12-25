@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { latestOnly } from "@/lib/latest";
 import { api, toAppError } from "@/services/api";
+import { useSettings } from "@/stores/settings";
 import type { AppError, ModelInfo, ModelPurpose } from "@/types";
 
 interface ModelsState {
@@ -34,8 +35,20 @@ const noneInUse = (models: ModelInfo[] | null, purpose: ModelPurpose) =>
 /** True once models are known and no usable speech model is active. */
 export const useSpeechModelMissing = () => useModels((s) => noneInUse(s.models, "speech_to_text"));
 
-/** The same for summaries, which are optional: say so only where one is asked for. */
-export const useSummaryModelMissing = () => useModels((s) => noneInUse(s.models, "summary"));
+/** The same for the model on this Mac that writes. Dictated text is only ever given to this one. */
+export const useLocalWriterMissing = () => useModels((s) => noneInUse(s.models, "summary"));
+
+/** Whether nothing can write summaries. They are optional: say so only where one is asked for. */
+export function useSummaryModelMissing(): boolean {
+  const online = useSettings((s) => !!s.settings?.online.assistant && s.settings.online.summaries);
+  return useLocalWriterMissing() && !online;
+}
+
+/** Whether nothing can answer in the Assistant. */
+export function useAssistantModelMissing(): boolean {
+  const online = useSettings((s) => !!s.settings?.online.assistant);
+  return useLocalWriterMissing() && !online;
+}
 
 /** True once models are known and none can tell speakers apart. */
 export const useSpeakerModelMissing = () =>

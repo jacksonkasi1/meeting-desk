@@ -45,7 +45,9 @@ impl Writer {
     /// The speech model is there, so the text model can come too.
     pub fn prepare_tidying(&self) {
         let inner = &self.0;
-        let fits = |s: &Settings| s.writing.is_on() && inner.fits_beside_speech(s) == Ok(true);
+        let fits = |s: &Settings| {
+            s.writing.is_on() && inner.fits_beside_speech(s, Use::Dictation) == Ok(true)
+        };
         if !inner.queue.is_recording() && inner.store.settings().is_ok_and(|s| fits(&s)) {
             lock(&inner.tidying).prepare = true;
             inner.queue.wake();
@@ -84,9 +86,9 @@ impl Writer {
     /// Whether a text model could answer now.
     pub fn can_change_text(&self) -> Result<()> {
         let inner = &self.0;
-        text_model(&*inner.providers, &inner.store.settings()?)?;
+        text_model(&*inner.providers, &inner.store.settings()?, Use::Dictation)?;
         if inner.queue.is_recording() {
-            inner.has_room_beside()?;
+            inner.has_room_beside(Use::Dictation)?;
         }
         Ok(())
     }
@@ -160,7 +162,7 @@ impl Inner {
                 lock(&self.tidying).prepare = false;
                 let cancel = present.room.begin().ok_or_else(AppError::cancelled)?;
                 let settings = self.store.settings()?;
-                self.model(&mut present.model, &settings, &cancel)
+                self.model(&mut present.model, &settings, Use::Dictation, &cancel)
                     .map(|_| None)
             }
         });
@@ -187,7 +189,9 @@ impl Inner {
         if recording {
             return self.desk_beside();
         }
-        let shared = self.fits_beside_speech(&self.store.settings().ok()?).ok()?;
+        let shared = self
+            .fits_beside_speech(&self.store.settings().ok()?, Use::Dictation)
+            .ok()?;
         self.queue.tidy_room(shared).map(|room| Desk {
             shared,
             ..Desk::new(room)
@@ -205,7 +209,7 @@ impl Inner {
         };
         let settings = self.store.settings()?;
         let mut mind = Mind {
-            model: self.model(&mut desk.model, &settings, &cancel)?,
+            model: self.model(&mut desk.model, &settings, Use::Dictation, &cancel)?,
             store: &self.store,
             live: None,
             cancel: &cancel,

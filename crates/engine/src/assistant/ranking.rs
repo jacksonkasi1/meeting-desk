@@ -27,8 +27,8 @@ pub fn share(rank: usize) -> f32 {
 /// stand alone.
 pub fn asked_about(q: &Question) -> String {
     match q.last().filter(|_| !stands_alone(q)) {
-        Some(turn) => format!("{}\n{}", turn.request, q.request.text),
-        None => q.request.text.clone(),
+        Some(turn) => q.as_said(&format!("{}\n{}", turn.request, q.request.text)),
+        None => q.as_said(&q.request.text),
     }
 }
 

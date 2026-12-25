@@ -112,7 +112,10 @@ impl App {
         let engine = Engine::start(store, Arc::new(models.clone()), events)?;
         let ai_apps = AiApps::new(data.join("ai-apps"), ai_apps::desk(handle, &engine));
         let warm = models.clone();
-        std::thread::spawn(move || warm.warm_up());
+        std::thread::spawn(move || {
+            md_online::clean_up();
+            warm.warm_up();
+        });
         Ok(Self {
             engine,
             models,

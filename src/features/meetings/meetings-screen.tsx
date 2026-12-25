@@ -66,7 +66,7 @@ export function MeetingsScreen() {
         <div className="min-w-0 flex-1">
           <Page title="Meetings">
             <EmptyState icon={Mic} title="Record your first meeting" actions={<StartButtons named />}>
-              You get a written transcript that never leaves this Mac.
+              You get a written transcript, made and kept on this Mac.
             </EmptyState>
           </Page>
         </div>

@@ -179,6 +179,7 @@ fn by_words(q: &Question) -> Option<bool> {
     let meetings = about.iter().any(|words| r.has(words))
         || q.reach.timed
         || !q.reach.named.is_empty()
+        || !q.names.is_empty()
         || q.last().is_none() && kind::is_vague(r)
         || q.running.is_some() && (kind::is_recent(r) || r.has(kind::SO_FAR))
         || fetch::asks(r);

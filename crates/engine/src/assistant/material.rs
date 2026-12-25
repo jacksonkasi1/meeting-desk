@@ -38,7 +38,7 @@ impl Known {
     pub fn of(q: &Question) -> Self {
         Self {
             question: asked_about(q),
-            request: Request::new(&q.request.text),
+            request: Request::new(&q.as_said(&q.request.text)),
         }
     }
 

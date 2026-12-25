@@ -6,6 +6,7 @@ import { floatingCommands, haltDictation } from "./commands-floating";
 import { folderCommands } from "./commands-folders";
 import { meetingCommands } from "./commands-meetings";
 import { notesCommands } from "./commands-notes";
+import { onlineCommands } from "./commands-online";
 import { quickNoteCommands } from "./commands-quick-notes";
 import { halt, recordingCommands } from "./commands-recording";
 import { settingsCommands } from "./commands-settings";
@@ -30,6 +31,7 @@ const COMMANDS: Commands = {
   ...settingsCommands,
   ...storageCommands,
   ...aiAppsCommands,
+  ...onlineCommands,
   ...summaryCommands,
   ...notesCommands,
   ...quickNoteCommands,

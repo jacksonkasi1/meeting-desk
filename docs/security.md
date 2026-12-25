@@ -178,13 +178,22 @@ Off by default. When a person switches it on, other programs of the same user ca
 - **Instructions in meetings.** Someone could say or write words meant to steer an AI app. The server marks meeting text as untrusted, but cannot make an app obey. With changes allowed, the worst such words can do is add folders and notes, rename, move, and put meetings in the Trash, where they stay for 30 days.
 - **Never given:** sound, keys, paths, attached files, settings, control of a recording. Trashed meetings appear only in the list of the Trash. No content, title or name is logged.
 
+## Online models
+
+Off by default. A person can connect Codex or Antigravity, and then what they ask and the parts of meetings needed to answer are sent to OpenAI or Google. This is the one way in which the app itself sends what was said. [Online models](online-models.md) has the rules.
+
+- **Only after a dialog** that says what is sent and to whom. Summaries of every meeting need a second switch, and dictated text and sound are never sent.
+- **The apps' programs are trusted.** They run as the person, outside the restrictions of our own workers, because they need the network and their sign-in. Their tools are off, and the first use of one ends the program. This rests on what the programs report of themselves.
+- **Words said in a meeting** could try to steer such a model as they could a local one. Changes it suggests are shown before they are made, as always.
+- **On disk.** While Antigravity answers, its files with the question are unencrypted in a folder that only this user can open, outside backups. They are deleted afterwards, which does not promise that nothing can be recovered from the disk.
+
 ## Calls in other apps
 
 To offer recording, the app asks Core Audio which processes have a microphone open. Any app may ask this, without a permission. It reads their bundle identifiers and compares them with a fixed list of call apps and browsers. It reads no window title, page address or sound, and stores and logs nothing of it. Both questions can be switched off, and then it does not look. [Calls](calls.md) has the rules. The person's dictionary is part of the settings, so it is encrypted in the database and never logged.
 
 ## Network
 
-The only network use is downloading a model when the user presses Download, over HTTPS from an address fixed in the catalogue. "Block network" refuses new downloads and stops running ones.
+The app itself uses the network only to download a model when the user presses Download, over HTTPS from an address fixed in the catalogue. "Block network" refuses new downloads and stops running ones. [Online models](online-models.md) use it through another app's program once a person connects one, and "Block network" stops those too.
 
 A click on a link in the notes opens the person's browser, which then uses the network by itself, also with "Block network" on. The app fetches nothing, not even a preview. Only http and https addresses without a user name or password are passed on, as one argument and without a shell (`src-tauri/src/links.rs`). A click on a mail address opens a new mail to that one address. Anything else such a link holds, such as a text, further recipients or attached files, is left out.
 

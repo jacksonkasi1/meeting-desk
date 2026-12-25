@@ -57,6 +57,15 @@ pub trait Providers: Send + Sync {
         ))
     }
 
+    /// A model that is not on this Mac. Only to be asked for one that a
+    /// person chose: what it is given leaves the Mac.
+    fn online(&self, _model: &OnlineModel) -> Result<Box<dyn TextProvider>> {
+        Err(AppError::new(
+            ErrorCode::ModelMissing,
+            "This model is not available.",
+        ))
+    }
+
     /// Fails without loading anything when the model is not installed.
     fn meaning(&self, _id: &str, _gpu: bool) -> Result<Box<dyn MeaningProvider>> {
         Err(AppError::new(
@@ -105,6 +114,9 @@ impl Providers for md_inference::ModelManager {
     }
     fn text(&self, id: &str, gpu: bool) -> Result<Box<dyn TextProvider>> {
         self.text(id, gpu)
+    }
+    fn online(&self, model: &OnlineModel) -> Result<Box<dyn TextProvider>> {
+        md_online::provider(model)
     }
     fn meaning(&self, id: &str, gpu: bool) -> Result<Box<dyn MeaningProvider>> {
         self.meaning(id, gpu)

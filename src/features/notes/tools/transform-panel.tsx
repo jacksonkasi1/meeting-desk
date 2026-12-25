@@ -9,7 +9,7 @@ import { useEscape } from "@/hooks/use-escape";
 import { errorText } from "@/lib/error-text";
 import { openAssistant } from "@/stores/assistant";
 import { stop } from "@/stores/assistant-talk";
-import { useSummaryModelMissing } from "@/stores/models";
+import { useAssistantModelMissing } from "@/stores/models";
 import type { TextKey } from "@/stores/texts";
 import { TRANSFORMS } from "./transforms";
 import { useHeldSelection } from "./use-held-selection";
@@ -25,7 +25,7 @@ interface TransformPanelProps {
 /** Other words for what is selected, or for all of it. The Assistant writes them. */
 export function TransformPanel({ editor, textKey, onChecklist, onClose }: TransformPanelProps) {
   const { working, busy, said, failed, choose, ask } = useTransform(editor, textKey, onChecklist);
-  const missing = useSummaryModelMissing();
+  const missing = useAssistantModelMissing();
   const [page, setPage] = useState(0);
   const [question, setQuestion] = useState("");
   const field = useRef<HTMLInputElement>(null);

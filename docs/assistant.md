@@ -39,6 +39,10 @@ The changes offered beside a text (polish, a more professional or casual tone, s
 
 Every meeting whose words the model was given is kept with the answer (`FinishedAnswer.read`, column `messages.about`). Deleting that meeting clears the answer, even when it names no source.
 
+## Names spelled differently
+
+`alike.rs` compares a name in the question that no meeting has with the names that were said, by their letters and by their sound (`learn/sound.rs`). Up to three close ones are looked for in its place, and the answer says so. "Check similar names" or "a spelling mistake" after an answer looks for the question before once more, without its limit in time if the person says "everything". Names are not compared across scripts, such as Tamil and Latin.
+
 ## Searching by meaning
 
 "What is the price?" should also find "the yearly charge is 1,200 rupees", and what was said about it in Tamil. For that a small search model (`Settings.search_model`, about 0.6 GB) turns texts into vectors whose closeness says how close their meanings are.

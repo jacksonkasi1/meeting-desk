@@ -11,6 +11,7 @@ mod folders;
 mod meetings;
 mod models;
 mod notes;
+mod online;
 mod quick_notes;
 mod recording;
 mod settings;
@@ -132,6 +133,12 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         storage::clean_storage,
         ai_apps::ai_apps_info,
         ai_apps::set_ai_apps_access,
+        online::online_apps,
+        online::connect_online_app,
+        online::disconnect_online_app,
+        online::choose_online_model,
+        online::set_online_summaries,
+        online::open_online_app,
         quick_notes::quick_notes,
         quick_notes::quick_notes_of,
         quick_notes::quick_note,

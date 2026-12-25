@@ -8,6 +8,7 @@ import { saidBefore } from "./live";
 import { makeJobs, makeMeetings } from "./meetings";
 import { makeModels, makeSettings, makeSystemInfo } from "./models";
 import { makeNotes, PICTURE, PICTURE_URL } from "./notes";
+import { makeOnlineApps } from "./online";
 import { makeQuick } from "./quick-notes";
 import { SUMMARIES } from "./summaries";
 import { makeTranscript } from "./transcripts";
@@ -103,6 +104,7 @@ export function makeState(scenario: Scenario) {
     local: { models: [], unusableFrom: [] } as LocalModels,
     settings: makeSettings(),
     aiApps: [] as ConnectedAiApp[],
+    onlineApps: makeOnlineApps(),
     info: makeSystemInfo(),
     devices: structuredClone(DEVICES),
     permission: "granted" as MicPermission,

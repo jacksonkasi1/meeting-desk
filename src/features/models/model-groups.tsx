@@ -4,7 +4,7 @@ import { RowGroup } from "@/components/ui/rows";
 import { onArrowKeys } from "@/hooks/use-arrow-keys";
 import { useSpeakerModelMissing } from "@/stores/models";
 import { useSettings } from "@/stores/settings";
-import type { ModelInfo } from "@/types";
+import type { ModelInfo, OnlineSettings } from "@/types";
 import {
   arrangeByUse,
   arrangeSpeechModels,
@@ -34,6 +34,15 @@ const SPEAKERS_HINT = "Finds who is speaking when, so that a transcript shows a 
 const SUMMARY_HINT =
   "One model writes the summaries and answers in the Assistant. The recommended one gives the best answers this Mac can run well. Small ones make more mistakes.";
 
+/** Which work is left to the model of this Mac. */
+function summaryHint(online?: OnlineSettings): string {
+  if (!online?.assistant) return SUMMARY_HINT;
+  const { name } = online.assistant;
+  return online.summaries
+    ? `${name} answers in the Assistant and writes the summaries, online. The model in use here only improves dictated text.`
+    : `${name} answers in the Assistant, online. The model in use here writes the summaries. Small ones make more mistakes.`;
+}
+
 const SEARCH_HINT =
   "Helps the Assistant find what was said by its meaning, even when other words were used.";
 
@@ -62,7 +71,7 @@ function arrange(section: ModelSection, models: ModelInfo[], macBytes?: number, 
     case "summaries": {
       const summaries = arrangeSummaryModels(models, macBytes);
       return {
-        groups: [{ title: "Summaries and Assistant", hint: SUMMARY_HINT, models: summaries.models }],
+        groups: [{ title: "Summaries and Assistant", models: summaries.models }],
         recommended: (model) => model === summaries.recommended,
       };
     }
@@ -77,6 +86,7 @@ function arrange(section: ModelSection, models: ModelInfo[], macBytes?: number, 
 /** The models of one kind: the one in use first, then what is on this Mac, then the rest. */
 export function ModelGroups({ section, models, blocked, openId, onOpen, onGo }: ModelGroupsProps) {
   const info = useSettings((s) => s.info);
+  const online = useSettings((s) => s.settings?.online);
   const { groups, main, recommended } = arrange(section, models, info?.memoryBytes, info?.recommendedSpeechModel);
   // Said beside the speech model while it is the one thing left to add.
   const speakersMissing = useSpeakerModelMissing() && main !== undefined && isInUse(main);
@@ -107,7 +117,7 @@ export function ModelGroups({ section, models, blocked, openId, onOpen, onGo }: 
         </Note>
       )}
       {groups.map(({ title, hint, models: members }) => (
-        <RowGroup key={title} title={title} hint={hint}>
+        <RowGroup key={title} title={title} hint={section === "summaries" ? summaryHint(online) : hint}>
           <ul className="@container divide-y divide-line">{members.map(row)}</ul>
         </RowGroup>
       ))}

@@ -13,6 +13,7 @@ import { ImportModel } from "./import-model";
 import { LocalModels } from "./local-models";
 import { ModelGroups } from "./model-groups";
 import { foundIn, type ModelSection, modelSections, sectionOf } from "./model-sections";
+import { OnlineModels } from "./online-models";
 import { useLocalModels } from "./use-local-models";
 
 const DOT = <span className="ml-1.5 inline-block size-1.5 rounded-full bg-accent align-middle" />;
@@ -107,6 +108,7 @@ export function ModelsScreen({ show }: { show?: ModelSection }) {
               onOpen={setOpenId}
               onGo={setChosen}
             />
+            {section.id === "summaries" && <OnlineModels blocked={blocked} />}
           </TabPanel>
         ))}
       </Page>

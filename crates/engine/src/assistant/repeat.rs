@@ -1,5 +1,6 @@
 //! "Once again, do it", and "yes" to changes that wait for a click.
 
+use super::kind;
 use super::request::Request;
 use md_types::*;
 
@@ -71,6 +72,69 @@ pub fn meant(r: &Request, earlier: &mut Vec<AssistantMessage>) -> Option<Request
     })?;
     earlier.truncate(at);
     Some(before)
+}
+
+/// "Check again, the name may be spelled in another way."
+const CLOSER: &[&str] = &[
+    "similar*",
+    "cross check*",
+    "crosscheck*",
+    "double check*",
+    "check again",
+    "look again",
+    "search again",
+    "check once more",
+    "check properly",
+    "misspel*",
+    "mis spel*",
+    "sounds like",
+    "spelling mistake*",
+    "wrong spelling",
+    "spelled wrong*",
+    "spelled differently",
+    "different spelling",
+    "typo*",
+    "எழுத்துப்பிழை",
+    "எழுத்துப் பிழை",
+    "மீண்டும் தேடு",
+    "மீண்டும் பார்",
+    "वर्तनी",
+    "फिर से देख",
+    "फिर से खोज",
+    "मिलता जुलता",
+];
+
+/// The question before, when the person only wants it to be looked at more
+/// closely. It and what came after are taken out of the conversation: having
+/// said "I did not find it", a model says it again.
+pub fn closer(r: &Request, earlier: &mut Vec<AssistantMessage>) -> Option<Request> {
+    if !asks_closer(r) || earlier.last().is_none_or(|m| !m.changes.is_empty()) {
+        return None;
+    }
+    let (at, before) = earlier.iter().enumerate().rev().find_map(|(at, m)| {
+        let asked = (m.role == MessageRole::Person).then(|| Request::new(&m.text))?;
+        (!only_repeats(&asked) && !asks_closer(&asked)).then_some((at, asked))
+    })?;
+    earlier.truncate(at);
+    Some(before)
+}
+
+/// Whether the time named in the question before no longer counts.
+pub fn wants_all(r: &Request) -> bool {
+    r.has(kind::EVERY) || r.has(&["everything", "everywhere"])
+}
+
+fn asks_closer(r: &Request) -> bool {
+    // "Fix the spelling mistakes" and "Is there a similar project?" are
+    // requests of their own.
+    let own = r.starts_with(kind::REWORD)
+        || r.starts_with(kind::REMOVE)
+        || r.has(&["fix", "correct"])
+        || r.is_question() && r.starts_with(kind::ASKS)
+        || [kind::SUMMARY, kind::NOTES, kind::FOLDER, kind::DRAFT]
+            .iter()
+            .any(|words| r.has(words));
+    r.has(CLOSER) && !own
 }
 
 /// "Yes", "do it", "go ahead".

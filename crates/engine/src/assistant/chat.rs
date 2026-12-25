@@ -126,7 +126,9 @@ pub fn answer(mind: &mut Mind, q: &Question) -> Result<Reply> {
     };
     let text = format!("<sources>\n{}\n</sources>\n{ending}", material.text);
     let pieces = &material.pieces;
-    let written = write(mind, &instructions, text, pieces)?;
+    let before = say::names_alike(q.language, q.names_now());
+    let before = if draft { String::new() } else { before };
+    let written = write(mind, &instructions, text, pieces, &before)?;
     if !written.chars().any(char::is_alphanumeric) {
         return Ok(Reply::text(say::unsure(q.language)));
     }
@@ -139,7 +141,7 @@ pub fn answer(mind: &mut Mind, q: &Question) -> Result<Reply> {
     let written = attribute(&written, pieces);
     let (text, sources) = cite(&written, pieces);
     Ok(Reply {
-        text,
+        text: format!("{before}{text}"),
         sources,
         changes: vec![],
     })
@@ -161,7 +163,7 @@ fn material(mind: &mut Mind, q: &Question, room: u32) -> Result<Material> {
     }
     let search = search_words(q);
     let foreign = q.request.language() != "English";
-    let question = q.request.text.clone();
+    let question = q.as_said(&q.request.text);
     gather(
         mind,
         entries,
@@ -211,8 +213,11 @@ fn ending(q: &Question, language: &str, recent: bool) -> String {
     } else if q.last().is_none() && q.selection().is_none() && kind::is_vague(&q.request) {
         "What is this meeting about, in one or two sentences?"
     } else {
-        &q.request.text
+        &q.as_said(&q.request.text)
     };
+    if q.closer.is_some() {
+        out.push_str("The person asks to look again more closely, also for names that are spelled in another way.\n");
+    }
     out.push_str(&format!(
         "Today is {}.\n<question>\n{}\n</question>\n{}",
         day(crate::retention::now_ms()),
@@ -238,16 +243,17 @@ pub fn in_language(language: &str) -> String {
     }
 }
 
-/// Writes for someone who reads along.
+/// Writes for someone who reads along. `before` is shown in front of it.
 pub fn write(
     mind: &mut Mind,
     instructions: &str,
     text: String,
     pieces: &[Piece],
+    before: &str,
 ) -> Result<String> {
     mind.write(instructions, text, LONGEST, &mut |text, tell| {
         let (text, sources) = cite(text, pieces);
-        tell(Step::SoFar(&text, &sources));
+        tell(Step::SoFar(&format!("{before}{text}"), &sources));
     })
     .map(|written| written.text)
 }
@@ -366,9 +372,14 @@ pub fn search_words(q: &Question) -> Vec<String> {
     if let Some(turn) = q.last().filter(|_| !stands_alone(q)) {
         found.extend(telling_words(&turn.request));
     }
+    // Before the others, so that none is cut off.
+    let names = q.names.iter().flat_map(|n| &n.said);
+    let names: Vec<String> = names.map(|n| n.to_lowercase()).collect();
+    found.retain(|w| !names.contains(w));
     found.sort();
     found.dedup();
     found.truncate(12);
+    found.extend(names);
     found
 }
 

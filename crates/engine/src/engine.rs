@@ -715,6 +715,11 @@ impl Engine {
         reader.read(from, to)
     }
 
+    /// To be called when a person changed what an online model may do.
+    pub fn online_changed(&self) {
+        self.writer.online_changed();
+    }
+
     pub fn settings_changed(&self) {
         self.writer.settings_changed();
     }

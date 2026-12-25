@@ -3,6 +3,7 @@ import { EmptyState } from "@/components/empty-state";
 import { FixError } from "@/components/job-actions";
 import { errorText } from "@/lib/error-text";
 import { useSummaryModelMissing } from "@/stores/models";
+import { useSettings } from "@/stores/settings";
 import type { SummaryState } from "@/types";
 import { CancelSummary, ChooseSummaryModel, SummariseButton } from "./summary-buttons";
 import { isWorking, SummaryProgress } from "./summary-progress";
@@ -10,12 +11,13 @@ import { isWorking, SummaryProgress } from "./summary-progress";
 /** What to show, and what can be done, while a meeting has no summary. */
 export function NoSummary({ meetingId, state }: { meetingId: string; state: SummaryState }) {
   const missing = useSummaryModelMissing();
+  const online = useSettings((s) => s.settings?.online.summaries ?? false);
   if (isWorking(state)) {
     const waiting = state.kind === "waiting";
     return (
       <EmptyState
         icon={LoaderCircle}
-        title={waiting ? "Waiting to summarise" : "Summarising on this Mac"}
+        title={waiting ? "Waiting to summarise" : online ? "Summarising online" : "Summarising on this Mac"}
         actions={<CancelSummary meetingId={meetingId} />}
       >
         <p>
@@ -38,7 +40,7 @@ export function NoSummary({ meetingId, state }: { meetingId: string; state: Summ
         title="Choose a model for summaries"
         actions={<ChooseSummaryModel variant="primary" />}
       >
-        It writes the main points, decisions and to-dos of a meeting, on this Mac.
+        It writes the main points, decisions and to-dos of a meeting.
       </EmptyState>
     );
   }

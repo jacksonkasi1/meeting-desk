@@ -1,6 +1,8 @@
 //! Which words people say anyway. The list is a file of macOS, read only when
 //! a word looks like a name, so it takes no memory in between.
 
+use std::collections::HashSet;
+
 const WORDS: &str = "/usr/share/dict/words";
 
 /// Whether this is an English word, also with a usual ending. Without the list
@@ -14,6 +16,25 @@ pub fn is_known(word: &str) -> bool {
         return true;
     };
     is_in(&all, &word)
+}
+
+/// Those that are no English words, so probably names. None without the list.
+pub fn unknown(mut words: Vec<String>) -> Vec<String> {
+    if words.is_empty() {
+        return words;
+    }
+    let Ok(all) = std::fs::read_to_string(WORDS) else {
+        return vec![];
+    };
+    let forms: Vec<Vec<String>> = words.iter().map(|w| forms(&w.to_lowercase())).collect();
+    let wanted: HashSet<&str> = forms.iter().flatten().map(String::as_str).collect();
+    let there: HashSet<&str> = all.lines().filter(|w| wanted.contains(w)).collect();
+    let mut forms = forms.iter();
+    words.retain(|_| {
+        let mut forms = forms.next().into_iter().flatten();
+        !forms.any(|f| there.contains(f.as_str()))
+    });
+    words
 }
 
 fn is_in(all: &str, word: &str) -> bool {

@@ -1,6 +1,7 @@
 //! What the application itself says in an answer, in the person's language as
 //! far as it knows it, and otherwise in English.
 
+use super::alike::Alike;
 use super::small_talk::SmallTalk;
 
 fn pick(language: &str, english: String, tamil: String, hindi: String) -> String {
@@ -99,6 +100,29 @@ say!(nothing_to_change()
     "I looked at it and found nothing to change."
     "பார்த்தேன்; மாற்ற எதுவும் இல்லை."
     "मैंने देखा, बदलने लायक कुछ नहीं मिला।");
+say!(closest_name(asked: &str, said: &str)
+    "I didn't find “{asked}”. The closest name in these meetings is “{said}”, so I looked for that."
+    "“{asked}” இல்லை. இந்தக் கூட்டங்களில் அதற்கு நெருக்கமான பெயர் “{said}”; அதைத் தேடினேன்."
+    "“{asked}” नहीं मिला। इन मीटिंग में सबसे मिलता-जुलता नाम “{said}” है, इसलिए मैंने उसे खोजा।");
+say!(also_similar(said: &str)
+    "I also looked for a similar name: “{said}”."
+    "இதே போன்ற பெயரையும் தேடினேன்: “{said}”."
+    "मैंने मिलता-जुलता नाम भी खोजा: “{said}”।");
+
+/// Tells which spelling the answer is about, for the person to notice when
+/// somebody else was meant.
+pub fn names_alike<'a>(language: &str, names: impl Iterator<Item = &'a Alike>) -> String {
+    names
+        .map(|n| {
+            let said = n.said.join("”, “");
+            let line = match n.missing {
+                true => closest_name(language, &n.asked, &said),
+                false => also_similar(language, &said),
+            };
+            format!("{line}\n\n")
+        })
+        .collect()
+}
 say!(nothing_said()
     "There is no transcript to read yet."
     "படிக்க இன்னும் உரைப்பதிவு இல்லை."

@@ -1,0 +1,18 @@
+[package]
+name = "md-online"
+description = "Asks the online models of AI apps on this Mac, when a person connected them"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+md-types.workspace = true
+log.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+# Ends a program together with what it started.
+libc = "0.2"
+
+[dev-dependencies]
+tempfile.workspace = true

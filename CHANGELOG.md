@@ -2,6 +2,20 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/jacksonkasi1/meeting-desk/releases).
 
+## 0.9.0 (25 December 2026)
+
+### Added
+
+- **Use Codex or Antigravity in the Assistant.** If you have the ChatGPT app or Antigravity on this Mac and are signed in, choose **Connect** in **AI Models**, **Summaries and Assistant**. Codex uses your ChatGPT plan, Antigravity your Google account.
+- **Choose the model where you ask.** A menu beside the question field switches between the models on your Mac and the ones you connected.
+- **Online summaries, if you want them.** A separate switch lets the connected model write summaries and titles too.
+- Online models are off until you connect one. Before that, the app says what is sent and to whom. Recordings and dictated text are never sent, and **Block internet access** stops online models too.
+
+### Fixed
+
+- **Names spelled differently are found.** Ask about a name that the transcript spells another way, and the Assistant uses the closest one and says so.
+- **"Check for similar names" works.** Asking again with words such as "check similar names" or "it may be a spelling mistake" looks through your meetings again, instead of answering that there is nothing to change.
+
 ## 0.8.0 (25 December 2026)
 
 ### Added

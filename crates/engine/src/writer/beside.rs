@@ -30,19 +30,19 @@ pub(super) fn no_room() -> AppError {
 
 impl Inner {
     /// Whether both models could ever be loaded together here.
-    pub(super) fn has_room_beside(&self) -> Result<()> {
+    pub(super) fn has_room_beside(&self, what: Use) -> Result<()> {
         if !self.queue.is_live() {
             return Ok(());
         }
-        if self.fits_beside_speech(&self.store.settings()?)? {
+        if self.fits_beside_speech(&self.store.settings()?, what)? {
             Ok(())
         } else {
             Err(no_room())
         }
     }
 
-    pub(super) fn fits_beside_speech(&self, settings: &Settings) -> Result<bool> {
-        let text = text_model(&*self.providers, settings)?;
+    pub(super) fn fits_beside_speech(&self, settings: &Settings, what: Use) -> Result<bool> {
+        let text = text_model(&*self.providers, settings, what)?;
         let needed = text.descriptor().memory_bytes;
         let speech = self.speech_memory(settings);
         Ok(fit_together(crate::total_memory(), speech, needed))

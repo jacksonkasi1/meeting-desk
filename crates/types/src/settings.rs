@@ -1,6 +1,6 @@
 use crate::{
-    AiAppsAccess, CallReminders, DictionaryWord, FloatingSettings, TrackSource, VoiceShortcut,
-    WritingSettings,
+    AiAppsAccess, CallReminders, DictionaryWord, FloatingSettings, OnlineSettings, TrackSource,
+    VoiceShortcut, WritingSettings,
 };
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -97,6 +97,7 @@ pub struct Settings {
     pub dictation_history: bool,
     pub call_reminders: CallReminders,
     pub ai_apps: AiAppsAccess,
+    pub online: OnlineSettings,
 }
 
 impl Default for Settings {
@@ -135,6 +136,7 @@ impl Default for Settings {
             dictation_history: false,
             call_reminders: CallReminders::default(),
             ai_apps: AiAppsAccess::default(),
+            online: OnlineSettings::default(),
         }
     }
 }

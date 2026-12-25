@@ -62,6 +62,32 @@ pub fn is_alike(a: &str, b: &str) -> bool {
     one.chars().next() == other.chars().next() && apart <= (longest / 3).max(1)
 }
 
+/// How far a name is from one that was perhaps meant, or None when it is
+/// another one. Looser than `is_alike`: vowels are what people get wrong first,
+/// so the other letters may speak for a name ("Vshani", "Varshini").
+pub fn apart(a: &str, b: &str) -> Option<usize> {
+    let (one, other) = (sound(a), sound(b));
+    if one.chars().next() != other.chars().next() {
+        return None;
+    }
+    let longest = a.chars().count().max(b.chars().count());
+    let apart = distance(a, b).min(distance(&one, &other));
+    // Of short names nearly every letter counts.
+    let few = if longest < 5 { 0 } else { (longest / 3).max(1) };
+    if apart <= few {
+        return Some(2 * apart);
+    }
+    let (one, other) = (consonants(&one), consonants(&other));
+    let telling = one.len().min(other.len()) >= 3;
+    let close = telling && distance(&one, &other) <= 1 && apart <= longest / 2;
+    close.then_some(2 * apart + 1)
+}
+
+fn consonants(sound: &str) -> String {
+    let vowel = |c: &char| matches!(c, 'a' | 'e' | 'i' | 'o' | 'u');
+    sound.chars().filter(|c| !vowel(c)).collect()
+}
+
 pub fn distance(a: &str, b: &str) -> usize {
     let b: Vec<char> = b.to_lowercase().chars().collect();
     let mut row: Vec<usize> = (0..=b.len()).collect();
@@ -103,6 +129,27 @@ mod tests {
             ("Ravi", "Rani"),
         ] {
             assert_ne!(sound(a), sound(b), "{a} {b}");
+        }
+    }
+
+    #[test]
+    fn a_name_is_recognised_by_its_consonants() {
+        for (asked, said) in [
+            ("vshani", "varshini"),
+            ("varsini", "varshini"),
+            ("bharshini", "varshini"),
+            ("srinath", "shreenath"),
+        ] {
+            let same_start = sound(asked)[..1] == sound(said)[..1];
+            assert_eq!(apart(asked, said).is_some(), same_start, "{asked} {said}");
+        }
+        for (asked, said) in [
+            ("vshani", "dinesh"),
+            ("vshani", "nakul"),
+            ("ravi", "rani"),
+            ("karthik", "kavitha"),
+        ] {
+            assert_eq!(apart(asked, said), None, "{asked} {said}");
         }
     }
 

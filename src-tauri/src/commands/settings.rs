@@ -44,11 +44,15 @@ pub async fn update_settings(app: AppHandle, settings: Settings) -> Result<Setti
             next.summary_model.clone_from(&now.summary_model);
             next.search_model.clone_from(&now.search_model);
             next.ai_apps = now.ai_apps;
+            next.online.clone_from(&now.online);
             next.floating.accessibility_was_allowed = now.floating.accessibility_was_allowed;
             *now = next;
         })?;
         if settings.block_network {
             state.models.cancel_downloads();
+            if !current.block_network {
+                state.engine.online_changed();
+            }
         }
         state.engine.settings_changed();
         state.float.send(Msg::Settings);

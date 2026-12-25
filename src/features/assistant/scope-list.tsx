@@ -1,5 +1,5 @@
-import { AudioLines, Check, Folder, Layers, type LucideIcon, Search } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useState } from "react";
+import { AudioLines, Folder, Layers, Search } from "lucide-react";
+import { type KeyboardEvent, useState } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { onArrowKeys } from "@/hooks/use-arrow-keys";
 import { date } from "@/lib/format";
@@ -8,15 +8,13 @@ import type { Look } from "@/stores/assistant-state";
 import { useFolders } from "@/stores/folders";
 import { useLibrary } from "@/stores/library";
 import type { AssistantScope } from "@/types";
+import { Choice, CHOICE } from "./choice";
 
 interface ScopeListProps {
   scope: AssistantScope;
   seen: Look | null;
   onDone: () => void;
 }
-
-const ITEM =
-  "flex min-h-8 w-full items-center gap-2.5 rounded-control px-2.5 py-1 text-left text-label transition-colors hover:bg-hover focus-visible:-outline-offset-2";
 
 /** Everything, a folder, or meetings that are ticked. */
 export function ScopeList({ scope, seen, onDone }: ScopeListProps) {
@@ -94,7 +92,7 @@ export function ScopeList({ scope, seen, onDone }: ScopeListProps) {
           <p className="px-2.5 pt-2.5 pb-1 text-caption text-muted">{wanted ? "Meetings" : "Or choose meetings"}</p>
         )}
         {shownMeetings.map(({ id, title, createdAtMs }) => (
-          <label key={id} className={ITEM}>
+          <label key={id} className={CHOICE}>
             <Checkbox checked={ticked.includes(id)} onChange={(on) => tick(id, on)} label={title} />
             <span className="min-w-0 flex-1 truncate">{title}</span>
             <span className="text-caption text-muted">{date(createdAtMs)}</span>
@@ -105,22 +103,5 @@ export function ScopeList({ scope, seen, onDone }: ScopeListProps) {
         )}
       </div>
     </>
-  );
-}
-
-interface ChoiceProps {
-  icon: LucideIcon;
-  on: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}
-
-function Choice({ icon: Icon, on, onClick, children }: ChoiceProps) {
-  return (
-    <button type="button" data-nav-item aria-pressed={on} onClick={onClick} className={ITEM}>
-      <Icon aria-hidden strokeWidth={1.75} className="size-4 shrink-0 text-muted" />
-      <span className="min-w-0 flex-1 truncate">{children}</span>
-      {on && <Check aria-hidden className="size-4 shrink-0 text-accent-text" />}
-    </button>
   );
 }
