@@ -1,5 +1,5 @@
-import { screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { act, screen, waitFor, within } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
 import { backend } from "./mock/backend";
 import { button, renderApp } from "./render-app";
 
@@ -13,6 +13,17 @@ it("lists meetings under the day they took place", async () => {
   expect(groups()[2]).toMatch(/^[A-Z][a-z]+day, /);
   expect(new Set(groups()).size).toBe(groups().length);
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^Meetings$/);
+});
+
+it("names the days anew when the window is looked at on the next day", async () => {
+  await renderApp();
+  await screen.findByRole("button", { name: "Vendor onboarding review" });
+  expect(groups()[0]).toBe("Today");
+  const tomorrow = Date.now() + 86_400_000;
+  const clock = vi.spyOn(Date, "now").mockReturnValue(tomorrow);
+  act(() => void window.dispatchEvent(new Event("focus")));
+  await waitFor(() => expect(groups()[0]).toBe("Yesterday"));
+  clock.mockRestore();
 });
 
 it("offers both ways to begin when there are no meetings", async () => {

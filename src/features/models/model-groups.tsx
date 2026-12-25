@@ -129,7 +129,13 @@ export function ModelGroups({ section, models, blocked, openId, onOpen, onGo }: 
         </Note>
       )}
       {groups.map(({ title, hint, models: members }) => (
-        <RowGroup key={title} title={title} hint={section === "summaries" ? summaryHint(online) : hint}>
+        // The other tabs hold one group each, and the tab has said its name.
+        <RowGroup
+          key={title}
+          title={title}
+          titleHidden={section !== "speech"}
+          hint={section === "summaries" ? summaryHint(online) : hint}
+        >
           <ul className="@container divide-y divide-line">{members.map(row)}</ul>
         </RowGroup>
       ))}

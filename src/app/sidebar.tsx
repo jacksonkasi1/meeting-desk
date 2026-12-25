@@ -1,5 +1,4 @@
 import { CircleHelp, Cpu, FileText, type LucideIcon, MessageCircle, Mic, Moon, Search, Settings, StickyNote, Sun, Trash2 } from "lucide-react";
-import { ActiveRecordingLink } from "@/app/active-recording-link";
 import { FolderNav } from "@/app/folder-nav";
 import { NavItem } from "@/app/nav-item";
 import { ProcessingStatus } from "@/app/processing-status";
@@ -30,14 +29,14 @@ export function Sidebar() {
   return (
     <aside
       className={cn(
-        "flex shrink-0 flex-col border-r border-line transition-all duration-150",
+        "flex shrink-0 flex-col border-r border-line transition-[width] duration-panel",
         collapsed ? "w-rail" : "w-sidebar",
       )}
     >
       <nav
         aria-label="Main"
         onKeyDown={onArrowKeys}
-        className={cn("flex min-h-0 flex-1 flex-col gap-0.5 pt-4 pb-2", collapsed ? "px-1" : "px-2.5")}
+        className={cn("flex min-h-0 flex-1 flex-col gap-0.5 pt-2 pb-2", collapsed ? "px-1" : "px-2.5")}
       >
         <SearchButton />
         <NavItem
@@ -56,9 +55,6 @@ export function Sidebar() {
         {/* Many folders scroll by themselves; the places above and below stay. */}
         <div className={cn("min-h-0 flex-1 overflow-y-auto", collapsed ? "no-scrollbar -mx-1 px-1" : "-mx-2.5 px-2.5")}>
           <FolderNav />
-        </div>
-        <div className="py-1 empty:hidden">
-          <ActiveRecordingLink />
         </div>
         <ProcessingStatus />
         <NavItem icon={<Quiet icon={Trash2} />} label="Trash" {...place("trash")} />

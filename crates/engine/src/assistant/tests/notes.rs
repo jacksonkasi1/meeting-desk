@@ -60,6 +60,23 @@ fn notes_are_written_from_the_meeting_at_the_cursor_or_the_end() {
 }
 
 #[test]
+fn words_to_write_down_do_not_name_another_meeting() {
+    let mut b = with_notes();
+    // Beside the launch, asking about all meetings.
+    let text = "Add to my notes: ask about the Salem rent";
+    let reply = b
+        .request(text, AssistantScope::All, Some(at_cursor(&b)))
+        .unwrap();
+    assert_eq!(note(&reply).2, "ask about the Salem rent");
+    match &reply.changes[0] {
+        ProposedChange::Notes { meeting_title, .. } => {
+            assert_eq!(meeting_title, "Coimbatore branch launch");
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
 fn what_the_summary_has_is_copied() {
     let mut b = with_notes();
     let reply = b.beside(at_cursor(&b), "Write the action items into my notes");

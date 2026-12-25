@@ -104,8 +104,11 @@ pub(crate) fn sweep(store: &Store, now: i64, erase: &dyn Fn(&str) -> Result<()>)
             .transcript_retention_days
             .is_some_and(|d| age >= i64::from(d.max(1)))
         {
-            erase(&m.id)?;
-            changed = true;
+            // One that cannot go now does not keep the others.
+            match erase(&m.id) {
+                Ok(()) => changed = true,
+                Err(e) => failure = Some(e),
+            }
             continue;
         }
         let reviewed = m.status == MeetingStatus::Completed;
@@ -142,4 +145,52 @@ pub fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as i64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use md_store::{MemorySecretStore, NewMeeting};
+    use std::cell::RefCell;
+    use std::sync::Arc;
+
+    #[test]
+    fn a_meeting_that_cannot_be_erased_does_not_keep_the_others() {
+        let dir = tempfile::tempdir().unwrap();
+        let secrets = Arc::new(MemorySecretStore::new());
+        let store = Store::open(&dir.path().join("data"), secrets).unwrap();
+        let mut settings = store.settings().unwrap();
+        settings.transcript_retention_days = Some(1);
+        store.save_settings(&settings).unwrap();
+        let mut ids = Vec::new();
+        for title in ["One", "Two", "Three"] {
+            let new = NewMeeting {
+                title: title.into(),
+                origin: MeetingOrigin::Imported,
+                source_name: None,
+                language: None,
+                expected_speakers: None,
+            };
+            let (meeting, _) = store
+                .create_meeting(new, RecoveryPolicy::Recoverable, &[])
+                .unwrap();
+            store
+                .set_meeting_status(&meeting.id, MeetingStatus::Ready)
+                .unwrap();
+            ids.push(meeting.id);
+        }
+        let asked = RefCell::new(Vec::new());
+        let erase = |id: &str| {
+            asked.borrow_mut().push(id.to_owned());
+            match asked.borrow().len() {
+                1 => Err(AppError::internal("The drive is not there.")),
+                _ => Ok(()),
+            }
+        };
+        let later = now_ms() + 3 * DAY_MS;
+        assert!(sweep(&store, later, &erase).is_err(), "the failure is told");
+        ids.sort();
+        asked.borrow_mut().sort();
+        assert_eq!(*asked.borrow(), ids);
+    }
 }

@@ -17,7 +17,11 @@ export function useCallSound(status: Sources, { editSources }: RecordingChanges)
   const recorded = status.sources.some(isComputer);
   const missing = useCallSoundMissing(status);
   const { permission, refresh } = useComputerPermission(missing);
-  const save = (computerSound: boolean) => useSettings.getState().update({ computerSound });
+  // Only a change is saved: the small window may add the call, and may not write settings.
+  const save = async (computerSound: boolean) => {
+    const { settings, update } = useSettings.getState();
+    if (settings?.computerSound !== computerSound) await update({ computerSound });
+  };
 
   const turnOn = async () => {
     const answer = await attempt(() => askFor("computer"));

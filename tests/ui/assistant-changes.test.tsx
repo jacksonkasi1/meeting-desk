@@ -107,6 +107,33 @@ it("applies several changes together, and says which one failed", async () => {
   vi.restoreAllMocks();
 });
 
+it("applies a change once when it is clicked while all are being applied", async () => {
+  const apply = vi.spyOn(notesEdits, "applyNotesEdit").mockResolvedValue(UNDO);
+  const user = await openChange("all");
+  await besideTranscript(user);
+  // The first of the three takes a while.
+  let release = () => {};
+  const invoke = backend.invoke.bind(backend);
+  const waited = new Promise<void>((resolve) => (release = resolve));
+  let first = true;
+  vi.spyOn(backend, "invoke").mockImplementation(async (command, args) => {
+    if (command === "apply_assistant_change" && first) {
+      first = false;
+      await waited;
+    }
+    return invoke(command, args);
+  });
+  await user.click(button("Apply all 3"));
+  const notes = within(screen.getByRole("region", { name: /^Add to my notes/ }));
+  await user.click(notes.getByRole("button", { name: "Apply" }));
+  await waitFor(() => expect(settled()).toHaveLength(1));
+  release();
+  await waitFor(() => expect(pane().getAllByText("Applied")).toHaveLength(3));
+  expect(apply).toHaveBeenCalledOnce();
+  expect(pane().queryByRole("alert")).toBeNull();
+  vi.restoreAllMocks();
+});
+
 it("asks before a meeting is deleted", async () => {
   const user = await openChange("deleteMeeting");
   await user.click(button("Delete…"));

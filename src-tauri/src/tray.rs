@@ -2,6 +2,7 @@
 
 use crate::state::App;
 use md_types::{RecordingPhase, RecordingStatus};
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{TrayIcon, TrayIconBuilder};
 use tauri::{AppHandle, Emitter, Manager, Wry};
@@ -13,6 +14,22 @@ struct Tray {
     pause: MenuItem<Wry>,
     stop: MenuItem<Wry>,
     last: std::sync::Mutex<Option<(i64, RecordingPhase)>>,
+    quit_question: Question,
+}
+
+/// A question that is on the screen at most once.
+#[derive(Default)]
+struct Question(AtomicBool);
+
+impl Question {
+    /// False while it is still being asked.
+    fn ask(&self) -> bool {
+        !self.0.swap(true, Ordering::AcqRel)
+    }
+
+    fn answered(&self) {
+        self.0.store(false, Ordering::Release);
+    }
 }
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
@@ -58,6 +75,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         pause,
         stop,
         last: std::sync::Mutex::default(),
+        quit_question: Question::default(),
     });
     Ok(())
 }
@@ -175,6 +193,11 @@ pub fn request_quit(app: &AppHandle) {
         return;
     };
     show_window(app);
+    // Quitting again while it is open would put a second one on top.
+    let tray = app.try_state::<Tray>();
+    if tray.is_some_and(|tray| !tray.quit_question.ask()) {
+        return;
+    }
     let handle = app.clone();
     app.dialog()
         .message(message)
@@ -185,8 +208,25 @@ pub fn request_quit(app: &AppHandle) {
             stay.into(),
         ))
         .show(move |confirmed| {
+            if let Some(tray) = handle.try_state::<Tray>() {
+                tray.quit_question.answered();
+            }
             if confirmed {
                 handle.exit(0);
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_question_is_asked_once_until_it_is_answered() {
+        let question = Question::default();
+        assert!(question.ask());
+        assert!(!question.ask(), "it is still on the screen");
+        question.answered();
+        assert!(question.ask());
+    }
 }

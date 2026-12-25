@@ -444,6 +444,30 @@ fn a_plan_is_applied_in_part_and_undone_whole() {
 }
 
 #[test]
+fn a_folder_that_seems_empty_says_why_it_stays() {
+    let f = Fixture::new();
+    let m = transcribed(&f);
+    let create = ProposedChange::CreateFolder { name: "New".into() };
+    let (id, c) = propose(&f, vec![create]);
+    f.store.apply_change(&id, &c[0], &[]).unwrap();
+    let folder = f.store.folders().unwrap()[0].clone();
+    f.store.set_meeting_folder(&m, Some(&folder.id)).unwrap();
+    let shown = f.store.undo_change(&id, &c[0]).unwrap_err();
+    assert!(!shown.message.contains("Trash"), "{}", shown.message);
+
+    f.store.trash_meeting(&m).unwrap();
+    assert_eq!(f.store.folders().unwrap()[0].meeting_count, 0);
+    let hidden = f.store.undo_change(&id, &c[0]).unwrap_err();
+    assert_eq!(hidden.code, ErrorCode::InvalidState);
+    assert!(
+        hidden.message.contains("in the Trash"),
+        "{}",
+        hidden.message
+    );
+    assert_eq!(f.store.folders().unwrap().len(), 1, "it stays");
+}
+
+#[test]
 fn folders_are_changed_and_put_back() {
     let f = Fixture::new();
     let m = transcribed(&f);

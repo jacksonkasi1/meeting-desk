@@ -92,14 +92,22 @@ export function ago(ms: number, now = Date.now()): string {
   return ms >= startOfDay(startOfDay(now) - 1) ? `Yesterday, ${time(ms)}` : date(ms, now);
 }
 
+/** Today, Yesterday, Tomorrow, or the weekday. */
+export function dayName(ms: number, now = Date.now()): string {
+  // Rounded, because a day is 23 or 25 hours long when the clocks change.
+  const days = Math.round((startOfDay(now) - startOfDay(ms)) / DAY);
+  if (days === 0) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days === -1) return "Tomorrow";
+  return new Intl.DateTimeFormat(undefined, { weekday: "long" }).format(ms);
+}
+
 /** Today, Yesterday, or the weekday and date. */
 export function dayHeading(ms: number, now = Date.now()): string {
-  // Rounded, because a day is 23 or 25 hours long when the clocks change.
   const days = Math.round((startOfDay(now) - startOfDay(ms)) / DAY);
   if (days <= 0) return "Today";
   if (days === 1) return "Yesterday";
-  const weekday = new Intl.DateTimeFormat(undefined, { weekday: "long" }).format(ms);
-  return `${weekday}, ${date(ms, now)}`;
+  return `${dayName(ms, now)}, ${date(ms, now)}`;
 }
 
 export function suggestedTitle(now = Date.now()): string {

@@ -50,9 +50,9 @@ pub async fn update_settings(app: AppHandle, settings: Settings) -> Result<Setti
         })?;
         if settings.block_network {
             state.models.cancel_downloads();
-            if !current.block_network {
-                state.engine.online_changed();
-            }
+        }
+        if online_starts_again(&current, &settings) {
+            state.engine.online_changed();
         }
         state.engine.settings_changed();
         state.float.send(Msg::Settings);
@@ -126,4 +126,48 @@ pub async fn choose_storage_folder(app: AppHandle) -> Result<Option<Settings>> {
         state.engine.store.settings().map(Some)
     })
     .await
+}
+
+/// Whether what is written has to begin again with these settings. Blocking
+/// the internet stops an online model at once. Allowing it again ends the
+/// pause that summaries took when their online model was refused, which
+/// otherwise lasts up to a quarter of an hour.
+fn online_starts_again(before: &Settings, after: &Settings) -> bool {
+    match (before.block_network, after.block_network) {
+        (false, true) => true,
+        (true, false) => after.online.assistant.is_some(),
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn allowing_the_internet_again_wakes_the_online_model() {
+        let model = OnlineModel {
+            app: OnlineApp::Codex,
+            id: "any".into(),
+            name: "Any".into(),
+        };
+        let with = |blocked: bool, online: bool| {
+            let mut settings = Settings {
+                block_network: blocked,
+                ..Default::default()
+            };
+            settings.online.assistant = online.then(|| model.clone());
+            settings
+        };
+        assert!(online_starts_again(&with(false, true), &with(true, true)));
+        assert!(online_starts_again(&with(false, false), &with(true, false)));
+        assert!(online_starts_again(&with(true, true), &with(false, true)));
+        // A summary written on this Mac is not begun again for nothing.
+        assert!(!online_starts_again(
+            &with(true, false),
+            &with(false, false)
+        ));
+        assert!(!online_starts_again(&with(true, true), &with(true, true)));
+        assert!(!online_starts_again(&with(false, true), &with(false, true)));
+    }
 }

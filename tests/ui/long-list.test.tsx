@@ -26,10 +26,11 @@ class EndWatcher {
 }
 const scrollNearTheEnd = () => act(() => watching.forEach((near) => near()));
 
+// Not `unstubAllGlobals`: that would also take away what the setup of all tests stubs.
 beforeEach(() => vi.stubGlobal("IntersectionObserver", EndWatcher));
 afterEach(() => {
   watching = [];
-  vi.unstubAllGlobals();
+  Reflect.deleteProperty(globalThis, "IntersectionObserver");
 });
 
 function addMeetings(): void {

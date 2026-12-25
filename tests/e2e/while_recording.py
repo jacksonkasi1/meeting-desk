@@ -29,7 +29,7 @@ dialog = lambda: d.js("!!document.querySelector('[role=dialog],[role=alertdialog
 
 try:
     d.start()
-    d.click("Start Recording", "main button")
+    d.click("Start Recording", "button")
     d.wait(lambda: d.js("!!document.querySelector('[role=timer]')"), 15, "recording did not start")
     check("it records at once, without a window in between", not dialog())
     first = status()
@@ -39,11 +39,11 @@ try:
         before = status()["elapsedMs"]
         time.sleep(1)
         now = status()
-        there = d.heading(place) and not d.js("!!document.querySelector('main [role=timer]')")
+        there = d.heading(place) and not d.js("!!document.querySelector('header [aria-current=page]')")
         check(f"{place} opens and the recording carries on", there and now["meetingId"] == first["meetingId"] and now["elapsedMs"] > before, f"{before} to {now['elapsedMs']} ms")
 
-    d.click("Go to Recording", "main button")
-    d.wait(lambda: d.js("!!document.querySelector('main [role=timer]')"), 5, "the recording did not open again")
+    d.click("Recording: ", "header button")
+    d.wait(lambda: d.js("!!document.querySelector('header [aria-current=page]')"), 5, "the recording did not open again")
     check("one click goes back to the recording", status()["meetingId"] == first["meetingId"])
     d.open_setup()
     check("the microphone and language can be changed there", "Language" in d.text())

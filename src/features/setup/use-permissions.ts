@@ -6,6 +6,5 @@ export function usePermissions() {
   const microphone = useAccess("microphone");
   const computer = useAccess("computer");
   const { access: typing, allowTyping } = useShortcutsInfo();
-  const done = microphone.permission === "granted" && computer.permission === "granted" && typing?.allowed === true;
-  return { microphone, computer, typing, allowTyping, done };
+  return { microphone, computer, typing, allowTyping };
 }

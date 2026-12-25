@@ -434,6 +434,34 @@ fn quitting_in_any_stage_resumes_without_repeating_or_losing_speech() {
     }
 }
 
+#[test]
+fn the_rest_of_a_cut_word_is_still_there_after_quitting() {
+    let b = Bench::new();
+    // Told with the second sentence, for the end of the first.
+    *b.fakes.rest_of_line.lock().unwrap() = Some("ing".into());
+    b.fakes.rest_waits.store(1, Ordering::SeqCst);
+    b.fakes.no_word_times.store(true, Ordering::SeqCst);
+    let (engine, moment) = start(&b, b.store());
+    let (quit, quitting) = channel();
+    let quitter = engine.clone();
+    moment.at(JobState::IdentifyingSpeakers, move |_| {
+        quit.send(std::thread::spawn(move || quitter.shutdown()))
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(200));
+    });
+    let source = b.wav("call.wav", &sentences(3));
+    let m = engine.import(&source, Some("en".into()), false).unwrap();
+    let shutdown = quitting.recv_timeout(Duration::from_secs(20)).unwrap();
+    shutdown.join().unwrap();
+    assert!(only_job(&engine).state != JobState::Completed);
+    drop((engine, moment));
+
+    let engine = b.start(b.store());
+    succeed(&engine, &m.id);
+    let texts = texts(&engine, &m.id);
+    assert!(texts[0].ends_with("ing"), "{texts:?}");
+}
+
 /// Queues a meeting twice more while its job runs, with a second worker free.
 fn queue_a_running_meeting_again() -> (Bench, Engine, String, MeetingStatus) {
     let b = Bench::new();

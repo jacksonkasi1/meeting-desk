@@ -1,5 +1,4 @@
 import type { Transcript } from "@/types";
-import { formatTranscript } from "./format-transcript";
 import type { TranscriptSearch } from "./use-search";
 
 interface Searching {
@@ -7,9 +6,8 @@ interface Searching {
   onSearch: () => void;
 }
 
-/** The buttons of the header. My notes and Summary have their own Copy below the text. */
+/** The buttons of the header. Copying is one menu for all three texts (`CopyMenu`). */
 export interface HeaderTools extends Searching {
-  copy?: () => string;
   onUndo?: () => void;
   /** These two are in the "…" menu. */
   onHistory?: () => void;
@@ -21,7 +19,6 @@ type Editing = Searching & Required<Pick<HeaderTools, "onUndo" | "onHistory" | "
 export function transcriptTools(transcript: Transcript, tools: Editing): HeaderTools {
   return {
     ...tools,
-    copy: () => formatTranscript(transcript),
     onUndo: transcript.canUndo ? tools.onUndo : undefined,
     // There is nobody to rename when no speakers were identified.
     onEditSpeakers: transcript.speakers.length > 0 ? tools.onEditSpeakers : undefined,
