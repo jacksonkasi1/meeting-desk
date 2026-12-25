@@ -18,8 +18,13 @@ interface StartingState {
   phase: "idle" | "asking" | "starting";
   asks: Access;
   problem: StartProblem | null;
-  /** Does nothing while a start is under way. `wanted` is asked just before recording. */
-  begin: (wanted: () => boolean) => Promise<void>;
+  /** The finished meeting the last start was to go on with, if it was one. */
+  meetingId: string | null;
+  /**
+   * Does nothing while a start is under way. `wanted` is asked just before
+   * recording. With `meetingId` that finished meeting is recorded further.
+   */
+  begin: (wanted: () => boolean, meetingId?: string) => Promise<void>;
 }
 
 export const useStarting = create<StartingState>((set, get) => {
@@ -37,7 +42,7 @@ export const useStarting = create<StartingState>((set, get) => {
   };
 
   /** Uses the microphones, language and title a person most likely wants. */
-  const start = async (wanted: () => boolean): Promise<StartProblem | null> => {
+  const start = async (wanted: () => boolean, meetingId: string | null): Promise<StartProblem | null> => {
     const permission = await allowed("microphone");
     if (permission !== "granted") return { kind: "permission", permission };
     if (!useSettings.getState().settings) await useSettings.getState().load();
@@ -47,7 +52,9 @@ export const useStarting = create<StartingState>((set, get) => {
     if (!wanted()) return null;
     const all = [...microphones, ...(await callSound())];
     if (!wanted()) return null;
-    const status = await api.startRecording(suggestedTitle(), all, defaultLanguage);
+    const status = meetingId
+      ? await api.recordMore(meetingId, all)
+      : await api.startRecording(suggestedTitle(), all, defaultLanguage);
     useRecording.getState().apply(status);
     return null;
   };
@@ -56,10 +63,12 @@ export const useStarting = create<StartingState>((set, get) => {
     phase: "idle",
     asks: "microphone",
     problem: null,
-    begin: async (wanted) => {
+    meetingId: null,
+    begin: async (wanted, meetingId) => {
       if (get().phase !== "idle") return;
-      set({ phase: "starting", problem: null });
-      const problem = await start(wanted).catch(
+      const further = meetingId ?? null;
+      set({ phase: "starting", problem: null, meetingId: further });
+      const problem = await start(wanted, further).catch(
         (cause: unknown): StartProblem => ({ kind: "error", error: toAppError(cause) }),
       );
       set({ phase: "idle", problem });

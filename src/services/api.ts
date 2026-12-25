@@ -119,6 +119,9 @@ export const api = {
   stopMicTest: () => call<unknown>("stop_mic_test"),
   startRecording: (title: string, sources: TrackSource[], language: string | null) =>
     call<RecordingStatus>("start_recording", { title, sources, language }),
+  /** Records a finished meeting further, in the same meeting. */
+  recordMore: (meetingId: string, sources: TrackSource[]) =>
+    call<RecordingStatus>("record_more", { meetingId, sources }),
   /** Null detects the language. */
   setRecordingLanguage: (language: string | null) =>
     call<RecordingStatus>("set_recording_language", { language }),

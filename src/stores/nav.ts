@@ -117,8 +117,22 @@ export function goBack(): void {
 
 /** Records at once, or shows the recording that is already running. */
 export function startRecording(): void {
+  record();
+}
+
+/** Records a finished meeting further, in the same meeting. */
+export function recordMore(meetingId: string): void {
+  record(meetingId);
+}
+
+/** Starts again what did not start: a new recording, or more of the same meeting. */
+export function startAgain(): void {
+  record(useStarting.getState().meetingId ?? undefined);
+}
+
+function record(meetingId?: string): void {
   go({ name: "recording" });
   if (useRecording.getState().status) return;
   // Permission can take a while. Nothing starts behind another screen's back.
-  void useStarting.getState().begin(() => useNav.getState().route.name === "recording");
+  void useStarting.getState().begin(() => useNav.getState().route.name === "recording", meetingId);
 }
