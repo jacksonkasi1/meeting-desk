@@ -1,7 +1,7 @@
 //! Renaming and moving many meetings at once.
 
 use crate::error::{changed_since, invalid, R};
-use crate::folders::{self, clean, insert, opening};
+use crate::folders::{self, clean, insert, opening_query, opening_with};
 use crate::meetings::{clean_name, set_title, TitleSource};
 use crate::search::fold;
 use crate::{summaries, Store};
@@ -239,8 +239,9 @@ fn entries(
         })
     })?;
     let mut entries = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut said = opening_query(db)?;
     for entry in entries.iter_mut().filter(|e| e.about.is_empty()) {
-        entry.about = opening(db, &entry.meeting_id)?;
+        entry.about = opening_with(&mut said, &entry.meeting_id)?;
     }
     Ok(entries)
 }

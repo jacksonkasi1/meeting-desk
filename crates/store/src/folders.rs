@@ -8,7 +8,7 @@ use crate::search::fold;
 use crate::store::now_ms;
 use crate::Store;
 use md_types::{ErrorCode, Folder, FolderColor, FolderIcon, Meeting, MeetingOverview, Result};
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, Statement};
 use std::path::PathBuf;
 use uuid::Uuid;
 
@@ -199,9 +199,18 @@ fn beginning(blocks: &[String]) -> String {
 
 /// The first words said, cut between words.
 pub(crate) fn opening(db: &Connection, meeting_id: &str) -> R<String> {
-    let mut statement = db.prepare_cached(
+    opening_with(&mut opening_query(db)?, meeting_id)
+}
+
+/// For asking about many meetings: prepared once, it answers each of them in
+/// a fraction of the time a statement taken from the cache needs.
+pub(crate) fn opening_query(db: &Connection) -> R<Statement<'_>> {
+    Ok(db.prepare(
         "SELECT text FROM transcript_segments WHERE meeting_id = ?1 ORDER BY start_ms, position",
-    )?;
+    )?)
+}
+
+pub(crate) fn opening_with(statement: &mut Statement<'_>, meeting_id: &str) -> R<String> {
     let mut rows = statement.query([meeting_id])?;
     let mut out = String::new();
     let mut length = 0;
