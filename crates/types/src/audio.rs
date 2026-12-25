@@ -196,3 +196,27 @@ impl CancelToken {
         }
     }
 }
+
+/// What is being played of a meeting, and how far it is. Sent when it changes,
+/// and a few times a second while it plays; the page counts on by itself in
+/// between.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Playback {
+    pub meeting_id: String,
+    /// The one passage that is played, or null for the whole meeting.
+    pub passage_id: Option<String>,
+    pub playing: bool,
+    #[ts(type = "number")]
+    pub position_ms: i64,
+    /// Of the whole meeting.
+    #[ts(type = "number")]
+    pub duration_ms: i64,
+    /// 1 is as it was spoken.
+    pub speed: f32,
+    /// It played to its end.
+    pub ended: bool,
+    /// Part of the sound could not be read and is played as silence.
+    pub holes: bool,
+}

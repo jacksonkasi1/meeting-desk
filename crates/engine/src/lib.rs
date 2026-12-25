@@ -25,6 +25,7 @@ mod queue;
 pub mod reader;
 pub mod retention;
 mod session;
+pub mod sound;
 pub mod speakers;
 mod storage;
 mod text;

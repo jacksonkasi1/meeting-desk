@@ -12,6 +12,7 @@ mod meetings;
 mod models;
 mod notes;
 mod online;
+mod playback;
 mod quick_notes;
 mod recording;
 mod settings;
@@ -93,8 +94,13 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         transcript::list_transcript_versions,
         transcript::get_transcript_version,
         transcript::restore_transcript_version,
-        transcript::play_segment,
-        transcript::stop_playback,
+        playback::play_meeting,
+        playback::play_segment,
+        playback::pause_playback,
+        playback::set_playback_speed,
+        playback::playback_state,
+        playback::stop_playback,
+        playback::delete_meeting_audio,
         summaries::get_summary,
         summaries::summarize_meeting,
         summaries::cancel_summary,

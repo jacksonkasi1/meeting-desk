@@ -78,7 +78,7 @@ impl Engine {
 
     /// False when it is in use. Asked once more where no new work can start,
     /// because destroying the audio cannot be undone.
-    fn dispose_unless_used(&self, id: &str) -> Result<bool> {
+    pub(crate) fn dispose_unless_used(&self, id: &str) -> Result<bool> {
         if !self.store.audio_can_go(id)? {
             return Ok(false);
         }

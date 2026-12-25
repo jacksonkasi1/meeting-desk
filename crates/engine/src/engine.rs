@@ -727,33 +727,6 @@ impl Engine {
         self.store.meeting(id)
     }
 
-    /// Samples of one passage, for playback while audio is retained.
-    pub fn segment_audio(&self, segment_id: &str) -> Result<zeroize::Zeroizing<Vec<i16>>> {
-        use crate::reader::{Block, TrackReader};
-        let (meeting, segment) = self.store.segment(segment_id)?;
-        if !self.store.audio_available(&meeting)? {
-            return Err(audio_gone());
-        }
-        let blocks = self.store.blocks(&meeting, segment.track_index)?;
-        let blocks = blocks
-            .into_iter()
-            .map(|b| Block {
-                seq: b.seq,
-                start_us: b.start_us,
-                end_us: b.end_us,
-                samples: b.samples as usize,
-                gap_before: b.gap_before,
-            })
-            .collect();
-        let mut reader = TrackReader::new(blocks, |seq| {
-            self.store.read_block(&meeting, segment.track_index, seq)
-        });
-        // Bounded so a very long passage cannot hold the meeting in memory.
-        let end = segment.end_ms.min(segment.start_ms + 120_000) + 150;
-        let (from, to) = reader.samples_for(segment.start_ms - 150, end);
-        reader.read(from, to)
-    }
-
     /// To be called when a person changed what an online model may do.
     pub fn online_changed(&self) {
         self.writer.online_changed();

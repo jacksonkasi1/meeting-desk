@@ -33,4 +33,4 @@ pub use hush::Hush;
 pub use listeners::microphone_users;
 pub use permission::{mic_permission, request_mic_permission};
 #[cfg(target_os = "macos")]
-pub use player::Player;
+pub use player::{Heard, Listener, Output, Player, Quiet, Sound, Start, Tap, AHEAD_MS};
