@@ -34,7 +34,7 @@ The version you use is shown at the bottom of **Settings**, **General**. The [ch
 4. For summaries, titles and the Assistant, download a model under **Summaries** too. The recommended one is marked. You can do this later.
 5. Choose **Start Recording**. It records at once. Allow the microphone when macOS asks. macOS then asks once more, for the sound of your Mac: choose **Allow** there too, or the other people on a call are not recorded. You can change the title, microphone and language while it records.
 
-Do you use Handy or FluidVoice? Models they have already downloaded appear under **Already on this Mac**. Choose **Use Model**; nothing is downloaded again. This includes FluidVoice's Cohere, Parakeet and speaker models on macOS 26 or newer.
+Do you use Handy, FluidVoice or another AI app? Models they have already downloaded appear under **Already on this Mac**. Choose **Use Model**; nothing is downloaded again. This includes FluidVoice's Cohere, Parakeet and speaker models on macOS 26 or newer.
 
 No internet on this Mac? Download the model files on another computer and use **Import Local Model**.
 

@@ -104,11 +104,37 @@ pub struct LocalModel {
     pub bytes: u64,
 }
 
+/// A model of another app that Meeting Desk does not use.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct OtherModel {
+    pub name: String,
+    pub app: String,
+    #[ts(type = "number")]
+    pub bytes: u64,
+    pub reason: NotUsed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum NotUsed {
+    /// Its file can be read only by that app.
+    Format,
+    /// It is for searching by meaning, which this app does not do.
+    Search,
+    /// It tells voices apart, but has not been tried with this app.
+    Voices,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct LocalModels {
     pub models: Vec<LocalModel>,
+    /// Known ones that cannot be used here, to say why.
+    pub others: Vec<OtherModel>,
     /// Apps that also have models in a format only they can run.
     pub unusable_from: Vec<String>,
 }

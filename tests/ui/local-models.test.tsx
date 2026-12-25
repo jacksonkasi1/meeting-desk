@@ -29,19 +29,27 @@ async function open(local: LocalModels) {
 const section = () => screen.queryByRole("region", { name: "Already on this Mac" });
 
 it("shows what other apps downloaded, without being asked", async () => {
-  await open({ models: [HANDY], unusableFrom: ["FluidVoice"] });
+  await open({ models: [HANDY], others: [], unusableFrom: ["FluidVoice"] });
   const found = within(await screen.findByRole("region", { name: "Already on this Mac" }));
   expect(found.getByText("Downloaded by Handy · 1.7 GB")).toBeVisible();
   expect(found.getByText("Other models of FluidVoice work only in that app.")).toBeVisible();
 });
 
 it("says which one is for telling speakers apart", async () => {
-  await open({ models: [HANDY, VOICES], unusableFrom: [] });
+  await open({ models: [HANDY, VOICES], others: [], unusableFrom: [] });
   expect(await screen.findByText("Tells speakers apart · Downloaded by FluidVoice · 199 MB")).toBeVisible();
 });
 
+it("names one it can't use and says why, without a button", async () => {
+  const other = { name: "Parakeet TDT 0.6B v3", app: "Notes", bytes: 668_757_119, reason: "format" as const };
+  await open({ models: [], others: [other], unusableFrom: [] });
+  const found = within(await screen.findByRole("region", { name: "Already on this Mac" }));
+  expect(found.getByText("Its file opens only in that app · Downloaded by Notes · 669 MB")).toBeVisible();
+  expect(found.queryByRole("button")).toBeNull();
+});
+
 it("uses one with a single click, and stops offering it", async () => {
-  const user = await open({ models: [HANDY], unusableFrom: [] });
+  const user = await open({ models: [HANDY], others: [], unusableFrom: [] });
   const found = within(await screen.findByRole("region", { name: "Already on this Mac" }));
   await user.click(found.getByRole("button", { name: "Use Model" }));
   expect(backend.called("use_local_model")).toEqual([{ id: "a1" }]);
@@ -50,15 +58,15 @@ it("uses one with a single click, and stops offering it", async () => {
 });
 
 it("stays out of the way when there is nothing, and says so when asked", async () => {
-  const user = await open({ models: [], unusableFrom: ["FluidVoice"] });
+  const user = await open({ models: [], others: [], unusableFrom: ["FluidVoice"] });
   expect(section()).toBeNull();
   await user.click(button("Scan This Mac"));
   expect(await screen.findByText(/^No new models\. Other models of FluidVoice/)).toBeVisible();
 });
 
 it("finds a model that arrived since", async () => {
-  const user = await open({ models: [], unusableFrom: [] });
-  backend.state.local = { models: [HANDY], unusableFrom: [] };
+  const user = await open({ models: [], others: [], unusableFrom: [] });
+  backend.state.local = { models: [HANDY], others: [], unusableFrom: [] };
   await user.click(button("Scan This Mac"));
   await waitFor(() => expect(section()).toBeVisible());
   expect(screen.getByText("Found 1 model you can use")).toBeVisible();

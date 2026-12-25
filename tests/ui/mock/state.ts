@@ -94,7 +94,7 @@ export function makeState(scenario: Scenario) {
     trashedJobs: [] as Job[],
     jobs: scenario === "empty" ? [] : makeJobs(meetings),
     models: makeModels(),
-    local: { models: [], unusableFrom: [] } as LocalModels,
+    local: { models: [], others: [], unusableFrom: [] } as LocalModels,
     settings: makeSettings(),
     aiApps: [] as ConnectedAiApp[],
     info: makeSystemInfo(),

@@ -2,6 +2,17 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/jacksonkasi1/meeting-desk/releases).
 
+## 0.7.3 (25 December 2026)
+
+### Added
+
+- **More models already on your Mac.** AI Models now also finds models in the folders of other AI apps, for example Gemma 4 E4B for summaries and Whisper Base. Choose **Use Model**; nothing is downloaded again.
+- Models that can't be used here are listed too, with the reason.
+
+### Changed
+
+- Whisper files of other apps have readable names, such as "Whisper Base (compact)".
+
 ## 0.7.2 (24 December 2026)
 
 ### Fixed

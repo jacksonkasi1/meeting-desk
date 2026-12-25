@@ -13,6 +13,8 @@ export type { LiveSpeaker } from "./generated/LiveSpeaker";
 export type { LiveState } from "./generated/LiveState";
 export type { LiveTranscript } from "./generated/LiveTranscript";
 export type { LocalModel } from "./generated/LocalModel";
+export type { NotUsed } from "./generated/NotUsed";
+export type { OtherModel } from "./generated/OtherModel";
 export type { LocalModels } from "./generated/LocalModels";
 export type { Meeting } from "./generated/Meeting";
 export type { MeetingListItem } from "./generated/MeetingListItem";

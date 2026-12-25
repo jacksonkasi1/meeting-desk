@@ -215,9 +215,11 @@ cargo test -p md-inference --test real_models -- --ignored --nocapture --test-th
 |---|---|
 | Handy | `~/Library/Application Support/com.pais.handy/models`, and the repositories of `handy-computer` in `~/.cache/huggingface/hub` |
 | FluidVoice | `~/Library/Caches/WhisperModels`, `~/Library/Application Support/FluidAudio/Models` and `~/Library/Application Support/FluidVoice/MeetingModels` |
+| Apps that sort models by use | `models/asr`, `llm`, `embed` and `voices` in the app's folder in `~/Library/Application Support`, if at least two of them exist |
 | Others | `.gguf` and `.bin` files in the snapshots of `~/.cache/huggingface/hub` |
 
 - A file as large as one in the catalogue is offered under its name. Adding it compares the checksum. Language models are offered only if they are in the catalogue. Other files must have a complete GGUF header of a speech model (`gguf.rs`) or be a whole Whisper GGML file (`ggml.rs`). These count as imported and not checked by us.
+- Three known files are listed without a button, with the reason: a Parakeet v3 in a format of newer whisper.cpp versions, EmbeddingGemma (this app has no search by meaning) and TitaNet (its limits for telling voices apart have not been measured here).
 - The model is copied, so it keeps working when the other app deletes its own. APFS shares the space of the copy.
 - It is loaded before it replaces the model in use. If that fails, the copy is removed.
 - FluidVoice's own formats are folders (`host/fluid.rs` lists the known ones). A folder counts only when its essential files are there. Its small helper models are ignored, and any other model is mentioned as working only in that app.

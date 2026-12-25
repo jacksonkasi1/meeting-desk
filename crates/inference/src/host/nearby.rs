@@ -4,7 +4,7 @@
 
 use super::{fluid, ggml, gguf};
 use crate::catalogue::Entry;
-use md_types::{LocalModel, LocalModels, ModelPurpose};
+use md_types::{LocalModel, LocalModels, ModelPurpose, NotUsed, OtherModel};
 use md_worker_core::fluid::Kind;
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -13,6 +13,29 @@ use std::path::{Path, PathBuf};
 const HANDY: &str = "Handy";
 pub const FLUID_VOICE: &str = "FluidVoice";
 const OTHER: &str = "another app";
+/// Some apps sort their models into these folders inside "models".
+const SORTED: [&str; 4] = ["asr", "llm", "embed", "voices"];
+/// Models worth naming although they cannot be used here: file, size, name.
+const NOT_USED: [(&str, u64, &str, NotUsed); 3] = [
+    (
+        "ggml-parakeet-tdt-0.6b-v3-q8_0.bin",
+        668_757_119,
+        "Parakeet TDT 0.6B v3",
+        NotUsed::Format,
+    ),
+    (
+        "embeddinggemma-300M-Q8_0.gguf",
+        333_590_944,
+        "EmbeddingGemma 300M",
+        NotUsed::Search,
+    ),
+    (
+        "nemo_en_titanet_large.onnx",
+        101_405_493,
+        "TitaNet Large",
+        NotUsed::Voices,
+    ),
+];
 /// A folder with more than this is not a folder of models.
 const MAX_FILES: usize = 500;
 
@@ -53,7 +76,7 @@ pub fn scan(home: &Path, catalogue: &[Entry], have: &Have) -> (Vec<Found>, Local
             model: LocalModel {
                 id: id(&path),
                 name,
-                app: app.into(),
+                app,
                 purpose,
                 bytes,
             },
@@ -76,6 +99,7 @@ pub fn scan(home: &Path, catalogue: &[Entry], have: &Have) -> (Vec<Found>, Local
     }));
     let listed = LocalModels {
         models: found.iter().map(|f| f.model.clone()).collect(),
+        others: not_used(home),
         unusable_from: if others {
             vec![FLUID_VOICE.into()]
         } else {
@@ -105,7 +129,11 @@ fn describe(path: &Path, bytes: u64, catalogue: &[Entry]) -> Option<(String, Mod
     let name = match gguf::inspect(path) {
         Ok(Some(model)) if model.kind == gguf::Kind::Language => None,
         Ok(Some(speech)) => Some(speech.name).filter(|n| !n.is_empty()).or(stem(path)),
-        _ => ggml::inspect(path).ok().flatten().and(stem(path)),
+        _ => ggml::inspect(path)
+            .ok()
+            .flatten()
+            .and(stem(path))
+            .map(|stem| ggml::title(&stem).unwrap_or(stem)),
     };
     Some((name?, ModelPurpose::SpeechToText))
 }
@@ -114,12 +142,52 @@ fn stem(path: &Path) -> Option<String> {
     Some(path.file_stem()?.to_str()?.to_owned())
 }
 
-fn candidates(home: &Path) -> Vec<(&'static str, PathBuf)> {
+/// Apps that sort their models by use, called by the name of their folder.
+fn sorted(home: &Path) -> Vec<(String, PathBuf)> {
+    children(&home.join("Library/Application Support"))
+        .into_iter()
+        .filter_map(|app| {
+            let models = app.join("models");
+            let sorts = SORTED.iter().filter(|f| models.join(f).is_dir()).count() > 1;
+            let name = app.file_name()?.to_str()?.to_owned();
+            sorts.then_some((name, models))
+        })
+        .collect()
+}
+
+fn not_used(home: &Path) -> Vec<OtherModel> {
+    let mut all = Vec::new();
+    for (app, models) in sorted(home) {
+        for (file, bytes, name, reason) in NOT_USED {
+            let is_it = |folder: &&str| {
+                fs::metadata(models.join(folder).join(file)).is_ok_and(|m| m.len() == bytes)
+            };
+            if SORTED.iter().any(is_it) {
+                all.push(OtherModel {
+                    name: name.into(),
+                    app: app.clone(),
+                    bytes,
+                    reason,
+                });
+            }
+        }
+    }
+    all
+}
+
+fn candidates(home: &Path) -> Vec<(String, PathBuf)> {
     let support = home.join("Library/Application Support");
     let mut all = Vec::new();
-    let mut add = |app, folder: PathBuf| all.extend(files(&folder).map(|path| (app, path)));
+    let mut add = |app: &str, folder: PathBuf| {
+        all.extend(files(&folder).map(|path| (app.to_owned(), path)));
+    };
     add(HANDY, support.join("com.pais.handy/models"));
     add(FLUID_VOICE, home.join("Library/Caches/WhisperModels"));
+    for (app, models) in sorted(home) {
+        for folder in SORTED {
+            add(&app, models.join(folder));
+        }
+    }
     // Shared by many tools; Handy keeps its newer models here.
     for repository in children(&home.join(".cache/huggingface/hub")) {
         let folder = repository.file_name().unwrap_or_default().to_string_lossy();
@@ -227,6 +295,39 @@ mod tests {
     }
 
     #[test]
+    fn finds_apps_that_sort_their_models_by_use() {
+        let home = tempfile::tempdir().unwrap();
+        let models = home.path().join("Library/Application Support/Notes/models");
+        put(
+            models.join("asr/ggml-base-q5_1.bin"),
+            &ggml::tests::sample(),
+        );
+        put(models.join("voices/nemo_en_titanet_large.onnx"), b"");
+        let (file, bytes, name, reason) = NOT_USED[2];
+        // Only its length is looked at, so the test file has no contents.
+        let voices = fs::File::create(models.join("voices").join(file)).unwrap();
+        voices.set_len(bytes).unwrap();
+        // One such folder alone says nothing.
+        let plain = home.path().join("Library/Application Support/Game/models");
+        put(plain.join("asr/ggml-tiny.bin"), &ggml::tests::sample());
+
+        let (_, all) = scan(
+            home.path(),
+            &catalogue::built_in().unwrap(),
+            &Have::default(),
+        );
+        let seen: Vec<_> = all.models.iter().map(|m| (&*m.name, &*m.app)).collect();
+        assert_eq!(seen, [("Whisper Base (compact)", "Notes")]);
+        let other = OtherModel {
+            name: name.into(),
+            app: "Notes".into(),
+            bytes,
+            reason,
+        };
+        assert_eq!(all.others, [other]);
+    }
+
+    #[test]
     fn a_listed_language_model_is_offered_as_one() {
         let home = tempfile::tempdir().unwrap();
         let data = gguf::tests::language_model("gemma4", "Any");
@@ -251,6 +352,6 @@ mod tests {
             &catalogue::built_in().unwrap(),
             &Have::default(),
         );
-        assert!(all.models.is_empty() && all.unusable_from.is_empty());
+        assert!(all.models.is_empty() && all.others.is_empty() && all.unusable_from.is_empty());
     }
 }

@@ -13,6 +13,34 @@ pub struct Whisper {
     pub multilingual: bool,
 }
 
+/// A readable name for the files whisper.cpp publishes, such as
+/// "ggml-base-q5_1".
+pub fn title(stem: &str) -> Option<String> {
+    let rest = stem.strip_prefix("ggml-")?;
+    let (rest, compact) = match rest.rsplit_once("-q") {
+        Some((size, bits)) if bits.starts_with(|c: char| c.is_ascii_digit()) => (size, true),
+        _ => (rest, false),
+    };
+    let (size, english) = match rest.strip_suffix(".en") {
+        Some(size) => (size, true),
+        None => (rest, false),
+    };
+    let size = match size {
+        "tiny" => "Tiny",
+        "base" => "Base",
+        "small" => "Small",
+        "medium" => "Medium",
+        "large-v1" => "Large v1",
+        "large-v2" => "Large v2",
+        "large-v3" => "Large v3",
+        "large-v3-turbo" => "Large v3 Turbo",
+        _ => return None,
+    };
+    let english = if english { " English" } else { "" };
+    let compact = if compact { " (compact)" } else { "" };
+    Some(format!("Whisper {size}{english}{compact}"))
+}
+
 /// `None` when the file is not a complete, plausible whisper model.
 pub fn inspect(path: &Path) -> io::Result<Option<Whisper>> {
     let file = File::open(path)?;
@@ -157,6 +185,20 @@ pub mod tests {
         let file = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(file.path(), data).unwrap();
         inspect(file.path()).unwrap()
+    }
+
+    #[test]
+    fn names_published_files_readably() {
+        let names = [
+            ("ggml-base-q5_1", Some("Whisper Base (compact)")),
+            ("ggml-small.en", Some("Whisper Small English")),
+            ("ggml-large-v3-turbo", Some("Whisper Large v3 Turbo")),
+            ("ggml-mine", None),
+            ("base", None),
+        ];
+        for (stem, name) in names {
+            assert_eq!(title(stem).as_deref(), name, "{stem}");
+        }
     }
 
     #[test]

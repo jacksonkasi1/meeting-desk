@@ -187,7 +187,10 @@ fn unverified(
     let model = found.model;
     let writes = model.kind == gguf::Kind::Language;
     let stem = path.file_stem().and_then(|s| s.to_str());
-    let own = Some(model.name.as_str()).filter(|n| !n.trim().is_empty());
+    let published = stem.and_then(ggml::title);
+    let own = Some(model.name.as_str())
+        .filter(|n| !n.trim().is_empty())
+        .or(published.as_deref());
     let plain =
         |text: &str| -> String { text.chars().filter(|c| !c.is_control()).take(60).collect() };
     let mut name = plain(own.or(stem).unwrap_or(if writes {
