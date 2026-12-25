@@ -187,7 +187,8 @@ it("says how to see who spoke once the speaker model has been added", async () =
 it("copies the full transcript with speaker names and timestamps", async () => {
   const user = await openTranscript();
   const spy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
-  await user.click(button("Copy transcript"));
+  await user.click(button("Copy from this meeting"));
+  await user.click(await screen.findByRole("menuitem", { name: "Copy Transcript" }));
   await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
   const copied = String(spy.mock.calls[0]?.[0] ?? "");
   expect(copied).toMatch(/\[\d+:\d{2}\] Priya Raman: Good morning, everyone\./);

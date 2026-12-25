@@ -36,7 +36,7 @@ try:
     d.call("update_settings", settings=settings)
 
     began = time.time()
-    d.click("Start Recording", "main button")
+    d.click("Start Recording", "button")
     status = d.wait(lambda: (s := d.call("recording_status")[1]) and s.get("meetingId") and s, 15, "recording did not start")
     live = lambda: d.call("live_transcript", meetingId=status["meetingId"])[1]
     d.wait(lambda: live() and live()["state"] != "starting", 30, "live words did not start")

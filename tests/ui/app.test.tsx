@@ -115,7 +115,7 @@ const SCREENS: [string, Scenario, (string | RegExp)[]][] = [
   ["cannot record", "mic-denied", ["Start Recording"]],
   ["changing a recording", "recording", [/Board preparation/, /^Microphone and language/, "Advanced"]],
   ["no speaker model", "no-speaker-model", ["Weekly operations sync"]],
-  ["files being added", "default", ["Import Audio", "Language and channels"]],
+  ["files being added", "default", ["More ways to start", /^Import Audio…/, "Language and channels"]],
   ["recording", "warnings", [/Board preparation/]],
   ["live recording", "live-behind", [/Board preparation/]],
   ["transcript", "default", ["Vendor onboarding review"]],

@@ -197,7 +197,7 @@ it("does not undo a transcript edit that is out of sight", async () => {
 it("switches with the arrow keys", async () => {
   const user = await open("summary");
   act(() => tab("Summary").focus());
-  await user.keyboard("{ArrowLeft}");
+  await user.keyboard("{ArrowRight}");
   expect(tab("My notes")).toHaveAttribute("aria-selected", "true");
 });
 
