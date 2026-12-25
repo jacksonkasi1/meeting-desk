@@ -53,6 +53,7 @@ Every colour, size, radius and shadow comes from `src/styles/tokens.css` or Tail
 - The top bar holds the sidebar button, Back and Forward (`stores/nav.ts` remembers the way), the name of the page, and at its end the actions of that page, put there with `PageTools`.
 - The sidebar holds Search (⌘K, `features/search`), the few places there are, the folders, and at the bottom Trash, AI Models and Settings. Only the folders scroll. A hidden sidebar shrinks to icons.
 - Meetings are grouped under day headings. A row starts with its time, which turns into a box to tick when it is pointed at (`SelectTile`).
+- A list that can get long is drawn in steps (`useSteps`): the first rows at once, the next when its end comes near. What is done with the list, such as selecting everything or going to its end, counts every row and not only those drawn.
 - Settings have their sections down the side (`TabRail`).
 - Settings, Storage shows what takes space: the total, one bar, and a list that is its legend. Each kind has its colour (`--storage-…`) in both, always beside its name, and its size in words. Whatever can be cleaned has its button in that list and asks first: what goes, what stays, whether it can be undone. Models are removed one by one, with the question of AI Models (`RemoveModel`).
 - A meeting has three views: Transcript, My notes and Summary. It opens on the summary if there is one. Searching in it always goes to the transcript; a search of all meetings that only matches the notes opens the notes.
