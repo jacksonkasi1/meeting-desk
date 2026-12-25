@@ -69,30 +69,30 @@ fn unchanged(db: &Connection, read: &Transcript) -> R<bool> {
 /// Meetings with at least `letters` letters, but neither a summary nor one on
 /// its way, newest first. One being transcribed gets new words soon.
 fn without_summary(db: &Connection, letters: usize) -> R<Vec<String>> {
-    let mut texts = db.prepare_cached(
-        "SELECT m.id, t.text FROM meetings m
-         JOIN transcript_segments t ON t.meeting_id = m.id
+    let mut meetings = db.prepare_cached(
+        "SELECT m.id FROM meetings m
          LEFT JOIN summaries s ON s.meeting_id = m.id
          WHERE (s.meeting_id IS NULL OR (s.content IS NULL AND s.state <> 'waiting'))
            AND m.trashed_at_ms IS NULL
            AND m.status NOT IN ('recording', 'queued', 'processing')
          ORDER BY m.created_at_ms DESC, m.rowid DESC",
     )?;
-    let mut rows = texts.query([])?;
-    let mut found: Vec<String> = Vec::new();
-    let mut counted = (String::new(), 0);
-    while let Some(row) = rows.next()? {
-        let id = row.get_ref(0)?.as_str().map_err(rusqlite::Error::from)?;
-        if counted.0 != id {
-            counted = (id.to_owned(), 0);
-        }
-        if counted.1 >= letters {
-            continue;
-        }
-        let text = row.get_ref(1)?.as_str().map_err(rusqlite::Error::from)?;
-        counted.1 += text.chars().filter(|c| c.is_alphanumeric()).count();
-        if counted.1 >= letters {
-            found.push(counted.0.clone());
+    let ids = meetings.query_map([], |r| r.get::<_, String>(0))?;
+    let ids = ids.collect::<rusqlite::Result<Vec<_>>>()?;
+    // Read only until there are enough letters, which a few passages have: a
+    // library without summaries would otherwise be read whole for one number.
+    let mut texts = db.prepare("SELECT text FROM transcript_segments WHERE meeting_id = ?1")?;
+    let mut found = Vec::new();
+    for id in ids {
+        let mut rows = texts.query([&id])?;
+        let mut counted = 0;
+        while let Some(row) = rows.next()? {
+            let text = row.get_ref(0)?.as_str().map_err(rusqlite::Error::from)?;
+            counted += text.chars().filter(|c| c.is_alphanumeric()).count();
+            if counted >= letters {
+                found.push(id);
+                break;
+            }
         }
     }
     Ok(found)
