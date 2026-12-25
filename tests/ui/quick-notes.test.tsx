@@ -1,10 +1,11 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it } from "vitest";
+import { afterEach, expect, it } from "vitest";
 import "@/features/notes/editor/notes-editor";
 import { QuickNotes } from "@/features/quick-notes/quick-notes";
 import { useQuickNotes } from "@/stores/quick-notes";
 import { backend } from "./mock/backend";
+import { refused } from "./window-access";
 import { bus } from "./mock/bus";
 import type { Scenario } from "./mock/state";
 
@@ -150,4 +151,9 @@ it("changes the size of the window and of the words", async () => {
   await user.click(button("Text size"));
   await user.click(await screen.findByRole("menuitemradio", { name: "Large" }));
   await waitFor(() => expect(backend.state.quick.desk.textSize).toBe(2));
+});
+
+// Rust refuses the rest to this window, so in the app it would fail.
+afterEach(() => {
+  expect(refused("quick-notes")).toEqual([]);
 });
