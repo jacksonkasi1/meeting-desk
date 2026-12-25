@@ -157,6 +157,25 @@ fn own_notes_are_fetched_word_for_word_without_a_model() {
 }
 
 #[test]
+fn fetched_notes_go_only_with_the_meetings_they_show() {
+    let mut b = bed();
+    let quick = |text: &str, meeting: &str| {
+        let id = b.store.new_quick_note().unwrap();
+        let doc = serde_json::json!({"type": "doc", "content": [
+            {"type": "paragraph", "content": [{"type": "text", "text": text}]}
+        ]});
+        b.store.save_quick_note(&id, &doc, 0, false).unwrap();
+        b.store.attach_quick_note(&id, Some(meeting)).unwrap();
+    };
+    quick("Deposit receipt is in the blue file", &b.rent);
+    quick("Order the balloons", &b.launch);
+    let reply = b.ask("Get my notes about the deposit");
+    assert!(reply.text.contains("blue file") && !reply.text.contains("balloons"));
+    let read: Vec<_> = b.read.iter().cloned().collect();
+    assert_eq!(read, [b.rent.clone()]);
+}
+
+#[test]
 fn every_meeting_gets_a_title_without_a_model_reading_the_request() {
     let mut b = unnamed();
     // A title that shares its only word with the request is not what is meant.
