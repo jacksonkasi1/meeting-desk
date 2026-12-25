@@ -10,7 +10,7 @@ import { fit, FIT_LABEL, isInUse } from "./model-facts";
 import { ModelMenu } from "./model-menu";
 import { ModelProgress } from "./model-progress";
 import { ProviderIcon } from "./provider-icon";
-import { Ratings } from "./ratings";
+import { ModelSize, Ratings } from "./ratings";
 
 export interface ModelRowProps {
   model: ModelInfo;
@@ -22,7 +22,7 @@ export interface ModelRowProps {
   onToggle: () => void;
 }
 
-/** Compact model row with provider mark, icon metrics, primary action, and overflow menu. */
+/** One model: its mark, name and what sets it apart, then size, the one action, and the rest in a menu. */
 export function ModelRow({ model, main, recommended, blocked, open, onToggle }: ModelRowProps) {
   const { descriptor, unverified } = model;
   const macBytes = useSettings((s) => s.info?.memoryBytes);
@@ -55,12 +55,13 @@ export function ModelRow({ model, main, recommended, blocked, open, onToggle }: 
               </button>
             </h3>
             {descriptor.maker && (
-              <span className="text-caption text-muted">{descriptor.maker}</span>
+              // Where room is short the mark beside the name says it, and the details do.
+              <span className="hidden text-caption text-muted @2xl:inline">{descriptor.maker}</span>
             )}
             {recommended && <Badge tone="accent">Recommended</Badge>}
             {fits !== "well" && <Badge tone="warn">{fits === "no" ? "Too large" : "Heavy"}</Badge>}
           </div>
-          <div className="mt-1">
+          <div className="mt-0.5">
             <Ratings model={descriptor} />
           </div>
           {fits !== "well" && (
@@ -68,12 +69,16 @@ export function ModelRow({ model, main, recommended, blocked, open, onToggle }: 
           )}
         </div>
         <div className="relative z-10 flex shrink-0 items-center gap-1">
-          <ModelAction
-            model={model}
-            blocked={blocked}
-            describedBy={nameId}
-            variant={main && !active ? "primary" : "secondary"}
-          />
+          <ModelSize model={descriptor} className="text-right @2xl:w-14" />
+          {/* As wide as the widest button, so that sizes and buttons stand under each other. */}
+          <div className="flex justify-end @2xl:min-w-26">
+            <ModelAction
+              model={model}
+              blocked={blocked}
+              describedBy={nameId}
+              variant={main && !active ? "primary" : "secondary"}
+            />
+          </div>
           <ModelMenu model={model} />
           <button
             type="button"

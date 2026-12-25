@@ -578,11 +578,23 @@ impl Engine {
         };
         let source = serde_json::to_vec(&source)
             .map_err(|_| AppError::internal("The import could not be saved."))?;
-        self.queue.enqueue_with(&meeting.id, |job| {
+        self.queue_import(&meeting.id, |job| {
             self.store.save_checkpoint(job, "import", "source", &source)
         })?;
         self.emit(Event::MeetingsChanged);
         self.store.meeting(&meeting.id)
+    }
+
+    /// A meeting whose file could not be noted has nothing to read: it would
+    /// be worked on in vain and stay behind empty, so it goes again.
+    fn queue_import(&self, id: &str, note: impl FnOnce(&str) -> Result<()>) -> Result<()> {
+        let Err(e) = self.queue.enqueue_with(id, note) else {
+            return Ok(());
+        };
+        if let Err(left) = self.eraser().erase(id) {
+            log::warn!("a file that was not added left a meeting: {:?}", left.code);
+        }
+        Err(e)
     }
 
     /// Also used to transcribe a finished meeting again with other models.
@@ -958,5 +970,55 @@ fn plain_duration(ms: i64) -> String {
         0 => format!("{} seconds", ms / 1000),
         1 => "1 minute".into(),
         m => format!("{m} minutes"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use md_store::MemorySecretStore;
+
+    struct NoModels;
+
+    impl Providers for NoModels {
+        fn speech(&self, _: &str, _: bool) -> Result<Box<dyn SpeechToTextProvider>> {
+            Err(AppError::internal("none"))
+        }
+        fn diarizer(&self, _: &str) -> Result<Box<dyn SpeakerDiarizationProvider>> {
+            Err(AppError::internal("none"))
+        }
+        fn embedder(&self, _: &str) -> Result<Box<dyn SpeakerEmbeddingProvider>> {
+            Err(AppError::internal("none"))
+        }
+        fn vad(&self) -> Result<Box<dyn VoiceActivityProvider>> {
+            Err(AppError::internal("none"))
+        }
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_noted_leaves_no_meeting_and_no_job() {
+        let dir = tempfile::tempdir().unwrap();
+        let secrets = Arc::new(MemorySecretStore::new());
+        let store = Store::open(&dir.path().join("data"), secrets).unwrap();
+        let engine = Engine::start(store.clone(), Arc::new(NoModels), Arc::new(|_| {})).unwrap();
+        let new = NewMeeting {
+            title: "Call".into(),
+            origin: MeetingOrigin::Imported,
+            source_name: Some("call.wav".into()),
+            language: None,
+            expected_speakers: None,
+        };
+        let (meeting, _) = store
+            .create_meeting(new, RecoveryPolicy::Recoverable, &[])
+            .unwrap();
+        // Stands for a disk that takes no more.
+        let full = |_: &str| Err(AppError::internal("The import could not be saved."));
+        assert!(engine.queue_import(&meeting.id, full).is_err());
+        assert!(store.jobs().unwrap().is_empty());
+        assert_eq!(
+            store.meeting(&meeting.id).unwrap_err().code,
+            ErrorCode::NotFound
+        );
+        engine.shutdown();
     }
 }

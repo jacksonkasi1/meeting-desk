@@ -9,9 +9,11 @@ interface MenuProps {
   trigger: ReactNode;
   children: ReactNode;
   align?: "start" | "end";
+  /** After the keyboard is back at the trigger: the time for what an item opens (`useMenuChoice`). */
+  onClosed?: () => void;
 }
 
-export function Menu({ trigger, children, align = "end" }: MenuProps) {
+export function Menu({ trigger, children, align = "end", onClosed }: MenuProps) {
   return (
     <Radix.Root>
       <Radix.Trigger asChild>{trigger}</Radix.Trigger>
@@ -20,6 +22,7 @@ export function Menu({ trigger, children, align = "end" }: MenuProps) {
           align={align}
           sideOffset={4}
           collisionPadding={8}
+          onCloseAutoFocus={onClosed}
           className={cn(MENU, "max-h-(--radix-dropdown-menu-content-available-height)")}
         >
           {children}

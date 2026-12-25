@@ -75,7 +75,9 @@ it("keeps the tab although a last level arrives after the stop", async () => {
     go({ name: "transcript", id: "m-live" });
     useRecording.getState().apply(status);
   });
-  await waitFor(() => expect(screen.queryByRole("button", { name: "Stop Recording" })).toBeNull());
+  // The page of the finished meeting has taken the place of the recording's. The control in
+  // the top bar follows the recorder, and that still reports its last level here.
+  await waitFor(() => expect(screen.getAllByRole("tab")[0]).toHaveTextContent("Summary"));
   await waitFor(() => expect(thoughts()).toHaveAttribute("aria-selected", "true"));
 });
 

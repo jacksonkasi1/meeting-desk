@@ -1,9 +1,10 @@
-import type { KeyboardEvent, SyntheticEvent } from "react";
+import { memo, type KeyboardEvent, type SyntheticEvent } from "react";
 import { flushSync } from "react-dom";
 import { ContextMenu } from "@/components/ui/context-menu";
 import { onArrowKeys } from "@/hooks/use-arrow-keys";
 import { useDay } from "@/hooks/use-day";
 import { useSteps } from "@/hooks/use-steps";
+import { date, dayName } from "@/lib/format";
 import { useNav } from "@/stores/nav";
 import type { MeetingListItem } from "@/types";
 import { byDay } from "./by-day";
@@ -29,6 +30,20 @@ function leftAt(items: MeetingListItem[]): number {
 }
 
 const rowOf = (target: EventTarget) => (target as HTMLElement).closest<HTMLElement>("[data-meeting]");
+
+/**
+ * "Today" and its date beside it, quietly, over the line that begins a day. Kept, because a
+ * long list draws its days again with every step.
+ */
+const DayHeading = memo(function DayHeading({ at }: { at: number | undefined }) {
+  if (at === undefined) return null;
+  return (
+    <h2 className="mx-2.5 mb-1 flex items-baseline gap-2.5 border-b border-line/60 pb-2 text-label font-semibold">
+      {dayName(at)}
+      <span className="text-caption font-normal text-muted">{date(at)}</span>
+    </h2>
+  );
+});
 
 export function MeetingList({ items, query, previewId, onPoint }: MeetingListProps) {
   const { selection, asking, close, ask, actionsFor, onClick } = useMeetingList(items);
@@ -60,7 +75,7 @@ export function MeetingList({ items, query, previewId, onPoint }: MeetingListPro
         <div onClickCapture={onClick} onKeyDown={onKeyDown} onPointerOver={point} onFocus={point}>
           {[...byDay(drawn)].map(([day, members]) => (
             <section key={day} aria-label={day} className="mb-7">
-              <h2 className="mx-2.5 mb-1 border-b border-line/60 pb-2 text-label font-semibold">{day}</h2>
+              <DayHeading at={members[0]?.meeting.createdAtMs} />
               <ul className="space-y-0.5">
                 {members.map((item) => (
                   <MeetingRow

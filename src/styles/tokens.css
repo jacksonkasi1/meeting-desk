@@ -333,6 +333,8 @@
   --spacing-time: 72px; /* the time in front of a meeting */
   --spacing-rail: 44px; /* the sidebar with icons only */
   --spacing-overview: 300px; /* the panel beside the meetings */
+  --spacing-calendar: 270px; /* the days beside the meetings */
+  --spacing-day: 26px; /* one day of its week */
   --spacing-sheet: 380px;
   --spacing-history: 760px;
   --container-page: 1080px; /* every screen shares one column */
@@ -349,8 +351,12 @@
   --spacing-dialog-fit: calc(100vw - 48px);
   --spacing-dialog-fit-height: calc(100vh - var(--spacing-dialog-top) - 24px);
 
-  /* Movement is quick and small, between 100 and 180 ms. */
+  /* Movement is quick and small, between 100 and 200 ms, and always slows
+     down into its place: one curve for what opens, closes, is pointed at or pressed. */
+  --ease-calm: cubic-bezier(0.23, 1, 0.32, 1);
   --default-transition-duration: 120ms;
+  --default-transition-timing-function: var(--ease-calm);
+  --transition-duration-panel: 200ms; /* a panel that makes room for itself, as `--animate-panel-in` */
   --container-talk: 720px; /* a conversation on the whole page */
   --container-split: 900px; /* narrowest page width for side-by-side thoughts */
 
@@ -367,17 +373,20 @@
   --spacing-dictation-row: 40px;
   --spacing-dictation-words: 64px;
 
-  --animate-fade-in: fade-in 120ms ease-out;
-  --animate-late-in: fade-in 120ms ease-out 150ms backwards; /* "Loading" that is over at once is never seen */
-  --animate-pop-in: pop-in 120ms ease-out; /* menus and other small panels */
-  --animate-dialog-in: dialog-in 160ms ease-out;
-  --animate-rise-in: rise-in 160ms ease-out; /* what appears at the bottom */
-  --animate-sheet-in: sheet-in 180ms ease-out;
+  --animate-fade-in: fade-in 120ms var(--ease-calm);
+  --animate-late-in: fade-in 120ms var(--ease-calm) 150ms backwards; /* "Loading" that is over at once is never seen */
+  --animate-pop-in: pop-in 120ms var(--ease-calm); /* menus and other small panels */
+  --animate-pop-out: pop-out 100ms var(--ease-calm) forwards; /* Radix waits for it */
+  --animate-fade-out: fade-out 100ms var(--ease-calm) forwards;
+  --animate-dialog-in: dialog-in 160ms var(--ease-calm);
+  --animate-dialog-out: dialog-out 120ms var(--ease-calm) forwards;
+  --animate-rise-in: rise-in 160ms var(--ease-calm); /* what appears at the bottom */
+  --animate-sheet-in: sheet-in 180ms var(--ease-calm);
   /* Panels beside a page and the bar below a text. `use-staying.ts` waits as long. */
-  --animate-panel-in: panel-in 200ms ease-out;
-  --animate-panel-out: panel-out 200ms ease-out forwards;
-  --animate-dock-in: dock-in 200ms ease-out;
-  --animate-dock-out: dock-out 200ms ease-out forwards;
+  --animate-panel-in: panel-in 200ms var(--ease-calm);
+  --animate-panel-out: panel-out 200ms var(--ease-calm) forwards;
+  --animate-dock-in: dock-in 200ms var(--ease-calm);
+  --animate-dock-out: dock-out 200ms var(--ease-calm) forwards;
   --animate-float-in: float-in 160ms ease-out;
   --animate-indeterminate: indeterminate 1.4s ease-in-out infinite;
   --animate-soft-pulse: soft-pulse 1.5s ease-in-out infinite;

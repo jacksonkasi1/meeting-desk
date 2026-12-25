@@ -386,7 +386,7 @@ impl Pipeline<'_> {
             options.language.as_deref().unwrap_or("auto"),
             options.candidate_languages.join("+"),
         );
-        let mut out = Vec::new();
+        let mut out: Vec<Heard> = Vec::new();
         for (run_start, run_end) in reader.runs() {
             let mut at = run_start;
             while at < run_end {
@@ -442,8 +442,17 @@ impl Pipeline<'_> {
                     let from = ms_to_samples(w.span.start_ms).min(len);
                     let to = ms_to_samples(w.span.end_ms).min(len);
                     let key = format!("{track}:{}-{}", at + from, at + to);
+                    // The end of a word that was cut in two comes with the
+                    // window after it, so it is kept with that one.
+                    let before = format!("{key}:before");
                     let segments: Vec<SpeechSegment> = match self.load(&stage, &key)? {
-                        Some(done) => done,
+                        Some(done) => {
+                            let rest = self.load::<String>(&stage, &before)?;
+                            if let (Some(rest), Some(last)) = (rest, out.last_mut()) {
+                                last.segment.text.push_str(&rest);
+                            }
+                            done
+                        }
                         None => {
                             speech.load()?;
                             let options = TranscribeOptions {
@@ -454,6 +463,7 @@ impl Pipeline<'_> {
                             if let (Some(rest), Some(last)) =
                                 (speech.rest_of_line(), out.last_mut())
                             {
+                                self.save_checkpoint(&stage, &before, &rest)?;
                                 let Heard { segment, .. } = last;
                                 segment.text.push_str(&rest);
                             }

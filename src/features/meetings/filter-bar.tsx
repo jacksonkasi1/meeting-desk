@@ -1,4 +1,4 @@
-import { PanelRight } from "lucide-react";
+import { BookOpen } from "lucide-react";
 import { useRef } from "react";
 import { IconButton } from "@/components/ui/icon-button";
 import { SearchInput } from "@/components/ui/search-input";
@@ -34,10 +34,11 @@ export function FilterBar() {
       {room && (
         <IconButton
           label={hidden ? "Show preview" : "Hide preview"}
+          aria-pressed={!hidden}
           onClick={toggle}
           className="hidden @4xl/meetings:inline-flex"
         >
-          <PanelRight />
+          <BookOpen />
         </IconButton>
       )}
     </div>

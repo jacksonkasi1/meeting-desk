@@ -6,11 +6,20 @@ import { peekWorkspaceHandoff } from "./workspace-handoff";
 
 export type MeetingView = MeetingPart;
 
-export const VIEWS: { id: MeetingView; label: string }[] = [
-  { id: "transcript", label: "Transcript" },
-  { id: "notes", label: "My notes" },
-  { id: "summary", label: "Summary" },
-];
+export interface ViewTab {
+  id: MeetingView;
+  label: string;
+}
+
+const SUMMARY: ViewTab = { id: "summary", label: "Summary" };
+const NOTES: ViewTab = { id: "notes", label: "My notes" };
+const TRANSCRIPT: ViewTab = { id: "transcript", label: "Transcript" };
+
+/** A finished meeting is read from its summary down to its words. */
+export const VIEWS: ViewTab[] = [SUMMARY, NOTES, TRANSCRIPT];
+
+/** While it is recorded a person writes and reads along; the summary comes after. */
+export const WHILE_RECORDING: ViewTab[] = [NOTES, TRANSCRIPT, SUMMARY];
 
 /** The place in a meeting a link leads to. */
 export interface MeetingTarget {

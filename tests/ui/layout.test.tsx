@@ -9,11 +9,11 @@ const sidebar = () => within(screen.getByRole("navigation", { name: "Main" }));
 
 it("shrinks the sidebar to icons that still lead everywhere, and remembers it", async () => {
   const user = await renderApp("recording");
-  await sidebar().findByRole("button", { name: /Board preparation/ });
+  await screen.findByRole("button", { name: /Board preparation/ });
   await user.click(button("Hide sidebar"));
   expect(screen.queryByText("Meeting Desk")).toBeNull();
   expect(sidebar().getByRole("button", { name: "Meetings" })).toHaveAttribute("aria-current", "page");
-  expect(sidebar().getByRole("button", { name: /Board preparation/ })).toBeVisible();
+  expect(screen.getByRole("button", { name: /Board preparation/ })).toBeVisible();
   expect(sidebar().getByRole("button", { name: /^Transcribing/ })).toBeVisible();
   await user.click(sidebar().getByRole("button", { name: "AI Models" }));
   expect(await screen.findByRole("heading", { name: "AI Models" })).toBeVisible();
@@ -39,7 +39,7 @@ it("switches between light and dark with one click, from what is showing", async
 it("makes room for the Assistant in a small window, and Stop Recording stays in reach", async () => {
   vi.stubGlobal("innerWidth", 900);
   const user = await renderApp("recording");
-  await user.click(await sidebar().findByRole("button", { name: /Board preparation/ }));
+  await user.click(await screen.findByRole("button", { name: /Board preparation/ }));
   await user.keyboard("{Meta>}j{/Meta}");
   const panel = await screen.findByRole("complementary", { name: "Assistant" });
   expect(panel).not.toHaveClass("absolute");

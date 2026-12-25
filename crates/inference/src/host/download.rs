@@ -136,6 +136,16 @@ impl Downloader {
                 .get("content-range")
                 .and_then(|v| v.to_str().ok())
                 .is_some_and(|v| v.starts_with(&expected));
+        // Something else than the file from its beginning: the page of a
+        // proxy, or another part. Writing it would lose what has arrived.
+        let whole = response.status() == 200
+            && response
+                .body()
+                .content_length()
+                .is_none_or(|length| length == file.bytes);
+        if !continues && !whole {
+            return Err(Stop::Retry(network()));
+        }
         let fail = |e| Stop::Final(storage(e));
         let mut at = if continues { have } else { 0 };
         let mut out = if continues {
@@ -304,6 +314,38 @@ mod tests {
             .fetch(&file, dir.path(), &CancelToken::default(), &mut |_| ())
             .unwrap();
         assert_eq!(fs::read(dir.path().join("m.bin")).unwrap(), data());
+    }
+
+    /// A company proxy may answer with a page of its own, and says "200".
+    #[test]
+    fn a_page_that_is_not_the_file_leaves_what_has_arrived() {
+        let dir = tempfile::tempdir().unwrap();
+        let part = dir.path().join("m.bin.part");
+        fs::write(&part, &data()[..70_000]).unwrap();
+        let (url, seen) = serve(
+            b"<html>Sign in to continue</html>".to_vec(),
+            usize::MAX,
+            false,
+        );
+        let file = model(url, &data());
+        let error = local()
+            .fetch(&file, dir.path(), &CancelToken::default(), &mut |_| ())
+            .unwrap_err();
+        assert_eq!(error.code, ErrorCode::Network);
+        assert_eq!(seen.lock().unwrap().len(), MAX_IDLE_TRIES as usize);
+        assert_eq!(fs::read(&part).unwrap(), &data()[..70_000]);
+
+        // The next try, on a connection that reaches the source, goes on.
+        let (url, seen) = serve(data(), usize::MAX, true);
+        local()
+            .fetch(
+                &model(url, &data()),
+                dir.path(),
+                &CancelToken::default(),
+                &mut |_| (),
+            )
+            .unwrap();
+        assert_eq!(*seen.lock().unwrap(), ["bytes=70000-"]);
     }
 
     #[test]

@@ -1,9 +1,9 @@
 import { AudioLines, Lock, type LucideIcon, Mic } from "lucide-react";
-import { AppIcon } from "@/components/app-icon";
 import { IconTile } from "@/components/icon-tile";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useSetup } from "@/stores/setup";
+import { SetupArt } from "./setup-art";
 import { SetupPage } from "./setup-page";
 
 const GIVES: [LucideIcon, string][] = [
@@ -32,7 +32,7 @@ export function WelcomeStep() {
         </>
       }
     >
-      <AppIcon className="mb-6 size-14 animate-pop-in" />
+      <SetupArt className="mb-4" />
       <Card className="px-4 py-1">
         <ul className="divide-y divide-line">
           {GIVES.map(([icon, text]) => (
