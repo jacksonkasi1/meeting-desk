@@ -46,6 +46,8 @@ pub async fn update_settings(app: AppHandle, settings: Settings) -> Result<Setti
             next.ai_apps = now.ai_apps;
             next.online.clone_from(&now.online);
             next.floating.accessibility_was_allowed = now.floating.accessibility_was_allowed;
+            // Chosen in the Notetaker, of which a page of settings knows nothing.
+            next.floating.notetaker_on_top = now.floating.notetaker_on_top;
             *now = next;
         })?;
         if settings.block_network {

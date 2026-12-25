@@ -159,6 +159,17 @@ pub fn open_notetaker(app: AppHandle) {
     windows::open(&app, windows::NOTETAKER);
 }
 
+/// Remembered, and done at once to the window that is open.
+#[tauri::command]
+pub async fn keep_notetaker_on_top(app: AppHandle, on: bool) -> Result<()> {
+    blocking(move || {
+        float::change(&app, |f| f.notetaker_on_top = on)?;
+        float::on_main(&app, move |app| windows::keep_notetaker_on_top(app, on));
+        Ok(())
+    })
+    .await
+}
+
 #[tauri::command]
 pub fn open_quick_notes(app: AppHandle, id: Option<String>) {
     app.state::<windows::Windows>().want(id);

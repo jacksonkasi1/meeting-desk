@@ -97,6 +97,30 @@ it("adds the other people on a call without touching the settings", async () => 
   await waitFor(() => expect(screen.queryByRole("button", { name: "Record Them" })).toBeNull());
 });
 
+it("is among the other windows unless it is pinned, and remembers that", async () => {
+  const user = await show();
+  await screen.findByRole("heading", { name: "Board preparation" });
+  const pin = await button("Keep on top");
+  expect(pin).toHaveAttribute("aria-pressed", "false");
+  await user.click(pin);
+  await waitFor(() => expect(backend.called("keep_notetaker_on_top")).toEqual([{ on: true }]));
+  const pinned = await button("Stop keeping on top");
+  expect(pinned).toHaveAttribute("aria-pressed", "true");
+  expect(backend.state.settings.floating.notetakerOnTop).toBe(true);
+  await user.click(pinned);
+  await waitFor(() => expect(backend.called("keep_notetaker_on_top")).toEqual([{ on: true }, { on: false }]));
+  expect(await button("Keep on top")).toHaveAttribute("aria-pressed", "false");
+});
+
+it("opens pinned when that was chosen before", async () => {
+  history.replaceState(null, "", "/notetaker.html");
+  backend.reset("live");
+  backend.state.settings.floating.notetakerOnTop = true;
+  render(<Notetaker />);
+  expect(await button("Stop keeping on top")).toHaveAttribute("aria-pressed", "true");
+  expect(backend.called("keep_notetaker_on_top")).toHaveLength(0);
+});
+
 // Rust refuses the rest to this window, so in the app it would fail.
 afterEach(() => {
   expect(refused("notetaker")).toEqual([]);

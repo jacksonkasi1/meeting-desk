@@ -147,6 +147,7 @@ export const makeSettings = (): Settings => ({
     pasteLast: null,
     rewrite: null,
     accessibilityWasAllowed: false,
+    notetakerOnTop: false,
     sounds: true,
     hush: true,
   },

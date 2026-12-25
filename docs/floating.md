@@ -72,6 +72,8 @@ Header: title, time, level, Pause, Stop, Expand, close. Tabs **My notes**, **Tra
 
 Expand opens the main window at the recording and closes this one. Minimise and close keep recording; the pill shows the red dot.
 
+**It is a window among the others**: a click on another app covers it. The pin in its header, **Keep on top**, puts it above every app at once; the choice is remembered (`FloatingSettings.notetaker_on_top`, off unless chosen). Opening it again, from the control, its shortcut, a call notice or the main window, brings a covered window to the front and never hides or closes it; all of these end in `windows::open`.
+
 **The chat** (`features/notetaker/quick-chat.tsx`) is one sheet at the foot of the meeting. Closed it is the question field alone, with a suggestion in it and, while a meeting is recorded, a round Stop at its left. Turning to the field opens it: the conversation of the Assistant stands above the field, the meeting stays in view above the sheet and goes on following its newest line. Its upper edge changes its height (pointer, arrow keys, double-click for the usual one, remembered). Its buttons: New conversation, Open the full chat (the same conversation in place of the meeting, and back), and Hide, which is also Escape; the conversation and what is typed stay. Hidden, the field says quietly that an answer is being written or has come. Proposed changes are decided in the sheet with the same buttons as everywhere; the full chat only gives them more room.
 
 ### Quick Notes window
@@ -135,7 +137,7 @@ Without Accessibility: the control, all windows, key combinations, dictation wit
 |---|---|---|---|
 | `main` | `index.html` | As today | Always |
 | `float` | `float.html` | Panel, never key, level status bar, transparent | While the control is on |
-| `notetaker` | `notetaker.html` | Panel, can be key, level floating | On demand |
+| `notetaker` | `notetaker.html` | Panel, can be key, level normal, floating while pinned | On demand |
 | `quick-notes` | `quick-notes.html` | Panel, can be key, level floating | On demand |
 
 The two on-demand windows are hidden on close and destroyed 5 minutes later, which ends their web process.
@@ -172,7 +174,7 @@ Tauri lets every window call every app command. So `commands::handler()` must fi
 | Window | May call |
 |---|---|
 | `float` | Section 7, "Control" |
-| `notetaker` | `get_settings`, `system_info`, recording, live transcript, notes, summary, transcript (reading), Assistant, `list_models`, `open_main`, `claim_notes`, `release_notes`, `close_window` |
+| `notetaker` | `get_settings`, `system_info`, recording, live transcript, notes, summary, transcript (reading), Assistant, `list_models`, `open_main`, `claim_notes`, `release_notes`, `close_window`, `keep_notetaker_on_top` |
 | `quick-notes` | `get_settings`, quick notes, Assistant, `list_meetings`, `open_link`, `pick_note_files`, `list_models`, `open_main`, `resize_quick_notes`, `close_window` |
 | `main` | All except "Control" |
 
@@ -281,7 +283,7 @@ pub struct QuickDesk {
 
 **Settings** (main): `shortcuts()`: ShortcutInfo[], `set_shortcut(action, shortcut?)`: ShortcutInfo, `pause_shortcuts(paused)` while a new one is chosen, `accessibility()`: AccessibilityState, `request_accessibility()`, `open_accessibility_settings()`.
 
-**Windows:** `open_main(route)`, `open_quick_notes(id?)`, `open_notetaker()`, `resize_quick_notes(large)`, `close_window()`, `claim_notes(key)`, `release_notes(key)`.
+**Windows:** `open_main(route)`, `open_quick_notes(id?)`, `open_notetaker()`, `keep_notetaker_on_top(on)`, `resize_quick_notes(large)`, `close_window()`, `claim_notes(key)`, `release_notes(key)`.
 
 **Quick notes** (`commands/quick_notes.rs`): `quick_notes(query?)`: QuickNoteInfo[], `quick_notes_of(meetingId)`, `quick_note(id)`: QuickNote, `new_quick_note()`: string, `save_quick_note(id, doc, base, keep?)`: QuickNoteSaved, `delete_quick_note(id)`, `restore_quick_note(id)`, `attach_quick_note(id, meetingId?)`, `quick_note_versions(id)`, `quick_note_version(id, version)`: doc, `restore_quick_note_version(id, version)`: QuickNote, `quick_desk()`, `save_quick_desk(desk)`, and `add_quick_note_file(noteId, path)`, `add_quick_note_picture(noteId, data)`, `quick_note_picture(noteId, id)`, `save_quick_note_file(noteId, id)` like those of a meeting's notes. `keep: true` puts the state before into the history; the page sends it when it saves an applied transform, and saves what was typed before that first. Deleting a meeting sends only `meetings-changed`, so whoever shows a note's meeting listens to that too.
 

@@ -28,4 +28,8 @@ rewrite: Shortcut | null,
  * Set by the app: Accessibility was allowed once, so an update took it
  * away.
  */
-accessibilityWasAllowed: boolean, };
+accessibilityWasAllowed: boolean, 
+/**
+ * The Notetaker window stays above other apps. Chosen in that window.
+ */
+notetakerOnTop: boolean, };

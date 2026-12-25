@@ -182,12 +182,14 @@ fn change_class(native: &NSWindow, ours: &AnyClass) {
     native.setStyleMask(native.styleMask() | NSWindowStyleMask::NonactivatingPanel);
 }
 
-pub fn become_note_panel(window: &WebviewWindow) {
+/// `on_top` keeps it above the windows of every app. Otherwise it is among
+/// them like any other window, and a click on another one covers it.
+pub fn become_note_panel(window: &WebviewWindow, on_top: bool) {
     let Some(native) = native(window) else {
         return;
     };
     change_class(&native, NotePanel::class());
-    native.setLevel(NSFloatingWindowLevel);
+    native.setLevel(level(on_top));
     native.setHidesOnDeactivate(false);
     native.setCollectionBehavior(
         NSWindowCollectionBehavior::MoveToActiveSpace
@@ -205,7 +207,23 @@ pub fn become_note_panel(window: &WebviewWindow) {
     }
 }
 
-/// Gives it the keyboard and leaves the app in front as it is.
+fn level(on_top: bool) -> NSWindowLevel {
+    if on_top {
+        NSFloatingWindowLevel
+    } else {
+        NSNormalWindowLevel
+    }
+}
+
+/// Takes effect at once, wherever the window is.
+pub fn keep_on_top(window: &WebviewWindow, on_top: bool) {
+    if let Some(native) = native(window) {
+        native.setLevel(level(on_top));
+    }
+}
+
+/// Brings it in front of every window of its level, gives it the keyboard and
+/// leaves the app in front as it is.
 pub fn show(window: &WebviewWindow) {
     if let Some(native) = native(window) {
         native.orderFrontRegardless();

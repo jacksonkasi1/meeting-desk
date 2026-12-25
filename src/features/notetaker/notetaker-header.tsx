@@ -1,6 +1,9 @@
+import { Pin } from "lucide-react";
 import type { ReactNode } from "react";
 import { WindowButtons } from "@/app/window-buttons";
+import { IconButton } from "@/components/ui/icon-button";
 import { windows } from "@/services/windows";
+import { useSettings } from "@/stores/settings";
 import { attempt } from "@/stores/toasts";
 
 interface NotetakerHeaderProps {
@@ -22,6 +25,7 @@ export function NotetakerHeader({ title, path, children }: NotetakerHeaderProps)
     <header data-tauri-drag-region className="shrink-0 px-3">
       <div data-tauri-drag-region className="flex h-topbar items-center gap-2">
         <h1 className="pointer-events-none min-w-0 flex-1 truncate text-label font-semibold">{title}</h1>
+        <KeepOnTop />
         <WindowButtons expandLabel="Open in Meeting Desk" onExpand={expand} />
       </div>
       {children && (
@@ -30,5 +34,21 @@ export function NotetakerHeader({ title, path, children }: NotetakerHeaderProps)
         </div>
       )}
     </header>
+  );
+}
+
+/** Off, the window is covered by whatever is clicked, like any other. The choice is remembered. */
+function KeepOnTop() {
+  const on = useSettings((s) => s.settings?.floating.notetakerOnTop ?? false);
+  return (
+    <IconButton
+      label={on ? "Stop keeping on top" : "Keep on top"}
+      hint={on ? "Stop keeping this window above other apps" : "Keep this window above other apps"}
+      aria-pressed={on}
+      onClick={() => void attempt(() => windows.keepNotetakerOnTop(!on))}
+      className="size-titlebar [&_svg]:size-4"
+    >
+      <Pin className={on ? "fill-current" : undefined} />
+    </IconButton>
   );
 }

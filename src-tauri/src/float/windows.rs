@@ -1,7 +1,9 @@
-//! The small Notetaker and Quick Notes windows. They stay above other apps
-//! and take the keyboard without bringing the main window along.
+//! The small Notetaker and Quick Notes windows. They take the keyboard without
+//! bringing the main window along. Quick Notes stays above other apps, the
+//! Notetaker only if a person pinned it.
 
 use super::panel;
+use crate::state::App;
 use crate::tray;
 use std::collections::HashMap;
 use std::sync::{Condvar, Mutex, PoisonError};
@@ -101,7 +103,8 @@ impl Windows {
     }
 }
 
-/// On the main thread. A window that is there already comes back as it was.
+/// On the main thread. A window that is there already comes back as it was,
+/// in front of whatever covered it. Nothing here hides or closes one.
 pub fn open(app: &AppHandle, label: &'static str) {
     app.state::<Windows>().count(label);
     let window = match app.get_webview_window(label) {
@@ -142,8 +145,20 @@ fn create(app: &AppHandle, label: &str) -> tauri::Result<WebviewWindow> {
         .visible(false)
         .center()
         .build()?;
-    panel::become_note_panel(&window);
+    panel::become_note_panel(&window, label != NOTETAKER || notetaker_on_top(app));
     Ok(window)
+}
+
+fn notetaker_on_top(app: &AppHandle) -> bool {
+    let settings = app.state::<App>().engine.store.settings();
+    settings.is_ok_and(|s| s.floating.notetaker_on_top)
+}
+
+/// On the main thread. The Notetaker above the windows of every app, or among them.
+pub fn keep_notetaker_on_top(app: &AppHandle, on_top: bool) {
+    if let Some(window) = app.get_webview_window(NOTETAKER) {
+        panel::keep_on_top(&window, on_top);
+    }
 }
 
 /// Hides it now and ends its page later, which frees its memory. The window

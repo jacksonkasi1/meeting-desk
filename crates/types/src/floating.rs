@@ -67,6 +67,8 @@ pub struct FloatingSettings {
     /// Set by the app: Accessibility was allowed once, so an update took it
     /// away.
     pub accessibility_was_allowed: bool,
+    /// The Notetaker window stays above other apps. Chosen in that window.
+    pub notetaker_on_top: bool,
 }
 
 impl Default for FloatingSettings {
@@ -91,6 +93,7 @@ impl Default for FloatingSettings {
             paste_last: None,
             rewrite: None,
             accessibility_was_allowed: false,
+            notetaker_on_top: false,
         }
     }
 }

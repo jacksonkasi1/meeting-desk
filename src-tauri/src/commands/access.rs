@@ -76,6 +76,7 @@ const MEETING: &[&str] = &[
     "get_transcript",
     "list_folders",
     "list_jobs",
+    "keep_notetaker_on_top",
 ];
 
 const NOTES: &[&str] = &[
@@ -131,6 +132,8 @@ mod tests {
             (QUICK_NOTES, "get_transcript"),
             (QUICK_NOTES, "remove_model"),
             (NOTETAKER, "clean_storage"),
+            (QUICK_NOTES, "keep_notetaker_on_top"),
+            ("float", "keep_notetaker_on_top"),
             ("other", "get_settings"),
         ] {
             assert!(!may_call(window, command), "{window} {command}");

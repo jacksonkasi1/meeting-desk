@@ -192,6 +192,7 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         floating::request_accessibility,
         floating::open_main,
         floating::open_notetaker,
+        floating::keep_notetaker_on_top,
         floating::open_quick_notes,
         floating::wanted_quick_note,
         floating::resize_quick_notes,

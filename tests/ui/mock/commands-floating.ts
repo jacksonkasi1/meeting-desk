@@ -121,6 +121,11 @@ export const floatingCommands: Commands = {
     return info(name, shortcut ?? null, state.accessibility.allowed);
   },
   pause_shortcuts: () => null,
+  keep_notetaker_on_top: (state, { on }: { on?: boolean }) => {
+    state.settings.floating = { ...state.settings.floating, notetakerOnTop: on === true };
+    bus.emit("settings-changed");
+    return null;
+  },
   // There is only this window, so it may always write.
   claim_notes: () => null,
   release_notes: (_, { key }) => {
