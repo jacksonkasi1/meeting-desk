@@ -250,3 +250,33 @@ fn a_question_about_deleting_deletes_nothing() {
         assert!(deletes, "{wish}");
     }
 }
+
+#[test]
+fn asking_for_a_title_or_a_folder_changes_nothing() {
+    for text in [
+        "Give me the title of this meeting",
+        "Remind me what the title of the rent meeting was",
+        "Show me the titles of the meetings from last week",
+        "I need to know in which folder the rent meeting is",
+        "The transcript mentions a fix, what was it?",
+    ] {
+        let mut b = bed();
+        b.expect(ANSWER, "I do not know.");
+        let reply = b.beside(b.view(MeetingPart::Transcript), text);
+        assert!(reply.changes.is_empty(), "{text}");
+        assert_eq!(reply.text, "I do not know.", "{text}");
+    }
+
+    // A wish for a title still gets one.
+    let mut b = bed();
+    b.expect(
+        UNDERSTAND,
+        r#"{"do": "titles", "folder": null, "name": null}"#,
+    );
+    b.expect(TITLE, r#"{"title": "Rent for the Salem branch"}"#);
+    let reply = b.beside(
+        b.view(MeetingPart::Summary),
+        "Give this meeting a better title",
+    );
+    assert_eq!(Bed::plan(&reply).len(), 1);
+}
