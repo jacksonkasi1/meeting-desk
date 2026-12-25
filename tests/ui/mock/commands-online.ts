@@ -4,7 +4,9 @@ import { bus } from "./bus";
 import { fail } from "./fail";
 import type { State } from "./state";
 
-const ICON = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+// Invented, and drawn so that the place of an icon is never empty in a preview.
+const tile = (color: string) =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><rect width="20" height="20" rx="5" fill="${color}"/><circle cx="10" cy="10" r="4" fill="white"/></svg>`)}`;
 
 const SERVICES: VoiceService[] = ["codex", "deepgram", "openai"];
 
@@ -22,7 +24,7 @@ function save(state: State, patch: Partial<OnlineSettings>) {
 
 export const onlineCommands: Commands = {
   online_apps: (state) => structuredClone(state.onlineApps),
-  online_app_icons: () => ({ codex: ICON, antigravity: ICON }),
+  online_app_icons: () => ({ codex: tile("#2d2d30"), antigravity: tile("#3b6fd9") }),
   connect_online_app: (state, { app }) => {
     const [first] = state.onlineApps.find((info) => info.app === app)?.models ?? [];
     if (!first) fail("invalid_state", "This app is not ready.", "Sign in there, then try again.");

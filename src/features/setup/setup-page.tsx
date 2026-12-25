@@ -25,7 +25,7 @@ export function SetupPage({ step, title, text, done = false, actions, children }
   return (
     <>
       <main className="gutter min-h-0 flex-1 overflow-y-auto bg-canvas">
-        <div className="mx-auto w-full max-w-settings animate-fade-in px-5 pt-8 pb-10 @xl:px-8">
+        <div className="mx-auto w-full max-w-settings animate-rise-in px-5 pt-8 pb-10 @xl:px-8">
           <h1 ref={heading} tabIndex={-1} className="text-title font-semibold tracking-tight outline-none">
             {title}
           </h1>

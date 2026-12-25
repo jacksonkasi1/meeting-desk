@@ -3,7 +3,9 @@ import { Button } from "@/components/ui/button";
 import { FIELD } from "@/components/ui/input";
 import { Keycaps } from "@/components/ui/keycaps";
 import { Note } from "@/components/ui/note";
-import { DictateButton } from "@/features/dictation/dictate-button";
+import { useDictationField } from "@/features/dictation/dictate-button";
+import { DictationHere } from "@/features/dictation/dictation-here";
+import { MicButton } from "@/features/dictation/mic-button";
 import { labelKeys, shortcutKeys } from "@/features/settings/shortcut";
 import { useShortcutsInfo } from "@/features/settings/use-shortcuts-info";
 import { cn } from "@/lib/cn";
@@ -29,6 +31,7 @@ export function TryStep() {
   const keys = keysNow(chosen, infoOf("dictate"));
   const ready = useWordsReadiness().state === "ready";
   const worked = text.trim() !== "";
+  const box = useDictationField(field);
   // The shortcut writes where the cursor is, so the box has it from the start.
   useEffect(() => field.current?.focus({ preventScroll: true }), []);
   return (
@@ -64,7 +67,7 @@ export function TryStep() {
           onChange={(event) => setText(event.target.value)}
           className={cn(FIELD, "block w-full resize-none px-3 py-2.5 pr-11")}
         />
-        <DictateButton field={field} label="Dictate into the box" className="absolute right-1.5 bottom-1.5" />
+        <MicButton field={box} label="Dictate into the box" className="absolute right-1.5 bottom-1.5" />
       </div>
       <div className="mt-3 space-y-2 text-label text-muted">
         {worked && (
@@ -81,6 +84,10 @@ export function TryStep() {
             </Button>
           </p>
         )}
+      </div>
+      {/* Below everything, so that it covers nothing and moves nothing. */}
+      <div className="mt-4 flex justify-center">
+        <DictationHere field={box} />
       </div>
     </SetupPage>
   );

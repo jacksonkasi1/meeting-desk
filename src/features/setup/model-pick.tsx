@@ -41,7 +41,8 @@ export function ModelPick({ title, hint, main, others, othersLabel, recommended,
   };
   return (
     <div onKeyDown={onArrowKeys} className="mb-7">
-      <div className="-mb-5">
+      {/* Closer to the line that opens the rest than to the next group. */}
+      <div className={others.length > 0 ? "-mb-5" : undefined}>
         <RowGroup title={title} hint={hint}>
           <ul className={LIST}>{row(main)}</ul>
         </RowGroup>

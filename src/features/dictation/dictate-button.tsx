@@ -11,11 +11,8 @@ interface DictateButtonProps {
   className?: string;
 }
 
-/**
- * The microphone of a plain text field, with its bar. The bar stands above the
- * nearest `relative` element around the button.
- */
-export function DictateButton({ field, label, className }: DictateButtonProps) {
+/** Offers a plain text field for dictation while it is on the screen. Returns what names it. */
+export function useDictationField(field: RefObject<TextField | null>): string {
   const id = useId();
   useEffect(() => {
     const element = field.current;
@@ -37,6 +34,15 @@ export function DictateButton({ field, label, className }: DictateButtonProps) {
       withdraw();
     };
   }, [id, field]);
+  return id;
+}
+
+/**
+ * The microphone of a plain text field, with its bar. The bar stands above the
+ * nearest `relative` element around the button.
+ */
+export function DictateButton({ field, label, className }: DictateButtonProps) {
+  const id = useDictationField(field);
   return (
     <>
       <MicButton field={id} label={label} className={className} />

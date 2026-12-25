@@ -1,4 +1,4 @@
-import { arrangeSummaryModels } from "@/features/models/model-facts";
+import { arrangeByUse, arrangeSummaryModels, isPresent, isSearch } from "@/features/models/model-facts";
 import { OnlineModels } from "@/features/models/online-models";
 import { useSettings } from "@/stores/settings";
 import { BlockedNote } from "./blocked-note";
@@ -9,11 +9,18 @@ import { useAssistantReadiness, useListedModels } from "./use-readiness";
 
 const HERE = "The recommended one gives the best answers this Mac can run well. Small ones make more mistakes.";
 
+const SEARCH =
+  "Optional. A small model that helps the Assistant find what was said by its meaning, even when other words were used.";
+
 /** Who answers questions and writes summaries. Nobody has to have one. */
 export function AssistantStep() {
   const macBytes = useSettings((s) => s.info?.memoryBytes);
   const blocked = useSettings((s) => s.settings?.blockNetwork ?? false);
-  const { models, recommended } = arrangeSummaryModels(useListedModels(), macBytes);
+  const listed = useListedModels();
+  const { models, recommended } = arrangeSummaryModels(listed, macBytes);
+  const [search, ...otherSearch] = arrangeByUse(listed.filter(isSearch));
+  // Offered while there is none. Afterwards it is found in AI Models.
+  const searchMissing = !listed.some((model) => isSearch(model) && isPresent(model));
   const readiness = useAssistantReadiness();
   const [main, ...others] = models;
   return (
@@ -33,6 +40,18 @@ export function AssistantStep() {
         recommended={(model) => model === recommended}
         blocked={blocked}
       />
+      {searchMissing && (
+        <ModelPick
+          title="Find by meaning"
+          hint={SEARCH}
+          main={search}
+          others={otherSearch}
+          othersLabel="Other models for search"
+          recommended={(model) => model.descriptor.recommended}
+          blocked={blocked}
+          quiet
+        />
+      )}
       <OnlineModels blocked={blocked} />
     </SetupPage>
   );

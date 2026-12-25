@@ -165,7 +165,7 @@ it("sends somebody who said no to System Settings, and never asks again", async 
 
 it("downloads the recommended model only when it is chosen, with its size", async () => {
   const user = await startAt("words");
-  const group = within(screen.getByRole("region", { name: "On this Mac" }));
+  const group = within(screen.getByRole("region", { name: "Speech model" }));
   expect(group.getByText("Whisper Large v3")).toBeVisible();
   expect(group.getByText("Recommended")).toBeVisible();
   expect(group.getByText("3.1 GB")).toBeVisible();
@@ -179,13 +179,44 @@ it("downloads the recommended model only when it is chosen, with its size", asyn
 
 it("says why a download failed and offers it again", async () => {
   const user = await startAt("words");
-  await user.click(within(screen.getByRole("region", { name: "On this Mac" })).getByRole("button", { name: "Download" }));
+  await user.click(within(screen.getByRole("region", { name: "Speech model" })).getByRole("button", { name: "Download" }));
   speech().status = { kind: "failed", message: "The download stopped. Check your connection." };
   backend.emit("models-changed");
   expect(await screen.findByRole("alert")).toHaveTextContent("The download stopped. Check your connection.");
   expect(button("Skip for Now")).toBeVisible();
   await user.click(button("Try Again"));
   expect(backend.called("download_model")).toHaveLength(2);
+});
+
+const finished = (model: ReturnType<typeof speech>) => {
+  model.status = { kind: "installed" };
+  backend.emit("models-changed");
+};
+
+it("uses a model downloaded here as soon as it is ready, when nothing did that work before", async () => {
+  const user = await startAt("words");
+  await user.click(within(screen.getByRole("region", { name: "Speech model" })).getByRole("button", { name: "Download" }));
+  await screen.findByRole("progressbar", { name: "Downloading Whisper Large v3" });
+  expect(backend.called("activate_model")).toEqual([]);
+  finished(speech());
+  await waitFor(() => expect(backend.called("activate_model")).toEqual([{ id: "whisper-large-v3" }]));
+  expect(await screen.findByText("In Use")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Use Model" })).toBeNull();
+  expect(button("Continue")).toBeVisible();
+});
+
+it("keeps the model that was in use, and the button, when another is downloaded here", async () => {
+  const inUse = () => {
+    const other = backend.state.models.find((m) => m.descriptor.id === "parakeet");
+    if (other) Object.assign(other, { status: { kind: "installed" }, active: true });
+  };
+  const user = await startAt("words", undefined, inUse);
+  await user.click(await screen.findByRole("button", { name: "Other speech models" }));
+  await user.click(await named("Download", "Whisper Large v3"));
+  await screen.findByRole("progressbar", { name: "Downloading Whisper Large v3" });
+  finished(speech());
+  expect(await named("Use Model", "Whisper Large v3")).toBeVisible();
+  expect(backend.called("activate_model")).toEqual([]);
 });
 
 it("says so when a downloaded model is not the one in use yet", async () => {
@@ -196,6 +227,11 @@ it("says so when a downloaded model is not the one in use yet", async () => {
 
 it("keeps the question before anything is sent to an online service", async () => {
   const user = await startAt("words");
+  // This Mac is what shows first. The services are one press away, and nothing is chosen by looking.
+  expect(screen.getByRole("tab", { name: "On this Mac" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.queryByRole("region", { name: "Voice to text" })).toBeNull();
+  await user.click(screen.getByRole("tab", { name: "Online, with Codex or a key" }));
+  expect(screen.queryByRole("region", { name: "Speech model" })).toBeNull();
   await user.click(await named("Connect and Use", "Codex"));
   const asked = within(await screen.findByRole("alertdialog", { name: "Connect Codex?" }));
   expect(asked.getByText(/are sent\s+to OpenAI/)).toBeVisible();
@@ -207,6 +243,10 @@ it("keeps the question before anything is sent to an online service", async () =
 it("offers a model or a connected app for the Assistant, and neither is needed", async () => {
   const user = await startAt("assistant");
   expect(within(screen.getByRole("region", { name: "On this Mac" })).getByText("7.6 GB")).toBeVisible();
+  const search = within(screen.getByRole("region", { name: "Find by meaning" }));
+  expect(search.getByText(/^Optional\./)).toBeVisible();
+  expect(search.getByText("334 MB")).toBeVisible();
+  expect(backend.called("download_model")).toEqual([]);
   await user.click(await named("Connect", "Codex"));
   await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Connect" }));
   expect(await screen.findByRole("button", { name: "Continue" })).toBeVisible();
@@ -260,6 +300,10 @@ it("opens again from Settings", async () => {
   // Somebody who has everything sees that, and nothing to do.
   await user.click(goTo(2));
   expect(await screen.findByRole("button", { name: "Continue" })).toBeVisible();
+  // What is there already is not offered again.
+  await user.click(goTo(3));
+  await title(TITLES[3]);
+  expect(screen.queryByRole("region", { name: "Find by meaning" })).toBeNull();
 });
 
 it.each(SETUP_STEPS)("has no accessibility violations in the step %s", async (step) => {
