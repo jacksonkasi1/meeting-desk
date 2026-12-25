@@ -90,6 +90,8 @@ Quitting while a memory-only recording is running or not yet transcribed asks fi
 
 A person can also delete at once all recordings that have a transcript, under Settings, Storage (`crates/engine/src/storage.rs`). It takes the steps below for one meeting after the other. A meeting without a transcript, one being recorded and one waiting for or in transcription keep theirs. One that fails does not stop the rest, and the page says how many were left. Recordings in the Trash go with the Trash.
 
+A person can delete the recording of one meeting from its player, which asks first (`Engine::delete_audio`). The same rules and steps apply, and whatever is playing of it stops first.
+
 Audio is removed automatically according to the retention setting. Two cases wait for the user instead: a meeting that is not transcribed yet, and one whose transcript is empty, because the speech may have been missed. The age limit for whole meetings applies to every meeting that is not being processed.
 
 1. Delete the wrapped key and all unfinished work, which holds text and voice fingerprints, and mark the meeting `DisposalFailed`, so that an interruption is never taken for success.
