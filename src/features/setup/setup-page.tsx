@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
+import { SetupStatus } from "./setup-status";
 import { type SetupStep, stepAfter, stepBefore, useSetup } from "@/stores/setup";
 
 interface SetupPageProps {
@@ -34,7 +35,10 @@ export function SetupPage({ step, title, text, done = false, actions, children }
         </div>
       </main>
       <footer className="flex h-footer shrink-0 items-center justify-between gap-3 border-t border-line bg-canvas px-5 @xl:px-8">
-        <div>{before && <Button variant="ghost" onClick={() => show(before)}>Back</Button>}</div>
+        <div className="flex min-w-0 items-center gap-4">
+          {before && <Button variant="ghost" onClick={() => show(before)}>Back</Button>}
+          <SetupStatus />
+        </div>
         <div className="flex items-center gap-2">
           {actions ??
             (after && (
