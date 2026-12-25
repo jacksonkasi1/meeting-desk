@@ -43,6 +43,15 @@ export function useFollowHeard({ scroller, virtualizer, heardIndex, onAway }: Fo
     else keep();
   }, [heardIndex, keep, tell]);
 
+  // A window that became smaller can leave the passage under the player.
+  useEffect(() => {
+    const list = scroller.current;
+    if (!list || typeof ResizeObserver === "undefined") return;
+    const watcher = new ResizeObserver(() => keep());
+    watcher.observe(list);
+    return () => watcher.disconnect();
+  }, [scroller, keep]);
+
   const scrolled = useLatest(() => {
     const list = scroller.current;
     if (!list || heardIndex < 0 || performance.now() - theirs.current > THEIRS_MS) return;
