@@ -179,3 +179,39 @@ it("says that the words were copied when the field is gone", async () => {
   expect(useBrief.getState().brief?.message).toBe("Copied");
   expect(useToasts.getState().toasts).toEqual([]);
 });
+
+/** The clock is only stopped once the page is there. */
+const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+afterEach(() => vi.useRealTimers());
+
+it("offers a word that is corrected in the notes right after it was dictated", async () => {
+  await openNotes("default", () => backend.state.notes.set("m-review", lines("Before")));
+  await act(async () => {
+    page().focus();
+    editor().commands.focus("end");
+  });
+  vi.useFakeTimers();
+  await emit("dictation-insert", "Then ask Kartikk.");
+  await wait(3000);
+  expect(backend.called("dictation_corrected")).toEqual([]);
+  const at = editor().state.doc.textContent.indexOf("Kartikk") + 1;
+  await act(async () => void editor().commands.insertContentAt({ from: at, to: at + 7 }, "Karthik"));
+  await act(async () => void editor().commands.insertContentAt(editor().state.doc.content.size - 1, " And more"));
+  await wait(1000);
+  expect(backend.called("dictation_corrected")).toEqual([]);
+  await wait(1500);
+  expect(backend.called("dictation_corrected")).toEqual([{ before: "Then ask Kartikk.", after: "Then ask Karthik." }]);
+});
+
+it("offers a word that is corrected in a plain field, also when it is sent at once", async () => {
+  render(<TooltipProvider><DictationWindow /><input aria-label="Ask" /></TooltipProvider>);
+  const field = screen.getByLabelText<HTMLInputElement>("Ask");
+  field.focus();
+  vi.useFakeTimers();
+  await emit("dictation-insert", "Ask Kartikk");
+  field.value = "Ask Karthik";
+  await wait(300);
+  field.value = "";
+  await wait(3000);
+  expect(backend.called("dictation_corrected")).toEqual([{ before: "Ask Kartikk", after: "Ask Karthik" }]);
+});

@@ -22,7 +22,7 @@ export function DictionarySettings({ settings, update }: PanelProps) {
     <RowGroup>
       <Row
         title="Learn words I correct"
-        description="Offers to remember a name you correct in a transcript or right after dictating. After dictating, Meeting Desk looks for up to 30 seconds at the text field it typed into, to notice when you correct a word. Nothing is kept unless you choose Add."
+        description="Remembers a name you correct right after dictating. It is saved to this list after three seconds, unless you choose Don't save. To notice it, Meeting Desk looks at the text it typed: for up to 30 seconds in other apps, and for two minutes in its own. In a transcript, it asks first."
       >
         <Switch
           label="Learn words I correct"

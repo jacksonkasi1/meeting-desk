@@ -20,7 +20,7 @@ use zeroize::Zeroize;
 const TICK: Duration = Duration::from_millis(TICK_MS);
 const TICK_MS: u64 = 20;
 /// The connection is not kept open for silence: it uses the allowance.
-const IDLE: Duration = Duration::from_secs(15);
+const IDLE: Duration = Duration::from_secs(30);
 /// Sound that waits to be sent.
 const MOST_WAITING: usize = 60 * SAMPLE_RATE as usize;
 /// What one line may bring.

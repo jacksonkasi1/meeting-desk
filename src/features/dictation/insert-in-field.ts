@@ -1,3 +1,4 @@
+import { watchCorrection } from "./corrections";
 import { spaced } from "./spacing";
 
 export type TextField = HTMLInputElement | HTMLTextAreaElement;
@@ -20,7 +21,10 @@ export function insertInField(field: TextField, text: string): void {
   if (!words) return;
   field.focus();
   // Deprecated, but the only way that the field can undo.
-  if (document.execCommand?.("insertText", false, words)) return;
-  field.setRangeText(words, from, to, "end");
-  field.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: words }));
+  if (!document.execCommand?.("insertText", false, words)) {
+    field.setRangeText(words, from, to, "end");
+    field.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: words }));
+  }
+  const behind = value.length - to;
+  watchCorrection(words, () => (field.isConnected ? field.value.slice(from, Math.max(from, field.value.length - behind)) : null));
 }

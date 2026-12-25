@@ -7,6 +7,8 @@ use ts_rs::TS;
 #[serde(rename_all = "snake_case")]
 #[ts(export)]
 pub enum WritingStyle {
+    /// None: the words stay the person's own. It was a rewriting style until
+    /// 0.10.4, and changed what people meant.
     #[default]
     Polished,
     Professional,
@@ -24,9 +26,10 @@ pub struct WritingSettings {
     /// model.
     pub format: bool,
     /// Corrects grammar and spelling, and leaves out "um" and repeated words.
+    /// Never what is meant (`assistant/faithful.rs`).
     pub fix_grammar: bool,
-    /// Puts the words into the chosen style.
-    pub restyle: bool,
+    /// Writes the words anew in the chosen style, if one is chosen.
+    pub rewrite: bool,
     pub style: WritingStyle,
     /// How the text should look, in the person's own words.
     pub own_style: String,
@@ -67,7 +70,7 @@ impl Default for WritingSettings {
         Self {
             format: true,
             fix_grammar: true,
-            restyle: true,
+            rewrite: true,
             style: WritingStyle::default(),
             own_style: String::new(),
             symbols: true,
@@ -84,7 +87,7 @@ impl Default for WritingSettings {
 struct Saved {
     format: Option<bool>,
     fix_grammar: bool,
-    restyle: bool,
+    rewrite: Option<bool>,
     style: WritingStyle,
     own_style: String,
     symbols: bool,
@@ -98,7 +101,7 @@ impl Default for Saved {
         Self {
             format: None,
             fix_grammar: true,
-            restyle: true,
+            rewrite: None,
             style: WritingStyle::default(),
             own_style: String::new(),
             symbols: true,
@@ -122,8 +125,12 @@ impl From<Saved> for WritingSettings {
         Self {
             format: saved.format.unwrap_or(true),
             fix_grammar: old || saved.fix_grammar,
-            restyle: old || saved.restyle,
-            style: saved.style,
+            rewrite: saved.rewrite.unwrap_or(true),
+            // Until 0.10.4 it was "restyle", and on before anybody chose that.
+            // Everybody begins with their own words once.
+            style: saved
+                .rewrite
+                .map_or(WritingStyle::Polished, |_| saved.style),
             own_style: saved.own_style,
             symbols: saved.symbols,
             send_by_voice: saved.send_by_voice,
@@ -136,7 +143,12 @@ impl From<Saved> for WritingSettings {
 impl WritingSettings {
     /// A style of one's own that was never described changes nothing.
     pub fn has_style(&self) -> bool {
-        self.restyle && (self.style != WritingStyle::Own || !self.own_style.trim().is_empty())
+        self.rewrite
+            && match self.style {
+                WritingStyle::Polished => false,
+                WritingStyle::Own => !self.own_style.trim().is_empty(),
+                _ => true,
+            }
     }
 
     /// As they are for this app. Its own style only has a place where words
@@ -162,14 +174,14 @@ mod tests {
     fn everything_is_on_until_a_person_turns_it_off() {
         let read = |json: &str| serde_json::from_str::<WritingSettings>(json).unwrap();
         assert_eq!(read("{}"), WritingSettings::default());
-        let old = r#"{"fixGrammar": false, "restyle": false, "style": "own", "ownStyle": "Short"}"#;
+        let old = r#"{"fixGrammar": false, "restyle": true, "style": "professional", "ownStyle": "Short"}"#;
         let old = read(old);
-        assert!(old.format && old.fix_grammar && old.restyle);
+        assert!(old.format && old.fix_grammar && !old.has_style());
         assert_eq!(old.own_style, "Short");
         let off = WritingSettings {
             format: false,
             fix_grammar: false,
-            restyle: false,
+            rewrite: false,
             ..Default::default()
         };
         assert_eq!(read(&serde_json::to_string(&off).unwrap()), off);
@@ -189,8 +201,13 @@ mod tests {
         assert_eq!(style(Some("com.example.chat")), WritingStyle::Casual);
         assert_eq!(style(Some("com.example.mail")), WritingStyle::Polished);
         assert_eq!(style(None), WritingStyle::Polished);
+        assert!(!settings.has_style(), "own words, unless a person chooses");
+        assert!(settings
+            .clone()
+            .for_app(Some("com.example.chat"))
+            .has_style());
         let off = WritingSettings {
-            restyle: false,
+            rewrite: false,
             ..settings.clone()
         };
         assert!(!off.for_app(Some("com.example.chat")).has_style());

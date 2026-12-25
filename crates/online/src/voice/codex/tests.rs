@@ -10,7 +10,7 @@ use str0m::net::{Protocol, Receive};
 use str0m::{Candidate, Event, Input, Output, Rtc};
 
 /// Hands the offer to the test in a file, and takes the answer from another.
-fn codex(dir: &Path, start: &str) -> PathBuf {
+pub(super) fn codex(dir: &Path, start: &str) -> PathBuf {
     let path = dir.join("program");
     let script = format!(
         r#"#!/bin/sh
@@ -33,7 +33,7 @@ done
     path
 }
 
-const ANSWERS: &str = r#"printf '%s\n' "$line" > "$0.start"; mv "$0.start" "$0.offer"
+pub(super) const ANSWERS: &str = r#"printf '%s\n' "$line" > "$0.start"; mv "$0.start" "$0.offer"
   while [ ! -f "$0.answer" ]; do sleep 0.02; done
   cat "$0.answer"; rm "$0.answer""#;
 

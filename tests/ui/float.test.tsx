@@ -160,15 +160,16 @@ it("shows a small circle while the words are on their way", async () => {
   expect(screen.queryByRole("button")).toBeNull();
 });
 
-it("offers a corrected word, and a way back after adding it", async () => {
+it("offers to save a corrected word, and a way back after saving it", async () => {
   await open({ form: "learn", learn: { word: "Karthik", added: false } });
-  expect(screen.getByRole("status")).toHaveTextContent("Always write “Karthik”?");
-  fireEvent.click(button("Add"));
+  expect(screen.getByRole("status")).toHaveTextContent("Save “Karthik”?");
+  fireEvent.click(button("Save"));
+  fireEvent.click(button("Don't save"));
   await show({ form: "learn", learn: { word: "Karthik", added: true } });
-  expect(screen.getByRole("status")).toHaveTextContent("Added “Karthik”");
+  expect(screen.getByRole("status")).toHaveTextContent("Saved “Karthik”");
   fireEvent.click(button("Undo"));
-  fireEvent.click(button("Not now"));
-  expect(backend.called("float_learn")).toEqual([{ answer: "add" }, { answer: "undo" }, { answer: "close" }]);
+  fireEvent.click(button("Close"));
+  expect(backend.called("float_learn")).toEqual(["add", "close", "undo", "close"].map((answer) => ({ answer })));
   const { violations } = await axe.run(document.body, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } });
   expect(violations.map((v) => v.id)).toEqual([]);
 });

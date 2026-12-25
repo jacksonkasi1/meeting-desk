@@ -17,17 +17,31 @@ const MOST = 1000;
 export function WritingSettings({ settings: { writing }, update }: PanelProps) {
   const missing = useLocalWriterMissing();
   const change = (patch: Partial<Writing>) => update({ writing: { ...writing, ...patch } });
-  const { format, fixGrammar, restyle, style, ownStyle, symbols, sendByVoice, autoSend, appStyles } = writing;
+  const { format, fixGrammar, rewrite, style, ownStyle, symbols, sendByVoice, autoSend, appStyles } = writing;
+  /** Off is the same as one's own words. */
+  const shown = rewrite ? style : "polished";
   return (
     <RowGroup
       title="Dictated text"
-      hint="Done on this Mac before your words are written. If it takes too long, they are written as you said them."
+      hint="Done on this Mac before your words are written. If it takes too long, or a word would change, they are written as you said them."
     >
       <Row
-        title="Format automatically"
-        description="Makes a list of points and tasks, writes numbers as digits, and leaves out “uh” and what you take back."
+        title="Tidy up my words"
+        description="Fixes grammar and spelling, leaves out “uh” and what you take back, and makes lists of points you count. Your words and what you mean stay the same."
+        below={
+          missing &&
+          (fixGrammar || shown !== "polished") && (
+            <Note className="px-0" action={<ChooseSummaryModel size="sm" />}>
+              Grammar is fixed once you choose a model on this Mac for summaries.
+            </Note>
+          )
+        }
       >
-        <Switch label="Format automatically" checked={format} onChange={(next) => change({ format: next })} />
+        <Switch
+          label="Tidy up my words"
+          checked={format || fixGrammar}
+          onChange={(next) => change({ format: next, fixGrammar: next })}
+        />
       </Row>
       <Row
         title="Emoji and tags"
@@ -48,48 +62,39 @@ export function WritingSettings({ settings: { writing }, update }: PanelProps) {
         <Switch label="Send when I say “send it”" checked={sendByVoice} onChange={(next) => change({ sendByVoice: next })} />
       </Row>
       <Row
-        title="Fix grammar"
-        description="Corrects grammar and spelling, and leaves out words you repeat."
+        title="Writing style"
+        description={
+          shown === "own"
+            ? "Say how your text should look."
+            : shown === "polished"
+              ? "Nothing is written anew."
+              : "Your sentences are written anew, so check that they still say what you mean."
+        }
         below={
-          missing &&
-          (fixGrammar || restyle) && (
-            <Note className="px-0" action={<ChooseSummaryModel size="sm" />}>
-              This starts once you choose a model on this Mac for summaries.
-            </Note>
+          shown === "own" && (
+            <DraftArea
+              aria-label="How my text should look"
+              placeholder="For example: a short, polite email with a greeting, and the main points as a list"
+              maxLength={MOST}
+              value={ownStyle}
+              onCommit={(next) => change({ ownStyle: next })}
+            />
           )
         }
       >
-        <Switch label="Fix grammar" checked={fixGrammar} onChange={(next) => change({ fixGrammar: next })} />
+        <Select
+          label="Writing style"
+          value={shown}
+          options={STYLES}
+          onChange={(next) => change({ style: next, rewrite: true })}
+          className="w-40"
+        />
       </Row>
-      <Row title="Writing style" description="Writes your words in the style you choose.">
-        <Switch label="Writing style" checked={restyle} onChange={(next) => change({ restyle: next })} />
-      </Row>
-      {restyle && (
-        <Row
-          title="Style"
-          description={style === "own" ? "Say how your text should look." : undefined}
-          below={
-            style === "own" && (
-              <DraftArea
-                aria-label="My own style"
-                placeholder="For example: a short, polite email with a greeting, and the main points as a list"
-                maxLength={MOST}
-                value={ownStyle}
-                onCommit={(next) => change({ ownStyle: next })}
-              />
-            )
-          }
-        >
-          <Select
-            label="Style"
-            value={style}
-            options={STYLES}
-            onChange={(next) => change({ style: next })}
-            className="w-40"
-          />
-        </Row>
-      )}
-      {restyle && <AppStyles styles={appStyles} usual={style} onChange={(next) => change({ appStyles: next })} />}
+      <AppStyles
+        styles={rewrite ? appStyles : []}
+        usual={shown}
+        onChange={(next) => change({ appStyles: next, style: shown, rewrite: true })}
+      />
     </RowGroup>
   );
 }

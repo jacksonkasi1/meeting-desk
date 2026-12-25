@@ -13,9 +13,9 @@ interface LearnBarProps {
   pointed: string | null;
 }
 
-const CLOSE = "Not now";
+const CLOSE = "Don't save";
 
-/** A person corrected a word right after dictating it: a slim offer to remember it, for three seconds. */
+/** A person corrected a word right after dictating it: it is saved after three seconds unless they say no. */
 export function LearnBar({ place, offer: { word, added }, pointed }: LearnBarProps) {
   const Icon = added ? Check : BookA;
   return (
@@ -28,7 +28,7 @@ export function LearnBar({ place, offer: { word, added }, pointed }: LearnBarPro
     >
       <Icon aria-hidden className="size-4 shrink-0 text-float-accent" />
       <span role="status" className="flex min-w-0 font-medium whitespace-pre">
-        {added ? "Added “" : "Always write “"}
+        {added ? "Saved “" : "Save “"}
         <span dir="auto" className="truncate">{word}</span>
         {added ? "”" : "”?"}
       </span>
@@ -38,9 +38,9 @@ export function LearnBar({ place, offer: { word, added }, pointed }: LearnBarPro
         onPress={() => tell(float.learn(added ? "undo" : "add"))}
         className={cn(WORDS, "ml-1 h-7", !added && "bg-accent-solid text-white data-pointed:bg-accent-solid-hover")}
       >
-        {added ? "Undo" : "Add"}
+        {added ? "Undo" : "Save"}
       </FloatButton>
-      <BarButton label={CLOSE} pointed={pointed === CLOSE} onPress={() => tell(float.learn("close"))}>
+      <BarButton label={added ? "Close" : CLOSE} pointed={pointed === (added ? "Close" : CLOSE)} onPress={() => tell(float.learn("close"))}>
         <X strokeWidth={2.5} />
       </BarButton>
     </section>

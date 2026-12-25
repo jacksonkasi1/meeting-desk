@@ -19,6 +19,8 @@ pub enum DictationEvent {
         settled: Zeroizing<String>,
         partial: Zeroizing<String>,
     },
+    /// Finishing has all of the words, and only improves them now.
+    AllHeard,
     /// How loud it is, from 0 to 1, twenty times a second.
     Level(f32),
     /// It ended by itself, and `finish_dictation` has the words. With an error
@@ -36,6 +38,7 @@ impl fmt::Debug for DictationEvent {
                 write!(f, "Words({} + {} bytes)", settled.len(), partial.len())
             }
             Self::Level(level) => write!(f, "Level({level:.2})"),
+            Self::AllHeard => f.write_str("AllHeard"),
             Self::Ended(None) => f.write_str("Ended"),
             Self::Ended(Some(e)) => write!(f, "Ended({:?})", e.code),
         }
@@ -106,7 +109,13 @@ impl Words {
 impl Lines for Words {
     fn rest(&self, _line: u32, rest: &str) {
         let mut text = lock(&self.text);
+        let begins = rest.starts_with(char::is_whitespace);
         let rest = plain(rest);
+        if begins {
+            // A late word, not the end of the one before.
+            text.settled = joined(&text.settled, &rest);
+            return;
+        }
         // Made anew, so that growing leaves no copy behind.
         let mut settled = Zeroizing::new(String::with_capacity(text.settled.len() + rest.len()));
         settled.push_str(&text.settled);
@@ -213,5 +222,14 @@ mod tests {
         let ended = DictationEvent::Ended(Some(AppError::internal("marker")));
         let event = Event::Dictation(words);
         assert!(!format!("{event:?} {ended:?}").contains("marker"));
+    }
+
+    #[test]
+    fn a_late_word_keeps_its_space_and_the_end_of_a_word_has_none() {
+        let words = Words::new(std::sync::Arc::new(|_| {}), false);
+        lock(&words.text).settled = Zeroizing::new("to say like".into());
+        words.rest(0, " that");
+        words.rest(0, "'s");
+        assert_eq!(&**words.all(), "to say like that's");
     }
 }

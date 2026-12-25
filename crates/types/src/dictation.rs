@@ -1,8 +1,27 @@
 //! One entry of the history of dictations.
 
+use crate::VoiceService;
 use serde::Serialize;
 use std::fmt;
 use ts_rs::TS;
+
+/// How long each step of one dictation took. The first two count from its
+/// start, the others each from the step before.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct DictationTimes {
+    #[ts(type = "number")]
+    pub at_ms: i64,
+    /// None is the model on this Mac.
+    pub service: Option<VoiceService>,
+    pub ready_ms: Option<u32>,
+    /// None without live words.
+    pub first_words_ms: Option<u32>,
+    pub last_words_ms: u32,
+    pub writing_ms: u32,
+    pub inserting_ms: u32,
+}
 
 #[derive(Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]

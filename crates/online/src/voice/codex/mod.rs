@@ -7,11 +7,14 @@ mod call;
 mod link;
 mod opus;
 mod pace;
+mod spare;
 
 use crate::codex::Codex;
+use crate::provider::signed_out;
 use crate::{find, not_installed};
 use call::Call;
 use md_types::*;
+pub use spare::keep as keep_ready;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use zeroize::Zeroizing;
@@ -85,14 +88,29 @@ impl LiveVoice {
         let call = match self.call.take() {
             Some(call) => call,
             None => {
-                let codex = match self.codex.take() {
-                    Some(codex) => codex,
-                    None => Codex::before_plan_is_known(&self.program)?,
-                };
-                Call::start(codex, &hint(options), cancel)?
+                let hint = hint(options);
+                let waiting = self.codex.take().or_else(|| match cfg!(test) {
+                    true => None,
+                    false => spare::take(),
+                });
+                match waiting.map(|codex| Call::start(codex, &hint, cancel)) {
+                    Some(Ok(call)) => call,
+                    // It may have waited too long, or been replaced by an
+                    // update. A new one says what is really wrong.
+                    Some(Err(e)) if e.code != signed_out(APP).code && !cancel.is_cancelled() => {
+                        self.new_call(&hint, cancel)?
+                    }
+                    Some(Err(e)) => return Err(e),
+                    None => self.new_call(&hint, cancel)?,
+                }
             }
         };
         Ok(self.call.insert(call))
+    }
+
+    fn new_call(&self, hint: &str, cancel: &CancelToken) -> Result<Call> {
+        let codex = Codex::before_plan_is_known(&self.program)?;
+        Call::start(codex, hint, cancel)
     }
 
     /// Gives what is new of the open line.
@@ -216,8 +234,10 @@ impl ModelProvider for LiveVoice {
 
     fn unload(&mut self) {
         self.take_line();
-        self.call = None;
-        self.codex = None;
+        let ended = self.call.take().and_then(Call::end);
+        if let Some(codex) = ended.or_else(|| self.codex.take()) {
+            spare::put(codex);
+        }
     }
 
     fn health(&self) -> Health {

@@ -793,7 +793,7 @@ impl Bench {
     fn fixes_grammar(&self) {
         self.change(|s| {
             s.writing.fix_grammar = true;
-            s.writing.restyle = false;
+            s.writing.rewrite = false;
         });
         *lock(&self.model.says) = WRITTEN.into();
     }
@@ -815,7 +815,7 @@ fn dictated_words_are_corrected_only_when_a_person_wants_it() {
     let b = bench();
     b.change(|s| {
         s.writing.fix_grammar = false;
-        s.writing.restyle = false;
+        s.writing.rewrite = false;
     });
     assert_eq!(b.tidy(), None);
     assert!(b.tried().is_empty(), "nothing is loaded for it");

@@ -13,6 +13,7 @@ import type {
   Conversation,
   ConversationInfo,
   Dictation,
+  DictationTimes,
   DictionaryWord,
   Dragged,
   Dropped,
@@ -280,6 +281,7 @@ export const api = {
   /** Not part of `updateSettings`, which leaves it as it is. */
   setAiAppsAccess: (access: AiAppsAccess) => call<Settings>("set_ai_apps_access", { access }),
   /** The newest first, or those with `query` in them. */
+  dictationTimes: () => call<DictationTimes[]>("dictation_times"),
   listDictations: (query?: string) => call<Dictation[]>("list_dictations", { query: query ?? null }),
   deleteDictation: (id: number) => call<null>("delete_dictation", { id }),
   clearDictations: () => call<null>("clear_dictations"),

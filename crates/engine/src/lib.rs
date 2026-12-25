@@ -100,6 +100,9 @@ pub trait Providers: Send + Sync {
         VoiceScale::default()
     }
 
+    /// Whether the voice of Codex should wait, started, for the next words.
+    fn keep_voice_ready(&self, _wanted: bool) {}
+
     /// Whether this speech model may be given sound now. An online one only as
     /// long as it is chosen.
     fn may_hear(&self, _id: &str) -> bool {
@@ -145,6 +148,9 @@ impl Providers for md_inference::ModelManager {
         key: Option<zeroize::Zeroizing<String>>,
     ) -> Result<Box<dyn SpeechToTextProvider>> {
         md_online::voice::provider(service, key)
+    }
+    fn keep_voice_ready(&self, wanted: bool) {
+        md_online::voice::keep_ready(wanted);
     }
     fn meaning(&self, id: &str, gpu: bool) -> Result<Box<dyn MeaningProvider>> {
         self.meaning(id, gpu)

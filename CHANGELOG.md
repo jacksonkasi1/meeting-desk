@@ -2,6 +2,25 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/jacksonkasi1/meeting-desk/releases).
 
+## 0.10.4 (25 December 2026)
+
+### Added
+
+- **See where the time goes.** Settings, Dictation, Speed shows how long each step of your last 10 dictations took: until it was ready, first words, last words, tidying and paste. You can copy the list. It holds times only, never your words, and is gone when you quit.
+
+### Changed
+
+- **Your words stay your words.** The app used to write dictated text anew by default, and that could change what you meant. Now it only fixes grammar and spelling, leaves out "uh" and repeated words, and makes lists of points you count. If a correction would use another word, change who does what, or add or lose a "not", your words are written as you said them.
+- **One switch for it.** "Format automatically" and "Fix grammar" are now "Tidy up my words", on by default. "Writing style" starts with "My own words", also if another style was on before. You can still choose professional, casual, short or your own description. Styles you set for single apps stay.
+- **Corrected words save themselves.** When you correct a name right after dictating, a small bar says "Save", and after three seconds the word is saved to your dictionary without a click. Choose Don't save to refuse, or Undo to take it back.
+
+### Fixed
+
+- **No missing space before a late word.** With Codex, "like that" could become "likethat".
+- **Corrections in Meeting Desk's own texts are noticed.** Until now a corrected word was only noticed in other apps. Now it works in My notes, summaries, Quick Notes and the Assistant's question too, for two minutes after dictating.
+- **Codex is ready sooner when you dictate.** The app used to start Codex anew after a while, which took 2.5 seconds before it could listen. Now Codex waits in the background while it is chosen for voice to text, and is ready in about 1.4 seconds. While it waits, it has no call and no sound is sent. It takes about 80 MB of memory.
+- **The next dictation starts at once for longer.** The call stays open for 30 seconds after you stop, instead of 15. Only silence is sent in that time.
+
 ## 0.10.3 (25 December 2026)
 
 ### Fixed

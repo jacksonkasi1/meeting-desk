@@ -112,8 +112,14 @@ impl App {
         let engine = Engine::start(store, Arc::new(models.clone()), events)?;
         let ai_apps = AiApps::new(data.join("ai-apps"), ai_apps::desk(handle, &engine));
         let warm = models.clone();
+        let app = handle.clone();
         std::thread::spawn(move || {
             md_online::clean_up();
+            // Only now, as it works in one of the folders cleaned up. Before
+            // this state is there, the settings tell it later.
+            if let Some(state) = app.try_state::<App>() {
+                state.engine.prepare_voice();
+            }
             warm.warm_up();
         });
         Ok(Self {

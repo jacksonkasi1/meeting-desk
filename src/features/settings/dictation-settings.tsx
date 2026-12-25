@@ -1,4 +1,5 @@
 import { DictationHistory } from "./dictation-history";
+import { DictationTimes } from "./dictation-times";
 import { FloatingSettings } from "./floating";
 import type { PanelProps } from "./panel";
 import { VoiceShortcutSettings } from "./voice-shortcuts";
@@ -13,6 +14,7 @@ export function DictationSettings(props: PanelProps) {
       <WritingSettings {...props} />
       <VoiceShortcutSettings {...props} />
       <DictationHistory {...props} />
+      <DictationTimes />
     </>
   );
 }

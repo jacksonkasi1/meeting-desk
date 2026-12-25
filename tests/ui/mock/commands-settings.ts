@@ -19,6 +19,9 @@ export const settingsCommands: Commands = {
     const text = String(query ?? "").toLowerCase();
     return state.dictations.filter((d) => [d.text, d.spoken, d.app].some((part) => part?.toLowerCase().includes(text)));
   },
+  dictation_times: () => [
+    { atMs: 1_000, service: "codex", readyMs: 1340, firstWordsMs: 2420, lastWordsMs: 460, writingMs: 0, insertingMs: 90 },
+  ],
   delete_dictation: (state, { id }) => {
     state.dictations = state.dictations.filter((d) => d.id !== id);
     return null;
@@ -31,6 +34,7 @@ export const settingsCommands: Commands = {
     { app: "com.apple.mail", name: "Mail", icon: null },
     { app: "com.apple.Notes", name: "Notes", icon: null },
   ],
+  dictation_corrected: () => true,
   corrected_word: (state) => state.corrected,
   system_info: (state) => state.info,
   choose_storage_folder: (state) => {

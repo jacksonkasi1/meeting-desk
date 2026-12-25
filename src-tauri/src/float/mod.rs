@@ -20,6 +20,7 @@ mod place;
 mod session;
 mod sound;
 mod target;
+mod timing;
 mod typing;
 mod voice;
 pub mod windows;
@@ -33,7 +34,7 @@ use offer::Offer;
 #[cfg(feature = "dev-harness")]
 pub use panel::pretend;
 use sound::Sound;
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -106,6 +107,8 @@ struct Shared {
     last: Mutex<Option<Zeroizing<String>>>,
     /// Another number ends every look at a text field.
     watching: AtomicU32,
+    /// How long the steps of the last dictations took.
+    times: Mutex<VecDeque<DictationTimes>>,
     /// While it is there, the Mac plays nothing.
     hush: Mutex<Option<md_audio::Hush>>,
 }
@@ -136,6 +139,7 @@ impl Default for Float {
                 typed: Mutex::default(),
                 last: Mutex::default(),
                 watching: AtomicU32::default(),
+                times: Mutex::default(),
                 hush: Mutex::default(),
             }),
         }
@@ -190,6 +194,22 @@ impl Float {
     pub fn press_here(&self, window: &str) {
         let own = Some(window.to_owned());
         self.send(Msg::Control(Input::Press { own }));
+    }
+
+    /// The newest first.
+    pub fn times(&self) -> Vec<DictationTimes> {
+        lock(&self.shared.times).iter().cloned().collect()
+    }
+
+    /// What a person made of words dictated into one of our own texts. Whether
+    /// a word of it is offered.
+    pub fn corrected(&self, app: &AppHandle, before: &str, after: &str) -> bool {
+        let word = voice::to_learn(app, before, after);
+        let found = word.is_some();
+        if let Some(word) = word {
+            self.send(Msg::Corrected(word));
+        }
+        found
     }
 
     /// Nobody looks at a text field any more.
@@ -505,6 +525,7 @@ struct Desk {
     before: Option<target::Before>,
     /// How the present dictation was begun.
     start: Start,
+    timing: Option<timing::Timing>,
     /// What the present dictation changes.
     selected: Option<Zeroizing<String>>,
     /// When the bar becomes a circle.
@@ -552,6 +573,7 @@ impl Desk {
             app_in_front: apps::Known::default(),
             before: None,
             start: Start::default(),
+            timing: None,
             selected: None,
             circle_at: None,
             learns: false,
@@ -626,7 +648,13 @@ impl Desk {
             self.circle_at = None;
         }
         let inside = self.control.is_inside();
-        self.offer.take_if(|offer| offer.is_over(inside, now));
+        if self.offer.as_mut().is_some_and(|o| o.is_over(inside, now)) {
+            if self.offer.as_ref().is_some_and(Offer::is_added) {
+                self.offer = None;
+            } else {
+                self.learn(LearnAnswer::Add);
+            }
+        }
         if self.forget_at.is_some_and(|at| at <= now) {
             self.forget();
         }
@@ -667,6 +695,7 @@ impl Desk {
                 self.press();
             }
             Msg::Control(input) => {
+                self.time(&input);
                 if matches!(input, Input::Locked) {
                     self.forget();
                     self.float.end_watching();
@@ -764,6 +793,24 @@ impl Desk {
         }
     }
 
+    fn time(&mut self, input: &Input) {
+        let now = Instant::now();
+        match input {
+            Input::Text { result: Ok(_), .. } => {
+                if let Some(timing) = &mut self.timing {
+                    timing.written(now);
+                }
+            }
+            Input::Inserted { .. } => {
+                let times = self.timing.take().and_then(|t| t.inserted(now));
+                if let Some(times) = times {
+                    timing::keep(&mut lock(&self.float.shared.times), times);
+                }
+            }
+            _ => {}
+        }
+    }
+
     fn press(&mut self) {
         if self.control.is_busy() {
             self.input(Input::Press { own: None });
@@ -786,9 +833,10 @@ impl Desk {
     fn act(&mut self, effect: Effect) {
         match effect {
             Effect::Start { id, own, rewrites } => {
+                self.timing = Some(timing::Timing::new(self.voice, Instant::now()));
                 self.check_access();
                 self.float.end_watching();
-                self.offer = None;
+                self.save_offer();
                 self.repeats = false;
                 let before = lock(&self.float.shared.typed).take();
                 self.target = target::now(&self.app);
@@ -814,6 +862,9 @@ impl Desk {
                 let _ = self.tasks.send(Task::Start { id, live_words });
             }
             Effect::Finish { id } => {
+                if let Some(timing) = &mut self.timing {
+                    timing.stopped(Instant::now());
+                }
                 self.hush_at = None;
                 end_hush(&self.app);
                 self.play(Sound::Stop);
@@ -825,6 +876,7 @@ impl Desk {
                 });
             }
             Effect::Cancel => {
+                self.timing = None;
                 self.selected = None;
                 // Now, for one that is being finished, and in turn, for one
                 // that has not begun yet.
@@ -988,7 +1040,17 @@ impl Desk {
                 };
                 self.hush_at = Some(Instant::now() + own);
             }
-            DictationEvent::ModelReady => self.input(Input::ModelReady),
+            DictationEvent::ModelReady => {
+                if let Some(timing) = &mut self.timing {
+                    timing.ready(Instant::now());
+                }
+                self.input(Input::ModelReady);
+            }
+            DictationEvent::AllHeard => {
+                if let Some(timing) = &mut self.timing {
+                    timing.heard(Instant::now());
+                }
+            }
             DictationEvent::Ended(error) => self.input(Input::Ended(error)),
             DictationEvent::Level(level) => {
                 let _ = self.app.emit_to(to, "dictation-level", level);
@@ -996,6 +1058,9 @@ impl Desk {
             DictationEvent::Words { settled, partial } => {
                 if !self.control.is_busy() {
                     return;
+                }
+                if let Some(timing) = &mut self.timing {
+                    timing.words(Instant::now());
                 }
                 let room = TAIL.saturating_sub(partial.chars().count());
                 let words = DictationWords {

@@ -18,7 +18,7 @@ impl Desk {
             return;
         }
         self.check_access();
-        self.offer = None;
+        self.save_offer();
         self.target = target::now(&self.app);
         self.before = None;
         self.selected = None;
@@ -93,6 +93,19 @@ impl Desk {
         }
     }
 
+    /// Something else is to be shown, and nobody said no.
+    pub(super) fn save_offer(&mut self) {
+        let Some(offer) = self.offer.take().filter(|o| !o.is_added()) else {
+            return;
+        };
+        match add_word(&self.app.state::<App>().engine.store, &offer.word) {
+            Ok(()) => {
+                let _ = self.app.emit("settings-changed", ());
+            }
+            Err(e) => log::warn!("a corrected word was not saved: {:?}", e.code),
+        }
+    }
+
     pub(super) fn learn(&mut self, answer: LearnAnswer) {
         let Some(offer) = &mut self.offer else {
             return;
@@ -142,22 +155,26 @@ pub(super) fn watch(
         std::thread::sleep(learn::EVERY);
         float.is_watching(number) && target.is_in_front(app)
     };
-    let store = &app.state::<App>().engine.store;
-    let rule = |before: &str, after: &str| {
-        let settings = store.settings().ok()?;
-        let taken = |w: &DictionaryWord| {
-            // What a voice shortcut waits for must not become another word.
-            let is_part =
-                |s: &VoiceShortcut| phrase_words(&s.say).contains(&w.heard.to_lowercase());
-            settings.voice_shortcuts.iter().any(is_part)
-        };
-        corrected_word(before, after, &settings.dictionary).filter(|w| !taken(w))
-    };
+    let rule = |before: &str, after: &str| to_learn(app, before, after);
     if let Some(word) = learn::corrected(&field, typed, next, rule) {
         if float.is_watching(number) {
             float.send(Msg::Corrected(word));
         }
     }
+}
+
+/// The word that was corrected, if a person wants words to be learned.
+pub(super) fn to_learn(app: &AppHandle, before: &str, after: &str) -> Option<DictionaryWord> {
+    let settings = app.state::<App>().engine.store.settings().ok()?;
+    if !settings.learn_words {
+        return None;
+    }
+    let taken = |w: &DictionaryWord| {
+        // What a voice shortcut waits for must not become another word.
+        let is_part = |s: &VoiceShortcut| phrase_words(&s.say).contains(&w.heard.to_lowercase());
+        settings.voice_shortcuts.iter().any(is_part)
+    };
+    corrected_word(before, after, &settings.dictionary).filter(|w| !taken(w))
 }
 
 /// Refused like a word a person adds in the settings.

@@ -8,6 +8,7 @@
 mod alike;
 mod chat;
 mod each;
+mod faithful;
 mod fetch;
 mod general;
 pub(crate) mod instruct;

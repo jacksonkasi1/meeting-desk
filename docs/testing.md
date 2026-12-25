@@ -176,6 +176,7 @@ Version 0.10.2, 25 December 2026, the same Mac. No AI model of this Mac was run:
 
 - Before the last change, all Rust tests: 1,109 passed, 29 ignored. That change concerns a service switched off during a recording. After it: the engine's own tests and its live, voice, failure and recording tests, all passed. 689 interface tests passed.
 - One invented English recording through the real Codex, see [Online models](online-models.md#voice-to-text).
+- Version 0.10.4 (25 December 2026): all Rust tests passed (1,119, 29 ignored) and all 692 interface tests. Three silent connections to the real Codex were timed: 2.5 s when it had to be started, 1.3 s and 1.4 s when it was waiting. Noticing a corrected word in our own texts was tested on the pages, not by hand in the installed app. What the check on tidied words lets through was tested with written examples, not with a real model.
 - Version 0.10.3 (25 December 2026): all Rust tests passed (1,112, 29 ignored) and all 689 interface tests. The faster start, words and paste with Codex were tested with a stand-in, not with the real service.
 - One real recording that mixes Tamil and English was transcribed again in the installed app. One late word stood on the wrong line, which 0.10.3 corrects.
 - Not tried: a live recording that becomes the transcript in the installed app, several people, and a long meeting.

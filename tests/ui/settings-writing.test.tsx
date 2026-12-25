@@ -6,27 +6,35 @@ import { button, renderApp } from "./render-app";
 const writing = () => backend.state.settings.writing;
 const toggle = (name: string) => screen.getByRole("switch", { name });
 
-it("fixes grammar and uses a style only when a person wants that", async () => {
+async function open() {
   const user = await renderApp();
   await user.click(button("Settings"));
   await user.click(await screen.findByRole("tab", { name: "Dictation" }));
   await screen.findByText("Dictated text");
-  expect(toggle("Format automatically")).toBeChecked();
-  expect(toggle("Fix grammar")).not.toBeChecked();
-  expect(screen.queryByRole("combobox", { name: "Style" })).toBeNull();
+  const choose = async (label: string, option: string) => {
+    await user.click(await screen.findByRole("combobox", { name: label }));
+    await user.click(await screen.findByRole("option", { name: option }));
+  };
+  return { user, choose };
+}
 
-  await user.click(toggle("Fix grammar"));
-  await waitFor(() => expect(writing().fixGrammar).toBe(true));
-  await user.click(toggle("Writing style"));
-  await user.click(await screen.findByRole("combobox", { name: "Style" }));
-  await user.click(await screen.findByRole("option", { name: "My own" }));
-  await user.type(await screen.findByLabelText("My own style"), "As a short email");
+it("tidies with one switch, and writes nothing anew until a person wants that", async () => {
+  const { user, choose } = await open();
+  expect(toggle("Tidy up my words")).toBeChecked();
+  expect(screen.getByRole("combobox", { name: "Writing style" })).toHaveTextContent("My own words");
+  await user.click(toggle("Tidy up my words"));
+  await waitFor(() => expect(writing()).toMatchObject({ format: false, fixGrammar: false }));
+  await user.click(toggle("Tidy up my words"));
+  await waitFor(() => expect(writing()).toMatchObject({ format: true, fixGrammar: true }));
+
+  await choose("Writing style", "As I describe");
+  await user.type(await screen.findByLabelText("How my text should look"), "As a short email");
   await user.tab();
   await waitFor(() =>
     expect(writing()).toEqual({
       format: true,
       fixGrammar: true,
-      restyle: true,
+      rewrite: true,
       style: "own",
       ownStyle: "As a short email",
       symbols: true,
@@ -35,16 +43,13 @@ it("fixes grammar and uses a style only when a person wants that", async () => {
       appStyles: [],
     }),
   );
-  await user.click(toggle("Writing style"));
-  await waitFor(() => expect(writing().restyle).toBe(false));
+  await choose("Writing style", "My own words");
+  await waitFor(() => expect(writing().style).toBe("polished"));
   expect(writing().ownStyle).toBe("As a short email");
 });
 
 it("sends by voice only when a person wants that, and gives an app its own style", async () => {
-  const user = await renderApp();
-  await user.click(button("Settings"));
-  await user.click(await screen.findByRole("tab", { name: "Dictation" }));
-  await screen.findByText("Dictated text");
+  const { user, choose } = await open();
   expect(toggle("Emoji and tags")).toBeChecked();
   await user.click(toggle("Emoji and tags"));
   await waitFor(() => expect(writing().symbols).toBe(false));
@@ -55,13 +60,11 @@ it("sends by voice only when a person wants that, and gives an app its own style
   await user.click(toggle("Send automatically"));
   await waitFor(() => expect(writing().autoSend).toBe(true));
 
-  expect(screen.queryByRole("button", { name: "Add App" })).toBeNull();
-  await user.click(toggle("Writing style"));
   await user.click(await screen.findByRole("button", { name: "Add App" }));
   await user.click(await screen.findByRole("menuitem", { name: "Mail" }));
   await waitFor(() => expect(writing().appStyles).toEqual([{ app: "com.apple.mail", name: "Mail", style: "polished" }]));
-  await user.click(await screen.findByRole("combobox", { name: "Style in Mail" }));
-  await user.click(await screen.findByRole("option", { name: "Professional" }));
+  expect(writing()).toMatchObject({ rewrite: true, style: "polished" });
+  await choose("Style in Mail", "Professional");
   await waitFor(() => expect(writing().appStyles[0]?.style).toBe("professional"));
   await user.click(button("Add App"));
   await screen.findByRole("menuitem", { name: "Notes" });

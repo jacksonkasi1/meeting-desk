@@ -445,6 +445,7 @@ impl Engine {
     pub fn finish_dictation(&self, app: Option<&str>) -> Result<Dictated> {
         let mark = self.writer.tidying_mark();
         let heard = self.dictations.finish()?;
+        (self.events)(Event::Dictation(DictationEvent::AllHeard));
         Ok(self.written(&heard, app, mark))
     }
 
@@ -756,10 +757,20 @@ impl Engine {
     /// To be called when a person changed what an online model may do.
     pub fn online_changed(&self) {
         self.writer.online_changed();
+        self.prepare_voice();
+    }
+
+    /// Has the online voice wait, started, if it is chosen and may be used.
+    /// Returns at once.
+    pub fn prepare_voice(&self) {
+        let settings = self.store.settings().unwrap_or_default();
+        let wanted = crate::voice::keeps_live_words(&settings);
+        self.providers.keep_voice_ready(wanted);
     }
 
     pub fn settings_changed(&self) {
         self.writer.settings_changed();
+        self.prepare_voice();
     }
 
     /// How far the index for searching by meaning is, and what it takes.
@@ -798,6 +809,7 @@ impl Engine {
         drop(self.changing.lock());
         self.dictations.shutdown();
         self.queue.shutdown();
+        self.providers.keep_voice_ready(false);
         *self
             .retention
             .lock()

@@ -274,6 +274,7 @@ pub struct QuickDesk {
 | `dictation_cancel()`, `dictation_keep()`, `dictation_dismiss()` | |
 | `dictation_copy()`, `dictation_paste()` | Take no text from the page: Rust has it |
 | `dictation_help(help)` | Opens the right place |
+| `dictation_corrected(before, after)` | What a person made of words dictated into one of our own texts. True if a word is offered |
 | `float_learn(answer)` | Add, Undo or Close for a corrected word. Rust has the word |
 
 **Settings** (main): `shortcuts()`: ShortcutInfo[], `set_shortcut(action, shortcut?)`: ShortcutInfo, `pause_shortcuts(paused)` while a new one is chosen, `accessibility()`: AccessibilityState, `request_accessibility()`, `open_accessibility_settings()`.
@@ -381,7 +382,9 @@ pub enum DictationEvent {
 
 ## 9a. Tidying dictated text
 
-`Settings.writing`: `format`, `fix_grammar`, `restyle`, `style` and `own_style`. All on by default with the style Clear, as the owner wished. 0.4.6 saved them as off before anybody chose; settings without `format` are from then and are turned on.
+`Settings.writing`: `format`, `fix_grammar`, `rewrite`, `style` and `own_style`. The page shows the first two as one switch, **Tidy up my words**, on by default. **Writing style** is "My own words" (`polished`, which writes nothing anew) until a person chooses another. Until 0.10.4 a style was on for everybody, and it changed what people meant: "tell me that Hindi word in English letters" became "provide the Hindi word so that I may give you the English translation". Settings from before have no `rewrite` and begin with their own words once.
+
+A correction is only taken if `assistant/faithful.rs` agrees: each word must be one that was said, in the same order, in another form or spelling at most. Only small words of grammar may be added, and only fillers, repeated words, the counting of points and what was taken back may go. Pronouns and "not" are compared exactly. Otherwise the words stay as spoken. It is strict on purpose: a wrong "their" stays rather than a wrong meaning gets in.
 
 `format` comes first and needs no model: `dictation/form/` has plain rules for lists, line breaks, numbers and hesitation. A list needs a first and a second point in order. "Then" counts only where it fills the gap between two numbers. In doubt the words stay. Numbers and hesitation are for English only; points are also known in Tamil and Hindi.
 
@@ -415,12 +418,12 @@ The order: "send it" is taken from the end; voice shortcuts are set aside behind
 - **Send it** (`text/send.rs`, `writing.send_by_voice`, off): only as the last words and as an order of its own. Return is pressed 200 ms after the text was really typed, if the same app is in front, its field is a text field or the app never says what it is (such as WhatsApp), and it is no terminal, code editor, password manager or window of ours. Code editors have a terminal in them that cannot be told apart. Said alone, it sends what is there already, if the field is certainly a text field.
 - **Send automatically** (`writing.auto_send`, off; also in the menu of the button): the same after every dictation in which something was said.
 - **The space before a text** (`target.rs`, `joined`): from the letter before the cursor. Where the app does not say, from whether anything was pressed since our last text.
-- **A style for each app** (`writing.app_styles`): the app in front at the start decides. Only while **Writing style** is on.
+- **A style for each app** (`writing.app_styles`): the app in front at the start decides. Also where everything else keeps the person's own words.
 - **Voice shortcuts** (`text/shortcuts.rs`, `voice_shortcuts`): two words or more work anywhere, as often as they are said, the longest first. One word works only after "insert" or "paste", or as the whole dictation. At most 200 with 4000 letters each. Undo takes back the whole dictation.
 - **Paste Last Dictation:** a shortcut (none at first) and an item in the menu. The text is the one kept for 10 minutes.
 - **Change Selected Text** (no shortcut at first): needs Accessibility and a summary model, which is checked before anybody speaks. The selected text and the spoken request are given to the model as data (`assistant/instruct.rs`), with the time limit of tidying. If anything fails, or something else is selected by then, the selection stays and the card says why.
 - **History** (`dictation_history`, off): `crates/store/src/dictations/`, at most 500 entries and 30 days.
-- **Learning** (`learn_words`, on): a word, or up to three heard for one name, that a person changes into a similar one is offered, also if they send the message right after it, for the dictionary, for three seconds that stand still under the pointer, each pair once per session. Names only: ordinary words and other forms of a word are left alone. If the wrong word is one that people also say, only the right name is saved, unless it was heard with a capital; then it is replaced only where it has one. In our own transcripts the offer is a message. The next dictation also corrects a name that sounds the same but is heard with another spelling.
+- **Learning** (`learn_words`, on): a word, or up to three heard for one name, that a person changes into a similar one is offered for the dictionary, also if they send the message right after it, each pair once per session. The bar stands for three seconds, which stand still under the pointer; then the word is saved, unless they said no, and can be undone for three more. The next dictation saves it too, a locked screen does not. In other apps Rust looks for 30 seconds (`learn.rs`), in our own texts the page does for two minutes (`dictation/corrections.ts`); a correction is finished after two seconds without a change. Names only: ordinary words and other forms of a word are left alone. If the wrong word is one that people also say, only the right name is saved, unless it was heard with a capital; then it is replaced only where it has one. In our own transcripts the offer is a message, and only Add saves it. The next dictation also corrects a name that sounds the same but is heard with another spelling.
 - **Microphones** (`dictation/sound.rs`): the chosen one twice, then the default, then the others, never the computer's sound.
 
 Tidying in advance, while a person still speaks, is not done: it would share the graphics processor with speech recognition and could delay the words.

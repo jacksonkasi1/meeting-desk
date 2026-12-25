@@ -10,6 +10,12 @@ pub use keyed::check_key;
 use md_types::*;
 use zeroize::Zeroizing;
 
+/// Keeps Codex started for the next time somebody speaks, or ends the one that
+/// waits. Nothing is sent by it. Returns at once.
+pub fn keep_ready(wanted: bool) {
+    codex::keep_ready(wanted);
+}
+
 /// Starts nothing yet. `key` is the person's own, for a service that needs one.
 pub fn provider(
     service: VoiceService,

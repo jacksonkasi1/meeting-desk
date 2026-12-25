@@ -22,10 +22,23 @@ pub async fn clear_dictations(app: AppHandle) -> Result<()> {
     blocking(move || app.state::<App>().engine.store.clear_dictations()).await
 }
 
+/// How long the steps of the last dictations took, the newest first.
+#[tauri::command]
+pub fn dictation_times(app: tauri::State<App>) -> Vec<DictationTimes> {
+    app.float.times()
+}
+
 /// For a style of their own.
 #[tauri::command]
 pub async fn running_apps(app: AppHandle) -> Result<Vec<RunningApp>> {
     blocking(move || Ok(apps::running(&app))).await
+}
+
+/// What a person made of words just dictated into one of our own texts. True if
+/// a word of it is offered.
+#[tauri::command]
+pub async fn dictation_corrected(app: AppHandle, before: String, after: String) -> Result<bool> {
+    blocking(move || Ok(app.state::<App>().float.corrected(&app, &before, &after))).await
 }
 
 /// The word a person corrected in one of our own texts, if it is one to learn.

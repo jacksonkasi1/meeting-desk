@@ -135,7 +135,7 @@ impl Codex {
     /// Nothing may be given to it before [`Self::needs_plan`].
     pub(crate) fn before_plan_is_known(program: &Path) -> Result<Self> {
         let mut codex = start(program)?;
-        codex.account = Some(codex.request("account/read", json!({"refreshToken": false}))?);
+        codex.ask_for_plan()?;
         let own = codex.call("config/read", json!({"includeLayers": false}))?;
         let servers = own["config"]["mcp_servers"].as_object();
         let servers: Map<_, _> = servers
@@ -150,6 +150,14 @@ impl Codex {
             "features": features,
         });
         Ok(codex)
+    }
+
+    /// The answer is waited for in [`Self::needs_plan`].
+    pub(crate) fn ask_for_plan(&mut self) -> Result<()> {
+        self.plan = None;
+        let id = self.request("account/read", json!({"refreshToken": false}))?;
+        self.account = Some(id);
+        Ok(())
     }
 
     /// Asks which models take pictures. Without an answer none does, which is

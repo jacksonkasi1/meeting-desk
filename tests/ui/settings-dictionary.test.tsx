@@ -72,7 +72,7 @@ it("shows the first of many, and takes no more when it is full", async () => {
 
 it("says what learning looks at, and can be told not to", async () => {
   const user = await open();
-  expect(screen.getByText(/up to 30 seconds at the text field it typed into/)).toBeInTheDocument();
+  expect(screen.getByText(/saved to this list after three seconds.*for up to 30 seconds in other apps, and for two minutes in its own/)).toBeInTheDocument();
   const learn = screen.getByRole("switch", { name: "Learn words I correct" });
   expect(learn).toBeChecked();
   await user.click(learn);

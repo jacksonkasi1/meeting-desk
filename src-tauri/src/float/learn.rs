@@ -9,8 +9,9 @@ use zeroize::Zeroizing;
 /// How long it looks, and how often.
 const LONGEST: Duration = Duration::from_secs(30);
 pub const EVERY: Duration = Duration::from_millis(250);
-/// Looks without a change after which the correction is finished: one second.
-const CALM: usize = 4;
+/// Looks without a change after which the correction is finished: two seconds, as an
+/// unfinished word must not be saved.
+const CALM: usize = 8;
 /// A corrected word can be this much longer. In UTF-16 units.
 const LONGER: usize = 40;
 /// A longer text is not looked at.

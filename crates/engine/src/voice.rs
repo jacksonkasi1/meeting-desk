@@ -155,6 +155,9 @@ impl Providers for WithServices {
             service,
         }))
     }
+    fn keep_voice_ready(&self, wanted: bool) {
+        self.inner.keep_voice_ready(wanted);
+    }
     fn may_hear(&self, id: &str) -> bool {
         VoiceService::of_model(id).is_none_or(|s| still_chosen(&self.store, s).is_ok())
     }

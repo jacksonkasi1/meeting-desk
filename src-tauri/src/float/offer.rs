@@ -1,5 +1,5 @@
-//! The question whether a corrected word belongs in the dictionary. It goes by
-//! itself, so nobody has to answer it.
+//! The question whether a corrected word belongs in the dictionary. Nobody has
+//! to answer it: the word is saved when its time is over, and can be undone.
 
 use md_types::{DictionaryWord, LearnOffer};
 use std::time::{Duration, Instant};

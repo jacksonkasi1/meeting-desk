@@ -10,12 +10,13 @@ export type WritingSettings = {
 format: boolean, 
 /**
  * Corrects grammar and spelling, and leaves out "um" and repeated words.
+ * Never what is meant (`assistant/faithful.rs`).
  */
 fixGrammar: boolean, 
 /**
- * Puts the words into the chosen style.
+ * Writes the words anew in the chosen style, if one is chosen.
  */
-restyle: boolean, style: WritingStyle, 
+rewrite: boolean, style: WritingStyle, 
 /**
  * How the text should look, in the person's own words.
  */

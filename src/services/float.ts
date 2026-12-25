@@ -36,6 +36,8 @@ export const dictation = {
   here: () => call<null>("dictate_here"),
   /** Whether a text of this window has the cursor. Then the shortcut writes there too. */
   field: (has: boolean) => call<null>("dictation_field", { has }),
+  /** What a person made of words dictated into this window. True if a word is offered for the dictionary. */
+  corrected: (before: string, after: string) => call<boolean>("dictation_corrected", { before, after }),
   cancel: () => call<null>("dictation_cancel"),
   keep: () => call<null>("dictation_keep"),
   dismiss: () => call<null>("dictation_dismiss"),
