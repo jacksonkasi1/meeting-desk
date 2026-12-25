@@ -81,7 +81,9 @@ it.each<[string, Scenario, (() => void) | undefined]>([
 ])("leaves somebody with %s alone after an update", async (_, scenario, prepare) => {
   await renderApp(scenario, prepare);
   expect(screen.queryByRole("navigation", { name: "Setup steps" })).toBeNull();
-  expect(localStorage.getItem("setup")).toBe("over");
+  expect(localStorage.getItem("setup")).toBe("used");
+  // Nothing about a setup is said to them, whatever is missing.
+  expect(screen.queryByRole("complementary", { name: "Setup" })).toBeNull();
 });
 
 it("decides nothing when it cannot tell, and asks again at the next start", async () => {
@@ -147,11 +149,32 @@ it("asks macOS only when a button is pressed, and shows what it answered", async
   expect(button("Continue")).toBeVisible();
 });
 
+it("shows that the microphone hears something, only when asked, and lets go of it", async () => {
+  const user = await startAt("permissions", () => void (backend.state.permission = "granted"));
+  const test = await screen.findByRole("button", { name: "Test" });
+  expect(backend.called("start_mic_test")).toEqual([]);
+  await user.click(test);
+  await waitFor(() => expect(backend.called("start_mic_test")).toEqual([{ sources: [expect.objectContaining({ deviceId: "builtin" })] }]));
+  expect(await screen.findByText("It hears you.", undefined, { timeout: 4000 })).toBeVisible();
+  await waitFor(() => expect(backend.state.testing).toBeNull());
+  expect(screen.queryByRole("meter")).toBeNull();
+  expect(button("Continue")).toBeVisible();
+});
+
+it("has no microphone check before the microphone is allowed", async () => {
+  await startAt("permissions");
+  await named("Allow…", "Microphone");
+  expect(screen.queryByRole("button", { name: "Test" })).toBeNull();
+  expect(screen.getByRole("region", { name: "Needed" })).toBeVisible();
+  expect(screen.getByRole("region", { name: "Optional" })).toBeVisible();
+});
+
 it("sends somebody who said no to System Settings, and never asks again", async () => {
   const user = await startAt("permissions", () => {
     backend.state.permission = "denied";
   });
   expect(await screen.findByText(/It is off in System Settings/)).toBeVisible();
+  expect(button("Skip for Now")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Allow…", description: "Microphone" })).toBeNull();
   await user.click(button("Open System Settings"));
   expect(backend.called("open_mic_settings")).toHaveLength(1);
@@ -159,7 +182,7 @@ it("sends somebody who said no to System Settings, and never asks again", async 
   // What is changed there shows here without a press.
   backend.state.permission = "granted";
   await waitFor(() => expect(screen.queryByText(/It is off in System Settings/)).toBeNull(), { timeout: 5000 });
-  await user.click(button("Skip for Now"));
+  await user.click(button("Continue"));
   await title(TITLES[2]);
 });
 
@@ -271,6 +294,12 @@ it("tries dictation with the shortcut that works now", async () => {
   expect(button("Continue")).toBeVisible();
 });
 
+it("lets the shortcut for dictation be chosen with the control of Settings", async () => {
+  await startAt("try");
+  expect(await screen.findByRole("button", { name: /^Dictate shortcut:/ })).toBeVisible();
+  expect(button("Remove the shortcut for Dictate")).toBeVisible();
+});
+
 it("says what dictation still needs", async () => {
   const user = await startAt("try");
   expect(screen.getByText(/needs something that writes down/)).toBeVisible();
@@ -290,6 +319,68 @@ it("ends with how things stand and a way to what is open", async () => {
   await user.click(button("Open Meeting Desk"));
   expect(await screen.findByRole("button", { name: "AI Models" })).toBeVisible();
   expect(localStorage.getItem("setup")).toBe("over");
+});
+
+it("offers two everyday settings at the end, and changes neither by itself", async () => {
+  const user = await startAt("done");
+  const login = await screen.findByRole("switch", { name: "Open at login" });
+  expect(login).not.toBeChecked();
+  expect(screen.getByRole("switch", { name: "Offer to record calls" })).toBeChecked();
+  await user.click(login);
+  await waitFor(() => expect(backend.state.settings.startAtLogin).toBe(true));
+});
+
+it("goes on while a download runs, and uses it when it ends after the setup", async () => {
+  const user = await startAt("words");
+  await user.click(within(screen.getByRole("region", { name: "Speech model" })).getByRole("button", { name: "Download" }));
+  await user.click(goTo(1));
+  // Wherever a person goes, one line says that it is on its way.
+  expect(await screen.findByText("Downloading Whisper Large v3 · 0%")).toBeVisible();
+  await user.click(goTo(5));
+  expect(await screen.findByRole("progressbar", { name: "Downloading Whisper Large v3" })).toBeVisible();
+  expect(screen.getByText(/The download goes on/)).toBeVisible();
+  await user.click(button("Open Meeting Desk"));
+  await screen.findByRole("button", { name: "AI Models" });
+  finished(speech());
+  await waitFor(() => expect(backend.called("activate_model")).toEqual([{ id: "whisper-large-v3" }]));
+});
+
+const reminder = () => screen.findByRole("complementary", { name: "Setup" });
+
+it("reminds of what is still open after the setup, and leads there", async () => {
+  const user = await start();
+  await user.click(await screen.findByRole("button", { name: "Skip Setup" }));
+  expect(await reminder()).toHaveTextContent("Still to set up: the microphone, who writes down your words.");
+  await user.click(button("Finish Setup"));
+  await title(TITLES[1]);
+});
+
+it("puts the reminder away for good", async () => {
+  const user = await start();
+  await user.click(await screen.findByRole("button", { name: "Skip Setup" }));
+  await reminder();
+  await user.click(button("Don't remind me again"));
+  expect(screen.queryByRole("complementary", { name: "Setup" })).toBeNull();
+  reopen();
+  await screen.findByRole("button", { name: "AI Models" });
+  await waitFor(() => expect(backend.called("list_models").length).toBeGreaterThan(1));
+  expect(screen.queryByRole("complementary", { name: "Setup" })).toBeNull();
+  // Going through the setup again does not bring it back either.
+  await userEvent.setup().click(button("Settings"));
+  await userEvent.setup().click(await screen.findByRole("button", { name: "Open Setup" }));
+  await userEvent.setup().click(await screen.findByRole("button", { name: "Skip Setup" }));
+  await screen.findByRole("button", { name: "AI Models" });
+  expect(screen.queryByRole("complementary", { name: "Setup" })).toBeNull();
+});
+
+it("reminds of nothing once the microphone and the words are there", async () => {
+  const user = await startAt("done", () => void (backend.state.permission = "granted"), () =>
+    Object.assign(speech(), { status: { kind: "installed" }, active: true }),
+  );
+  await user.click(button("Open Meeting Desk"));
+  await screen.findByRole("button", { name: "AI Models" });
+  await waitFor(() => expect(backend.called("mic_permission").length).toBeGreaterThan(0));
+  expect(screen.queryByRole("complementary", { name: "Setup" })).toBeNull();
 });
 
 it("opens again from Settings", async () => {
