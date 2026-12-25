@@ -16,6 +16,16 @@ interface LiveLinesProps {
 /** Live lines grouped by guessed speaker, or plain paragraphs when unknown. */
 export const LiveLines = memo(function LiveLines({ lines, markedMs = null }: LiveLinesProps) {
   const groups = useMemo(() => groupLiveLines(lines), [lines]);
+  return <LiveGroups groups={groups} markedMs={markedMs} />;
+});
+
+interface LiveGroupsProps {
+  /** All of them, or the ones to draw. */
+  groups: LiveGroup[];
+  markedMs?: number | null;
+}
+
+export const LiveGroups = memo(function LiveGroups({ groups, markedMs = null }: LiveGroupsProps) {
   const marked =
     markedMs === null
       ? undefined

@@ -42,6 +42,20 @@ fn months_need_no_model() {
 }
 
 #[test]
+fn the_meetings_of_a_month_are_not_sorted_by_month() {
+    let mut b = bed();
+    b.expect(LABELS, r#"{"1": "Coimbatore", "2": "Salem"}"#);
+    let reply = b.ask("Sort the meetings of the last 2 months by customer");
+    assert_eq!(
+        Bed::plan(&reply),
+        [
+            ("Coimbatore branch launch", None, Some("Coimbatore")),
+            ("Salem rent", None, Some("Salem"))
+        ]
+    );
+}
+
+#[test]
 fn hundreds_of_meetings_are_sorted_in_batches() {
     let mut b = bed();
     for _ in 0..45 {

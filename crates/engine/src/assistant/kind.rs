@@ -39,6 +39,9 @@ pub fn of(mind: &mut Mind, q: &Question) -> Result<Kind> {
     }
     let kind = by_model(mind, q)?;
     Ok(match kind {
+        Kind::Meeting if speaks_of_removing(&q.request) => Kind::Answer,
+        Kind::Transcript if speaks_of(&q.request, REWORD) => Kind::Answer,
+        Kind::Library if wants_to_know(&q.request) => Kind::Answer,
         // The smallest model finds a task in anything.
         Kind::Answer | Kind::Rework | Kind::Open => kind,
         _ if !may_change(&q.request) => Kind::Answer,
@@ -151,6 +154,10 @@ fn by_words(q: &Question) -> Option<Kind> {
     {
         return Some(Kind::Speakers);
     }
+    // "Give me the title of this meeting" wants to read it, not a new one.
+    if (r.has(FOLDER) || r.has(TITLE)) && wants_to_know(r) {
+        return Some(Kind::Answer);
+    }
     if r.has(FOLDER) || r.starts_with(&["organi*", "sort", "group"]) {
         return Some(Kind::Library);
     }
@@ -161,7 +168,8 @@ fn by_words(q: &Question) -> Option<Kind> {
         return Some(Kind::Meeting);
     }
     if r.has(TRANSCRIPT) && (edits && !r.has(REMOVE)) && !r.has(TRANSLATE) {
-        return Some(Kind::Transcript);
+        let asks = speaks_of(r, REWORD);
+        return Some(if asks { Kind::Answer } else { Kind::Transcript });
     }
     let owns = r.has(OWNS) && !asks;
     if r.has(SUMMARY) && (edits || r.has(ADD) || owns) || r.has(POINTS) && owns {
@@ -189,7 +197,8 @@ fn by_words(q: &Question) -> Option<Kind> {
         return Some(Kind::Library);
     }
     if r.has(REMOVE) && r.has(MEETING) {
-        return Some(Kind::Meeting);
+        let asks = speaks_of_removing(r);
+        return Some(if asks { Kind::Answer } else { Kind::Meeting });
     }
     if r.starts_with(REWORD) && r.has(&["this", "it", "here", "இதை", "இது", "इसे", "इसको"])
     {
@@ -203,23 +212,54 @@ fn by_words(q: &Question) -> Option<Kind> {
         return Some(Kind::Answer);
     }
     // "Last 3 days, what did we say about the rent": the question comes late.
-    let asks_later = r.has(&[
-        "what",
-        "who",
-        "when",
-        "why",
-        "how",
-        "which",
-        "mention*",
-        "என்ன",
-        "யார்",
-        "क्या",
-        "कौन",
-    ]);
-    if asks_later && !may_change(r) {
+    if r.has(LATER) && !may_change(r) {
         return Some(Kind::Answer);
     }
     None
+}
+
+/// A question word that does not come first.
+const LATER: &[&str] = &[
+    "what",
+    "who",
+    "when",
+    "why",
+    "how",
+    "which",
+    "mention*",
+    "என்ன",
+    "யார்",
+    "क्या",
+    "कौन",
+];
+
+/// "Somebody said to drop the Salem meeting, who?" asks about what was said
+/// and deletes nothing. A wish begins with the word or asks the Assistant
+/// for it: "Can you delete it?". Only in English, where the verb of a wish
+/// comes first.
+pub fn speaks_of_removing(r: &Request) -> bool {
+    speaks_of(r, REMOVE) && r.first() != "get"
+}
+
+/// Whether a question only mentions what `verbs` do: "The transcript
+/// mentions a fix, what was it?"
+fn speaks_of(r: &Request, verbs: &[&str]) -> bool {
+    let wish =
+        r.starts_with(verbs) || r.has(&["please", "can you", "could you", "would you", "will you"]);
+    let asks = r.is_question() || r.has(LATER);
+    r.has(verbs) && asks && !wish && r.language() == "English"
+}
+
+/// A wish to be told something that is there already.
+fn wants_to_know(r: &Request) -> bool {
+    r.has(&[
+        "give me the",
+        "show me the",
+        "remind me",
+        "need to know",
+        "want to know",
+        "let me know",
+    ]) && !r.has(REWORD)
 }
 
 /// Whether a short request only makes sense after the one before.

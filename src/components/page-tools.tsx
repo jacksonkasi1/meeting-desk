@@ -8,7 +8,7 @@ const setElement = (element: HTMLElement | null) => useSlot.setState({ element }
 
 /** Where the open page puts its small actions. */
 export function PageToolsSlot() {
-  return <div ref={setElement} className="flex shrink-0 items-center gap-1" />;
+  return <div ref={setElement} className="flex min-w-0 shrink items-center gap-1" />;
 }
 
 /** Shows its children in the top bar for as long as the page is open. */

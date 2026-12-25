@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useReturnFocus } from "@/hooks/use-return-focus";
 import { cn } from "@/lib/cn";
 
-const SCRIM = "fixed inset-0 z-40 bg-scrim animate-fade-in";
+const SCRIM = "fixed inset-0 z-40 bg-scrim animate-fade-in data-[state=closed]:animate-fade-out";
 
 interface DialogProps {
   open: boolean;
@@ -30,7 +30,7 @@ export function Dialog(props: DialogProps) {
           className={cn(
             // Hung from the top like a macOS sheet, so growing content moves
             // nothing above it.
-            "fixed top-dialog-top left-1/2 z-40 flex max-h-dialog-fit-height w-dialog-fit max-w-dialog -translate-x-1/2 flex-col rounded-panel bg-raised shadow-modal animate-dialog-in",
+            "fixed top-dialog-top left-1/2 z-40 flex max-h-dialog-fit-height w-dialog-fit max-w-dialog -translate-x-1/2 flex-col rounded-panel bg-raised shadow-modal animate-dialog-in data-[state=closed]:animate-dialog-out",
             className,
           )}
         >

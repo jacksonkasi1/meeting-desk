@@ -6,7 +6,10 @@ import { useFilters } from "@/features/meetings/filters";
 import { useAssistant } from "@/stores/assistant";
 import { useAssistantFocus } from "@/stores/assistant-focus";
 import { useHiddenBacklog } from "@/stores/backlog";
+import { useCalendar } from "@/stores/calendar";
 import { forgetClaims } from "@/stores/claims";
+import { useFolded } from "@/stores/folded";
+import { useRecorderSetup } from "@/features/recording/recorder-setup";
 import { usePreview } from "@/features/meetings/use-preview";
 import { useFolders } from "@/stores/folders";
 import { useImports } from "@/stores/imports";
@@ -88,8 +91,10 @@ interface Resettable {
 const stores: Resettable[] = [
   useAssistant,
   useAssistantFocus,
+  useCalendar,
   useDictationHere,
   useFilters,
+  useFolded,
   useFolders,
   useHiddenBacklog,
   useImports,
@@ -103,6 +108,7 @@ const stores: Resettable[] = [
   useProposals,
   useQuickChat,
   useQuickNotes,
+  useRecorderSetup,
   useRecording,
   useSettings,
   useSetup,

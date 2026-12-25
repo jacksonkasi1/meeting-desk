@@ -83,7 +83,8 @@ it("adds dropped files at once, in order, each once, with the usual language", a
 
 it("adds the files chosen with Import Audio, asking nothing else", async () => {
   const user = await renderApp();
-  await user.click(await screen.findByRole("button", { name: "Import Audio" }));
+  await user.click(await screen.findByRole("button", { name: "More ways to start" }));
+  await user.click(await screen.findByRole("menuitem", { name: /^Import Audio…/ }));
   await waitFor(() => expect(imported()).toEqual(["site-visit.m4a", "follow-up.wav"]));
   expect(screen.queryByRole("dialog")).toBeNull();
 });

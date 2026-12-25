@@ -20,7 +20,7 @@ const setJobs = (change: () => void) =>
 it("lists the few places there are, and marks the current one", async () => {
   const user = await renderApp("empty");
   const names = sidebar().getAllByRole("button").map((b) => b.textContent);
-  expect(names).toEqual(["Search⌘K", "Meetings", "Ask", "Quick Notes", "New Folder", "Trash", "AI Models", "Settings"]);
+  expect(names).toEqual(["Search⌘K", "Meetings", "Ask", "Quick Notes", "Folders", "New Folder", "Trash", "AI Models", "Settings"]);
   expect(entry("Meetings")).toHaveAttribute("aria-current", "page");
   await user.click(entry("AI Models"));
   expect(entry("AI Models")).toHaveAttribute("aria-current", "page");
@@ -89,14 +89,14 @@ it("still shows a failed meeting where meetings are listed, with a way to retry"
 it("keeps a running recording one click away", async () => {
   const user = await renderApp("recording");
   await user.click(entry("Settings"));
-  const card = await sidebar().findByRole("button", { name: /Board preparation/ });
-  expect(card).toHaveTextContent(/Recording12:3\d/);
+  const card = await screen.findByRole("button", { name: "Recording: Board preparation" });
+  expect(card).toHaveTextContent(/12:3\d/);
   expect(card).not.toHaveAttribute("aria-current");
   await user.click(card);
   expect(route().name).toBe("recording");
   expect(card).toHaveAttribute("aria-current", "page");
   await act(() => backend.invoke("pause_recording", {}));
-  expect(card).toHaveTextContent("Paused");
+  expect(card).toHaveAccessibleName("Paused: Board preparation");
 });
 
 it.each<[string, Scenario, () => void]>([
@@ -104,7 +104,7 @@ it.each<[string, Scenario, () => void]>([
   ["the keyboard", "recording", () => void document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "n", metaKey: true, bubbles: true }))],
 ])("goes to the running recording instead of starting another, from %s", async (_, scenario, start) => {
   await renderApp(scenario);
-  await sidebar().findByRole("button", { name: /Board preparation/ });
+  await screen.findByRole("button", { name: /Board preparation/ });
   act(start);
   expect(await screen.findByRole("timer")).toBeVisible();
   expect(screen.queryByRole("dialog")).toBeNull();
@@ -127,7 +127,6 @@ it.each([
 
 it("moves through everything in the sidebar with the arrow keys", async () => {
   const user = await renderApp("recording");
-  await sidebar().findByRole("button", { name: /Board preparation/ });
   await sidebar().findByRole("button", { name: /^Transcribing/ });
   const all = sidebar().getAllByRole("button");
   act(() => entry("Search").focus());

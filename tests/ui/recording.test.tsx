@@ -179,12 +179,12 @@ it("stays reachable from every screen and leaves when stopped elsewhere", async 
   expect(await screen.findByText("Waiting to transcribe")).toBeVisible();
 });
 
-it("shows the three meeting tabs in order, opens on Transcript, and preserves the tab on stop", async () => {
+it("shows the three meeting tabs in the order of a recording, opens on Transcript, and preserves the tab on stop", async () => {
   const user = await renderApp("recording");
   await user.click(await screen.findByRole("button", { name: /Board preparation/ }));
   expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
-    "Transcript",
     "My notes",
+    "Transcript",
     "Summary",
   ]);
   expect(screen.getByRole("tab", { name: "Transcript" })).toHaveAttribute("aria-selected", "true");

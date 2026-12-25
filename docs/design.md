@@ -4,14 +4,14 @@ For people who want to record a meeting and read it, and who know nothing about 
 
 ## Look
 
-- The window is flat: a top bar and a sidebar in neutral grey, each ending in a thin line, and the page beside them. Nothing floats on a coloured surround.
+- The window is flat: a sidebar in neutral grey that ends in a thin line, and the page beside it. The top bar has no line below it: its start belongs to the sidebar, the rest to the page. Nothing floats on a coloured surround.
 - Inside a page things are separated by **fill and space**. Lines belong to the frame, the days in the list of meetings and the tabs. Never put a card inside a card. The tags under the title of a meeting (date, people, folder) are bordered; a dashed one means nothing is chosen yet.
 - One primary (purple) button per screen. Purple also marks the open tab and what is in use, nothing else. Red only for recording and for deleting.
 - Everything is the system font. The title of a page is `text-title`, that of a meeting `text-display`.
 - A folder has an icon and a colour of its own (`FolderGlyph`). It looks the same wherever it is named.
 - What is read (a meeting: words, thoughts, summary) uses the 720 px `READING` column, other screens `COLUMN`. Bubbles, headings and bars all start at its left edge.
 - The time of a passage stands beside the name of the speaker, quietly.
-- A page ends in one strip (`AskBar`), as high as the foot of the sidebar: where everything is kept and the button Ask, or Pause and Stop while recording. It stands below what scrolls and never covers it.
+- A page ends in one strip (`AskBar`), as high as the foot of the sidebar: where everything is kept, and the button Ask. It stands below what scrolls and never covers it.
 - Text sizes by role: `text-title` page title, `text-heading` section or dialog title, `text-body` default, `text-reading` transcripts, `text-label` supporting text, `text-caption` times and counts.
 
 ## No fixed styles
@@ -29,7 +29,8 @@ Every colour, size, radius and shadow comes from `src/styles/tokens.css` or Tail
 
 ## Movement and width
 
-- Movement takes 100 to 180 ms and uses the `animate-…` tokens. With reduced motion there is none.
+- Movement takes 100 to 200 ms and uses the `animate-…` tokens, which share one curve (`--ease-calm`), as every `transition` does. Menus, popovers and dialogs also leave with one (`animate-pop-out`, `animate-dialog-out`). With reduced motion there is none.
+- The two panel buttons are a pair (`PanelIcon`): the sidebar's right after the buttons of the window, that of the panel at the right at the very end of the top bar (`PanelHead`). The part of the picture that stands for the panel is filled while it shows. Both stay where they are, open or closed.
 - Every screen is a `@container` and works from 420 px, because the Assistant can stand beside it. The Assistant never lies over the page: in a small window the sidebar shrinks to icons to make room (`panelSpace`). Use container queries (`@xl:`), never those of the window.
 - A panel beside a page is a `SidePanel` (`components/side-panel.tsx`) with a `PanelHeader`: the Assistant, and the earlier versions of a text. It slides in, the page makes room, and what is inside keeps its width meanwhile. Only in a small window of its own (`@container/desk`) it lies over the page.
 - There is one side panel at a time (`stores/side-panel.ts`): opening one closes the other. A feature draws its panel into the `SidePanelSlot` of the window. The panel takes the keyboard when it opens; Escape or its button closes it and gives the keyboard back to the button that opened it.
@@ -49,15 +50,18 @@ Every colour, size, radius and shadow comes from `src/styles/tokens.css` or Tail
 
 ## Screens
 
-- A new person is taken through a guided setup first (`features/setup`): welcome, what macOS has to allow, who writes down the words, the Assistant, one dictation, and how things stand. It takes the whole window. Every step can be skipped and gone back to, the step is remembered on this Mac (`stores/setup.ts`), and Settings, General opens it again. Whoever already has a meeting, a model or a connection never sees it by itself. It asks macOS for nothing and downloads nothing until a button is pressed, and it uses the rows and questions of AI Models and Settings, not copies of them.
-- The top bar holds the sidebar button, Back and Forward (`stores/nav.ts` remembers the way), the name of the page, and at its end the actions of that page, put there with `PageTools`.
-- The sidebar holds Search (⌘K, `features/search`), the few places there are, the folders, and at the bottom Trash, AI Models and Settings. Only the folders scroll. A hidden sidebar shrinks to icons.
-- Meetings are grouped under day headings. A row starts with its time, which turns into a box to tick when it is pointed at (`SelectTile`).
+- A new person is taken through a guided setup first (`features/setup`): welcome, what macOS has to allow, who writes down the words, the Assistant, one dictation, and how things stand. It takes the whole window. Every step can be skipped and gone back to, the step is remembered on this Mac (`stores/setup.ts`), and Settings, General opens it again. Whoever already has a meeting, a model or a connection never sees it by itself. It asks macOS for nothing and downloads nothing until a button is pressed, and it uses the rows and questions of AI Models and Settings, not copies of them. A download goes on while the person does: one line at the bottom says so, and what it brings is used when it ends, also after the setup has closed. Afterwards one slim line under the app names what recording or dictation still lacks, until it is there or the line is put away for good; people who used the app before the setup existed never see it.
+- The top bar holds the sidebar button, Back and Forward (`stores/nav.ts` remembers the way), and at its end the actions of the page, put there with `PageTools`, then Record. The page itself says what it is called.
+- Record is a `SplitButton` on every page: the main part, and a small arrow with the other ways to start. A page can change what the main part does (`stores/record-offer.ts`). While something is recorded, one control takes its place (`features/recording/recorder.tsx`): sound and time, which lead to the recording, the microphone and language, Pause or Resume, Stop, and the list of microphones. Only its bars and its time read what changes ten times a second. There is no second Pause or Stop anywhere in the main window.
+- Beside the meetings stands the calendar (`features/calendar`), when it is asked for: month and year, one week of days, and the meetings of the chosen day. A day with meetings has a small mark. The chevrons go a week back and forth; in the week the arrow keys go by a day or a week, Home and End to its ends, Page Up and Page Down a month. It shows what is in the app and is connected to nothing. Open or closed is remembered; in a small window the sidebar shrinks to icons for it, and it gives way to the preview and to the Assistant.
+- The sidebar holds Search (⌘K, `features/search`), the few places there are, the folders under a heading that folds them away, and at the bottom Trash, AI Models and Settings. Only the folders scroll. A hidden sidebar shrinks to icons.
+- Meetings are grouped under day headings: the day, its date quietly beside it, and a line. A row starts with its time, which turns into a box to tick when it is pointed at (`SelectTile`).
 - A list that can get long is drawn in steps (`useSteps`): the first rows at once, the next when its end comes near. What is done with the list, such as selecting everything or going to its end, counts every row and not only those drawn.
 - Settings have their sections down the side (`TabRail`).
 - Settings, Storage shows what takes space: the total, one bar, and a list that is its legend. Each kind has its colour (`--storage-…`) in both, always beside its name, and its size in words. Whatever can be cleaned has its button in that list and asks first: what goes, what stays, whether it can be undone. Models are removed one by one, with the question of AI Models (`RemoveModel`).
-- A meeting has three views: Transcript, My notes and Summary. It opens on the summary if there is one. Searching in it always goes to the transcript; a search of all meetings that only matches the notes opens the notes.
-- The buttons in a meeting's header are those of the view that is showing.
+- A meeting has three views: Summary, My notes and Transcript. While it is recorded they stand as My notes, Transcript and Summary, with the language at the end of their line. It opens on the summary if there is one. Searching in it always goes to the transcript; a search of all meetings that only matches the notes opens the notes.
+- The buttons in a meeting's header are those of the view that is showing. Copy is one menu for the three texts (`CopyMenu`).
+- A new folder is asked for in one dialog: its picture and name in one field, the pictures, the colours in a row, and two buttons as wide as the dialog (`LookFields`).
 
 ## Summaries and models
 
