@@ -33,7 +33,7 @@ Run one crate with `cargo test -p <crate>`. Run one file with `cargo test -p <cr
 | `crates/engine/tests/workflow.rs` | Import to reviewed transcript, restart, retry, cancel, languages, speakers, audio removal | Real store and queue, fake models |
 | `crates/engine/tests/failures.rs` | Missing models, damaged audio, unplugged drive, destroyed key, cancel and quit in every stage | Real store and queue, fake models |
 | `crates/engine/tests/retention.rs` | When audio, unfinished work and old meetings are removed, and when they must not be | Real store and queue, fake models |
-| `crates/engine/tests/live.rs` | Live preview: lines settle, long speech, a failing model, stopping, sides and voices | Fake models |
+| `crates/engine/tests/live.rs` | Live preview: lines settle, long speech, a failing model, stopping, sides and voices, a video or music under the person at the Mac | Fake models |
 | `crates/engine/tests/long.rs` | Meetings of 1 to 8 hours: nothing lost, bounded memory | Generated tones, fake models, faster than real time |
 
 A fake model recognises a tone as speech. Passing tests with fake models say nothing about accuracy.

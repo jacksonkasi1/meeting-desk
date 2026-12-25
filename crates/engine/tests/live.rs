@@ -593,8 +593,16 @@ fn the_person_is_written_from_the_microphone_while_the_computer_plays() {
     let text = call.room.wait("everything settled", |t| {
         t.lines.iter().any(|l| l.start_ms >= 6500) && t.lines.iter().all(|l| l.settled)
     });
-    let mine: Vec<_> = text.lines.iter().filter(|l| l.text.contains("voice1")).collect();
-    assert_eq!(mine.len(), 1, "what the person said is written once: {text:?}");
+    let mine: Vec<_> = text
+        .lines
+        .iter()
+        .filter(|l| l.text.contains("voice1"))
+        .collect();
+    assert_eq!(
+        mine.len(),
+        1,
+        "what the person said is written once: {text:?}"
+    );
     assert_eq!(mine[0].speaker, Some(LiveSpeaker::You), "{text:?}");
     assert!((mine[0].start_ms - 4000).abs() <= 400, "{text:?}");
     for line in text.lines.iter().filter(|l| l.text.contains("voice0")) {
@@ -607,7 +615,9 @@ fn the_person_is_written_from_the_microphone_while_the_computer_plays() {
         "the video under the person is written too: {text:?}"
     );
     assert!(
-        text.lines.iter().all(|l| l.text.matches("voice").count() == 1),
+        text.lines
+            .iter()
+            .all(|l| l.text.matches("voice").count() == 1),
         "no line joins two voices: {text:?}"
     );
 }

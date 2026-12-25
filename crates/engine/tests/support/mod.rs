@@ -142,7 +142,7 @@ pub const MIXED_SPEECH: i32 = 2000;
 
 /// From here on a sound is music and not speech.
 #[allow(dead_code)]
-pub const MUSIC: i32 = 30_000;
+pub const MUSIC: i32 = 31_000;
 
 fn loudness(frame: &[i16]) -> i32 {
     frame
