@@ -32,6 +32,38 @@ it("edits a passage with Enter and cancels with Escape", async () => {
   expect(backend.called("edit_segment")).toHaveLength(1);
 });
 
+it("saves a correction when a shortcut leaves the meeting", async () => {
+  const user = await openTranscript();
+  await user.click(within(row(0)).getByRole("button", { name: "Edit text" }));
+  await user.type(await screen.findByRole("textbox", { name: "Edit text" }), " Welcome back.");
+  // The field goes with the page, without losing the keyboard first.
+  await user.keyboard("{Meta>}[[{/Meta}");
+  await waitFor(() => expect(screen.queryByRole("textbox", { name: "Edit text" })).toBeNull());
+  await waitFor(() => expect(backend.called("edit_segment")).toHaveLength(1));
+  expect(String(backend.called("edit_segment")[0]?.text)).toMatch(/^Good morning, everyone\..* Welcome back\.$/);
+});
+
+it("keeps a passage marked as playing when an earlier one could not be played", async () => {
+  const user = await openTranscript();
+  let fail = () => {};
+  const failed = new Promise<never>((_, reject) => {
+    fail = () => reject({ code: "io", message: "The audio could not be read.", action: null });
+  });
+  const invoke = backend.invoke.bind(backend);
+  let first = true;
+  const slow = vi.spyOn(backend, "invoke").mockImplementation((command, args) => {
+    if (command !== "play_segment" || !first) return invoke(command, args);
+    first = false;
+    return failed;
+  });
+  await user.click(within(row(0)).getByRole("button", { name: "Play" }));
+  await user.click(within(row(1)).getByRole("button", { name: "Play" }));
+  fail();
+  expect(await screen.findByText("The audio could not be read.")).toBeVisible();
+  expect(within(row(1)).getByRole("button", { name: "Stop" })).toBeVisible();
+  slow.mockRestore();
+});
+
 it("keeps the text when an edit cannot be saved", async () => {
   const user = await openTranscript();
   backend.failNext("edit_segment", { code: "storage_unavailable", message: "The change was not saved.", action: "Reconnect the disk." });

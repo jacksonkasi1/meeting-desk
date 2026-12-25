@@ -1,9 +1,11 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it } from "vitest";
+import { afterEach, expect, it } from "vitest";
 import "@/features/notes/editor/notes-editor";
+import { microphonesOf } from "@/lib/sources";
 import { Notetaker } from "@/features/notetaker/notetaker";
 import { backend } from "./mock/backend";
+import { refused } from "./window-access";
 import { bus } from "./mock/bus";
 import type { Scenario } from "./mock/state";
 
@@ -78,4 +80,21 @@ it("uses only what this window may do", async () => {
   for (const name of ["Transcript", "Summary"]) await user.click(await tab(name));
   const refused = ["get_notices", "early_notices", "save_summary_document", "quick_notes_of", "update_settings"];
   expect(backend.calls.map(({ command }) => command).filter((command) => refused.includes(command))).toEqual([]);
+});
+
+it("adds the other people on a call without touching the settings", async () => {
+  history.replaceState(null, "", "/notetaker.html");
+  backend.reset("live");
+  const { recording } = backend.state;
+  if (recording) recording.sources = microphonesOf(recording.sources);
+  const user = userEvent.setup();
+  render(<Notetaker />);
+  await user.click(await button("Record Them"));
+  await waitFor(() => expect(backend.called("set_recording_sources")).toHaveLength(1));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Record Them" })).toBeNull());
+});
+
+// Rust refuses the rest to this window, so in the app it would fail.
+afterEach(() => {
+  expect(refused("notetaker")).toEqual([]);
 });

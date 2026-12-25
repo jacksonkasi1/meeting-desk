@@ -2,6 +2,7 @@ import type { KeyboardEvent, SyntheticEvent } from "react";
 import { flushSync } from "react-dom";
 import { ContextMenu } from "@/components/ui/context-menu";
 import { onArrowKeys } from "@/hooks/use-arrow-keys";
+import { useDay } from "@/hooks/use-day";
 import { useSteps } from "@/hooks/use-steps";
 import { useNav } from "@/stores/nav";
 import type { MeetingListItem } from "@/types";
@@ -39,6 +40,8 @@ export function MeetingList({ items, query, previewId, onPoint }: MeetingListPro
     if (event.key === "End" && more) flushSync(all);
     onArrowKeys(event);
   };
+  // The headings name days as they are counted today.
+  useDay();
   const renaming = asking?.kind === "rename" ? asking.meetings[0]?.id : undefined;
   const point = ({ target }: SyntheticEvent) => {
     // Events from a row's open menu bubble here too, from outside any row.

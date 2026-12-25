@@ -300,13 +300,22 @@ pub(super) fn undo(db: &Connection, undo: &Undo) -> R<()> {
         Undo::Library(plan) => undo_plan(db, plan),
         Undo::CreatedFolder { id, name } => {
             same(&folder_name(db, id)?, name)?;
-            let used: bool = db.query_row(
-                "SELECT EXISTS (SELECT 1 FROM meetings WHERE folder_id = ?1)",
+            // Those in the Trash count: restored, they belong here again.
+            let (used, shown): (u32, u32) = db.query_row(
+                "SELECT count(*), count(*) FILTER (WHERE trashed_at_ms IS NULL)
+                 FROM meetings WHERE folder_id = ?1",
                 [id],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )?;
-            if used {
+            if shown > 0 {
                 return Err(state("There are meetings in this folder now, so it stays.").into());
+            }
+            if used > 0 {
+                return Err(state(
+                    "Meetings of this folder are in the Trash, so it stays. \
+                     Delete them there for good, or delete the folder yourself.",
+                )
+                .into());
             }
             folders::delete(db, id)
         }

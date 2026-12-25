@@ -39,7 +39,8 @@ export function usePlayback(): Playback {
           timer.current = setTimeout(() => mark(null), length);
         },
         (cause: unknown) => {
-          mark(null);
+          // Another passage may be playing by now, and keeps its mark.
+          if (playing.current === segment.id || stopping) mark(null);
           notifyError(toAppError(cause));
         },
       );
