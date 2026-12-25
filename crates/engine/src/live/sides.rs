@@ -5,13 +5,20 @@
 //! loudness of both sides is compared in a few bands, which shows how the
 //! loudspeakers reach the microphones. What that explains is the other side.
 //! Until it is known, the computer's sound is taken to explain everything.
+//!
+//! The person at the Mac comes first. The computer's sound is taken as it is
+//! played, at full level, and a microphone is far quieter: added together, a
+//! video or music would cover the voice. So each side is written from its own
+//! sound, and whoever talks at the Mac while the computer plays gets a line of
+//! their own from the microphones, without what the loudspeakers explain.
 
 use super::mix::Mix;
 use crate::echo::{
-    self, Ear, Loudness, Path, BANDS, FLOOR, FRAME, LATEST, PAUSE, SECTION, SHORTEST,
+    self, Ear, Loudness, Path, AROUND, BANDS, FLOOR, FRAME, LATEST, PAUSE, SECTION, SHORTEST,
 };
 use crate::speakers::Side;
 use std::ops::Range;
+use zeroize::Zeroizing;
 
 /// Loud moments of the other side after which a missing echo means that there
 /// is none, as with headphones.
@@ -41,6 +48,9 @@ const AFTER_A_WORD: usize = 20;
 pub struct Turn {
     /// None when nothing tells.
     pub side: Option<Side>,
+    /// The side whose own sound holds what is said. None when only loudness
+    /// tells, which is too little to leave the other side unheard.
+    pub sound: Option<Side>,
     /// Where the other side took over, in samples from the start of the range.
     pub change: Option<usize>,
 }
@@ -146,42 +156,27 @@ impl Sides {
         };
         let range = at(samples.start)..at(samples.end);
         let moments = self.moments(range.clone());
-        let (side, change) = follow(&moments);
-        let side = side.or_else(|| self.louder(range.clone()));
+        let (sound, change) = follow(&moments);
+        let side = sound.or_else(|| self.louder(range.clone()));
         let change = change.map(|between| {
             let frame = range.start + between.start + self.quietest(range.start, between);
             let position = self.from + (frame * FRAME + FRAME / 2) as i64 - mix.base();
             (position.max(0) as usize).clamp(samples.start, samples.end) - samples.start
         });
-        Turn { side, change }
+        Turn {
+            side,
+            sound,
+            change,
+        }
     }
 
     fn moments(&self, range: Range<usize>) -> Vec<Moment> {
         // What came before decides how a sound at the start is read.
         let first = range.start.saturating_sub(SECTION / 10);
-        let played = &self.played[first..range.end];
-        let fading = echo::fading(played);
-        let mut call: Vec<bool> = played
-            .iter()
-            .map(|l| is_voice(l, &self.background[1]))
-            .collect();
-        let mut room: Vec<bool> = self.heard[first..range.end]
-            .iter()
-            .enumerate()
-            .map(|(i, heard)| {
-                is_voice(heard, &self.background[0])
-                    && match &self.path {
-                        Some(path) => path
-                            .echo(&fading, i)
-                            .is_some_and(|echo| echo::is_own(heard, &echo)),
-                        None if self.no_echo => true,
-                        None => {
-                            let echo_ends = i.saturating_sub(LATEST as usize + PAUSE);
-                            !call[echo_ends..=i].contains(&true)
-                        }
-                    }
-            })
-            .collect();
+        let (own, mut call) = self.judge(first..range.end);
+        let heard = &self.heard[first..range.end];
+        let voice = heard.iter().map(|h| is_voice(h, &self.background[0]));
+        let mut room: Vec<bool> = voice.zip(own).map(|(voice, own)| voice && own).collect();
         for flags in [&mut room, &mut call] {
             echo::fill(flags, false, SHORTEST);
             echo::fill(flags, true, PAUSE);
@@ -191,6 +186,78 @@ impl Sides {
             .skip(range.start - first)
             .map(|(room, call)| Moment { room, call })
             .collect()
+    }
+
+    /// For each of these frames: whether the loudspeakers do not explain what
+    /// the microphones heard, and whether the computer played a voice.
+    fn judge(&self, frames: Range<usize>) -> (Vec<bool>, Vec<bool>) {
+        let played = &self.played[frames.clone()];
+        let fading = echo::fading(played);
+        let call: Vec<bool> = played
+            .iter()
+            .map(|l| is_voice(l, &self.background[1]))
+            .collect();
+        let own = self.heard[frames]
+            .iter()
+            .enumerate()
+            .map(|(i, heard)| match &self.path {
+                Some(path) => path
+                    .echo(&fading, i)
+                    .is_some_and(|echo| echo::is_own(heard, &echo)),
+                None if self.no_echo => true,
+                None => {
+                    let echo_ends = i.saturating_sub(LATEST as usize + PAUSE);
+                    !call[echo_ends..=i].contains(&true)
+                }
+            })
+            .collect();
+        (own, call)
+    }
+
+    /// The microphones alone in these samples of `mix`, silent where they
+    /// heard only the loudspeakers. The words of the other side would be
+    /// written twice otherwise, and its pauses would not end a line. As in the
+    /// full pass, speech is kept whole.
+    pub fn own(&self, mix: &Mix, samples: Range<usize>) -> Zeroizing<Vec<i16>> {
+        let mut pcm = mix.side(Side::Room, samples.clone());
+        if self.no_echo || self.heard.is_empty() {
+            return pcm;
+        }
+        let frame = |sample: usize| (mix.base() + sample as i64 - self.from) / FRAME as i64;
+        let known = self.heard.len();
+        let last = (frame(samples.end).max(0) as usize + 1).min(known);
+        let first = (frame(samples.start).max(0) as usize).min(last);
+        let before = first.saturating_sub(SECTION / 10);
+        if last == before {
+            return pcm;
+        }
+        let (mut keep, _) = self.judge(before..last);
+        echo::fill(&mut keep, false, SHORTEST);
+        echo::fill(&mut keep, true, PAUSE);
+        let kept = keep.clone();
+        for (i, _) in kept.iter().enumerate().filter(|(_, kept)| **kept) {
+            let end = (i + AROUND + 1).min(keep.len());
+            keep[i.saturating_sub(AROUND)..end].fill(true);
+        }
+        for (i, sample) in pcm.iter_mut().enumerate() {
+            // What has not been judged yet is taken like the frame before.
+            let at = frame(samples.start + i).clamp(before as i64, last as i64 - 1);
+            if !keep.get(at as usize - before).copied().unwrap_or(true) {
+                *sample = 0;
+            }
+        }
+        pcm
+    }
+
+    /// Whether the computer played a voice in these samples of `mix` for long
+    /// enough to have said something.
+    pub fn call_speaks(&self, mix: &Mix, samples: Range<usize>) -> bool {
+        let at = |sample: usize| {
+            let frame = (mix.base() + sample as i64 - self.from) / FRAME as i64;
+            (frame.max(0) as usize).min(self.heard.len())
+        };
+        let moments = self.moments(at(samples.start)..at(samples.end));
+        moments.iter().filter(|m| m.call).count() >= A_REPLY
     }
 
     /// For speech too quiet or too short to follow.
@@ -247,8 +314,10 @@ fn background(sound: &[Loudness]) -> Loudness {
 }
 
 /// The side that speaks first, and the frames between it and the other side
-/// if that one takes over. While both speak nothing changes, and neither does
-/// a word thrown in by the other side.
+/// if that one takes over. A word thrown in by the other side changes nothing.
+/// While both speak, it is the person at the Mac who is followed: their words
+/// are only clear in the microphones, and the computer's sound is still there
+/// to be read by itself.
 fn follow(moments: &[Moment]) -> (Option<Side>, Option<Range<usize>>) {
     let mut now: Option<Side> = None;
     let (mut spoken, mut last) = (0, 0);
@@ -267,11 +336,7 @@ fn follow(moments: &[Moment]) -> (Option<Side>, Option<Range<usize>>) {
                 }
                 continue;
             }
-            (true, true) => {
-                quiet = 0;
-                continue;
-            }
-            (true, false) => Side::Room,
+            (true, _) => Side::Room,
             (false, true) => Side::Call,
         };
         quiet = 0;

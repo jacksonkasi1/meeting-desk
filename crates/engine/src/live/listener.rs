@@ -1,4 +1,13 @@
 //! Turns arriving audio into lines.
+//!
+//! Where a microphone and the computer's sound are both recorded, a line is
+//! written from the sound of its own side, never from both added together:
+//! the computer's sound is far louder and would cover the person at the Mac.
+//! One line is open at a time, and that person comes first. What the computer
+//! played under their words is read afterwards by a model of this Mac. A
+//! service is not given it: it hears one sound at the pace of speech, and a
+//! second call at the same time could use the person's allowance twice or be
+//! refused. The finished transcript adds it, see `kept::missed`.
 
 use super::kept::Kept;
 use super::language::Languages;
@@ -13,6 +22,7 @@ use crate::reader::{ms_to_samples, samples_to_ms};
 use crate::speakers::Side;
 use crate::{align, legible, windows};
 use md_types::*;
+use std::ops::Range;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use zeroize::{Zeroize, Zeroizing};
@@ -99,6 +109,8 @@ pub struct Listener {
     /// Sound of this line that a service was given with the line before, in
     /// ms. Heard twice, its words would come twice.
     given_ms: i64,
+    /// Whose sound that was. The other side's has not been heard at all.
+    given_of: Option<Side>,
     /// Audio already covered by the unfinished line on screen.
     shown_ms: i64,
     /// How much of the unfinished line the model has been given, if it is one
@@ -109,6 +121,8 @@ pub struct Listener {
     begun_ms: Option<i64>,
     /// Where the line that is followed began, and its side.
     open: Option<(i64, Option<Side>)>,
+    /// Whose sound it is given.
+    open_sound: Option<Side>,
     /// When sound was last passed on without looking for speech.
     flowed: Instant,
     /// False while this line has to be read as a whole each time: the model
@@ -138,10 +152,12 @@ impl Listener {
             previous: None,
             ended: None,
             given_ms: 0,
+            given_of: None,
             shown_ms: 0,
             followed_ms: None,
             begun_ms: None,
             open: None,
+            open_sound: None,
             flowed: Instant::now(),
             follows: true,
             draft: Zeroizing::default(),
@@ -242,7 +258,10 @@ impl Listener {
             return Ok(());
         };
         let end = self.mix.ready_ms().min(windows::MAX_WINDOW_MS).max(from);
-        let new = self.mix.all(ms_to_samples(from)..ms_to_samples(end));
+        if self.both() {
+            self.sides.listen(&self.mix, ms_to_samples(end));
+        }
+        let new = self.sound(self.open_sound, ms_to_samples(from)..ms_to_samples(end));
         let options = self.language.options();
         if let Some(text) = models.speech.listen(&new, &options, false, cancel)? {
             self.followed_ms = Some(end);
@@ -313,16 +332,45 @@ impl Listener {
         if total < LEAST_MS {
             return Ok(false);
         }
-        let mut pcm = self.mix.all(0..ms_to_samples(total));
+        let mut turn = self.turn(total);
+        let all = 0..ms_to_samples(total);
+        let mut pcm = self.sound(turn.sound, all.clone());
         let mut spans = models.vad.detect(&pcm, cancel)?;
+        if let (true, Some(silent)) = (spans.is_empty(), turn.sound) {
+            // Music, or a noise at the Mac, is nobody's turn. It does not
+            // keep the words of the other side waiting.
+            let other = Some(other(silent));
+            let theirs = self.sound(other, all);
+            let found = models.vad.detect(&theirs, cancel)?;
+            if !found.is_empty() {
+                (pcm, spans) = (theirs, found);
+                turn = Turn {
+                    side: other,
+                    sound: other,
+                    change: None,
+                };
+            }
+        }
+        if self.open.is_some() && self.open_sound != turn.sound {
+            self.begin_anew(models, page);
+        }
+        if self.given_of != turn.sound {
+            (self.given_ms, self.given_of) = (0, turn.sound);
+        }
         let from = self.mix.start_ms();
         let spoke = spans.last().map(|s| from + s.end_ms);
         let before = self.searched.map_or(from, |s| s.0);
         self.searched = Some((spoke.unwrap_or(before), from + total));
-        let turn = self.turn(total);
         // Only in front of speech: a change may lie in what is not speech.
-        let change = turn.change.map(samples_to_ms);
-        let change = change.filter(|cut| spans.iter().any(|s| s.end_ms > *cut));
+        let mut change = turn.change.map(samples_to_ms);
+        if let (Some(cut), Some(side)) = (change, turn.sound) {
+            let goes_on = spans.iter().any(|s| s.end_ms > cut);
+            let after = ms_to_samples(cut)..ms_to_samples(total);
+            // Or of the one who has answered, heard in their own sound.
+            if !goes_on && !self.speaks(Some(other(side)), after, models, cancel)? {
+                change = None;
+            }
+        }
         // A pause that passed while the model was busy. With much waiting,
         // fewer and longer lines are quicker.
         let missed = first_pause(&spans).filter(|_| total <= LINE_MS);
@@ -381,6 +429,7 @@ impl Listener {
                 self.begun_ms.get_or_insert(from);
                 self.followed_ms = Some(end);
                 self.open = Some((first.start_ms, turn.side));
+                self.open_sound = turn.sound;
                 self.show_draft(text.trim(), first.start_ms, end, turn.side, page);
                 return Ok(false);
             }
@@ -405,22 +454,8 @@ impl Listener {
         if !settled && end - self.shown_ms.max(start) < refresh {
             return Ok(false);
         }
-        let began = Instant::now();
         let phrase = &pcm[ms_to_samples(start)..ms_to_samples(end)];
-        let mut options = self.language.of_line(phrase, models.speech, cancel)?;
-        options.draft = !settled;
-        let said = models.speech.transcribe(phrase, &options, cancel)?;
-        self.last_cost = began.elapsed();
-        let mut said = legible::readable(said, &models.speech.descriptor().id);
-        said.retain(|s| !align::is_noise(s));
-        let length = said.iter().map(|s| s.text.len() + 1).sum();
-        let mut text = String::with_capacity(length);
-        for s in &said {
-            if !text.is_empty() {
-                text.push(' ');
-            }
-            text.push_str(s.text.trim());
-        }
+        let (mut text, said) = self.read(phrase, !settled, models, cancel)?;
         if self.settle && !text.is_empty() {
             // Nothing follows that this would hold up.
             models.speech.finish_words(cancel)?;
@@ -455,10 +490,131 @@ impl Listener {
         self.ended = Some(self.line);
         let given = self.followed_ms.filter(|_| !models.speech.may_repeat());
         let given = given.map_or(0, |given| given - end).max(0);
-        self.mix.consume(end);
         self.next_line();
+        if turn.sound == Some(Side::Room) && models.speech.may_repeat() {
+            self.under(0..end, models, page, cancel)?;
+        }
+        self.mix.consume(end);
         self.given_ms = given;
         Ok(more)
+    }
+
+    /// The words of one stretch of sound.
+    fn read(
+        &mut self,
+        phrase: &[i16],
+        draft: bool,
+        models: &mut Models,
+        cancel: &CancelToken,
+    ) -> Result<(String, Vec<SpeechSegment>)> {
+        let began = Instant::now();
+        let mut options = self.language.of_line(phrase, models.speech, cancel)?;
+        options.draft = draft;
+        let said = models.speech.transcribe(phrase, &options, cancel)?;
+        self.last_cost = began.elapsed();
+        let mut said = legible::readable(said, &models.speech.descriptor().id);
+        said.retain(|s| !align::is_noise(s));
+        let length = said.iter().map(|s| s.text.len() + 1).sum();
+        let mut text = String::with_capacity(length);
+        for s in &said {
+            if !text.is_empty() {
+                text.push(' ');
+            }
+            text.push_str(s.text.trim());
+        }
+        Ok((text, said))
+    }
+
+    /// What the computer played while the person at the Mac spoke, in these
+    /// ms of what waits: a line of its own, read once. It costs a second
+    /// reading only while both sides really speak.
+    fn under(
+        &mut self,
+        line: Range<i64>,
+        models: &mut Models,
+        page: &dyn Lines,
+        cancel: &CancelToken,
+    ) -> Result<()> {
+        let samples = ms_to_samples(line.start)..ms_to_samples(line.end);
+        if !self.sides.call_speaks(&self.mix, samples.clone()) {
+            return Ok(());
+        }
+        let pcm = self.mix.side(Side::Call, samples);
+        let mut spans = models.vad.detect(&pcm, cancel)?;
+        let (Some(first), Some(last)) = (spans.first().copied(), spans.last().copied()) else {
+            return Ok(());
+        };
+        let from = (first.start_ms - 200).max(0);
+        let to = (last.end_ms + 200).min(line.end - line.start).max(from);
+        let phrase = &pcm[ms_to_samples(from)..ms_to_samples(to)];
+        let (text, said) = self.read(phrase, false, models, cancel)?;
+        if text.is_empty() {
+            return Ok(());
+        }
+        for s in &mut spans {
+            (s.start_ms, s.end_ms) = (s.start_ms + line.start, s.end_ms + line.start);
+        }
+        let (start, from, to) = (
+            first.start_ms + line.start,
+            from + line.start,
+            to + line.start,
+        );
+        page.said(Kept {
+            start_ms: self.mix.start_ms() + start,
+            end_ms: self.mix.start_ms() + to,
+            text: text.clone(),
+            computer: true,
+        });
+        self.show(start, text, true, Some(Side::Call), page);
+        // The person at the Mac may go on with their own next line.
+        let before = self.previous;
+        self.settled(&spans, from..to, self.words(said), Some(Side::Call), page);
+        self.previous = before;
+        self.next_line();
+        Ok(())
+    }
+
+    fn both(&self) -> bool {
+        self.tracks.contains(&Side::Room) && self.tracks.contains(&Side::Call)
+    }
+
+    /// What speech detection and the model are given for a line of this side:
+    /// its own sound. All of it where nothing tells the sides apart.
+    fn sound(&self, side: Option<Side>, samples: Range<usize>) -> Zeroizing<Vec<i16>> {
+        match side.filter(|_| self.both()) {
+            Some(Side::Room) => self.sides.own(&self.mix, samples),
+            Some(Side::Call) => self.mix.side(Side::Call, samples),
+            None => self.mix.all(samples),
+        }
+    }
+
+    /// Whether somebody speaks in this sound.
+    fn speaks(
+        &self,
+        side: Option<Side>,
+        samples: Range<usize>,
+        models: &mut Models,
+        cancel: &CancelToken,
+    ) -> Result<bool> {
+        let pcm = self.sound(side, samples);
+        Ok(!models.vad.detect(&pcm, cancel)?.is_empty())
+    }
+
+    /// The line that is followed turned out to be the other side's, so it is
+    /// begun again with their sound. What was written of it is taken away.
+    fn begin_anew(&mut self, models: &mut Models, page: &dyn Lines) {
+        if models.room.alone() {
+            models.speech.forget_words();
+        }
+        if let Some((start_ms, side)) = self.open.filter(|_| self.shown_ms > 0) {
+            self.show(start_ms, String::new(), false, side, page);
+        }
+        self.draft = Zeroizing::default();
+        self.given_ms = 0;
+        self.shown_ms = 0;
+        self.followed_ms = None;
+        self.begun_ms = None;
+        self.open = None;
     }
 
     /// Who speaks first in what is waiting, and until when.
@@ -467,7 +623,11 @@ impl Listener {
         if !(has(Side::Room) && has(Side::Call)) {
             // Microphones alone are not a side of anything.
             let side = has(Side::Call).then_some(Side::Call);
-            return Turn { side, change: None };
+            return Turn {
+                side,
+                sound: None,
+                change: None,
+            };
         }
         let ready = ms_to_samples(total);
         self.sides.listen(&self.mix, ready);
@@ -561,6 +721,13 @@ impl Listener {
                 _ => None,
             },
         });
+    }
+}
+
+fn other(side: Side) -> Side {
+    match side {
+        Side::Room => Side::Call,
+        Side::Call => Side::Room,
     }
 }
 

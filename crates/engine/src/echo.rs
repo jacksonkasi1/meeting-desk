@@ -37,7 +37,7 @@ const OWN_SHARE: f32 = 0.35;
 /// Speech is kept whole: short pauses in it, and a little around it.
 pub(crate) const PAUSE: usize = 15;
 pub(crate) const SHORTEST: usize = 7;
-const AROUND: usize = 6;
+pub(crate) const AROUND: usize = 6;
 
 /// What the Mac played during a meeting.
 pub struct Playback<'a> {
