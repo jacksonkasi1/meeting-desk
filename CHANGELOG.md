@@ -2,6 +2,57 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/jacksonkasi1/meeting-desk/releases).
 
+## 0.11.0 (26 December 2026)
+
+### Added
+
+- **A guided setup on first run:** what macOS has to allow, a check that the microphone hears you, the models or a Codex connection, a first dictation with your shortcut, and Open at login. Every step can be skipped. **Settings, General** opens it again.
+- **A calendar beside your meetings** shows the meetings of a chosen day. It shows only what is in the app and connects to no calendar.
+- **Dictations** is a page with what you dictated, by day, with search, Copy and Delete. **⌥V** pastes the last one again. If you used an earlier version, keeping dictations stays as you had it.
+- **A quick chat in the Notetaker,** above the question field. Drag its upper edge to change its height.
+- **Keep on top,** a pin in the Notetaker.
+- **Listen to a recording again** on the Transcript tab, at 0.5 to 2 times the speed. The word being heard is highlighted; this is an estimate and can run early or late.
+- **Delete the audio of one meeting** from the player. The transcript stays.
+- **Resume Recording** on a finished meeting that was recorded in the app. The new words are added below the old ones.
+
+### Changed
+
+- **A new look,** with a top bar. One Record button, and the controls of a running recording, are on every page.
+- Folders fold away, and a new folder is made in one dialog. The three texts of a meeting are copied from one menu.
+- **The Notetaker no longer stays above other apps** unless you pin it.
+- **Live words with computer sound:** each side is written from its own sound, so a video or music no longer covers what you say.
+- A long list of meetings opens much faster, and long recordings are lighter on the Mac.
+- AI Models is tidier.
+
+### Fixed
+
+- Adding the other people of a call from the Notetaker no longer ends in an error.
+- A correction in the transcript is saved when a shortcut leaves the meeting.
+- After you resume work, the rest of a cut word is kept.
+- Stopping a recording still keeps its audio when its length cannot be saved.
+- A file that could not be imported no longer leaves an empty meeting.
+- A downloaded model is no longer overwritten by a web page sent in its place.
+- A model made of several files can be imported without internet.
+- Saving a setting no longer undoes one saved elsewhere, such as your microphones.
+- Allowing the internet again wakes the online model at once.
+- Quitting asks only once.
+- A search that fails now says so, instead of "Nothing found".
+- **Today** and **Yesterday** change after midnight.
+- A passage keeps its playing mark when an earlier one failed.
+- One recording that cannot be erased no longer keeps the others from being removed.
+- The Assistant finds meetings of "this month".
+- The Assistant gets the days right when the clocks change, and the start of the week far ahead of UTC.
+- "Add to my notes" stays with the open meeting.
+- Sorting the meetings of the last months by customer no longer makes folders by month.
+- Mentioning a title, folder or fix, or asking about deleting, no longer proposes that change.
+- Clicking a change during **Apply all** applies it only once.
+- The Assistant says when the meetings of an undone folder are in the Trash.
+
+### Not yet checked on real hardware
+
+- The sound of playback, at any speed, and live words with loudspeakers in a real room.
+- How the Notetaker sits among other apps' windows.
+
 ## 0.10.7 (25 December 2026)
 
 ### Changed

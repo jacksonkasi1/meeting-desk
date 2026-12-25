@@ -88,7 +88,8 @@ export function talk(id: string, title: string, hoursAgo: number, messages: Assi
 }
 
 const older = () => [
-  talk("c-email", "Draft a follow-up email", 26, [
+  // Yesterday around noon, at whatever time the tests run.
+  talk("c-email", "Draft a follow-up email", new Date().getHours() + 12, [
     message("q-email", "person", "Draft a follow-up email"),
     message("a-email", "assistant", "Subject: Vendor onboarding, next steps\n\nHello everyone,\n\nThank you for today."),
   ]),

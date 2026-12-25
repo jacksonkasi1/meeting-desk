@@ -28,6 +28,8 @@ The version you use is shown at the bottom of **Settings**, **General**. The [ch
 
 ## First run
 
+A guided setup opens the first time. It helps with what macOS has to allow, checks that your microphone hears you, sets up a model or a Codex connection, lets you try your dictation shortcut and offers **Open at login**. Skip any step; **Settings**, **General** opens it again. To set things up by hand:
+
 1. Open **AI Models**.
 2. Choose a speech model and download it. The recommended one is marked. Then choose **Use Model**.
 3. Download the speaker model too. Without it you still get the full text, but not who said what.
@@ -40,6 +42,8 @@ No internet on this Mac? Download the model files on another computer and use **
 
 ## Finding things
 
+- **Record** is in the top bar of every page. While something is recorded, the pause, stop, microphone and language controls are there instead.
+- The **calendar** beside your meetings shows the meetings of a chosen day. It shows only what is in the app.
 - **Search** (⌘K) finds meetings by any word that was said, and folders and actions by name. ⌘[ and ⌘] go back and forward.
 - **Ask** (⌘J) opens the Assistant. It answers questions about one meeting or all of them and shows where the answer comes from. Ask it anything else too, such as an explanation, a letter, a translation or some code; it answers from what the chosen model knows, without the internet. It can also rewrite, translate, take notes and sort meetings into folders. You see each change first and can undo it.
 - **Similar names:** ask about a name that is spelled differently in the meeting, and the Assistant looks for the closest one and tells you. Say "check similar spellings" to look again.
@@ -56,9 +60,10 @@ No internet on this Mac? Download the model files on another computer and use **
 - **Change Selected Text**: select text in any app, press the shortcut you chose and say what to do, such as "make this shorter". It needs a summary model. Another shortcut pastes your last dictation again.
 - **Dictations** is a page with what you dictated, by day, which you can search. It is encrypted and limited to 500 dictations and 30 days, and **Keep what I dictate** turns it off. If you used an earlier version, it stays off until you turn it on. ⌥V pastes the last dictation again.
 - **Quick Notes** (⌥Q) and the small **Notetaker** window (⌥M) open from the same button. Change the shortcuts or hide the button in **Settings**, **Dictation**.
+- **Notetaker chat:** ask about the meeting in the field at the bottom of the Notetaker. Drag the chat's upper edge to change its height. Other apps can cover the Notetaker unless you pin it with **Keep on top**.
 - **Calls:** when another app, such as Discord, Zoom or a browser, is in a call, a small bar with its icon offers **Start Notetaker**. It goes after a few seconds and waits on the floating button until the call ends. You can turn this off in **Settings**.
 - **Corrections while you dictate:** say "Monday, sorry, Tuesday" and "Tuesday" is written. Right-click the floating button and choose **Copy Last Dictation** to get your last text again; it is kept for 10 minutes and never saved.
-- **Folders** in the sidebar group meetings. Point at a meeting and choose **Add to Folder**. Right-click a folder to give it an icon and a colour.
+- **Folders** in the sidebar group meetings. Point at a meeting and choose **Add to Folder**. The folders can be folded away. Right-click a folder to give it an icon and a colour.
 - **Trash** keeps deleted meetings for 30 days. Restore one, or delete it for good there.
 - **AI apps** on this Mac, such as Claude, can read your meetings if you allow it in **Settings**, **AI apps**. It is off until you turn it on. Such an app may send what it reads to its own online service. See [AI apps](docs/ai-apps.md).
 - Turn on the preview at the top right of **Meetings**, then point at a meeting to see how it begins and where its recording is saved. In a small window choose **…**, then **Details**. The recording is encrypted: only Meeting Desk can open it.
@@ -68,11 +73,13 @@ No internet on this Mac? Download the model files on another computer and use **
 ## How a meeting flows
 
 1. **Record** with one or more microphones. On a call, the other people are recorded too, also when you wear headphones. This works with any app: Discord, Zoom, Teams, or Google Meet in a browser. Or drop audio files or a folder on the window, or choose **Import Audio**. WAV, MP3, M4A, MP4, AAC and FLAC work. Your original files are not changed.
-2. On a Mac with enough memory, words appear while people speak. This is a draft, and its speakers are guesses. You can ask the Assistant what you missed.
+2. On a Mac with enough memory, words appear while people speak. This is a draft, and its speakers are guesses. You can ask the Assistant what you missed. On a call, each side is written from its own sound.
 3. When you stop, the transcript is made for you. A small card in the sidebar shows the progress. You can keep working, or quit. Unfinished work continues the next time you open the app.
 4. With a summary model, a summary with decisions and to-dos follows, and the meeting gets a title. A title you typed stays. For meetings from before, choose **Summarise all** on the Meetings screen.
-5. **Review** the transcript. Play a passage, correct the text, name the speakers. Passages the app is unsure about are marked.
+5. **Review** the transcript. Play a passage or the whole recording, at 0.5 to 2 times the speed, with the word being heard highlighted (an estimate). Correct the text and name the speakers. Passages the app is unsure about are marked.
 6. **Finish the review.** By default this removes the recording for good and keeps the transcript. You can change when recordings are removed in Settings.
+
+To record more of a finished meeting that was recorded in the app, open it and choose **Resume Recording**. To delete the audio of one meeting and keep its transcript, use the menu of the player.
 
 While it records you can look at other meetings, models and settings. The recording stays in the sidebar, one click away. Closing the window does not stop a recording. The app stays in the menu bar.
 
@@ -85,7 +92,7 @@ While it records you can look at other meetings, models and settings. The record
 - Everything your Mac plays while you record is recorded, also music and notification sounds. To record your microphone only, turn off **Record the other people on calls** in **Settings**, **Recording**.
 - Meeting Desk does not tell the other people that you are recording. Ask them first; in many places you have to.
 - Summaries, translations and what the Assistant says can contain mistakes, above all with a small model. Check names, numbers and decisions in the transcript.
-- There is no calendar connection.
+- There is no calendar connection. The calendar panel shows only meetings in the app.
 - If the app's Keychain items are deleted, existing meetings cannot be opened again.
 - The app is not notarised by Apple, so macOS warns about it on other Macs.
 
