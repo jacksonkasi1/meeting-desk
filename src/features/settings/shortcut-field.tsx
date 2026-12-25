@@ -6,7 +6,7 @@ import { Keycaps } from "@/components/ui/keycaps";
 import { Row } from "@/components/ui/rows";
 import { cn } from "@/lib/cn";
 import type { Shortcut, ShortcutInfo } from "@/types";
-import { shortcutKeys, shortcutName } from "./shortcut";
+import { labelKeys, shortcutKeys, shortcutName } from "./shortcut";
 import { useShortcutPress } from "./use-shortcut-press";
 
 interface ShortcutFieldProps {
@@ -16,6 +16,8 @@ interface ShortcutFieldProps {
   /** What Rust says about it. Undefined until it has answered. */
   info: ShortcutInfo | undefined;
   allowLone?: boolean;
+  /** Shows the keys that work now, where the chosen ones wait for macOS. The reason is said elsewhere. */
+  showWorking?: boolean;
   /** Why this one cannot be had. */
   refuse: (shortcut: Shortcut) => string | null;
   onChange: (shortcut: Shortcut | null) => void;
@@ -35,11 +37,13 @@ function problemOf(value: Shortcut, info: ShortcutInfo): string | null {
 }
 
 /** A shortcut, changed by pressing another one. */
-export function ShortcutField({ title, description, value, info, allowLone = false, refuse, onChange }: ShortcutFieldProps) {
+export function ShortcutField({ title, description, value, info, allowLone = false, showWorking = false, refuse, onChange }: ShortcutFieldProps) {
   const button = useRef<HTMLButtonElement>(null);
   const { waiting, problem, held, start, stop } = useShortcutPress({ button, allowLone, refuse, onChoose: onChange });
   const note = useId();
-  const wrong = value && info ? problemOf(value, info) : null;
+  // Until macOS allows the chosen keys, others stand in for them.
+  const standIn = showWorking && info?.problem === "needs_accessibility" && info.label ? info.label : null;
+  const wrong = value && info && !standIn ? problemOf(value, info) : null;
   const name = value ? (info && !info.problem && info.label) || shortcutName(value) : "None";
   // That macOS has not been asked yet is no fault.
   const amiss = waiting ? problem !== null : wrong !== null && info?.problem !== "needs_accessibility";
@@ -64,12 +68,12 @@ export function ShortcutField({ title, description, value, info, allowLone = fal
         ref={button}
         type="button"
         // A lone key is drawn with its name, and is read as it is drawn.
-        aria-label={`${title} shortcut: ${waiting ? "press the keys" : value?.kind === "modifier" ? shortcutKeys(value, name).join(" ") : name}`}
+        aria-label={`${title} shortcut: ${waiting ? "press the keys" : standIn ? standIn : value?.kind === "modifier" ? shortcutKeys(value, name).join(" ") : name}`}
         aria-describedby={text ? note : undefined}
         onClick={waiting ? stop : start}
         className={cn(FIELD, "h-8 w-32 px-1.5 text-label", waiting && "border-accent-solid", (waiting || !value) && "text-muted")}
       >
-        {waiting ? (held ? <Keycaps keys={[...held]} /> : "Press keys…") : value ? <Keycaps keys={shortcutKeys(value, name)} /> : name}
+        {waiting ? (held ? <Keycaps keys={[...held]} /> : "Press keys…") : standIn ? <Keycaps keys={labelKeys(standIn)} /> : value ? <Keycaps keys={shortcutKeys(value, name)} /> : name}
       </button>
     </Row>
   );

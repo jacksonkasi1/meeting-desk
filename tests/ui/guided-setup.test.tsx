@@ -280,9 +280,13 @@ it("tries dictation with the shortcut that works now", async () => {
   const user = await startAt("try", undefined, () => Object.assign(speech(), { status: { kind: "installed" }, active: true }));
   const box = screen.getByRole("textbox", { name: "Try dictation here" });
   await waitFor(() => expect(box).toHaveFocus());
-  // Until typing is allowed, a lone ⌥ cannot be heard.
-  await waitFor(() => expect(box).toHaveAccessibleDescription(/press ⌥ D and speak/));
-  expect(screen.queryByText(/needs something that writes down/)).toBeNull();
+  // Until typing is allowed, a lone ⌥ cannot be heard: the keys that work are shown, once.
+  expect(await screen.findByRole("button", { name: "Dictate shortcut: ⌥D" })).toBeVisible();
+  expect(screen.getAllByText("D")).toHaveLength(1);
+  expect(box).toHaveAccessibleDescription(/press the shortcut and speak/);
+  expect(screen.getByText(/Once typing into other apps is allowed, ⌥ alone works too/)).toBeVisible();
+  expect(screen.queryByText(/Until then, use/)).toBeNull();
+  expect(screen.queryByText(/choose who writes down your words/)).toBeNull();
   await user.click(button("Dictate into the box"));
   await waitFor(() => expect(backend.called("dictate_here")).toHaveLength(1));
   await waitFor(() => expect(backend.state.said).not.toBe(""));
@@ -302,9 +306,18 @@ it("lets the shortcut for dictation be chosen with the control of Settings", asy
 
 it("says what dictation still needs", async () => {
   const user = await startAt("try");
-  expect(screen.getByText(/needs something that writes down/)).toBeVisible();
-  await user.click(button("Choose"));
+  // Said calmly, not as a warning, and with the way there.
+  expect(screen.getByRole("status")).toHaveTextContent("One thing first: choose who writes down your words.");
+  await user.click(button("Choose Now"));
   await title(TITLES[2]);
+});
+
+it("says that dictation waits for a download that is under way", async () => {
+  const user = await startAt("words");
+  await user.click(within(screen.getByRole("region", { name: "Speech model" })).getByRole("button", { name: "Download" }));
+  await user.click(goTo(4));
+  expect(await screen.findByText("Whisper Large v3 is downloading. Dictation works as soon as it is ready.")).toBeVisible();
+  expect(button("Show Download")).toBeVisible();
 });
 
 it("ends with how things stand and a way to what is open", async () => {
