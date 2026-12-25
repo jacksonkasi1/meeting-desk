@@ -6,6 +6,7 @@ import type { Resource } from "@/hooks/use-resource";
 import { useSearchRequest } from "@/hooks/use-search-request";
 import type { MeetingSummary, Transcript } from "@/types";
 import { JobBanner } from "./banners";
+import { formatTranscript } from "./format-transcript";
 import { transcriptTools } from "./header-tools";
 import type { SegmentHandlers } from "./segment-menu";
 import { peopleOf } from "./people";
@@ -117,6 +118,7 @@ export function TranscriptView(props: TranscriptViewProps) {
           meeting={meeting}
           people={peopleOf(speakers)}
           tools={tools}
+          copyTranscript={() => formatTranscript(transcript)}
           searchRef={searchInput}
           aside={view === "transcript" && <ToCheck filter={filter} onStep={passage.stepFlagged} />}
         />

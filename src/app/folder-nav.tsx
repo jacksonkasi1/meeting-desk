@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react";
+import { FolderPlus } from "lucide-react";
 import { type KeyboardEvent, useState } from "react";
 import { InlineName } from "@/components/inline-name";
 import { ContextMenu } from "@/components/ui/context-menu";
@@ -9,6 +9,8 @@ import { FolderGlyph } from "@/features/folders/folder-glyph";
 import { NewFolder } from "@/features/folders/new-folder";
 import { useFilters } from "@/features/meetings/filters";
 import { api } from "@/services/api";
+import { cn } from "@/lib/cn";
+import { useFolded } from "@/stores/folded";
 import { useFolders } from "@/stores/folders";
 import { go, useNav } from "@/stores/nav";
 import type { Folder } from "@/types";
@@ -24,15 +26,47 @@ export function FolderNav() {
   const folders = useFolders((s) => s.folders);
   const [creating, setCreating] = useState(false);
   const collapsed = useRail();
+  const { folded, toggle } = useFolded();
+  // Icons alone have no heading to unfold them with, so they all show.
+  const hidden = folded && !collapsed;
   return (
-    <section aria-label="Folders" className="flex flex-col gap-0.5 pt-5">
-      {!collapsed && <h2 className="px-2.5 pb-1 text-caption text-muted">Your workspace</h2>}
-      <ul className="flex flex-col gap-0.5 empty:hidden">
-        {folders?.map((folder) => <FolderItem key={folder.id} folder={folder} />)}
-      </ul>
-      <NavItem dense icon={<Plus aria-hidden className="text-muted" />} label="New Folder" onClick={() => setCreating(true)} />
+    <section aria-label="Folders" className="flex flex-col gap-0.5 pt-4">
+      {!collapsed && (
+        <h2>
+          <button
+            type="button"
+            data-nav-item
+            aria-expanded={!folded}
+            onClick={toggle}
+            className="flex h-7 items-center gap-1.5 rounded-control px-2.5 text-caption font-medium text-muted transition-colors hover:text-ink"
+          >
+            Folders
+            <Triangle folded={folded} />
+          </button>
+        </h2>
+      )}
+      {!hidden && (
+        <ul className="flex flex-col gap-0.5 empty:hidden">
+          {folders?.map((folder) => <FolderItem key={folder.id} folder={folder} />)}
+        </ul>
+      )}
+      <NavItem
+        dense
+        icon={<FolderPlus aria-hidden strokeWidth={1.75} className="text-muted" />}
+        label="New Folder"
+        onClick={() => setCreating(true)}
+      />
       {creating && <NewFolder onClose={() => setCreating(false)} />}
     </section>
+  );
+}
+
+/** Points down while the folders show, and to the side while they are folded away. */
+function Triangle({ folded }: { folded: boolean }) {
+  return (
+    <svg aria-hidden viewBox="0 0 8 8" className={cn("size-2 fill-current transition-transform", folded && "-rotate-90")}>
+      <path d="M0.8 2h6.4L4 6.6z" />
+    </svg>
   );
 }
 
