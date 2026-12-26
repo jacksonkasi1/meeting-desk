@@ -68,6 +68,7 @@ pub(crate) fn from_columns(r: &Row, at: usize) -> rusqlite::Result<Job> {
         error,
         can_retry: retryable(state) && (has_audio || has_source),
         created_at_ms: r.get(at + 11)?,
+        waits_for: None,
     })
 }
 

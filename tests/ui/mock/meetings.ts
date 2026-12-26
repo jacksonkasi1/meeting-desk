@@ -74,6 +74,7 @@ function job(
     error: null,
     canRetry: false,
     createdAtMs: owner.createdAtMs + owner.durationMs,
+    waitsFor: null,
     ...rest,
   };
 }

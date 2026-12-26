@@ -47,6 +47,7 @@ export function enqueue(state: State, meetingId: string): void {
     error: null,
     canRetry: false,
     createdAtMs: Date.now(),
+    waitsFor: null,
   };
   state.jobs.push(job);
   meeting.status = "queued";

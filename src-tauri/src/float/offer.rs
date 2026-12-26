@@ -12,6 +12,8 @@ const ASKED: Duration = Duration::from_secs(6);
 
 pub struct Offer {
     pub word: DictionaryWord,
+    /// The words that were corrected, to know the same place again.
+    pub was: String,
     asks: bool,
     added: bool,
     /// What is left of the time, which stands still under the pointer.
@@ -23,6 +25,7 @@ impl Offer {
     pub fn new(change: Change, now: Instant) -> Self {
         Self {
             word: change.word,
+            was: change.was,
             asks: !change.is_sure,
             added: false,
             left: if change.is_sure { SHOWN } else { ASKED },
@@ -30,12 +33,14 @@ impl Offer {
         }
     }
 
-    pub fn shown(&self) -> LearnOffer {
+    /// `more` others wait for their turn.
+    pub fn shown(&self, more: usize) -> LearnOffer {
         LearnOffer {
             heard: self.word.heard.clone(),
             word: self.word.write.clone(),
             asks: self.asks,
             added: self.added,
+            more: u8::try_from(more).unwrap_or(u8::MAX),
         }
     }
 
@@ -75,7 +80,8 @@ mod tests {
 
     fn change(is_sure: bool) -> Change {
         let word = DictionaryWord::default();
-        Change { word, is_sure }
+        let was = String::new();
+        Change { word, is_sure, was }
     }
 
     #[test]
@@ -83,7 +89,7 @@ mod tests {
         let began = Instant::now();
         let at = |ms| began + Duration::from_millis(ms);
         let mut offer = Offer::new(change(false), began);
-        assert!(offer.shown().asks && !offer.saves_itself());
+        assert!(offer.shown(0).asks && !offer.saves_itself());
         assert!(!offer.is_over(false, at(5900)));
         assert!(offer.is_over(false, at(6000)));
         let mut sure = Offer::new(change(true), began);
@@ -106,7 +112,8 @@ mod tests {
         let mut offer = Offer::new(change(true), began);
         offer.is_over(false, at(2900));
         offer.add(at(2950));
-        assert!(offer.shown().added && !offer.is_over(false, at(5900)));
+        assert!(offer.shown(2).added && !offer.is_over(false, at(5900)));
+        assert_eq!(offer.shown(2).more, 2);
         assert!(offer.is_over(false, at(6000)));
     }
 }

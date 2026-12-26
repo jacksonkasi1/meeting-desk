@@ -2,6 +2,20 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/jacksonkasi1/meeting-desk/releases).
 
+## 0.12.0
+
+### Changed
+
+- **Esc no longer loses what you said.** It still types nothing. What you said is written down, kept in **Dictations** if you keep them, and shown on a small card with **Copy** and **Paste** for a few seconds. Esc again, or ×, closes it. Nothing is copied or sent by itself. If you said nothing, nothing is shown. The × button on the bar still throws a dictation away.
+- **Corrected words are noticed more often.** After a dictation the app notices a correction a second and a half after you stop typing, without Return and also in slow apps. Several words corrected in one go are each offered, one after another; the bar says how many follow. Apps built from web pages, which did not show their text before, are now asked for it the way a screen reader asks.
+- **Dictating no longer holds meetings back when it needs nothing of this Mac.** If a service hears your dictation and it is typed as you said it, a meeting goes on being transcribed beside it. Otherwise a meeting still gives way, and now says so: **Waiting while you dictate**, or **Waiting for the recording to end**.
+- A meeting that gave way loses less work: where speech is, the languages found so far, and who spoke in a stretch are saved every few seconds, not only when a long stretch is complete.
+
+### Good to know
+
+- A dictation that is tidied, or that changes selected text, uses a model on this Mac, so a meeting still waits for it and for ten seconds after it.
+- An imported file that is interrupted while it is being read in still starts that step again.
+
 ## 0.11.1 (26 December 2026)
 
 ### Changed

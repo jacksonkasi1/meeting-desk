@@ -8,6 +8,7 @@ export type { FolderIcon } from "./generated/FolderIcon";
 export type { InputDevice } from "./generated/InputDevice";
 export type { Job } from "./generated/Job";
 export type { JobState } from "./generated/JobState";
+export type { JobWait } from "./generated/JobWait";
 export type { LiveLine } from "./generated/LiveLine";
 export type { LiveSpeaker } from "./generated/LiveSpeaker";
 export type { LiveState } from "./generated/LiveState";

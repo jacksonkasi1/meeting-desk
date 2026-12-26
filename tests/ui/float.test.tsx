@@ -105,9 +105,12 @@ it.each<[NotTyped, RegExp, string | null]>([
   ["no_text_field", /not in a text/, "Paste"],
   ["interrupted", /came to the front/, "Paste"],
   ["locked", /was locked/, "Paste"],
+  ["escaped", /pressed Esc/, "Paste"],
 ])("explains a card: %s", async (why, text, main) => {
-  await open(card({ why, copied: why !== "password_field" }));
-  expect(screen.getByRole("status")).toHaveTextContent(why === "password_field" ? "Not typed" : "Copied");
+  // Neither typed nor copied: a password, and what Esc ended.
+  const kept = why === "password_field" || why === "escaped";
+  await open(card({ why, copied: !kept }));
+  expect(screen.getByRole("status")).toHaveTextContent(kept ? "Not typed" : "Copied");
   expect(screen.getByText("My words")).toBeInTheDocument();
   expect(screen.getByText(text)).toBeInTheDocument();
   expect(screen.getAllByRole("button").map((b) => b.textContent).filter(Boolean)).toEqual(["Copy", main].filter(Boolean));
@@ -161,12 +164,15 @@ it("shows a small circle while the words are on their way", async () => {
 });
 
 it("offers to save a corrected word, and a way back after saving it", async () => {
-  await open({ form: "learn", learn: { heard: "Kartik", word: "Karthik", asks: false, added: false } });
+  await open({ form: "learn", learn: { heard: "Kartik", word: "Karthik", asks: false, added: false, more: 2 } });
   expect(screen.getByRole("status")).toHaveTextContent("Save “Kartik” → as “Karthik”?");
+  // Two more corrected words are asked about after this one.
+  expect(screen.getByText("2 more words follow")).toBeInTheDocument();
   fireEvent.click(button("Save"));
   fireEvent.click(button("Don't save"));
-  await show({ form: "learn", learn: { heard: "", word: "Karthik", asks: false, added: true } });
+  await show({ form: "learn", learn: { heard: "", word: "Karthik", asks: false, added: true, more: 0 } });
   expect(screen.getByRole("status")).toHaveTextContent("Saved “Karthik”");
+  expect(screen.queryByText(/more words? follows?/)).toBeNull();
   fireEvent.click(button("Undo"));
   fireEvent.click(button("Close"));
   expect(backend.called("float_learn")).toEqual(["add", "close", "undo", "close"].map((answer) => ({ answer })));

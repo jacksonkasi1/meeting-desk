@@ -87,6 +87,14 @@ export async function cancelDictation(): Promise<void> {
   cancelling -= 1;
 }
 
+/** Esc: nothing is written here, but what was said comes back to be copied. */
+export async function escapeDictation(): Promise<void> {
+  const { status } = useDictationHere.getState();
+  // Not answered yet, so there is nothing to keep.
+  if (status === ASKED) return cancelDictation();
+  await attempt(dictation.escape);
+}
+
 function onStatus(status: DictationStatus): void {
   if (cancelling > 0) return;
   const { field: known, status: before } = useDictationHere.getState();

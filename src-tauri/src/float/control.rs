@@ -58,7 +58,11 @@ pub enum Input {
         id: u32,
         outcome: Outcome,
     },
+    /// Thrown away, as asked for with the button.
     Cancel,
+    /// Esc: do not type it, but lose nothing that was said. A slip of the
+    /// finger must not cost a long dictation.
+    Escape,
     Keep,
     Dismiss,
     /// The text is on the clipboard now.
@@ -103,6 +107,13 @@ pub enum Effect {
         id: u32,
     },
     Cancel,
+    /// Only remembered, and put in the history: it was ended with Esc and
+    /// the next dictation has begun since.
+    Remember {
+        id: u32,
+        text: Zeroizing<String>,
+        spoken: Zeroizing<String>,
+    },
     Insert {
         id: u32,
         own: Option<String>,
@@ -134,6 +145,11 @@ pub struct Control {
     /// Why listening ended early.
     trouble: Option<AppError>,
     locked: bool,
+    /// Ended with Esc, so it is shown and kept but never typed.
+    escaped: bool,
+    /// Ended with Esc and still being written while a later one has begun.
+    /// Each is over within the time a text may take, so they are few.
+    left: Vec<u32>,
     keep: bool,
     ready: bool,
     /// The model takes long enough to say so.
@@ -159,6 +175,8 @@ impl Default for Control {
             text: Zeroizing::default(),
             trouble: None,
             locked: false,
+            escaped: false,
+            left: vec![],
             keep: false,
             ready: false,
             slow: false,
@@ -216,6 +234,25 @@ impl Control {
         &self.text
     }
 
+    /// Whether one that was ended with Esc is still being written.
+    pub fn has_left(&self) -> bool {
+        !self.left.is_empty()
+    }
+
+    /// The card of a dictation that was ended with Esc, which Esc closes.
+    pub fn shows_escaped(&self) -> bool {
+        let escaped = Some(NotTyped::Escaped);
+        matches!(self.status, DictationStatus::Card { why, .. } if why == escaped)
+    }
+
+    /// The words of one ended with Esc are on their way and go nowhere but
+    /// into the history, so the next one need not wait for them.
+    fn leaves(&self) -> bool {
+        self.escaped
+            && self.is_dictation
+            && matches!(self.status, DictationStatus::Finishing { .. })
+    }
+
     /// From the press until the text is there.
     pub fn is_busy(&self) -> bool {
         self.is_listening() || matches!(self.status, DictationStatus::Finishing { .. })
@@ -250,9 +287,9 @@ impl Control {
                 if self.key_down.is_some() {
                     return vec![]; // It repeats while it is held.
                 }
-                let starts = !self.is_busy();
+                let listened = self.is_listening();
                 let effects = self.toggle(None);
-                if starts {
+                if !listened && self.is_listening() {
                     self.key_down = Some(now);
                 }
                 effects
@@ -261,9 +298,10 @@ impl Control {
                 Some(since) if now - since >= HOLD => self.finish(),
                 _ => vec![],
             },
-            Input::HoldStart if !self.is_busy() => self.start(None),
+            Input::HoldStart if !self.is_busy() || self.leaves() => self.start(None),
             Input::HoldEnd => self.finish(),
             Input::HoldCancel | Input::Cancel => self.cancel(),
+            Input::Escape => self.escape(),
             Input::Refused { id, error, help } if id == self.id => {
                 self.until = Some(now + LONGEST);
                 self.fail(error, help)
@@ -287,6 +325,15 @@ impl Control {
             Input::Ended(error) => {
                 self.trouble = error;
                 self.finish()
+            }
+            Input::Text { id, result } if self.left.contains(&id) => {
+                self.left.retain(|left| *left != id);
+                match result {
+                    Ok(Dictated { text, spoken, .. }) if !text.trim().is_empty() => {
+                        vec![Effect::Remember { id, text, spoken }]
+                    }
+                    _ => vec![],
+                }
             }
             Input::Text { id, result } if self.is_finishing(id) => {
                 self.until = Some(now + LONGEST);
@@ -328,7 +375,7 @@ impl Control {
     fn toggle(&mut self, own: Option<String>) -> Vec<Effect> {
         if self.is_listening() {
             self.finish()
-        } else if self.is_busy() {
+        } else if self.is_busy() && !self.leaves() {
             vec![]
         } else {
             self.start(own)
@@ -336,6 +383,9 @@ impl Control {
     }
 
     fn start(&mut self, own: Option<String>) -> Vec<Effect> {
+        if self.leaves() {
+            self.left.push(self.id);
+        }
         self.rest();
         self.begin(own, false)
     }
@@ -378,7 +428,22 @@ impl Control {
         }
     }
 
+    /// Esc never types. A dictation is still written, shown and kept; anything
+    /// else is given up, and the card Esc left behind is closed by the next.
+    fn escape(&mut self) -> Vec<Effect> {
+        if self.shows_escaped() {
+            self.rest();
+            return vec![];
+        }
+        if !self.is_busy() || !self.is_dictation {
+            return self.cancel();
+        }
+        self.escaped = true;
+        self.finish()
+    }
+
     fn rest(&mut self) {
+        self.escaped = false;
         self.status = DictationStatus::Idle;
         self.own = None;
         self.rewrites = false;
@@ -436,7 +501,9 @@ impl Control {
             Ok(heard) => heard,
             Err(error) => return self.fail(error, None),
         };
-        let instead = if self.locked {
+        let instead = if self.escaped {
+            Some(NotTyped::Escaped)
+        } else if self.locked {
             Some(NotTyped::Locked)
         } else {
             self.trouble.as_ref().map(|_| NotTyped::Interrupted)
@@ -910,5 +977,104 @@ mod tests {
         let mut busy = Desk::listening(None);
         assert!(busy.after(10, again(Some("Hello"))).is_empty());
         assert!(busy.control.is_listening());
+    }
+
+    #[test]
+    fn esc_types_nothing_and_loses_nothing() {
+        let escaped = Some(NotTyped::Escaped);
+        let mut desk = Desk::listening(None);
+        assert!(desk.after(900, Input::Escape) == vec![Effect::Finish { id: 1 }]);
+        assert!(desk.after(10, Input::Escape).is_empty(), "twice by habit");
+        assert!(desk.control.is_busy());
+        let insert = desk.heard("A long thought");
+        assert!(matches!(
+            &insert[..],
+            [Effect::Insert { text, instead, send: false, .. }]
+                if **text == "A long thought" && *instead == escaped
+        ));
+        desk.inserted(Outcome::Kept(NotTyped::Escaped));
+        let shown = desk.control.shown();
+        assert!(matches!(
+            shown,
+            DictationStatus::Card { copied: false, why, .. } if why == escaped
+        ));
+        assert!(desk.control.shows_escaped());
+        // Esc again closes the card, and so does its time.
+        assert!(desk.after(500, Input::Escape).is_empty());
+        assert_eq!(desk.control.shown(), DictationStatus::Idle);
+
+        // While the last words are read: they are not typed either.
+        let mut desk = Desk::listening(None);
+        desk.after(10, press());
+        assert!(desk.after(10, Input::Escape).is_empty());
+        assert!(matches!(
+            &desk.heard("Hello")[..],
+            [Effect::Insert { instead, .. }] if *instead == escaped
+        ));
+        desk.inserted(Outcome::Kept(NotTyped::Escaped));
+        desk.hide();
+        assert_eq!(desk.control.shown(), DictationStatus::Idle);
+
+        // Nothing was said, so nothing is shown. "Send it" sends nothing.
+        let mut desk = Desk::listening(None);
+        desk.after(10, Input::Escape);
+        assert!(desk.heard(" ").is_empty());
+        assert_eq!(desk.control.shown(), DictationStatus::Idle);
+        let mut desk = Desk::listening(None);
+        desk.after(10, Input::Escape);
+        let result = said("Hello", true);
+        let insert = desk.after(10, Input::Text { id: 1, result });
+        assert!(matches!(&insert[..], [Effect::Insert { send: false, .. }]));
+    }
+
+    #[test]
+    fn the_button_still_throws_a_dictation_away() {
+        let mut desk = Desk::listening(None);
+        assert!(desk.after(10, Input::Cancel) == vec![Effect::Cancel]);
+        assert_eq!(desk.control.shown(), DictationStatus::Idle);
+        // After Esc too, while it is still being written.
+        let mut desk = Desk::listening(None);
+        desk.after(10, Input::Escape);
+        assert!(desk.after(10, Input::Cancel) == vec![Effect::Cancel]);
+        assert!(desk.heard("gone").is_empty());
+        assert_eq!(desk.control.shown(), DictationStatus::Idle);
+        // What is said about a selected text is no dictation to keep.
+        let mut desk = Desk::new();
+        desk.after(0, Input::Rewrite);
+        assert!(desk.after(10, Input::Escape) == vec![Effect::Cancel]);
+    }
+
+    #[test]
+    fn a_dictation_right_after_esc_is_not_mixed_with_the_one_before() {
+        let mut desk = Desk::listening(None);
+        desk.after(10, Input::Escape);
+        // The next one begins at once, and is the one that is typed.
+        let begun = desk.after(10, press());
+        assert!(matches!(&begun[..], [Effect::Start { id: 2, .. }, _]));
+        assert!(desk.control.has_left());
+        desk.after(10, Input::Hearing);
+        let result = said("the first", false);
+        let kept = desk.after(10, Input::Text { id: 1, result });
+        assert!(matches!(
+            &kept[..],
+            [Effect::Remember { id: 1, text, .. }] if **text == "the first"
+        ));
+        assert!(!desk.control.has_left());
+        assert!(desk.control.is_listening(), "the second goes on");
+        desk.after(10, press());
+        let typed = desk.heard("the second");
+        assert!(matches!(
+            &typed[..],
+            [Effect::Insert { id: 2, text, instead: None, .. }] if **text == "the second"
+        ));
+        // A held key listens for the second one as for any.
+        let mut desk = Desk::listening(None);
+        desk.after(10, Input::Escape);
+        desk.after(10, Input::KeyDown);
+        desk.after(10, Input::Hearing);
+        assert!(desk.after(800, Input::KeyUp) == vec![Effect::Finish { id: 2 }]);
+        // Silence of the first is not remembered.
+        let result = said(" ", false);
+        assert!(desk.after(10, Input::Text { id: 1, result }).is_empty());
     }
 }

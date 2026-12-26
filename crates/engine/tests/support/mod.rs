@@ -12,6 +12,15 @@ use std::time::{Duration, Instant};
 #[derive(Default)]
 pub struct Fakes {
     pub transcribed: AtomicUsize,
+    /// How often speech was looked for, speakers were told apart, and a voice
+    /// was taken from a piece of sound.
+    pub detected: AtomicUsize,
+    pub diarized: AtomicUsize,
+    pub embedded: AtomicUsize,
+    /// Taking a voice takes this many milliseconds.
+    pub embed_ms: AtomicUsize,
+    /// It fails once, when this many voices have been taken.
+    pub embed_fails_at: Mutex<Option<usize>>,
     pub largest_input: AtomicUsize,
     /// Fail with a worker crash once this many windows are done.
     pub crash_after: Mutex<Option<usize>>,
@@ -347,6 +356,7 @@ impl TextProvider for Fake {
 impl VoiceActivityProvider for Fake {
     fn detect(&mut self, pcm: &[i16], _: &CancelToken) -> Result<Vec<Span>> {
         self.saw(pcm);
+        self.0.detected.fetch_add(1, Ordering::SeqCst);
         Ok(runs(pcm)
             .into_iter()
             .map(|(start_ms, end_ms, _)| Span { start_ms, end_ms })
@@ -362,6 +372,7 @@ impl SpeakerDiarizationProvider for Fake {
         _: &CancelToken,
     ) -> Result<Vec<SpeakerTurn>> {
         self.saw(pcm);
+        self.0.diarized.fetch_add(1, Ordering::SeqCst);
         if self.0.speech_loaded.load(Ordering::SeqCst) {
             self.0.loaded_together.store(true, Ordering::SeqCst);
         }
@@ -386,6 +397,14 @@ impl SpeakerDiarizationProvider for Fake {
 
 impl SpeakerEmbeddingProvider for Fake {
     fn embed(&mut self, pcm: &[i16], _: &CancelToken) -> Result<Option<Vec<f32>>> {
+        let done = self.0.embedded.fetch_add(1, Ordering::SeqCst);
+        let wait = self.0.embed_ms.load(Ordering::SeqCst) as u64;
+        std::thread::sleep(Duration::from_millis(wait));
+        let mut fails = self.0.embed_fails_at.lock().unwrap();
+        if fails.take_if(|at| *at == done).is_some() {
+            return Err(AppError::internal("The voice could not be taken."));
+        }
+        drop(fails);
         Ok(Some(if loudness(pcm) > 9000 {
             vec![1.0, 0.0]
         } else {

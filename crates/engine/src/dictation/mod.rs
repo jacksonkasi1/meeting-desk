@@ -20,7 +20,7 @@ use crate::live::language::Languages;
 use crate::live::listener::{Listener, FLOW};
 use crate::live::speakers::Speakers;
 use crate::live::tee::Heard;
-use crate::live::Room;
+use crate::live::{Choice, Room};
 use crate::queue::{LiveRoom, Queue};
 use crate::reader::ms_to_samples;
 use crate::speakers::Side;
@@ -94,7 +94,14 @@ impl Dictations {
         }))
     }
 
+    #[cfg(test)]
     pub fn start(&self, show_words: bool) -> Result<()> {
+        self.start_for(show_words, false)
+    }
+
+    /// `changes_text` if what is said is what to do with a selected text,
+    /// which a text model of this Mac then does.
+    pub fn start_for(&self, show_words: bool, changes_text: bool) -> Result<()> {
         let inner = &self.0;
         let mut now = inner.now();
         if now.as_ref().is_some_and(|run| !run.has_ended()) {
@@ -106,7 +113,8 @@ impl Dictations {
         let settings = inner.store.settings()?;
         let model = models::choose(&*inner.providers, &inner.queue, &settings)?;
         let models = Loaded::new(&*inner.providers, model.clone())?;
-        let room = inner.queue.reserve_for_dictation(model);
+        let light = !changes_text && needs_no_model(&settings, &model);
+        let room = inner.queue.reserve_for_dictation(model, light);
         let run = Arc::new(Run::new(inner.events.clone(), show_words));
         let session = Session {
             inner: inner.clone(),
@@ -156,6 +164,18 @@ impl Inner {
     fn now(&self) -> MutexGuard<'_, Option<Arc<Run>>> {
         self.now.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+/// Whether a dictation is heard by a service and written as it was said. Then
+/// nothing of this Mac's memory is needed for it, and the meetings that are
+/// being written need not stop: a person who dictates often would otherwise
+/// keep them waiting for hours. A style for one app counts for all, as the
+/// app is only known at the end.
+fn needs_no_model(settings: &Settings, model: &Choice) -> bool {
+    let writing = &settings.writing;
+    let in_app = |own: &AppStyle| writing.clone().for_app(Some(&own.app)).is_on();
+    let tidies = writing.is_on() || writing.app_styles.iter().any(in_app);
+    voice::is_online(&model.0) && !tidies
 }
 
 fn not_dictating() -> AppError {

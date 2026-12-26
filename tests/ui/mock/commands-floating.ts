@@ -36,7 +36,7 @@ export const makeFloatStatus = (): FloatStatus => ({
 function tell(state: State, dictation: DictationStatus): void {
   state.dictation = dictation;
   if (!state.dictatingFloat) return bus.emit("dictation-status", dictation);
-  const form: FloatForm = dictation.phase === "idle" ? "rest" : "live";
+  const form: FloatForm = dictation.phase === "idle" ? "rest" : dictation.phase === "card" ? "card" : "live";
   state.float = { ...state.float, form, dictation };
   bus.emit("float-status", state.float);
 }
@@ -102,6 +102,12 @@ export const floatingCommands: Commands = {
   dictation_cancel: (state) => {
     haltDictation();
     tell(state, { phase: "idle" });
+    return null;
+  },
+  dictation_escape: (state) => {
+    haltDictation();
+    const id = "id" in state.dictation ? state.dictation.id : 0;
+    tell(state, state.said ? { phase: "card", id, text: state.said, copied: false, why: "escaped" } : { phase: "idle" });
     return null;
   },
   dictation_dismiss: (state) => {

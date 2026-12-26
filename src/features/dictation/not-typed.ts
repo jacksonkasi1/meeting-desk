@@ -9,4 +9,5 @@ export const WHY: Record<NotTyped, string> = {
   no_text_field: "The cursor was not in a text.",
   interrupted: "Another window came to the front. A part may be there already.",
   locked: "Your Mac was locked.",
+  escaped: "You pressed Esc, so nothing was typed.",
 };

@@ -38,7 +38,10 @@ export const dictation = {
   field: (has: boolean) => call<null>("dictation_field", { has }),
   /** What a person made of words dictated into this window. True if a word is offered for the dictionary. */
   corrected: (before: string, after: string) => call<boolean>("dictation_corrected", { before, after }),
+  /** Throws away what was said. */
   cancel: () => call<null>("dictation_cancel"),
+  /** Esc: nothing is typed, but what was said is shown and kept. */
+  escape: () => call<null>("dictation_escape"),
   keep: () => call<null>("dictation_keep"),
   dismiss: () => call<null>("dictation_dismiss"),
   copy: () => call<null>("dictation_copy"),

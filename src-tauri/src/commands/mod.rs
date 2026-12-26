@@ -187,6 +187,7 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         floating::dictate_here,
         floating::dictation_field,
         floating::dictation_cancel,
+        floating::dictation_escape,
         floating::dictation_keep,
         floating::dictation_dismiss,
         floating::dictation_copy,

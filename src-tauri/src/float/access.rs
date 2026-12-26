@@ -11,7 +11,8 @@
 //!   the text needs a space. See [`letter_before`].
 //! - The words we have just typed ourselves, for at most two minutes, to notice
 //!   that a person corrects one of them. See [`Watched`] and `learn.rs`. Not if
-//!   "Learn words I correct" is off.
+//!   "Learn words I correct" is off. For this alone one thing is set in
+//!   another app: see [`wake`].
 
 use objc2_app_kit::NSWorkspace;
 use objc2_foundation::{NSDictionary, NSNumber, NSString};
@@ -37,6 +38,7 @@ unsafe extern "C" {
     fn AXValueGetValue(value: Ref, kind: u32, out: *mut c_void) -> bool;
     fn AXValueGetTypeID() -> usize;
     fn AXUIElementIsAttributeSettable(element: Ref, name: Ref, out: *mut u8) -> i32;
+    fn AXUIElementSetAttributeValue(element: Ref, name: Ref, value: Ref) -> i32;
 }
 
 #[link(name = "CoreFoundation", kind = "framework")]
@@ -301,6 +303,36 @@ impl Watched {
         let field = focused(pid).filter(|f| role(f) == Field::Text)?;
         Some(Self { pid, field })
     }
+
+    /// Whether it says how long its text is, without which nothing in it can
+    /// be found.
+    pub fn answers(&self) -> bool {
+        use super::learn::Reader;
+        self.length().is_some()
+    }
+}
+
+/// Asks an app that is built from a web page to describe its fields, as it
+/// does for a screen reader. Such apps say nothing of a text field until they
+/// are asked this way; every other app does not know the question and leaves
+/// it unanswered. Only what a field is and holds is read afterwards, as
+/// anywhere else. The app keeps answering until it is closed.
+pub fn wake(pid: i32) {
+    // SAFETY: any process id is accepted; the result is ours to release.
+    let app = unsafe { AXUIElementCreateApplication(pid) };
+    if app.is_null() {
+        return;
+    }
+    let app = Element(app);
+    let name = NSString::from_str("AXManualAccessibility");
+    let yes = NSNumber::new_bool(true);
+    // SAFETY: a live element; NSString is CFString and a boolean NSNumber is
+    // CFBoolean, both only read by the call. An app without this attribute
+    // returns an error, which changes nothing.
+    unsafe {
+        AXUIElementSetMessagingTimeout(app.0, PATIENCE);
+        AXUIElementSetAttributeValue(app.0, (&raw const *name).cast(), (&raw const *yes).cast());
+    }
 }
 
 impl super::learn::Reader for Watched {
@@ -321,6 +353,13 @@ impl super::learn::Reader for Watched {
             Some(whole.encode_utf16().count()).filter(|n| *n <= MOST_WHOLE)
         };
         self.field.number("AXNumberOfCharacters").or_else(whole)
+    }
+
+    fn all(&self) -> Option<Zeroizing<String>> {
+        if self.length()? > MOST_WHOLE {
+            return None;
+        }
+        self.field.text("AXValue").map(Zeroizing::new)
     }
 
     fn text(&self, from: usize, length: usize) -> Option<Zeroizing<String>> {

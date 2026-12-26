@@ -2,6 +2,7 @@ import type {
   AudioState,
   Job,
   JobState,
+  JobWait,
   Meeting,
   MeetingStatus,
   RecordingPhase,
@@ -38,6 +39,22 @@ export const JOB_LABEL: Record<JobState, string> = {
   cancelled: "Cancelled",
   interrupted: "Interrupted",
 };
+
+/** What a waiting job waits for, when it is not the meetings before it. */
+export const WAIT_LABEL: Record<JobWait, string> = {
+  dictation: "Waiting while you dictate",
+  recording: "Waiting for the recording to end",
+};
+
+/** The same in a sentence, with what comes of it. */
+export const WAIT_NOTE: Record<JobWait, string> = {
+  dictation: "It goes on a few seconds after you stop dictating. What is already written is kept.",
+  recording: "It starts once the recording has ended.",
+};
+
+/** What a job is doing, or why it is not doing anything yet. */
+export const jobLabel = (job: Job): string =>
+  job.state === "queued" && job.waitsFor ? WAIT_LABEL[job.waitsFor] : JOB_LABEL[job.state];
 
 export const REVIEW_LABEL: Record<ReviewReason, string> = {
   overlap: "People spoke at the same time",
