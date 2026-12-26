@@ -930,3 +930,33 @@ fn a_selected_text_is_changed_by_what_was_said_or_stays() {
     assert_eq!(given_up.unwrap_err().code, ErrorCode::Cancelled);
     assert_eq!(b.asked(), asked);
 }
+
+#[test]
+fn a_card_gets_a_new_version_or_the_reason_why_not() {
+    let b = bench();
+    let ask = RewriteRequest {
+        action: RewriteAction::Rephrase,
+        instruction: String::new(),
+        language: String::new(),
+    };
+    let revise = || {
+        let mark = b.writer.tidying_mark();
+        b.writer.revise(SPOKEN, &ask, mark)
+    };
+    assert!(matches!(b.writer.reviser(), Ok(RewriteModel::Local { .. })));
+    *lock(&b.model.says) = "The train departs on 3 March.".into();
+    assert_eq!(&**revise().unwrap(), "The train departs on 3 March.");
+    // Nothing to change is no failure.
+    *lock(&b.model.says) = SPOKEN.into();
+    assert_eq!(&**revise().unwrap(), SPOKEN);
+    // An invented number.
+    *lock(&b.model.says) = "The train departs on 4 March.".into();
+    assert_eq!(revise().unwrap_err().code, ErrorCode::InvalidInput);
+    // The card was closed before the model was asked.
+    let mark = b.writer.tidying_mark();
+    b.writer.cancel_tidying();
+    let asked = b.asked();
+    let closed = b.writer.revise(SPOKEN, &ask, mark);
+    assert_eq!(closed.unwrap_err().code, ErrorCode::Cancelled);
+    assert_eq!(b.asked(), asked);
+}

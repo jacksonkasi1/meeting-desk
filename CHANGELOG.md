@@ -2,6 +2,21 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/jacksonkasi1/meeting-desk/releases).
 
+## 0.12.0
+
+### Added
+
+- **Improve Selected Text.** Select text in any app and press ⌥R, or choose it in the menu of the floating button. A small card shows the spelling and grammar mistakes macOS finds, each with a menu to fix it, add the word to your words or dismiss it. **Fix Grammar**, **Rephrase**, **Shorter**, **Translate** and your own instruction write a new version with the summary model on your Mac. **Insert** puts it in place of the selection, **Copy** copies it, **Regenerate** asks again. You can drag the card, and Esc closes it.
+- **Writing memory**, in **Settings**, **Writing**. Turn on **Follow my writing style**, write your own instructions once, and add rules or texts that sound like you. A new version you insert from the card is remembered as an example, up to twelve. Everything remembered is listed there, and you can edit or delete each one. It is kept encrypted with your settings and is off until you turn it on. **Also when I dictate** tidies dictated words the same way where you chose no other style.
+- **Check while I type**, in **Settings**, **Writing**, off until you turn it on. Meeting Desk then reads the text field you type in, in any app, each time you pause, and macOS checks it on your Mac. A line appears under each mistake, red for spelling and blue for grammar; click it to fix the word, add it to your words or dismiss it. Where an app does not say where its text stands, a small dot at the corner of the field has the same menu. Nothing that is read is saved, logged or sent. Password fields, terminals, code editors and password managers are never read.
+- With an online model connected, **Write new versions online** in **Settings**, **Writing** lets it write the new versions of a selected text. It is off until you turn it on, the card then says **Online** with the name of the model, and the selected text and your writing memory are sent each time you ask. Spelling and grammar are always checked on your Mac.
+
+### Good to know
+
+- The card and the check need macOS's permission under **Accessibility**, the same one as typing what you dictate.
+- The lines under mistakes go as soon as you type, scroll or click, and come back when you pause. They were tried in a plain macOS text field; how well an app says where its text stands differs, and the dot is shown where it does not.
+- Grammar found by macOS is little: doubled words, capitals, some agreement. Ask for **Fix Grammar** on the card for more.
+
 ## 0.11.1 (26 December 2026)
 
 ### Changed

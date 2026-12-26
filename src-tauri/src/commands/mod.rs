@@ -15,6 +15,7 @@ mod online;
 mod playback;
 mod quick_notes;
 mod recording;
+mod rewrite;
 mod settings;
 mod storage;
 mod summaries;
@@ -206,6 +207,15 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         floating::close_window,
         floating::claim_notes,
         floating::release_notes,
+        rewrite::rewrite_card,
+        rewrite::rewrite_run,
+        rewrite::rewrite_reset,
+        rewrite::rewrite_answer,
+        rewrite::rewrite_insert,
+        rewrite::rewrite_copy,
+        rewrite::rewrite_close,
+        rewrite::open_rewrite,
+        rewrite::set_online_rewrites,
     ];
     move |invoke| {
         let label = invoke.message.webview_ref().label();

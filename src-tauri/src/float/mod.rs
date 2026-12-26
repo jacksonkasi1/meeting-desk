@@ -6,6 +6,8 @@
 
 mod access;
 pub mod apps;
+pub mod card;
+pub mod check;
 mod clipboard;
 mod control;
 mod hotkey;
@@ -156,6 +158,7 @@ impl Float {
         };
         session::watch(self);
         hotkey::listen(self.to.clone(), Msg::Key);
+        check::start(app);
         let desk = Desk::new(app.clone(), self.clone());
         let started = std::thread::Builder::new()
             .name("floating-control".into())
@@ -300,6 +303,11 @@ pub fn menu(app: &AppHandle, action: Option<FloatAction>) -> tauri::Result<()> {
         menu.append(&item(COPY_LAST, "Copy Last Dictation")?)?;
         menu.append(&PredefinedMenuItem::separator(app)?)?;
     }
+    // The app in front keeps its selection while this menu is open.
+    if access::allowed() {
+        menu.append(&item(IMPROVE, "Improve Selected Text")?)?;
+        menu.append(&PredefinedMenuItem::separator(app)?)?;
+    }
     let phase = app
         .state::<App>()
         .engine
@@ -336,6 +344,7 @@ const HIDE: &str = "float-hide";
 const UNDO: &str = "float-undo";
 const COPY_LAST: &str = "float-copy-last";
 const PASTE_LAST: &str = "float-paste-last";
+const IMPROVE: &str = "float-improve";
 
 pub fn on_menu(app: &AppHandle, id: &str) {
     match id {
@@ -356,6 +365,13 @@ pub fn on_menu(app: &AppHandle, id: &str) {
             std::thread::spawn(move || {
                 std::thread::sleep(MENU);
                 float.send(Msg::PasteLast);
+            });
+        }
+        IMPROVE => {
+            let app = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(MENU);
+                card::open(&app);
             });
         }
         AUTO_SEND => {
@@ -745,6 +761,7 @@ impl Desk {
                 }
                 Some(keys::Pressed::Action(FloatAction::PasteLast)) if down => self.paste_last(),
                 Some(keys::Pressed::Action(FloatAction::Rewrite)) if down => self.rewrite(),
+                Some(keys::Pressed::Action(FloatAction::Improve)) if down => card::open(&self.app),
                 Some(keys::Pressed::Action(action)) if down => self.open(action),
                 _ => {}
             },
@@ -765,6 +782,7 @@ impl Desk {
                 self.start = Start::Click;
                 self.press();
             }
+            Msg::Press(FloatAction::Improve) => card::open(&self.app),
             Msg::Press(action) => self.open(action),
             Msg::Settled(form) => {
                 if self.shrink.is_some() && form == self.form() {
@@ -1054,7 +1072,10 @@ impl Desk {
 
     fn open(&self, action: FloatAction) {
         let label = match action {
-            FloatAction::Dictate | FloatAction::PasteLast | FloatAction::Rewrite => return,
+            FloatAction::Dictate
+            | FloatAction::PasteLast
+            | FloatAction::Rewrite
+            | FloatAction::Improve => return,
             FloatAction::Notetaker => windows::NOTETAKER,
             FloatAction::QuickNotes => windows::QUICK_NOTES,
         };
@@ -1164,6 +1185,7 @@ impl Desk {
         self.allowed = access::allowed();
         self.watch_keys();
         self.remember_access();
+        check::settings_changed(&self.app);
     }
 
     /// macOS does not say when a person allows it or takes it away.

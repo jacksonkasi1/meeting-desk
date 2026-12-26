@@ -1,7 +1,7 @@
 //! Which window may call what. Tauri itself lets every window call every
 //! command of the app.
 
-use crate::float::windows::{NOTETAKER, QUICK_NOTES};
+use crate::float::windows::{NOTETAKER, QUICK_NOTES, REWRITE};
 
 const CONTROL: &[&str] = &[
     "float_ready",
@@ -102,14 +102,29 @@ const NOTES: &[&str] = &[
     "recording_status",
 ];
 
+/// The card of a selected text. It can do nothing else.
+const CARD: &[&str] = &[
+    "rewrite_card",
+    "rewrite_run",
+    "rewrite_reset",
+    "rewrite_answer",
+    "rewrite_insert",
+    "rewrite_copy",
+    "rewrite_close",
+    "dictation_help",
+    "open_main",
+];
+
 pub fn may_call(window: &str, command: &str) -> bool {
     let among = |lists: &[&[&str]]| lists.iter().any(|list| list.contains(&command));
     match window {
-        // Only the control knows its own size and buttons.
-        "main" => !command.starts_with("float_"),
+        // Only the control knows its own size and buttons, and only the card
+        // has the selected text.
+        "main" => !command.starts_with("float_") && !command.starts_with("rewrite_"),
         "float" => among(&[CONTROL]),
         NOTETAKER => among(&[SMALL, MEETING]),
         QUICK_NOTES => among(&[SMALL, NOTES]),
+        REWRITE => among(&[CARD]),
         _ => false,
     }
 }
@@ -124,6 +139,8 @@ mod tests {
         assert!(may_call("main", "delete_trashed"));
         assert!(may_call(NOTETAKER, "stop_recording"));
         assert!(may_call(QUICK_NOTES, "save_quick_note"));
+        assert!(may_call(REWRITE, "rewrite_insert"));
+        assert!(may_call("main", "open_rewrite"));
         for (window, command) in [
             ("float", "get_transcript"),
             ("float", "update_settings"),
@@ -141,6 +158,13 @@ mod tests {
             (QUICK_NOTES, "play_segment"),
             ("float", "pause_playback"),
             ("other", "get_settings"),
+            // The card reads and changes one selected text, and nothing else.
+            (REWRITE, "get_settings"),
+            (REWRITE, "update_settings"),
+            (REWRITE, "get_transcript"),
+            ("main", "rewrite_insert"),
+            (QUICK_NOTES, "rewrite_card"),
+            ("float", "rewrite_run"),
         ] {
             assert!(!may_call(window, command), "{window} {command}");
         }
@@ -150,7 +174,7 @@ mod tests {
     #[test]
     fn every_name_is_a_command() {
         let all = include_str!("mod.rs");
-        for name in [CONTROL, SMALL, MEETING, NOTES].concat() {
+        for name in [CONTROL, SMALL, MEETING, NOTES, CARD].concat() {
             assert!(all.contains(&format!("::{name},")), "{name}");
         }
     }

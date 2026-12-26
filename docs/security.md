@@ -194,6 +194,15 @@ Off by default. When a person switches it on, other programs of the same user ca
 - **Instructions in meetings.** Someone could say or write words meant to steer an AI app. The server marks meeting text as untrusted, but cannot make an app obey. With changes allowed, the worst such words can do is add folders and notes, rename, move, and put meetings in the Trash, where they stay for 30 days.
 - **Never given:** sound, keys, paths, attached files, settings, control of a recording. Trashed meetings appear only in the list of the Trash. No content, title or name is logged.
 
+## Text in other apps
+
+[Writing in other apps](writing.md) has the details.
+
+- **Selected text** is read only when a person presses the shortcut or chooses the menu entry. It is kept in memory while its card is open, never saved and never logged. The page of the card gets it to show it and cannot send a text to be typed: Rust types what it holds itself.
+- **Check while I type** is off until a person turns it on, and the switch says that the app then reads the text field they type in. The field is read after a pause in typing, never a password field, never while macOS reports secure input, never in terminals, code editors, password managers or remote desktops. What is read is checked by macOS on this Mac, wiped from memory after the check, and neither saved, logged nor sent. No key is ever seen: a counter of macOS only says that something was pressed.
+- **Writing memory** is off until turned on. It holds the person's instructions, their rules, and new versions they inserted, in the encrypted settings. It can be read, edited and emptied in Settings.
+- **Online** only after its own switch, which is off for everyone at first. Then the selected text and the writing memory go to the connected model each time a new version is asked for, and the card names that model. Nothing falls back to it unasked.
+
 ## Online models
 
 Off by default. A person can connect Codex or Antigravity, and then what they ask and the parts of meetings needed to answer are sent to OpenAI or Google. Besides [voice services](#voice-services) this is the one way in which the app itself sends what was said. [Online models](online-models.md) has the rules.

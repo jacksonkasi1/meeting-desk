@@ -8,6 +8,7 @@ mod chosen;
 mod index;
 mod questions;
 mod rest;
+mod revise;
 mod tidy;
 
 pub(crate) use self::beside::{fit_together, LiveView};

@@ -8,7 +8,9 @@ import type { OnlineSettings } from "./OnlineSettings";
 import type { RecoveryPolicy } from "./RecoveryPolicy";
 import type { RetentionPolicy } from "./RetentionPolicy";
 import type { TrackSource } from "./TrackSource";
+import type { TypingCheck } from "./TypingCheck";
 import type { VoiceShortcut } from "./VoiceShortcut";
+import type { WritingMemory } from "./WritingMemory";
 import type { WritingSettings } from "./WritingSettings";
 
 export type Settings = { appearance: Appearance, startAtLogin: boolean, 
@@ -69,6 +71,14 @@ storagePath: string | null, floating: FloatingSettings,
  * For dictated words, wherever they go.
  */
 writing: WritingSettings, 
+/**
+ * How this person writes, for new versions of a text. Off at first.
+ */
+writingMemory: WritingMemory, 
+/**
+ * Spelling and grammar of what is typed in other apps. Off at first.
+ */
+typingCheck: TypingCheck, 
 /**
  * The user's own words, for dictation and new transcripts.
  */

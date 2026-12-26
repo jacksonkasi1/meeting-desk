@@ -16,6 +16,7 @@ function save(state: State, patch: Partial<OnlineSettings>) {
   if (online.assistant && !online.connected.includes(online.assistant.app)) online.assistant = null;
   if (online.voice === "codex" && !online.connected.includes("codex")) online.voice = null;
   online.summaries &&= online.assistant !== null;
+  online.rewrites &&= online.assistant !== null;
   online.pictures &&= online.assistant?.app === "codex";
   state.settings = { ...state.settings, online };
   bus.emit("settings-changed");

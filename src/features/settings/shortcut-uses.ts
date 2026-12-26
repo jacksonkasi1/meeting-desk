@@ -8,6 +8,7 @@ export const shortcutUses = (floating: FloatingSettings): [FloatAction, string, 
   ["quick_notes", "Quick Notes", floating.quickNotes],
   ["paste_last", "Paste Last Dictation", floating.pasteLast],
   ["rewrite", "Change Selected Text", floating.rewrite],
+  ["improve", "Improve Selected Text", floating.improve],
 ];
 
 /** Why a shortcut cannot be had for `action`: something else has it. */

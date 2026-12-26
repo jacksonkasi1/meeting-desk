@@ -38,6 +38,7 @@ it("lists its sections", async () => {
     "General",
     "Recording",
     "Dictation",
+    "Writing",
     "Dictionary",
     "Privacy",
     "Storage",

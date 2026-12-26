@@ -88,6 +88,15 @@ impl Target {
         access::selected(self.pid, LONGEST_SELECTION)
     }
 
+    /// Where the selected text is on the screen, from its upper left corner.
+    pub fn selected_place(self) -> Option<super::place::Rect> {
+        access::selected_bounds(self.pid)
+    }
+
+    pub fn pid(self) -> i32 {
+        self.pid
+    }
+
     /// The field with the cursor, to notice a corrected word. None in our own
     /// windows.
     pub fn watched(self) -> Option<Watched> {

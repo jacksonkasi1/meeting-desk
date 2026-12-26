@@ -23,6 +23,11 @@ summaries: boolean,
  */
 pictures: boolean, 
 /**
+ * The same model writes new versions of a text selected in another app.
+ * Then that text is sent. Off until a person agrees.
+ */
+rewrites: boolean, 
+/**
  * Writes the words of dictations and recordings. None is the speech model
  * on this Mac.
  */

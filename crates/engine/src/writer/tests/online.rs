@@ -103,3 +103,36 @@ fn nothing_goes_online_while_internet_access_is_blocked() {
     assert!(b.writer.ask(&b.meeting).is_err());
     assert_eq!(b.asked(), 0);
 }
+
+#[test]
+fn a_selected_text_goes_online_only_after_a_person_said_so_for_it() {
+    let b = bench();
+    connect(&b, true);
+    let ask = RewriteRequest {
+        action: RewriteAction::Rephrase,
+        instruction: String::new(),
+        language: String::new(),
+    };
+    let revise = |b: &Bench| {
+        let mark = b.writer.tidying_mark();
+        b.writer.revise("We meet on Monday.", &ask, mark)
+    };
+    *lock(&b.model.says) = "On Monday we meet.".into();
+    assert!(matches!(b.writer.reviser(), Ok(RewriteModel::Local { .. })));
+    revise(&b).unwrap();
+    assert!(b.tried().iter().all(|id| id != "online-m"));
+
+    b.change(|s| s.online.rewrites = true);
+    assert_eq!(
+        b.writer.reviser().unwrap(),
+        RewriteModel::Online {
+            name: "Codex M".into()
+        }
+    );
+    revise(&b).unwrap();
+    assert_eq!(b.tried().last().map(String::as_str), Some("online-m"));
+    // Never in place of it, and never around the block.
+    b.change(|s| s.block_network = true);
+    assert_eq!(b.writer.reviser().unwrap_err().code, ErrorCode::Network);
+    assert_eq!(revise(&b).unwrap_err().code, ErrorCode::Network);
+}

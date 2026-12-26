@@ -12,7 +12,10 @@
 //! - The words we have just typed ourselves, for at most two minutes, to notice
 //!   that a person corrects one of them. See [`Watched`] and `learn.rs`. Not if
 //!   "Learn words I correct" is off.
+//! - The text around the cursor while a person types, only if they turned on
+//!   "Check spelling and grammar as I type". See `check/field.rs`.
 
+use super::place::Rect;
 use objc2_app_kit::NSWorkspace;
 use objc2_foundation::{NSDictionary, NSNumber, NSString};
 use std::ffi::c_void;
@@ -37,6 +40,7 @@ unsafe extern "C" {
     fn AXValueGetValue(value: Ref, kind: u32, out: *mut c_void) -> bool;
     fn AXValueGetTypeID() -> usize;
     fn AXUIElementIsAttributeSettable(element: Ref, name: Ref, out: *mut u8) -> i32;
+    fn AXUIElementSetAttributeValue(element: Ref, name: Ref, value: Ref) -> i32;
 }
 
 #[link(name = "CoreFoundation", kind = "framework")]
@@ -50,11 +54,14 @@ unsafe extern "C" {
 
 /// CFRange, counted in UTF-16 units.
 #[repr(C)]
-#[derive(Default, Clone, Copy)]
-struct Range {
-    from: isize,
-    length: isize,
+#[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) struct Range {
+    pub from: isize,
+    pub length: isize,
 }
+const POINT: u32 = 1;
+const SIZE: u32 = 2;
+const RECT: u32 = 3;
 const RANGE: u32 = 4;
 /// An app that hangs must not hold us up.
 const PATIENCE: f32 = 0.1;
@@ -102,7 +109,11 @@ pub fn request() {
     unsafe { AXIsProcessTrustedWithOptions((&raw const *options).cast()) };
 }
 
-struct Element(Ref);
+pub(super) struct Element(Ref);
+
+// SAFETY: an accessibility element may be used from any thread; each call
+// is a message to the other app.
+unsafe impl Send for Element {}
 
 impl Drop for Element {
     fn drop(&mut self) {
@@ -112,7 +123,7 @@ impl Drop for Element {
 }
 
 impl Element {
-    fn get(&self, name: &str) -> Option<Element> {
+    pub(super) fn get(&self, name: &str) -> Option<Element> {
         let name = NSString::from_str(name);
         let mut out: Ref = std::ptr::null();
         // SAFETY: a live element, NSString is CFString, and a valid place for
@@ -122,11 +133,11 @@ impl Element {
         (status == 0 && !out.is_null()).then(|| Element(out))
     }
 
-    fn text(&self, name: &str) -> Option<String> {
+    pub(super) fn text(&self, name: &str) -> Option<String> {
         self.get(name)?.as_text()
     }
 
-    fn number(&self, name: &str) -> Option<usize> {
+    pub(super) fn number(&self, name: &str) -> Option<usize> {
         let value = self.get(name)?;
         // SAFETY: the type is checked before the value is taken for a number.
         let number = unsafe {
@@ -136,7 +147,7 @@ impl Element {
         usize::try_from(number?).ok()
     }
 
-    fn range(&self, name: &str) -> Option<Range> {
+    pub(super) fn range(&self, name: &str) -> Option<Range> {
         let value = self.get(name)?;
         let mut range = Range::default();
         // SAFETY: the type is checked first, and the place fits a range, which
@@ -148,7 +159,7 @@ impl Element {
         found.then_some(range)
     }
 
-    fn text_in(&self, range: Range) -> Option<String> {
+    pub(super) fn text_in(&self, range: Range) -> Option<String> {
         let name = NSString::from_str("AXStringForRange");
         let mut out: Ref = std::ptr::null();
         // SAFETY: as in `get`; the range is copied by the call that wraps it.
@@ -173,7 +184,7 @@ impl Element {
         }
     }
 
-    fn can_set(&self, name: &str) -> bool {
+    pub(super) fn can_set(&self, name: &str) -> bool {
         let name = NSString::from_str(name);
         let mut out = 0;
         // SAFETY: as in `get`.
@@ -181,6 +192,88 @@ impl Element {
             unsafe { AXUIElementIsAttributeSettable(self.0, (&raw const *name).cast(), &mut out) };
         status == 0 && out != 0
     }
+}
+
+impl Element {
+    /// The same thing in the other app.
+    pub(super) fn is(&self, other: &Element) -> bool {
+        // SAFETY: two live elements.
+        unsafe { CFEqual(self.0, other.0) }
+    }
+
+    fn value<T: Default>(&self, value: &Element, kind: u32) -> Option<T> {
+        let mut out = T::default();
+        // SAFETY: the type is checked first, and every caller passes the kind
+        // that belongs to `T`, so the place fits.
+        let found = unsafe {
+            CFGetTypeID(value.0) == AXValueGetTypeID()
+                && AXValueGetValue(value.0, kind, (&raw mut out).cast())
+        };
+        found.then_some(out)
+    }
+
+    /// Where these letters are on the screen, counted from its upper left
+    /// corner. Many apps do not say, or say something else.
+    pub(super) fn bounds_of(&self, range: Range) -> Option<Rect> {
+        let name = NSString::from_str("AXBoundsForRange");
+        let mut out: Ref = std::ptr::null();
+        // SAFETY: as in `text_in`.
+        let status = unsafe {
+            let of = AXValueCreate(RANGE, (&raw const range).cast());
+            if of.is_null() {
+                return None;
+            }
+            let of = Element(of);
+            let name = (&raw const *name).cast();
+            AXUIElementCopyParameterizedAttributeValue(self.0, name, of.0, &mut out)
+        };
+        let value = (status == 0 && !out.is_null()).then(|| Element(out))?;
+        let [x, y, w, h] = self.value::<[f64; 4]>(&value, RECT)?;
+        Some(Rect { x, y, w, h })
+    }
+
+    /// Where the whole field is, counted the same way.
+    pub(super) fn frame(&self) -> Option<Rect> {
+        let [x, y] = self.value::<[f64; 2]>(&self.get("AXPosition")?, POINT)?;
+        let [w, h] = self.value::<[f64; 2]>(&self.get("AXSize")?, SIZE)?;
+        Some(Rect { x, y, w, h })
+    }
+
+    /// Selects these letters, or puts the cursor there.
+    pub(super) fn select(&self, range: Range) -> bool {
+        let name = NSString::from_str("AXSelectedTextRange");
+        // SAFETY: a live element, a CFString and a value that is released
+        // after the call, which copies it.
+        unsafe {
+            let value = AXValueCreate(RANGE, (&raw const range).cast());
+            if value.is_null() {
+                return false;
+            }
+            let value = Element(value);
+            AXUIElementSetAttributeValue(self.0, (&raw const *name).cast(), value.0) == 0
+        }
+    }
+
+    /// Writes this in place of what is selected.
+    pub(super) fn replace_selected(&self, text: &str) -> bool {
+        let name = NSString::from_str("AXSelectedText");
+        let text = NSString::from_str(text);
+        // SAFETY: a live element and two CFStrings.
+        unsafe {
+            let (name, text) = ((&raw const *name).cast(), (&raw const *text).cast());
+            AXUIElementSetAttributeValue(self.0, name, text) == 0
+        }
+    }
+}
+
+/// Where the selected text is on the screen, counted from its upper left
+/// corner, if the app says so.
+pub fn selected_bounds(pid: i32) -> Option<Rect> {
+    let field = focused(pid).filter(|f| role(f) == Field::Text)?;
+    let range = field
+        .range("AXSelectedTextRange")
+        .filter(|r| r.length > 0)?;
+    field.bounds_of(range)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -199,7 +292,7 @@ pub fn field(pid: i32) -> Field {
     focused(pid).map_or(Field::Unknown, |f| role(&f))
 }
 
-fn focused(pid: i32) -> Option<Element> {
+pub(super) fn focused(pid: i32) -> Option<Element> {
     // SAFETY: any process id is accepted; the result is ours to release.
     let app = unsafe { AXUIElementCreateApplication(pid) };
     if app.is_null() {
@@ -214,7 +307,7 @@ fn focused(pid: i32) -> Option<Element> {
     Some(focused)
 }
 
-fn role(element: &Element) -> Field {
+pub(super) fn role(element: &Element) -> Field {
     kind(
         element.text("AXRole").as_deref(),
         element.text("AXSubrole").as_deref(),

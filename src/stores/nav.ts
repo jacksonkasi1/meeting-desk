@@ -3,7 +3,15 @@ import { useRecording } from "@/stores/recording";
 import { useStarting } from "@/stores/starting";
 import type { MeetingPart } from "@/types";
 
-export type SettingsTab = "general" | "recording" | "dictation" | "dictionary" | "privacy" | "storage" | "apps";
+export type SettingsTab =
+  | "general"
+  | "recording"
+  | "dictation"
+  | "writing"
+  | "dictionary"
+  | "privacy"
+  | "storage"
+  | "apps";
 
 /** The kinds of models, each a tab of AI Models. */
 export type ModelSection = "speech" | "speakers" | "summaries" | "search";

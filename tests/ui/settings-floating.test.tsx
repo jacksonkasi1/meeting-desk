@@ -124,8 +124,11 @@ it("pastes the last dictation with ⌥V, and changes selected text only with a s
   expect(screen.getByText("You use this for Paste Last Dictation.")).toBeVisible();
   press("keyDown", { code: "KeyM", altKey: true });
   expect(screen.getByText("You use this for Notetaker.")).toBeVisible();
+  // ⌥R comes with the app for the card of a selected text.
   press("keyDown", { code: "KeyR", altKey: true });
-  await waitFor(() => expect(floating().rewrite).toEqual({ kind: "keys", modifiers: ["option"], code: 15 }));
+  expect(screen.getByText("You use this for Improve Selected Text.")).toBeVisible();
+  press("keyDown", { code: "KeyT", altKey: true });
+  await waitFor(() => expect(floating().rewrite).toEqual({ kind: "keys", modifiers: ["option"], code: 17 }));
   await user.click(button("Remove the shortcut for Paste Last Dictation"));
   await waitFor(() => expect(floating().pasteLast).toBeNull());
   expect(floating().pasteLastGiven).toBe(true);

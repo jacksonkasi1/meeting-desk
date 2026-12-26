@@ -81,13 +81,13 @@ const info = (action: ShortcutInfo["action"], shortcut: Shortcut | null, allowed
   if (shortcut?.kind === "modifier") {
     return allowed ? { action, label: "⌥", problem: null } : { action, label: "⌥D", problem: "needs_accessibility" };
   }
-  const label = { dictate: "⌥D", notetaker: "⌥M", quick_notes: "⌥Q", paste_last: "⌥V", rewrite: null }[action];
+  const label = { dictate: "⌥D", notetaker: "⌥M", quick_notes: "⌥Q", paste_last: "⌥V", rewrite: null, improve: "⌥R" }[action];
   // Only the ones that come with the app; the page names the others itself.
-  const known = shortcut?.kind === "keys" && shortcut.code === { dictate: 2, notetaker: 46, quick_notes: 12, paste_last: 9, rewrite: -1 }[action];
+  const known = shortcut?.kind === "keys" && shortcut.code === { dictate: 2, notetaker: 46, quick_notes: 12, paste_last: 9, rewrite: -1, improve: 15 }[action];
   return { action, label: known ? label : null, problem: null };
 };
 
-const FIELD = { dictate: "dictate", notetaker: "notetaker", quick_notes: "quickNotes", paste_last: "pasteLast", rewrite: "rewrite" } as const;
+const FIELD = { dictate: "dictate", notetaker: "notetaker", quick_notes: "quickNotes", paste_last: "pasteLast", rewrite: "rewrite", improve: "improve" } as const;
 
 export const floatingCommands: Commands = {
   float_ready: (state) => state.float,
@@ -113,7 +113,7 @@ export const floatingCommands: Commands = {
   dictation_paste: () => null,
   dictation_help: () => null,
   shortcuts: ({ settings: { floating }, accessibility }) =>
-    (["dictate", "notetaker", "quick_notes", "paste_last", "rewrite"] as const).map((action) => info(action, floating[FIELD[action]], accessibility.allowed)),
+    (["dictate", "notetaker", "quick_notes", "paste_last", "rewrite", "improve"] as const).map((action) => info(action, floating[FIELD[action]], accessibility.allowed)),
   set_shortcut: (state, { action, shortcut }: { action?: ShortcutInfo["action"]; shortcut?: Shortcut | null }) => {
     const name = action ?? "dictate";
     state.settings.floating = { ...state.settings.floating, [FIELD[name]]: shortcut ?? null };

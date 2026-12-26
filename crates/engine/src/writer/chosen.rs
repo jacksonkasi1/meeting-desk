@@ -10,8 +10,12 @@ pub(super) enum Use {
     Answer,
     /// Summaries and titles.
     Summary,
-    /// Dictated and selected text, which always stays on this Mac.
+    /// Dictated text, and a selected one that is changed by voice. They
+    /// always stay on this Mac.
     Dictation,
+    /// A new version of a selected text on its card. Online only if a person
+    /// said so for exactly this.
+    Rewrite,
 }
 
 fn online(settings: &Settings, what: Use) -> Option<&OnlineModel> {
@@ -23,6 +27,7 @@ fn online(settings: &Settings, what: Use) -> Option<&OnlineModel> {
                 Use::Answer => true,
                 Use::Summary => online.summaries,
                 Use::Dictation => false,
+                Use::Rewrite => online.rewrites,
             }
     })
 }
@@ -64,6 +69,19 @@ pub(super) fn text_model(
     })
 }
 
+/// The name of the model that would write, and whether it is an online one.
+pub(super) fn who(
+    providers: &dyn Providers,
+    settings: &Settings,
+    what: Use,
+) -> Result<(String, bool)> {
+    let model = text_model(providers, settings, what)?;
+    Ok(match online(settings, what) {
+        Some(online) => (format!("{} {}", online.app.name(), online.name), true),
+        None => (model.descriptor().name.clone(), false),
+    })
+}
+
 /// Tells one model from another.
 pub(super) fn choice(settings: &Settings, what: Use) -> Choice {
     match online(settings, what) {
@@ -100,6 +118,13 @@ mod tests {
         settings.online.summaries = true;
         assert!(is_online(&settings, Use::Summary));
         assert!(!is_online(&settings, Use::Dictation));
+        assert!(!is_online(&settings, Use::Rewrite), "asked on its own");
+        settings.online.rewrites = true;
+        assert!(is_online(&settings, Use::Rewrite));
+        assert!(
+            !is_online(&settings, Use::Dictation),
+            "the voice stays here"
+        );
 
         assert!(may_see(&Settings::default(), Use::Answer), "stays here");
         assert!(!may_see(&settings, Use::Answer) && !may_see(&settings, Use::Summary));

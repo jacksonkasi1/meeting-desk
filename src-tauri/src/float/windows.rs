@@ -15,6 +15,9 @@ use tauri::{
 
 pub const NOTETAKER: &str = "notetaker";
 pub const QUICK_NOTES: &str = "quick-notes";
+/// The card with a new version of a selected text.
+pub const REWRITE: &str = "rewrite";
+pub const REWRITE_SIZE: (f64, f64) = (440.0, 360.0);
 /// The page of a closed window is kept this long, so that it opens again at
 /// once and has time to save.
 #[cfg(not(feature = "dev-harness"))]
@@ -131,6 +134,8 @@ fn create(app: &AppHandle, label: &str) -> tauri::Result<WebviewWindow> {
             (420.0, 560.0),
             (360.0, 420.0),
         )
+    } else if label == REWRITE {
+        ("rewrite.html", "Improve Text", REWRITE_SIZE, (360.0, 280.0))
     } else {
         ("quick-notes.html", "Quick Notes", NORMAL, (400.0, 320.0))
     };

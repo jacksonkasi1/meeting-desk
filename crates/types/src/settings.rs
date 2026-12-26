@@ -1,6 +1,6 @@
 use crate::{
     AiAppsAccess, CallReminders, DictionaryWord, FloatingSettings, OnlineSettings, Shortcut,
-    TrackSource, VoiceShortcut, WritingSettings,
+    TrackSource, TypingCheck, VoiceShortcut, WritingMemory, WritingSettings,
 };
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -83,6 +83,10 @@ pub struct Settings {
     pub floating: FloatingSettings,
     /// For dictated words, wherever they go.
     pub writing: WritingSettings,
+    /// How this person writes, for new versions of a text. Off at first.
+    pub writing_memory: WritingMemory,
+    /// Spelling and grammar of what is typed in other apps. Off at first.
+    pub typing_check: TypingCheck,
     /// The user's own words, for dictation and new transcripts.
     pub dictionary: Vec<DictionaryWord>,
     /// Texts written in place of a few spoken words.
@@ -130,6 +134,8 @@ impl Default for Settings {
             storage_path: None,
             floating: FloatingSettings::default(),
             writing: WritingSettings::default(),
+            writing_memory: WritingMemory::default(),
+            typing_check: TypingCheck::default(),
             dictionary: vec![],
             voice_shortcuts: vec![],
             learn_words: true,
@@ -158,6 +164,7 @@ impl Settings {
         // Without any of them, those of a new person are right.
         let has_floating = saved.get("floating").is_some();
         let own_key = saved.pointer("/floating/pasteLast").cloned();
+        let knows_improve = saved.pointer("/floating/improve").is_some();
         let mut settings: Settings = serde_json::from_value(saved)?;
         if !knows_history {
             settings.dictation_history = false;
@@ -165,6 +172,9 @@ impl Settings {
         if has_floating && !gave_key {
             let own = own_key.and_then(|key| serde_json::from_value::<Shortcut>(key).ok());
             settings.floating.give_paste_last(own);
+        }
+        if !knows_improve {
+            settings.floating.give_improve();
         }
         Ok(settings)
     }
@@ -281,5 +291,24 @@ mod tests {
             Settings::from_saved(right).unwrap().floating.paste_last,
             None
         );
+    }
+
+    #[test]
+    fn the_card_gets_its_key_unless_it_is_taken() {
+        let improve = |saved| Settings::from_saved(saved).unwrap().floating.improve;
+        assert_eq!(Settings::default().floating.improve, option(15));
+        assert_eq!(improve(r#"{"floating":{"show":true}}"#), option(15));
+        let taken = r#"{"floating":{"rewrite":{"kind":"keys","modifiers":["option"],"code":15}}}"#;
+        assert_eq!(improve(taken), None);
+        // Taken away by the person, it stays away.
+        assert_eq!(improve(r#"{"floating":{"improve":null}}"#), None);
+    }
+
+    #[test]
+    fn reading_and_remembering_are_off_until_somebody_turns_them_on() {
+        for settings in [Settings::default(), Settings::from_saved("{}").unwrap()] {
+            assert!(!settings.typing_check.on && !settings.writing_memory.on);
+            assert!(!settings.online.rewrites);
+        }
     }
 }

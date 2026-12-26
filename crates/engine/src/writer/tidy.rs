@@ -30,10 +30,30 @@ struct Wanted {
 }
 
 #[derive(Clone)]
-enum Work {
+pub(super) enum Work {
     Tidy(WritingSettings),
     /// The text was selected. This is what was said about it.
     Change(Zeroizing<String>),
+    /// The text was selected, and its card asks for a new version.
+    Revise(assistant::revise::Revision),
+}
+
+impl Work {
+    /// Which model does it.
+    fn what(&self) -> Use {
+        match self {
+            Work::Tidy(_) | Work::Change(_) => Use::Dictation,
+            Work::Revise(_) => Use::Rewrite,
+        }
+    }
+
+    fn patience(&self, text: &str) -> Duration {
+        match self {
+            // The card shows that it is being written and can be closed.
+            Work::Revise(_) => super::revise::PATIENCE,
+            _ => patience(text),
+        }
+    }
 }
 
 fn patience(text: &str) -> Duration {
@@ -93,8 +113,14 @@ impl Writer {
         Ok(())
     }
 
-    fn ask_model(&self, text: &str, work: Work, mark: u64) -> Result<Option<Zeroizing<String>>> {
+    pub(super) fn ask_model(
+        &self,
+        text: &str,
+        work: Work,
+        mark: u64,
+    ) -> Result<Option<Zeroizing<String>>> {
         let inner = &self.0;
+        let patience = work.patience(text);
         let (to, from) = channel();
         {
             let mut tidying = lock(&inner.tidying);
@@ -115,7 +141,7 @@ impl Writer {
         inner.pause_indexing();
         self.read_again();
         inner.queue.wake();
-        from.recv_timeout(patience(text)).map_err(|_| {
+        from.recv_timeout(patience).map_err(|_| {
             inner.forget_tidying();
             AppError::new(ErrorCode::InvalidState, "Changing the text took too long.")
                 .with_action("Select less text, then try again. Your text is as it was.")
@@ -146,10 +172,12 @@ impl Inner {
             if tidying.now.is_none() && !tidying.prepare {
                 return false;
             }
-            tidying.now.is_some()
+            tidying.now.as_ref().map(|wanted| wanted.work.what())
         };
+        let what = wanted.unwrap_or(Use::Dictation);
+        let wanted = wanted.is_some();
         if desk.is_none() {
-            *desk = self.tidy_desk(recording);
+            *desk = self.tidy_desk(recording, what);
         }
         let Some(present) = desk else {
             self.queue.pause();
@@ -185,12 +213,12 @@ impl Inner {
         true
     }
 
-    fn tidy_desk(&self, recording: bool) -> Option<Desk> {
+    fn tidy_desk(&self, recording: bool, what: Use) -> Option<Desk> {
         if recording {
             return self.desk_beside();
         }
         let shared = self
-            .fits_beside_speech(&self.store.settings().ok()?, Use::Dictation)
+            .fits_beside_speech(&self.store.settings().ok()?, what)
             .ok()?;
         self.queue.tidy_room(shared).map(|room| Desk {
             shared,
@@ -209,7 +237,7 @@ impl Inner {
         };
         let settings = self.store.settings()?;
         let mut mind = Mind {
-            model: self.model(&mut desk.model, &settings, Use::Dictation, &cancel)?,
+            model: self.model(&mut desk.model, &settings, work.what(), &cancel)?,
             store: &self.store,
             live: None,
             cancel: &cancel,
@@ -220,6 +248,7 @@ impl Inner {
         let new = match &work {
             Work::Tidy(wish) => assistant::spoken::tidy(&mut mind, &text, wish)?,
             Work::Change(request) => assistant::instruct::changed(&mut mind, &text, request)?,
+            Work::Revise(revision) => assistant::revise::revised(&mut mind, &text, revision)?,
         };
         Ok(new.map(Zeroizing::new))
     }

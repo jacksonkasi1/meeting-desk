@@ -30,6 +30,10 @@ pasteLastGiven: boolean,
  */
 rewrite: Shortcut | null, 
 /**
+ * Opens the card with a new version of the selected text.
+ */
+improve: Shortcut | null, 
+/**
  * Set by the app: Accessibility was allowed once, so an update took it
  * away.
  */

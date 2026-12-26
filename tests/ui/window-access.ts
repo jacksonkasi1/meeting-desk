@@ -11,6 +11,7 @@ const list = (name: string): string[] => {
 const ALLOWED = {
   notetaker: [...list("SMALL"), ...list("MEETING")],
   "quick-notes": [...list("SMALL"), ...list("NOTES")],
+  rewrite: list("CARD"),
 };
 
 /** What the page asked for that Rust refuses to this window, so it failed in the real app. */
