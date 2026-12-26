@@ -2,11 +2,11 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/jacksonkasi1/meeting-desk/releases).
 
-## 0.12.0
+## 0.12.0 (26 December 2026)
 
 ### Added
 
-- **Say a word again and only the right one is written.** "AGUI, I mean AG-UI" becomes "AG-UI", and so does "not AGUI, I mean AG-UI". A name followed by its letters, "Shriram, S H R E E R A M", is written as the letters spell it; say "hyphen" for a hyphen. This happens only where the second word is the first one in another spelling. An ordinary "no" or "I mean" takes nothing away. It is done when the dictation ends; the words shown while you speak stay as they were heard.
+- **Say a word again and only the right one is written.** "AGUI, I mean AG-UI" becomes "AG-UI", and so does "not AGUI, I mean AG-UI". A name followed by its letters, "Meier, M E Y E R", is written as the letters spell it; say "hyphen" for a hyphen. This happens only where the second word is the first one in another spelling. An ordinary "no" or "I mean" takes nothing away. It is done when the dictation ends; the words shown while you speak stay as they were heard.
 - **Several long questions become a list.** Three or more questions in a row, of about 25 words or more, are written as points under what you said before them. A question that only goes on with the one before stays with it. If you begin one with "About the dashboard," or "Regarding the login," that name stands before the question. In Discord, Telegram, Obsidian, Notion and Linear the name is bold; everywhere else the text has no signs for it. It belongs to **Tidy up my words**.
 
 ### Changed

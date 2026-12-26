@@ -381,12 +381,12 @@ mod tests {
     #[test]
     fn a_persons_own_words_are_known_to_the_check() {
         let mut settings = Settings::default();
-        settings.typing_check.words = vec!["Kotak".into()];
+        settings.typing_check.words = vec!["Acme".into()];
         settings.dictionary = vec![DictionaryWord {
             heard: "car thick".into(),
             write: "Karthik".into(),
         }];
-        let text = "Karthik and Kotak and Asha and recieve the long file today.";
+        let text = "Karthik and Acme and Asha and recieve the long file today.";
         let found = |word: &str| Found {
             kind: IssueKind::Spelling,
             from: text.find(word).unwrap(),
@@ -398,7 +398,7 @@ mod tests {
         let all = || {
             vec![
                 found("Karthik"),
-                found("Kotak"),
+                found("Acme"),
                 found("Asha"),
                 found("recieve"),
             ]

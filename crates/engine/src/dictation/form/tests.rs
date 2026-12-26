@@ -725,25 +725,22 @@ fn a_word_said_again_in_another_spelling_takes_its_place() {
             "Send it to the Jonathan.",
         ),
         ("We meet at 5, no, 6.", "We meet at 6."),
-        (
-            "Ask the Shriram, S H R E E R A M, today.",
-            "Ask the Shreeram, today.",
-        ),
+        ("Ask the Meier, M E Y E R, today.", "Ask the Meyer, today."),
         (
             "This is the AGUI, I mean A G hyphen U I.",
             "This is the AG-UI.",
         ),
         (
-            "This is the Shreeram, spelled S-H-R-E-E-R-A-M.",
-            "This is the Shreeram.",
+            "This is the Meyer, spelled M-E-Y-E-R.",
+            "This is the Meyer.",
         ),
         (
             "Ask the Aron, A A R O N. I think he is in.",
             "Ask the Aaron. I think he is in.",
         ),
         (
-            "Ask the Shriram, S H R E E R A M I think he is in.",
-            "Ask the Shreeram I think he is in.",
+            "Ask the Meier, M E Y E R I think he is in.",
+            "Ask the Meyer I think he is in.",
         ),
     ]);
 }

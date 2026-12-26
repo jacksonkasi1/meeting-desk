@@ -1,5 +1,5 @@
-//! A word and then its letters: "Shriram, S H R E E R A M" is written as
-//! "Shreeram", and "AGUI, I mean A G hyphen U I" as "AG-UI". Only where the
+//! A word and then its letters: "Meier, M E Y E R" is written as
+//! "Meyer", and "AGUI, I mean A G hyphen U I" as "AG-UI". Only where the
 //! letters spell the word before them, or nearly: letters said for any other
 //! reason stay.
 

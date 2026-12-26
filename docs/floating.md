@@ -401,7 +401,7 @@ A correction is only taken if `assistant/faithful.rs` agrees: each word must be 
 
 The same word in another spelling also takes the place of the first without a model: "AGUI, I mean AG-UI" has the same letters, so whatever follows, "AG-UI" is written. A word that differs in one letter of four, or two of seven, with the same first letter ("Jonathon, sorry, Jonathan") only at the end of a clause. The same word said again as it was stays, as it is said for weight. "Not AGUI, I mean AG-UI" at the beginning of a clause names the wrong spelling and is written as "AG-UI"; after any other "not", and with "sorry" or "no", nothing changes, because "it is not Jon, sorry, John" can mean either.
 
-**Letters** (`spelled.rs`): three or more letters said one by one after a word replace it if they spell it or nearly do: "Shriram, S H R E E R A M" is written "Shreeram", with the capitals of the word. "Hyphen" or "dash" between them is written as one. Letters that spell nothing said before them stay. A letter said twice in a row is kept while letters are spelled.
+**Letters** (`spelled.rs`): three or more letters said one by one after a word replace it if they spell it or nearly do: "Meier, M E Y E R" is written "Meyer", with the capitals of the word. "Hyphen" or "dash" between them is written as one. Letters that spell nothing said before them stay. A letter said twice in a row is kept while letters are spelled.
 
 Both are done on the finished text only. The words shown while a person speaks are the lines as they were heard: a line may still change, and a word taken away from a settled line would make the text jump.
 

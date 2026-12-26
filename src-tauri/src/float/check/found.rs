@@ -173,12 +173,12 @@ mod tests {
 
     #[test]
     fn a_persons_own_words_are_left_alone() {
-        let text = "Karthik and Priya Raman will recieve the Kotak file on Monday morning.";
+        let text = "Karthik and Priya Raman will recieve the Acme file on Monday morning.";
         let known = Known::new(["karthik", "Priya Raman"]);
-        let marked = ["Karthik", "Raman", "recieve", "Kotak"];
-        assert_eq!(shown(text, &marked, &known), ["recieve", "Kotak"]);
+        let marked = ["Karthik", "Raman", "recieve", "Acme"];
+        assert_eq!(shown(text, &marked, &known), ["recieve", "Acme"]);
         let mut known = known;
-        known.add("Kotak");
+        known.add("Acme");
         assert_eq!(shown(text, &marked, &known), ["recieve"]);
     }
 
