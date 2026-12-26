@@ -321,3 +321,50 @@ fn the_last_letters_of_a_word_stay_on_its_line() {
         assert_eq!(late, is(" also.", ""));
     }
 }
+
+#[test]
+fn a_word_that_comes_later_without_a_space_is_not_glued_to_the_one_before() {
+    let wire = link::Wire::default();
+    let say = |text: &str, ago_ms: u64| {
+        // When the piece before it came.
+        let before = Instant::now().checked_sub(Duration::from_millis(ago_ms));
+        let mut state = wire.state();
+        state.last_word = state.last_word.and(before);
+        drop(state);
+        let message = serde_json::json!({
+            "type": "input_transcript.added", "item": {"text": text},
+        });
+        wire.message(message.to_string().as_bytes());
+    };
+    // After a short pause the service begins anew, without a space.
+    say(" OK,", 0);
+    say(" exactly", 0);
+    say("at", 400);
+    say(" 12", 0);
+    assert_eq!(wire.state().heard, " OK, exactly at 12");
+    // The pieces of one word come together and stay one word, with a capital
+    // letter inside too. So does what is no Latin letter, however late.
+    say(" Git", 0);
+    say("Hub", 0);
+    say(" meet", 0);
+    say("ing", 100);
+    say("'s", 400);
+    say(" பேசுற", 0);
+    say("து", 400);
+    say(" 12", 0);
+    say("30", 400);
+    assert_eq!(
+        wire.state().heard,
+        " OK, exactly at 12 GitHub meeting's பேசுறது 1230"
+    );
+    // A line was taken: the late word is its own, not the end of its last.
+    let mut state = wire.state();
+    state.heard = String::new();
+    state.cut = true;
+    state.line_ends(true);
+    drop(state);
+    say("at", 400);
+    say(" noon", 0);
+    let state = wire.state();
+    assert_eq!(format!("{}{}", state.rest, state.heard), " at noon");
+}

@@ -5,7 +5,7 @@ use super::control::Input;
 use super::offer::Offer;
 use super::{access, apps, last_text, learn, target, Desk, Float, Msg, QUICK};
 use crate::state::App;
-use md_engine::{changed_word, Change};
+use md_engine::{changed_word, dictation_again_in, Change};
 use md_types::*;
 use std::time::Instant;
 use tauri::{AppHandle, Emitter, Manager};
@@ -25,7 +25,9 @@ impl Desk {
         self.repeats = true;
         self.app_in_front = apps::Known::default();
         self.circle_at = Some(Instant::now() + QUICK);
-        let text = last_text(&self.app);
+        // Signs that the app it was written for shows as bold stay there.
+        let front = self.target.and_then(|t| t.app(&self.app).id);
+        let text = last_text(&self.app).map(|t| dictation_again_in(&t, front.as_deref()));
         self.input_with_own(|own| Input::Again { own, text });
     }
 

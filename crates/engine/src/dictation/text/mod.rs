@@ -3,6 +3,7 @@
 //! model may still improve. Pure rules, in one place, so that everything a
 //! person can say works together in one dictation.
 
+mod markup;
 mod send;
 mod shortcuts;
 #[cfg(test)]
@@ -64,6 +65,24 @@ pub fn prepared(heard: &str, settings: &Settings) -> Prepared {
         send: send.is_some(),
         auto_send: writing.auto_send,
     }
+}
+
+impl Dictated {
+    /// As this app shows it: bold only where it is known to be shown.
+    pub fn shown_in(mut self, app: Option<&str>) -> Self {
+        if markup::is_shown_in(app) {
+            self.text = Zeroizing::new(markup::with_bold_names(&self.text));
+        }
+        self
+    }
+}
+
+/// A dictation of before, for the app in front now.
+pub fn again_in(text: &str, app: Option<&str>) -> Zeroizing<String> {
+    Zeroizing::new(match markup::is_shown_in(app) {
+        true => text.to_owned(),
+        false => markup::without_bold_names(text),
+    })
 }
 
 impl Prepared {

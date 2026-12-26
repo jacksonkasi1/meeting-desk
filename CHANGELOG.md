@@ -2,6 +2,23 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/jacksonkasi1/meeting-desk/releases).
 
+## 0.12.0
+
+### Added
+
+- **Say a word again and only the right one is written.** "AGUI, I mean AG-UI" becomes "AG-UI", and so does "not AGUI, I mean AG-UI". A name followed by its letters, "Shriram, S H R E E R A M", is written as the letters spell it; say "hyphen" for a hyphen. This happens only where the second word is the first one in another spelling. An ordinary "no" or "I mean" takes nothing away. It is done when the dictation ends; the words shown while you speak stay as they were heard.
+- **Several long questions become a list.** Three or more questions in a row, of about 25 words or more, are written as points under what you said before them. A question that only goes on with the one before stays with it. If you begin one with "About the dashboard," or "Regarding the login," that name stands before the question. In Discord, Telegram, Obsidian, Notion and Linear the name is bold; everywhere else the text has no signs for it. It belongs to **Tidy up my words**.
+
+### Fixed
+
+- **Two dictated words are no longer written as one,** such as "exactlyat" for "exactly at". This happened with Codex's live voice after a short pause.
+- **A question at the end of a dictation gets its question mark** where the last words can only be a question, such as "can we connect". Codex's live voice sends the sign of a sentence with the next word, and after the last one there is none.
+
+### Good to know
+
+- Without a summary model, taking a word back works for days, months, times, numbers and another spelling of the same word. For anything else, such as one name for another, the model is asked as before.
+- The dictation history keeps a text as it was typed, so a question list typed into one of the five apps shows its signs for bold there. **Paste Last Dictation** leaves them out in any other app.
+
 ## 0.11.1 (26 December 2026)
 
 ### Changed

@@ -1,7 +1,8 @@
 //! "Monday, sorry, Tuesday" as "Tuesday". Only where one day, month, time or
-//! number clearly takes the place of another; the rest is left to a model.
+//! number clearly takes the place of another, or a word is said again in
+//! another spelling; the rest is left to a model.
 
-use super::{core, ends_clause};
+use super::{core, ends_clause, spelled};
 
 const DAYS: &[&str] = &[
     "monday",
@@ -45,7 +46,7 @@ const GOES_ON: &[&str] = &[
 ];
 const HALVES: &[&str] = &["am", "pm", "a.m", "p.m", "o'clock", "o’clock"];
 /// How people take a word back. The longest first.
-const TAKEN_BACK: &[&[&str]] = &[
+pub(super) const TAKEN_BACK: &[&[&str]] = &[
     &["no", "wait"],
     &["no", "sorry"],
     &["oh", "sorry"],
@@ -104,7 +105,9 @@ pub fn corrected(words: Vec<String>) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     let mut at = 0;
     while at < words.len() {
-        if let Some(length) = correction(&mut out, &words[at..]) {
+        let rest = &words[at..];
+        let taken = spelled::spelled(&mut out, rest).or_else(|| correction(&mut out, rest));
+        if let Some(length) = taken {
             at += length;
         } else {
             out.push(words[at].clone());
@@ -129,7 +132,10 @@ fn correction(out: &mut Vec<String>, rest: &[String]) -> Option<usize> {
     let new = &rest[taken.len()];
     let half = usize::from(HALVES.contains(&&*core(last)));
     let old = out.len().checked_sub(1 + half)?;
-    if kind(&out[old])? != kind(new)? {
+    let Some(same) = kind(&out[old]).zip(kind(new)) else {
+        return respelled(out, old, taken, &rest[taken.len()..]).map(|n| taken.len() + n);
+    };
+    if same.0 != same.1 {
         return None;
     }
     let before = &out[old.saturating_sub(4)..old];
@@ -161,6 +167,42 @@ fn correction(out: &mut Vec<String>, rest: &[String]) -> Option<usize> {
     out.push(new);
     out.extend(halves);
     Some(length)
+}
+
+/// "AGUI, I mean AG-UI": the same word in another spelling takes its place,
+/// whatever follows. A word that only looks like it, such as a name heard
+/// wrongly, only where nothing follows. Returns how many words of `rest`,
+/// which begins with the new one, it took.
+fn respelled(out: &mut Vec<String>, old: usize, taken: &[&str], rest: &[String]) -> Option<usize> {
+    let new = rest.first()?;
+    let letters = |w: &str| -> String { core(w).chars().filter(|c| c.is_alphanumeric()).collect() };
+    let (a, b) = (letters(&out[old]), letters(new));
+    let signs = ['.', ',', '!', '?', ';', ':'];
+    // The same word again is said for weight: "no, no, no".
+    let differs = out[old].trim_end_matches(signs) != new.trim_end_matches(signs);
+    let same = a == b && a.chars().count() > 1 && differs;
+    let last = ends_clause(new) || rest.len() == 1;
+    if old + 1 != out.len() || !same && !(last && a != b && spelled::is_near(&a, &b)) {
+        return None;
+    }
+    let mut from = old;
+    let before = &out[old.saturating_sub(4)..old];
+    if before.iter().any(|w| NOT.contains(&&*core(w))) {
+        // "Not AGUI, I mean AG-UI" names the wrong spelling to put the right
+        // one in its place. "It is not Jon, sorry, John" may mean either.
+        let begins = old == 1 || old > 1 && ends_clause(&out[old - 2]);
+        let rejects = same && taken[0] == "i" && core(&out[old - 1]) == "not" && begins;
+        if !rejects {
+            return None;
+        }
+        from = old - 1;
+        // "AGUI, not AGUI, I mean AG-UI."
+        let first = from.checked_sub(1).filter(|at| letters(&out[*at]) == a);
+        from = first.filter(|at| out[*at].ends_with(',')).unwrap_or(from);
+    }
+    out.truncate(from);
+    out.push(new.clone());
+    Some(1)
 }
 
 /// Whether something may have been taken back, so that a name or a number may

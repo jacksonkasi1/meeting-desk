@@ -242,3 +242,30 @@ fn everything_is_sent_if_a_person_wants_that() {
     assert_eq!(sent("", &settings), (String::new(), false));
     assert_eq!(sent("Uh", &settings).1, !sent("Uh", &settings).0.is_empty());
 }
+
+#[test]
+fn what_questions_are_about_is_bold_only_where_an_app_shows_it() {
+    let said = "About the dashboard, what changes are being made? Regarding the login, is anything still pending? Can I connect my Outlook to the new account now?";
+    let plain = "- The dashboard: What changes are being made?\n- The login: Is anything still pending?\n- Can I connect my Outlook to the new account now?";
+    let bold = "- **The dashboard:** What changes are being made?\n- **The login:** Is anything still pending?\n- Can I connect my Outlook to the new account now?";
+    let done = |app| {
+        prepared(said, &Settings::default())
+            .finished(None)
+            .shown_in(app)
+    };
+    assert_eq!(&**done(None).text, plain);
+    assert_eq!(&**done(Some("com.apple.TextEdit")).text, plain);
+    let shown = done(Some("com.hnc.Discord"));
+    assert_eq!((&**shown.text, &**shown.spoken), (bold, plain));
+    // Typed again somewhere else, the signs do not come along.
+    assert_eq!(&**again_in(bold, Some("com.apple.TextEdit")), plain);
+    assert_eq!(&**again_in(bold, Some("com.hnc.Discord")), bold);
+    // One name alone, a list of other things and a text with a colon stay.
+    for text in [
+        "- The dashboard: What changed?\n- Can I connect my Outlook now?",
+        "1. Note: call Asha\n2. Note: pay the rent",
+        "The plan: who calls? The rest: who pays?",
+    ] {
+        assert_eq!(markup::with_bold_names(text), text);
+    }
+}

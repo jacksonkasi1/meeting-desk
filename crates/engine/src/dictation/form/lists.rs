@@ -4,7 +4,9 @@
 //! "1." do not, so there each point has to be one (see `points`).
 
 use super::tasks::ACTIONS;
-use super::{capital, core, ends_clause, is_sentence_end, named, points, sentences, tasks};
+use super::{
+    capital, core, ends_clause, is_sentence_end, named, points, questions, sentences, tasks,
+};
 
 const ORDINALS: &[&[&str]] = &[
     &["first", "firstly", "முதலாவது", "முதலில்", "पहला", "पहले"],
@@ -111,6 +113,7 @@ fn block(words: &[String]) -> String {
     list.and_then(|list| written(words, &list))
         .or_else(|| named::listed(words))
         .or_else(|| tasks::listed(words))
+        .or_else(|| questions::listed(words))
         .unwrap_or_else(|| words.join(" "))
 }
 

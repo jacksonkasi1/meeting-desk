@@ -79,6 +79,10 @@ impl LiveVoice {
     fn call(&mut self, options: &TranscribeOptions, cancel: &CancelToken) -> Result<&Call> {
         if let Some(over) = self.call.take_if(|c| c.is_over()) {
             self.before.push_str(&over.wire.state().heard);
+            // No word goes on in another call.
+            if self.before.ends_with(|c: char| !c.is_whitespace()) {
+                self.before.push(' ');
+            }
             self.codex = over.end();
         }
         let call = match self.call.take() {

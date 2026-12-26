@@ -37,7 +37,7 @@ pub mod voices;
 pub mod windows;
 mod writer;
 
-pub use dictation::{Dictated, DictationEvent};
+pub use dictation::{again_in as dictation_again_in, Dictated, DictationEvent};
 pub use engine::{Engine, Event, Events};
 pub use learn::{changed_word, corrected_word, Change};
 pub use live::supported as live_supported;

@@ -674,3 +674,114 @@ fn orders_are_counted_without_a_pause() {
         "First book I read, second book I liked.",
     ]);
 }
+
+#[test]
+fn a_last_question_gets_the_sign_that_never_came() {
+    all(&[
+        (
+            "OK, exactly at 12 p.m., can we connect",
+            "OK, exactly at 12 p.m., can we connect?",
+        ),
+        ("So is it ready", "So is it ready?"),
+        (
+            "I am done. When can we meet",
+            "I am done. When can we meet?",
+        ),
+        ("What is the plan for today", "What is the plan for today?"),
+        (
+            "If you are free, would you call me",
+            "If you are free, would you call me?",
+        ),
+        ("That is fine, isn’t it", "That is fine, isn’t it?"),
+    ]);
+    stay(&[
+        "Can we connect?",
+        "Can we connect.",
+        "I asked him can we connect",
+        "Can you send the file, I need it today",
+        "We can connect at 12",
+        "Please do it",
+        "Have this ready by noon",
+        "Call me, should you need anything",
+        "What is done is done",
+        "I know what you mean",
+        "Is it ready, then send it",
+        // Only the first words after a pause say that something is asked.
+        "நாளைக்கு can we connect",
+    ]);
+}
+
+#[test]
+fn a_word_said_again_in_another_spelling_takes_its_place() {
+    all(&[
+        ("Use the AGUI, I mean AG-UI first.", "Use the AG-UI first."),
+        (
+            "We use the AGUI. Not AGUI, I mean AG-UI.",
+            "We use the AGUI. AG-UI.",
+        ),
+        ("We use AGUI, not AGUI, I mean AG-UI.", "We use AG-UI."),
+        (
+            "Send it to the Jonathon, sorry, Jonathan.",
+            "Send it to the Jonathan.",
+        ),
+        ("We meet at 5, no, 6.", "We meet at 6."),
+        (
+            "Ask the Shriram, S H R E E R A M, today.",
+            "Ask the Shreeram, today.",
+        ),
+        (
+            "This is the AGUI, I mean A G hyphen U I.",
+            "This is the AG-UI.",
+        ),
+        (
+            "This is the Shreeram, spelled S-H-R-E-E-R-A-M.",
+            "This is the Shreeram.",
+        ),
+        (
+            "Ask the Aron, A A R O N. I think he is in.",
+            "Ask the Aaron. I think he is in.",
+        ),
+        (
+            "Ask the Shriram, S H R E E R A M I think he is in.",
+            "Ask the Shreeram I think he is in.",
+        ),
+    ]);
+}
+
+#[test]
+fn an_ordinary_no_or_i_mean_takes_nothing_away() {
+    stay(&[
+        "I like the plan, I mean I really like it.",
+        "It is good, I mean great.",
+        "I said no, no, no.",
+        "I said never, I mean never.",
+        "He said the price, no, we did not agree.",
+        "This is the Jonathon, sorry, Jonathan is late.",
+        "It is not the AGUI, I mean AG-UI.",
+        "Not the Jonathon, sorry, Jonathan.",
+        "Send it to the Priya, I mean Divya.",
+        "We have the plan A B C today.",
+        "This is the list, A B C D.",
+        "I mean the AG-UI, no doubt.",
+        "The cat, I mean the hat, is here.",
+    ]);
+}
+
+#[test]
+fn several_questions_become_points() {
+    all(&[
+        (
+            "I have a few questions. What changes would you like to see on the dashboard? Can I connect my Outlook now? Is the new login complete, or is anything still pending?",
+            "I have a few questions.\n- What changes would you like to see on the dashboard?\n- Can I connect my Outlook now?\n- Is the new login complete, or is anything still pending?",
+        ),
+        (
+            "About the dashboard, what changes are being made? What does it look like before and after? Regarding the sign-up reason, how will that affect the flow? Is PostHog integrated? If so, which account is used? Thanks for the help.",
+            "- The dashboard: What changes are being made? What does it look like before and after?\n- The sign-up reason: How will that affect the flow?\n- Is PostHog integrated? If so, which account is used?\n\nThanks for the help.",
+        ),
+    ]);
+    stay(&[
+        "What changed on the dashboard? Can I connect my Outlook now?",
+        "Is PostHog integrated? If so, which account is used? Why?",
+        "We met the client. What did he want? Nobody knows. Can we ask the team? I think so. Who will call the bank? Asha will.",
+    ]);
+}

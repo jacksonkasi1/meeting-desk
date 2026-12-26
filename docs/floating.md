@@ -396,6 +396,18 @@ A correction is only taken if `assistant/faithful.rs` agrees: each word must be 
 
 **Taking something back** (`corrected.rs`): "Monday, sorry, Tuesday" becomes "Tuesday". Without a model only where a day, month, time or number takes the place of another of its kind, after a pause and at the end of a clause, and never after a "not". For anything else, such as a name, the model is asked; then one name or number may be missing from its text, but none may be new.
 
+The same word in another spelling also takes the place of the first without a model: "AGUI, I mean AG-UI" has the same letters, so whatever follows, "AG-UI" is written. A word that differs in one letter of four, or two of seven, with the same first letter ("Jonathon, sorry, Jonathan") only at the end of a clause. The same word said again as it was stays, as it is said for weight. "Not AGUI, I mean AG-UI" at the beginning of a clause names the wrong spelling and is written as "AG-UI"; after any other "not", and with "sorry" or "no", nothing changes, because "it is not Jon, sorry, John" can mean either.
+
+**Letters** (`spelled.rs`): three or more letters said one by one after a word replace it if they spell it or nearly do: "Shriram, S H R E E R A M" is written "Shreeram", with the capitals of the word. "Hyphen" or "dash" between them is written as one. Letters that spell nothing said before them stay. A letter said twice in a row is kept while letters are spelled.
+
+Both are done on the finished text only. The words shown while a person speaks are the lines as they were heard: a line may still change, and a word taken away from a settled line would make the text jump.
+
+**A question without its sign** (`asked.rs`): a live voice sends the end of a sentence with the next word, so the last sentence has none. If what stands after its last pause begins as only a question does ("can we", "is it", "when can we", "what is the"), it gets a "?". "Do it", "have this ready" and "should you need help" are no questions. A text that ends with any sign is left alone.
+
+**Several questions** (`questions.rs`): three or more questions in a row, with 24 words or more between them, become points under what was said before them, which may be 30 words long. A question of one or two words, one that begins with "or" or "if so", and one that refers back ("it", "that", "they") within its first four words stays in the point before it. "About X," "regarding X," "as for X," and "coming to X," of up to four words name what a question is about: the point is then "X: question". Questions in the middle of more other sentences than there are points stay prose.
+
+Bold for such a name is added last (`text/markup.rs`), after the model, as `**X:**`, and only where the app in front is known to show these signs as bold while a person types: a short list of bundle ids. It needs two points with a name. Everywhere else, and in our own windows, the text has no signs for it. **Paste Last Dictation** takes them out again when another app is in front. `Dictated.spoken` never has them.
+
 Two kinds of list need no counting aloud:
 
 - **Tasks** (`tasks.rs`): three or more neighbouring sentences, each with a task or plan of its own ("I have to", "must", "remember to", "will" and a verb…). A short introduction before and ordinary text after may stay around them. Questions, greetings, habits, stories, what "you" should do, and sentences that refer back to the one before keep it prose. Two sentences always do.

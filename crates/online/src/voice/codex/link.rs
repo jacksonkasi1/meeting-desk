@@ -15,7 +15,7 @@ use str0m::change::{SdpAnswer, SdpPendingOffer};
 use str0m::media::{Direction, Frequency, MediaKind, MediaTime, Mid};
 use str0m::net::{Protocol, Receive};
 use str0m::{Candidate, Event, Input, Output, Rtc};
-use zeroize::Zeroize;
+use zeroize::{Zeroize, Zeroizing};
 
 const TICK: Duration = Duration::from_millis(TICK_MS);
 const TICK_MS: u64 = 20;
@@ -330,7 +330,12 @@ impl State {
     /// Words come in pieces, and a new word begins with a space. So a piece
     /// without one still belongs to the line that has ended.
     fn add(&mut self, text: &str, placed: Option<u64>) {
-        let mut text = text;
+        let apart = Zeroizing::new(format!(" {text}"));
+        let mut text = if self.begins_a_word(text) {
+            &**apart
+        } else {
+            text
+        };
         // Where the service says when a word was said, that decides: a line
         // may end with another voice, and its late words are not the next
         // one's, however long they take.
@@ -362,6 +367,24 @@ impl State {
             self.cut = text.is_empty();
         }
         self.heard.push_str(text);
+    }
+}
+
+impl State {
+    /// Whether a piece without a space is a word of its own all the same. The
+    /// service begins a new stretch of speech without one, as it does the
+    /// rest of a word. The pieces of a word in Latin letters come within one
+    /// of its steps, so a later one begins a word. Other scripts may come
+    /// letter by letter, and are left as they are.
+    fn begins_a_word(&self, piece: &str) -> bool {
+        let before = match self.heard.is_empty() {
+            true => &self.rest,
+            false => &self.heard,
+        };
+        let open = before.chars().next_back().is_none_or(char::is_alphanumeric);
+        piece.starts_with(|c: char| c.is_ascii_alphabetic())
+            && open
+            && self.last_word.is_some_and(|l| l.elapsed() >= NEXT_PIECE)
     }
 }
 

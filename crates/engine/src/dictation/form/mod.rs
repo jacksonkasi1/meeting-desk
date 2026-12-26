@@ -4,11 +4,14 @@
 //! time and does the same every time. Where they are in doubt, the words stay
 //! as they were spoken.
 
+mod asked;
 mod corrected;
 mod lists;
 mod named;
 mod numbers;
 mod points;
+mod questions;
+mod spelled;
 pub(crate) mod symbols;
 mod tasks;
 
@@ -39,7 +42,7 @@ pub fn formed(text: &str) -> String {
     let english = words.iter().any(|w| ENGLISH.contains(&&*core(w)));
     let mut words = without_hesitation(&words, english);
     if english {
-        words = corrected::corrected(numbers::in_digits(&words));
+        words = asked::signed(corrected::corrected(numbers::in_digits(&words)));
     }
     lists::laid_out(&words)
 }
@@ -106,7 +109,7 @@ fn without_hesitation(words: &[&str], english: bool) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     // The word left out began a sentence.
     let mut begins = false;
-    for word in words {
+    for (at, word) in words.iter().enumerate() {
         let bare = core(word);
         if matches!(&*bare, "uh" | "uhm" | "umm") || english && bare == "um" {
             begins |= out.last().is_none_or(|w| is_sentence_end(w));
@@ -118,7 +121,13 @@ fn without_hesitation(words: &[&str], english: bool) -> Vec<String> {
             }
             continue;
         }
+        // "A A R O N" is spelled, not said twice.
+        let is_letter = |w: &str| core(w).chars().count() == 1;
+        let spelled = is_letter(word)
+            && (words.get(at + 1).is_some_and(|w| is_letter(w))
+                || out.len() > 1 && is_letter(&out[out.len() - 2]));
         let twice = english
+            && !spelled
             && out.last().is_some_and(|w| {
                 let halting = w.ends_with(',') && HALTING.contains(&&*bare);
                 core(w) == bare && (halting || !ends_clause(w) && TWICE.contains(&&*bare))

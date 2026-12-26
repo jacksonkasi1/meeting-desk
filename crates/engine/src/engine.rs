@@ -522,7 +522,7 @@ impl Engine {
         let improved = prepared
             .to_improve()
             .and_then(|text| self.writer.tidy(text, &settings.writing.for_app(app), mark));
-        prepared.finished(improved)
+        prepared.finished(improved).shown_in(app)
     }
 
     /// Into the history, if the person wants one. A failure is no reason to
