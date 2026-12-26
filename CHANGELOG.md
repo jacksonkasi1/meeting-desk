@@ -2,6 +2,23 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/jacksonkasi1/meeting-desk/releases).
 
+## 0.12.0
+
+### Added
+
+- **Mute your microphone while recording.** The button is in the recording control of the top bar and in the Notetaker. While it is on, nothing you say is recorded or written down, the other people on the call are still recorded, and the time of the meeting goes on. A line on the recording says so, with **Unmute**.
+- **Events from your Mac's Calendar.** Turn on **Show events from your Mac's Calendar** in **Settings**, **General**, or choose **Show Calendar Events** in the calendar beside your meetings. The events of the chosen day are listed under your meetings, and one button starts a recording with the name of an event. It is off until you turn it on, works without the internet, needs no sign-in, and only reads: nothing of your Calendar is kept or sent.
+
+### Changed
+
+- **The top bar starts in one row.** The buttons of the window, the sidebar button, Back and Forward stand close together on one line, with the same room between them, also when the sidebar shows only its icons. In full screen they move to the edge.
+- In the recording control of the top bar, the microphone button now mutes. What is recorded and in which language is behind the button with the sliders.
+
+### Good to know
+
+- macOS asks once whether Meeting Desk may read your Calendar. It asks for full access because macOS offers no access that only reads events; Meeting Desk never changes one.
+- A muted stretch is silence in the recording of your microphone. It cannot be brought back afterwards.
+
 ## 0.11.1 (26 December 2026)
 
 ### Changed

@@ -4,7 +4,7 @@ import { COLUMN } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { ErrorNote, Note } from "@/components/ui/note";
 import { cn } from "@/lib/cn";
-import type { Access } from "@/services/access";
+import type { RecordingAccess } from "@/services/access";
 import { startAgain, startRecording } from "@/stores/nav";
 import { useOwnRecordButton } from "@/stores/record-offer";
 import { type StartProblem, useStarting } from "@/stores/starting";
@@ -31,12 +31,12 @@ export function NotRecording() {
   );
 }
 
-const ASKING: Record<Access, string> = {
+const ASKING: Record<RecordingAccess, string> = {
   microphone: "Allow Meeting Desk to use the microphone, and recording starts.",
   computer: "Allow Meeting Desk to record the other people on your call. Recording starts once you choose.",
 };
 
-function Starting({ asks }: { asks: Access | null }) {
+function Starting({ asks }: { asks: RecordingAccess | null }) {
   return (
     <div role="status" className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center animate-late-in">
       <LoaderCircle aria-hidden className="size-6 animate-spin text-muted" />

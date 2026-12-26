@@ -5,6 +5,7 @@ import { date, dayName } from "@/lib/format";
 import { useCalendar } from "@/stores/calendar";
 import { DayMeetings } from "./day-meetings";
 import { dayOf, shiftDay } from "./days";
+import { MacEvents } from "./mac-events";
 import { useDays } from "./use-days";
 import { WeekStrip } from "./week-strip";
 
@@ -13,8 +14,8 @@ const STEP = "size-titlebar text-muted hover:text-ink [&_svg]:size-4";
 
 /**
  * The meetings that are in the app, by their day: a month and year, one week
- * of days, and the chosen day with what was recorded on it. It reads no
- * calendar of anybody; it only orders what is here.
+ * of days, and the chosen day with what was recorded on it. Below them stand
+ * the events of the Calendar of this Mac, once a person has asked for them.
  */
 export function CalendarPanel() {
   const day = useCalendar((s) => s.day);
@@ -44,6 +45,9 @@ export function CalendarPanel() {
       </h3>
       <div className="-mx-5 min-h-0 flex-1 overflow-y-auto px-5">
         {days && <DayMeetings items={days.get(day) ?? []} />}
+        <div className="mt-5 border-t border-line pt-4">
+          <MacEvents day={day} />
+        </div>
       </div>
     </aside>
   );

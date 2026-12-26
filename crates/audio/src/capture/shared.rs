@@ -25,6 +25,10 @@ pub struct Shared {
     pub gaps: AtomicU32,
     /// End of the latest block, so the duration never falls short of it.
     pub last_end_us: AtomicI64,
+    /// The microphones are muted: their tracks get silence of the same
+    /// length, so the time of every track stays the same. The sound of the
+    /// Mac is recorded as before.
+    pub muted: AtomicBool,
     fault: Mutex<Option<AppError>>,
     faulted: AtomicBool,
 }
@@ -37,6 +41,7 @@ impl Shared {
             blocks: AtomicU32::new(0),
             gaps: AtomicU32::new(0),
             last_end_us: AtomicI64::new(0),
+            muted: AtomicBool::new(false),
             fault: Mutex::new(None),
             faulted: AtomicBool::new(false),
         }

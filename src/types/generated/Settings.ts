@@ -91,4 +91,10 @@ matchSimilarWords: boolean,
  * Keep what was dictated, encrypted, for a limited time. On for a new
  * person; see [`Settings::from_saved`] for everybody else.
  */
-dictationHistory: boolean, callReminders: CallReminders, aiApps: AiAppsAccess, online: OnlineSettings, };
+dictationHistory: boolean, callReminders: CallReminders, 
+/**
+ * Show the events of the Calendar of this Mac beside the meetings. Off
+ * until a person asks for it. They are read when a day is shown and
+ * never kept.
+ */
+macCalendar: boolean, aiApps: AiAppsAccess, online: OnlineSettings, };

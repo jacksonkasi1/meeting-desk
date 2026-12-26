@@ -1,4 +1,4 @@
-import { Mic, Pause, Play, Square } from "lucide-react";
+import { Pause, Play, SlidersHorizontal, Square } from "lucide-react";
 import { Popover } from "@/components/ui/popover";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
@@ -10,6 +10,7 @@ import { useRecordOffer } from "@/stores/record-offer";
 import { type SteadyStatus, useNoSound, useRecording } from "@/stores/recording";
 import { RecordButton } from "./record-button";
 import { RecorderMics } from "./recorder-mics";
+import { RecorderMute } from "./recorder-mute";
 import { showRecorderSetup, useRecorderSetup } from "./recorder-setup";
 import { PART } from "./recorder-styles";
 import { RecorderTime } from "./recorder-time";
@@ -28,8 +29,9 @@ export function Recorder() {
 }
 
 /**
- * One control for a recording: its sound and time, which lead to it, the
- * microphone, pause or go on, stop, and the list of microphones.
+ * One control for a recording: its sound and time, which lead to it, what is
+ * recorded, the microphone on or muted, pause or go on, stop, and the list of
+ * microphones.
  */
 function RecorderControl({ status }: { status: SteadyStatus }) {
   const { paused, stopping, locked, togglePause, stop } = useRecorder(status);
@@ -55,7 +57,8 @@ function RecorderControl({ status }: { status: SteadyStatus }) {
           <RecorderTime paused={status.phase !== "recording"} />
         </button>
       </Tooltip>
-      <Microphone status={status} />
+      <Recorded status={status} />
+      <RecorderMute status={status} />
       <Tooltip content={paused ? "Resume" : "Pause"} shortcut="⌥⌘P">
         <button type="button" aria-label={paused ? "Resume" : "Pause"} disabled={locked} onClick={togglePause} className={PART}>
           {paused ? <Play aria-hidden fill="currentColor" /> : <Pause aria-hidden fill="currentColor" />}
@@ -72,7 +75,7 @@ function RecorderControl({ status }: { status: SteadyStatus }) {
 }
 
 /** Opens what is recorded and in which language. It turns to a warning when a microphone gives no sound. */
-function Microphone({ status }: { status: SteadyStatus }) {
+function Recorded({ status }: { status: SteadyStatus }) {
   const open = useRecorderSetup((s) => s.open);
   const noSound = useNoSound();
   const problem = noSound || microphoneLevels(status.levels).some((level) => !level.connected || level.clipping);
@@ -95,7 +98,7 @@ function Microphone({ status }: { status: SteadyStatus }) {
           disabled={status.phase === "stopping"}
           className={cn(PART, problem && "bg-warn-soft text-warn-text hover:bg-warn-soft")}
         >
-          <Mic aria-hidden className={cn(status.phase !== "recording" && "opacity-55")} />
+          <SlidersHorizontal aria-hidden className={cn(status.phase !== "recording" && "opacity-55")} />
         </button>
       }
     >

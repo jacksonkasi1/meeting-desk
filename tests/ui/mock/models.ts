@@ -159,6 +159,7 @@ export const makeSettings = (): Settings => ({
   matchSimilarWords: false,
   dictationHistory: true,
   callReminders: { offer: true, askToStop: true, stopUnasked: false },
+  macCalendar: false,
   aiApps: { read: false, change: false },
 });
 

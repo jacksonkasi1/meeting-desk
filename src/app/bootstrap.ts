@@ -7,6 +7,7 @@ import { useJobs } from "@/stores/jobs";
 import { useModels } from "@/stores/models";
 import { followImports } from "@/stores/imports";
 import { followRecording } from "@/stores/follow-recording";
+import { followFullScreen } from "@/stores/full-screen";
 import { followClaims } from "@/stores/notes";
 import { useSettings } from "@/stores/settings";
 import { notifyError } from "@/stores/toasts";
@@ -30,6 +31,7 @@ export function connect(): () => void {
     followImports(),
     followAssistant(),
     followClaims(),
+    followFullScreen(),
   ];
   // Such as a recording recovered while the app was starting.
   void api.earlyNotices().then((notices) => notices.forEach(notifyError));

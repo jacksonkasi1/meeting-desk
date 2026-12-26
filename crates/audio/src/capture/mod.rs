@@ -315,6 +315,17 @@ impl Capture {
         }
     }
 
+    /// Records silence in place of every microphone until it is taken back.
+    /// The sound of the Mac, the clock and the tracks go on as they were, and
+    /// microphones chosen meanwhile are muted too.
+    pub fn set_muted(&self, muted: bool) {
+        self.shared.muted.store(muted, Ordering::Release);
+    }
+
+    pub fn muted(&self) -> bool {
+        self.shared.muted.load(Ordering::Acquire)
+    }
+
     /// Saves the final partial blocks and closes the microphones, within
     /// `stop_timeout`. Check `fault()` afterwards: a failed or unfinished
     /// write is reported there, and the audio before it is kept. Further
@@ -402,6 +413,7 @@ impl Capture {
     /// Of the microphones in use now.
     pub fn levels(&self) -> Vec<TrackLevel> {
         let devices = lock(&self.devices).clone();
+        let muted = self.muted();
         devices
             .iter()
             .flat_map(|h| {
@@ -410,7 +422,12 @@ impl Capture {
             })
             .map(|(index, track)| {
                 let connected = track.connected.load(Ordering::Acquire);
-                let level = self.current_level(track, connected);
+                // What is shown is what is recorded: nothing, while muted.
+                let level = if muted && !track.computer {
+                    Level::FLOOR
+                } else {
+                    self.current_level(track, connected)
+                };
                 TrackLevel {
                     index,
                     label: track.label.clone(),

@@ -51,6 +51,8 @@ export type Scenario =
   | "quick-notes"
   | "dictations"
   | "dictations-off"
+  | "mac-calendar"
+  | "mac-calendar-denied"
   | "assistant"
   | "assistant-empty"
   | "assistant-writing"
@@ -95,6 +97,7 @@ export function makeRecording(title: string, sources: TrackSource[], language: s
     meetingId: "m-live",
     title,
     phase: "recording",
+    muted: false,
     elapsedMs: 0,
     language,
     sources,
@@ -131,6 +134,10 @@ export function makeState(scenario: Scenario) {
     devices: structuredClone(DEVICES),
     permission: "granted" as MicPermission,
     computerPermission: "granted" as MicPermission,
+    /** Whether macOS lets the Calendar of the Mac be read. */
+    calendarPermission: (scenario === "mac-calendar" ? "granted" : scenario === "mac-calendar-denied" ? "denied" : "not_determined") as MicPermission,
+    /** The main window fills the screen. */
+    fullScreen: false,
     testing: null as TrackSource[] | null,
     recording: null as RecordingStatus | null,
     live: null as LiveTranscript | null,
@@ -197,6 +204,7 @@ export function makeState(scenario: Scenario) {
     if (made) Object.assign(made, { speakerModel: null, speakerCount: 0 });
   }
   if (scenario === "offline") state.settings.blockNetwork = true;
+  if (scenario.startsWith("mac-calendar")) state.settings.macCalendar = true;
   if (scenario === "disk-missing") {
     state.info.storageAvailable = false;
     state.settings.storagePath = "/Volumes/Secure/Meetings";

@@ -21,7 +21,8 @@ fn changes_need_a_recording() {
     let engine = b.start(b.store());
     let language = engine.set_recording_language(Some("ta".into()));
     let sources = engine.set_recording_sources(&[]);
-    for result in [language, sources] {
+    let muted = engine.mute_recording(true);
+    for result in [language, sources, muted] {
         assert_eq!(result.unwrap_err().code, ErrorCode::InvalidState);
     }
     engine.shutdown();
@@ -61,12 +62,15 @@ fn language_and_microphones_change_while_recording() {
     assert!(status.levels[0].connected);
     assert_eq!(engine.store.tracks(&id).unwrap().len(), 1);
 
+    // Muted through a pause and a change of microphones, until it is taken back.
+    assert!(engine.mute_recording(true).unwrap().muted);
     engine.pause_recording().unwrap();
     let after = [source(&device, true)];
     let status = engine.set_recording_sources(&after).unwrap();
     assert_eq!(status.phase, RecordingPhase::Paused);
     assert_eq!(status.sources, after);
-    engine.resume_recording().unwrap();
+    assert!(engine.resume_recording().unwrap().muted);
+    assert!(!engine.mute_recording(false).unwrap().muted);
     std::thread::sleep(Duration::from_secs(1));
     engine.stop_recording().unwrap();
     for track in engine.store.tracks(&id).unwrap() {

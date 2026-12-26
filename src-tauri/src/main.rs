@@ -8,7 +8,9 @@ mod commands;
 mod driver;
 mod drops;
 mod float;
+mod full_screen;
 mod links;
+mod mac_calendar;
 mod platform;
 mod state;
 mod tray;
@@ -32,6 +34,7 @@ fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::Builder::new().build())
+        .manage(full_screen::FullScreen::default())
         .setup(|app| {
             // An error returned from here would end the app without a word.
             let state = loop {
@@ -68,6 +71,7 @@ fn main() {
                     tray::request_quit(app);
                 }
             }
+            WindowEvent::Resized(_) if window.label() == "main" => full_screen::resized(window),
             WindowEvent::DragDrop(event) => {
                 drops::handle(window.app_handle(), window.label(), event)
             }

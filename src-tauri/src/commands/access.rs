@@ -56,6 +56,7 @@ const MEETING: &[&str] = &[
     "set_recording_sources",
     "pause_recording",
     "resume_recording",
+    "set_recording_muted",
     "stop_recording",
     "recording_status",
     "live_transcript",
@@ -133,6 +134,9 @@ mod tests {
             (QUICK_NOTES, "get_transcript"),
             (QUICK_NOTES, "remove_model"),
             (NOTETAKER, "clean_storage"),
+            // The Calendar of the Mac is shown beside the meetings only.
+            (NOTETAKER, "calendar_events"),
+            (QUICK_NOTES, "request_calendar_permission"),
             (QUICK_NOTES, "keep_notetaker_on_top"),
             ("float", "keep_notetaker_on_top"),
             // Listening again, and erasing the audio, belong to the main window.

@@ -163,6 +163,13 @@ pub async fn resume_recording(app: AppHandle) -> Result<RecordingStatus> {
     blocking(move || app.state::<App>().engine.resume_recording()).await
 }
 
+/// Records silence in place of the microphones, or their sound again. What
+/// the Mac plays is recorded either way.
+#[tauri::command]
+pub async fn set_recording_muted(app: AppHandle, muted: bool) -> Result<RecordingStatus> {
+    blocking(move || app.state::<App>().engine.mute_recording(muted)).await
+}
+
 #[tauri::command]
 pub async fn stop_recording(app: AppHandle) -> Result<Meeting> {
     blocking(move || app.state::<App>().engine.stop_recording()).await

@@ -89,6 +89,9 @@ pub struct RecordingStatus {
     /// The microphones in use now.
     pub sources: Vec<TrackSource>,
     pub phase: RecordingPhase,
+    /// The microphones record silence until this is taken back. The sound of
+    /// the Mac is recorded as before, and the time goes on.
+    pub muted: bool,
     #[ts(type = "number")]
     pub elapsed_ms: i64,
     pub levels: Vec<TrackLevel>,

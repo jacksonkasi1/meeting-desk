@@ -325,10 +325,10 @@
   --radius-panel: 12px; /* the page and dialogs */
 
   --spacing-topbar: 44px; /* the strip that drags the window */
-  --spacing-titlebar: 28px; /* its buttons, level with the traffic lights */
-  --spacing-lights: 80px; /* room for the traffic lights */
+  --spacing-titlebar: 28px; /* its buttons, on one line with the buttons of the window */
+  --spacing-lights: 84px; /* room for the buttons of the window, which `trafficLightPosition` in tauri.conf.json places */
   --spacing-sidebar: 224px;
-  --spacing-history-start: 132px; /* Back and Forward when only the icons of the sidebar show */
+  --spacing-bar-start: 176px; /* the start of the top bar when only the icons of the sidebar show */
   --spacing-footer: 52px; /* the strip at the bottom of the sidebar and of a page */
   --spacing-time: 72px; /* the time in front of a meeting */
   --spacing-rail: 44px; /* the sidebar with icons only */

@@ -23,6 +23,31 @@ it("shrinks the sidebar to icons that still lead everywhere, and remembers it", 
   expect(useLayout.getState().collapsed).toBe(false);
 });
 
+it("keeps the sidebar button and the ways back in one row beside the buttons of the window", async () => {
+  const user = await renderApp();
+  const start = button("Hide sidebar").parentElement;
+  const row = [...(start?.children ?? [])].map((child) => child.getAttribute("aria-label"));
+  expect(row).toEqual(["Hide sidebar", "Back", "Forward"]);
+  expect(start).toHaveClass("pl-lights", "w-sidebar");
+  // With the icons alone the three stay where they are.
+  await user.click(button("Hide sidebar"));
+  expect(button("Show sidebar").parentElement).toBe(start);
+  expect(start).toHaveClass("pl-lights", "w-bar-start");
+  // A window that fills the screen has no buttons of its own, and their room is used.
+  act(() => backend.emit("window-full-screen", true));
+  expect(start).toHaveClass("pl-2");
+  expect(start).not.toHaveClass("pl-lights");
+  await user.click(button("Show sidebar"));
+  expect(start).toHaveClass("pl-3.5");
+  act(() => backend.emit("window-full-screen", false));
+  expect(start).toHaveClass("pl-lights");
+});
+
+it("asks whether the window fills the screen when it opens", async () => {
+  await renderApp("default", () => (backend.state.fullScreen = true));
+  await waitFor(() => expect(button("Hide sidebar").parentElement).toHaveClass("pl-3.5"));
+});
+
 it("switches between light and dark with one click, from what is showing", async () => {
   const user = await renderApp();
   act(() => {

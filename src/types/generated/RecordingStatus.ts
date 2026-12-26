@@ -11,7 +11,12 @@ language: string | null,
 /**
  * The microphones in use now.
  */
-sources: Array<TrackSource>, phase: RecordingPhase, elapsedMs: number, levels: Array<TrackLevel>, 
+sources: Array<TrackSource>, phase: RecordingPhase, 
+/**
+ * The microphones record silence until this is taken back. The sound of
+ * the Mac is recorded as before, and the time goes on.
+ */
+muted: boolean, elapsedMs: number, levels: Array<TrackLevel>, 
 /**
  * Encrypted blocks durably on disk, all tracks.
  */

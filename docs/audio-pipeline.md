@@ -70,6 +70,8 @@ If every chunk stays more than 100 ms late for a second, audio is missing rather
 
 A pause takes no meeting time and is not marked as a gap.
 
+**Mute** (`Capture::set_muted`) is not a pause: the clock and every track go on. Each sample of a microphone is replaced by silence before it reaches the track (`capture/device.rs`), so the blocks keep their length and their times, nothing is marked as a gap, and nothing of the voice is stored or reaches the live words. The sound of the Mac is recorded as before. Levels of a muted microphone are reported as silent, while the check for a dead microphone goes on reading the real signal. It lasts through a pause and a change of microphones, and ends with the recording.
+
 **This is not sample-accurate synchronisation.** Constant input latency is not measured: it is typically 10 to 30 ms for wired microphones and can exceed 100 ms for Bluetooth, so tracks can be offset by the difference. This is sufficient for ordering speech and comparing passages between tracks. It is not sufficient for beamforming, echo cancellation or mixing tracks sample by sample.
 
 ## Listening again

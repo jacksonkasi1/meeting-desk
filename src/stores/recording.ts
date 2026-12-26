@@ -16,12 +16,13 @@ export type SteadyStatus = Omit<RecordingStatus, "elapsedMs" | "levels" | "block
   levels: Track[];
 };
 
-const steadyOf = ({ meetingId, title, language, sources, phase, warnings, levels }: RecordingStatus): SteadyStatus => ({
+const steadyOf = ({ meetingId, title, language, sources, phase, muted, warnings, levels }: RecordingStatus): SteadyStatus => ({
   meetingId,
   title,
   language,
   sources,
   phase,
+  muted,
   warnings,
   levels: levels.map(({ index, label, clipping, silent, connected }) => ({ index, label, clipping, silent, connected })),
 });
@@ -75,11 +76,12 @@ export const useRecording = create<RecordingState>((set, get) => ({
   },
 }));
 
-/** True when connected microphones have not picked up anything since they began. */
+/** True when connected microphones have not picked up anything since they began. A muted one is meant to be silent. */
 export const useNoSound = (): boolean =>
   useRecording(
     ({ status, soundlessSinceMs }) =>
       status?.phase === "recording" &&
+      !status.muted &&
       soundlessSinceMs !== null &&
       microphoneLevels(status.levels).some((level) => level.connected) &&
       status.elapsedMs - soundlessSinceMs >= NO_SOUND_AFTER_MS,
