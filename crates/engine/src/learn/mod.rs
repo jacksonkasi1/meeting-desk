@@ -35,74 +35,139 @@ pub fn corrected_word(
 }
 
 /// A changed word, and whether it is surely a name that was misheard.
+#[derive(Clone, PartialEq)]
 pub struct Change {
     pub word: DictionaryWord,
     /// If not, it may just be what they would rather say, so it is only saved
     /// when they ask for it.
     pub is_sure: bool,
+    /// The words that stood there. The same ones changed once more are the
+    /// same correction, not another.
+    pub was: String,
 }
 
-/// Any word, or up to three together, that a person changed into another. The
-/// last one, but a misheard name goes first.
-pub fn changed_word(before: &str, after: &str, dictionary: &[DictionaryWord]) -> Option<Change> {
-    changed(before, after, dictionary, &is_known)
+/// More places than this were not corrected but written anew.
+const MOST_CHANGES: usize = 4;
+/// Further apart than this many words, places are not told from each other.
+const MOST_APART: usize = 200;
+
+/// Every word, or up to three heard for one name, that a person changed into
+/// another, in the order of the text. Words that were only added or taken
+/// away, and whole passages written anew, are no corrections.
+pub fn changed_words(before: &str, after: &str, dictionary: &[DictionaryWord]) -> Vec<Change> {
+    changes(before, after, dictionary, &is_known)
 }
 
-fn changed(
+fn changes(
     before: &str,
     after: &str,
     dictionary: &[DictionaryWord],
     is_known: &dyn Fn(&str) -> bool,
-) -> Option<Change> {
-    let sure = |word| Change {
-        word,
-        is_sure: true,
-    };
-    if let Some(word) = corrected(before, after, dictionary, is_known) {
-        return Some(sure(word));
-    }
+) -> Vec<Change> {
     let old: Vec<&str> = before.split_whitespace().take(MOST_COMPARED + 1).collect();
     let new: Vec<&str> = after.split_whitespace().take(MOST_COMPARED + 1).collect();
     if old.len().max(new.len()) > MOST_COMPARED {
-        return None;
+        return vec![];
     }
-    let places = places(&old, &new);
-    // Each alone, as if nothing else had been changed.
-    let alone = |(a, b): &(Range<usize>, Range<usize>)| {
+    let places = replacements(&old, &new);
+    if places.len() > MOST_CHANGES {
+        return vec![];
+    }
+    let mut found: Vec<Change> = vec![];
+    for (a, b) in places {
+        let was = old[a.clone()].iter().map(|w| bare(w));
+        let was = was.collect::<Vec<_>>().join(" ");
+        // Each alone, as if nothing else had been changed.
         let text = [&old[..a.start], &new[b.clone()], &old[a.end..]].concat();
-        corrected(before, &text.join(" "), dictionary, is_known)
-    };
-    if let Some(word) = places.iter().rev().find_map(alone) {
-        return Some(sure(word));
+        let name = corrected(before, &text.join(" "), dictionary, is_known);
+        let is_sure = name.is_some();
+        // What they would rather say is one word; more of them were written
+        // anew.
+        let other = || {
+            let word = replaced(&old[a.clone()], &new[b.clone()]).filter(|_| a.len() == 1);
+            word.filter(|word| is_new(word, dictionary))
+        };
+        let Some(word) = name.or_else(other) else {
+            continue;
+        };
+        if found.iter().all(|known| known.word != word) {
+            found.push(Change { word, is_sure, was });
+        }
     }
-    let other = |(a, b): &(Range<usize>, Range<usize>)| {
-        replaced(&old[a.clone()], &new[b.clone()]).filter(|word| is_new(word, dictionary))
-    };
-    let word = places.iter().rev().find_map(other)?;
-    Some(Change {
-        word,
-        is_sure: false,
-    })
+    found
 }
 
-/// Where words were put in place of others. With as many words as before each
-/// place is known; otherwise it is all between what stayed on both sides.
-fn places(old: &[&str], new: &[&str]) -> Vec<(Range<usize>, Range<usize>)> {
-    if old.len() == new.len() {
-        let mut all: Vec<(Range<usize>, Range<usize>)> = vec![];
-        for at in (0..old.len()).filter(|i| old[*i] != new[*i]) {
-            match all.last_mut().filter(|(a, _)| a.end == at) {
-                Some((a, b)) => (a.end, b.end) = (at + 1, at + 1),
-                None => all.push((at..at + 1, at..at + 1)),
-            }
+/// Where words were put in place of others.
+fn replacements(old: &[&str], new: &[&str]) -> Vec<(Range<usize>, Range<usize>)> {
+    let mut all = vec![];
+    for (a, b) in places(old, new) {
+        if a.is_empty() || b.is_empty() {
+            continue;
         }
-        return all;
+        // They may go on writing behind the last word.
+        let b = match b.end == new.len() && b.len() > a.len() {
+            true => b.start..b.start + a.len(),
+            false => b,
+        };
+        match (a.len(), b.len()) {
+            // Two words beside each other, each for another.
+            (2, 2) => all.extend(
+                (0..2).map(|i| (a.start + i..a.start + i + 1, b.start + i..b.start + i + 1)),
+            ),
+            (same, other) if same == other && same > 2 => {}
+            _ => all.push((a, b)),
+        }
     }
+    all
+}
+
+/// Every place where the two differ, by the longest run of words they share.
+/// A place can be empty on one side: words were added or taken away there.
+fn places(old: &[&str], new: &[&str]) -> Vec<(Range<usize>, Range<usize>)> {
     let same = |(a, b): &(&&str, &&str)| a == b;
     let start = old.iter().zip(new).take_while(same).count();
     let end = old[start..].iter().rev().zip(new[start..].iter().rev());
     let end = end.take_while(same).count();
-    vec![(start..old.len() - end, start..new.len() - end)]
+    let (a, b) = (&old[start..old.len() - end], &new[start..new.len() - end]);
+    if a.len() > MOST_APART || b.len() > MOST_APART {
+        return vec![(start..start + a.len(), start..start + b.len())];
+    }
+    // How many words the rests from here on share.
+    let width = b.len() + 1;
+    let mut shared = vec![0u16; (a.len() + 1) * width];
+    for i in (0..a.len()).rev() {
+        for j in (0..b.len()).rev() {
+            shared[i * width + j] = if a[i] == b[j] {
+                shared[(i + 1) * width + j + 1] + 1
+            } else {
+                shared[(i + 1) * width + j].max(shared[i * width + j + 1])
+            };
+        }
+    }
+    let mut all: Vec<(Range<usize>, Range<usize>)> = vec![];
+    let (mut i, mut j) = (0, 0);
+    let mut open: Option<(usize, usize)> = None;
+    while i < a.len() || j < b.len() {
+        if i < a.len() && j < b.len() && a[i] == b[j] {
+            if let Some((from_a, from_b)) = open.take() {
+                all.push((start + from_a..start + i, start + from_b..start + j));
+            }
+            (i, j) = (i + 1, j + 1);
+            continue;
+        }
+        open.get_or_insert((i, j));
+        let skips_old =
+            j == b.len() || i < a.len() && shared[(i + 1) * width + j] >= shared[i * width + j + 1];
+        if skips_old {
+            i += 1;
+        } else {
+            j += 1;
+        }
+    }
+    if let Some((from_a, from_b)) = open {
+        all.push((start + from_a..start + i, start + from_b..start + j));
+    }
+    all
 }
 
 fn replaced(old: &[&str], new: &[&str]) -> Option<DictionaryWord> {
@@ -292,41 +357,77 @@ mod tests {
     }
 
     #[test]
-    fn any_other_changed_word_is_asked_about() {
+    fn every_changed_word_is_found_and_asked_about_unless_it_is_a_name() {
         let known = |w: &str| KNOWN.contains(&w);
+        // "heard>written", with a "?" if it is only asked about.
         let change = |before: &str, after: &str| {
-            let found = changed(before, after, &[], &known)?;
-            Some((found.word.heard, found.word.write, found.is_sure))
+            let found = changes(before, after, &[], &known);
+            let show = |c: &Change| {
+                let asks = if c.is_sure { "" } else { "?" };
+                assert!(!c.was.is_empty());
+                format!("{}>{}{asks}", c.word.heard, c.word.write)
+            };
+            found.iter().map(show).collect::<Vec<_>>().join(", ")
         };
-        let of = |a: &str, b: &str, sure| Some((a.into(), b.into(), sure));
         for (before, after, wanted) in [
-            // As before, and also where more was changed.
-            ("Ask Kartik.", "Ask Karthik.", of("Kartik", "Karthik", true)),
+            ("Ask Kartik.", "Ask Karthik.", "Kartik>Karthik"),
+            // Several places at once, each as if it were the only one.
             (
                 "Ask Kartik on Monday",
                 "Ask Karthik on Tuesday",
-                of("Kartik", "Karthik", true),
-            ),
-            ("Ask Kartik.", "Ask Priya.", of("Kartik", "Priya", false)),
-            ("the form is", "the from is", of("form", "from", false)),
-            (
-                "come on Monday please",
-                "come on Tuesday morning please",
-                of("Monday", "Tuesday morning", false),
+                "Kartik>Karthik, Monday>Tuesday?",
             ),
             (
                 "a green house by the lake",
                 "a green boat by the river",
-                of("lake", "river", false),
+                "house>boat?, lake>river?",
+            ),
+            // Also where the number of words is another.
+            (
+                "Tell Ka see that the form is with Kartik today",
+                "Tell Kasi that the from is with Karthik today",
+                "Ka see>Kasi, form>from?, Kartik>Karthik",
+            ),
+            // Beside each other.
+            ("Ask Kartik now", "Ask Karthik later", "Kartik>Karthik"),
+            ("Ask Kartik.", "Ask Priya.", "Kartik>Priya?"),
+            ("the form is", "the from is", "form>from?"),
+            (
+                "come on Monday please",
+                "come on Tuesday morning please",
+                "Monday>Tuesday morning?",
+            ),
+            // They went on writing behind it.
+            (
+                "see you on Monday",
+                "see you on Tuesday at five",
+                "Monday>Tuesday?",
+            ),
+            ("Ask Kartik", "Ask Karthik about the plan", "Kartik>Karthik"),
+            // The same word twice is one correction.
+            (
+                "Kartik said that Kartik knows",
+                "Karthik said that Karthik knows",
+                "Kartik>Karthik",
             ),
             // Nothing to replace elsewhere.
-            ("the plan", "this plan", None),
-            ("I reportd it", "I reportds it", None),
-            ("pay 4500", "pay 4600", None),
-            ("the form", "the Form.", None),
-            ("Ask Asha now", "Ask now", None),
-            ("Ask Asha", "Ask Asha now", None),
-            ("one two three four five", "a whole new sentence here", None),
+            ("the plan", "this plan", ""),
+            ("I reportd it", "I reportds it", ""),
+            ("pay 4500", "pay 4600", ""),
+            ("the form", "the Form.", ""),
+            // Only added or taken away.
+            ("Ask Asha now", "Ask now", ""),
+            ("Ask Asha", "Ask Asha now", ""),
+            ("Ask Asha", "Please Ask Asha today", ""),
+            // Written anew, in one place or in many.
+            ("one two three four five", "a whole new sentence here", ""),
+            ("the report is ready now", "and everybody else who now", ""),
+            ("Kartikk about it today", "Karthikk today", ""),
+            (
+                "alpha one bravo two charlie three delta four echo five",
+                "alfa one brave two charly three delte four eco five",
+                "",
+            ),
         ] {
             assert_eq!(change(before, after), wanted, "{before} -> {after}");
         }
@@ -334,7 +435,14 @@ mod tests {
             heard: "form".into(),
             write: "from".into(),
         };
-        assert!(changed("the form is", "the from is", &[there], &known).is_none());
+        assert!(changes("the form is", "the from is", &[there], &known).is_empty());
+        // The words that stood there tell one place from another.
+        let found = changes("Ask Kartik's team", "Ask Karthik's team", &[], &known);
+        assert_eq!(found[0].was, "Kartik");
+        // Far more than anybody dictates at once is still answered at once.
+        let long = "word ".repeat(MOST_COMPARED - 1);
+        let other = long.replacen("word", "ward", 1) + "worm";
+        assert!(changes(&long, &other, &[], &known).len() <= MOST_CHANGES);
     }
 
     #[test]

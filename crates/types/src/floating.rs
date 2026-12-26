@@ -238,6 +238,8 @@ pub struct LearnOffer {
     pub asks: bool,
     /// It is in the dictionary now, and can be taken out again.
     pub added: bool,
+    /// How many more corrected words are asked about after this one.
+    pub more: u8,
 }
 
 impl fmt::Debug for LearnOffer {
@@ -275,6 +277,8 @@ pub enum NotTyped {
     NoTextField,
     Interrupted,
     Locked,
+    /// Ended with Esc. Not copied either: it is only shown and kept.
+    Escaped,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -400,6 +404,7 @@ mod tests {
             asks: false,
             word: "marker".into(),
             added: false,
+            more: 0,
         };
         assert!(!format!("{card:?} {words:?} {offer:?}").contains("marker"));
     }

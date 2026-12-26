@@ -96,6 +96,13 @@ impl Target {
             .flatten()
     }
 
+    /// See [`access::wake`]. Not in our own windows, which need none of it.
+    pub fn wake(self) {
+        if !self.is_own() && access::allowed() {
+            access::wake(self.pid);
+        }
+    }
+
     pub fn is_in_front(self, app: &AppHandle) -> bool {
         front(app) == Some(self.pid)
     }

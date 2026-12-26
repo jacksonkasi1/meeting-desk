@@ -112,7 +112,7 @@ pub async fn import_audio(
 
 #[tauri::command]
 pub async fn list_jobs(app: AppHandle) -> Result<Vec<Job>> {
-    blocking(move || app.state::<App>().engine.store.jobs()).await
+    blocking(move || app.state::<App>().engine.jobs()).await
 }
 
 #[tauri::command]

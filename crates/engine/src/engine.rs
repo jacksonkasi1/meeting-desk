@@ -495,8 +495,15 @@ impl Engine {
     ///
     /// Without `live_words`, or with too little memory for them, no words are
     /// sent while speaking.
-    pub fn start_dictation(&self, live_words: bool) -> Result<()> {
-        self.dictations.start(live_words && live::supported())
+    /// `changes_text` if what is said is what to do with a selected text.
+    pub fn start_dictation(&self, live_words: bool, changes_text: bool) -> Result<()> {
+        let shows = live_words && live::supported();
+        self.dictations.start_for(shows, changes_text)
+    }
+
+    /// The jobs, each waiting one with what it waits for besides its turn.
+    pub fn jobs(&self) -> Result<Vec<Job>> {
+        self.queue.jobs()
     }
 
     /// Reads what is left and returns all of it, corrected or in a style if

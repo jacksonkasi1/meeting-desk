@@ -17,9 +17,9 @@ const CLOSE = "Don't save";
 
 /**
  * A person corrected a word right after dictating it. A misheard name is saved after three seconds unless they say
- * no; any other word only if they choose Save.
+ * no; any other word only if they choose Save. Several corrected words are asked about one after the other.
  */
-export function LearnBar({ place, offer: { heard, word, added }, pointed }: LearnBarProps) {
+export function LearnBar({ place, offer: { heard, word, added, more }, pointed }: LearnBarProps) {
   const Icon = added ? Check : BookA;
   return (
     <section
@@ -42,6 +42,12 @@ export function LearnBar({ place, offer: { heard, word, added }, pointed }: Lear
         <span dir="auto" className="truncate">“{word}”</span>
         {!added && "?"}
       </span>
+      {more > 0 && (
+        <span className="shrink-0 text-caption text-float-muted tabular-nums">
+          <span aria-hidden>+{more}</span>
+          <span className="sr-only">{more === 1 ? "One more word follows" : `${more} more words follow`}</span>
+        </span>
+      )}
       <FloatButton
         point="learn"
         pointed={pointed}

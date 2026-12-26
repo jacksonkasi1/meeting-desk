@@ -19,8 +19,11 @@ async function openMeeting(user: Awaited<ReturnType<typeof renderApp>>, title: R
 }
 
 /** Opens a meeting whose words were heard live, as after the app was opened again. */
-async function open(id: string, title: RegExp) {
-  const user = await renderApp("default", () => backend.state.savedWords.set(id, WORDS));
+async function open(id: string, title: RegExp, also?: () => void) {
+  const user = await renderApp("default", () => {
+    backend.state.savedWords.set(id, WORDS);
+    also?.();
+  });
   await openMeeting(user, title);
   const words = await screen.findByRole("list", { name: "Spoken so far" });
   return { user, words };
@@ -31,6 +34,16 @@ const meeting = (id: string) => {
   if (!found) throw new Error("The mock has changed.");
   return found;
 };
+
+it("says what a waiting meeting waits for when it is not its turn", async () => {
+  await open("m-queued", /Hiring panel/, () => {
+    const waiting = backend.state.jobs.find((job) => job.meetingId === "m-queued");
+    if (!waiting) throw new Error("The mock has changed.");
+    waiting.waitsFor = "dictation";
+  });
+  expect(screen.getByRole("status").parentElement).toHaveTextContent("Waiting while you dictate");
+  expect(screen.queryByText("Waiting to start")).toBeNull();
+});
 
 it("shows the words heard live while a meeting waits behind another one", async () => {
   const { words } = await open("m-queued", /Hiring panel/);

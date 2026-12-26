@@ -123,6 +123,17 @@ pub enum JobState {
     Interrupted,
 }
 
+/// What a meeting in the queue waits for, when it is not the ones before it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum JobWait {
+    /// Somebody dictates, or did a moment ago, with a model on this Mac.
+    Dictation,
+    /// A meeting is being recorded.
+    Recording,
+}
+
 #[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -144,6 +155,8 @@ pub struct Job {
     pub can_retry: bool,
     #[ts(type = "number")]
     pub created_at_ms: i64,
+    /// Known only for the list of jobs, while it waits.
+    pub waits_for: Option<JobWait>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

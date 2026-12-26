@@ -14,7 +14,7 @@ use listeners::{Kind, Listeners};
 use md_store::{JobUpdate, Store};
 use md_types::*;
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -41,6 +41,18 @@ struct Inner {
     holding: Mutex<[Option<Choice>; MAX_WORKERS as usize]>,
     text: TextTurn,
     stopping: AtomicBool,
+    /// What the waiting meetings were last said to wait for, as told to the
+    /// pages. See [`told`].
+    waits: AtomicU8,
+}
+
+/// [`JobWait`] as one number, 0 for nothing.
+fn told(wait: Option<JobWait>) -> u8 {
+    match wait {
+        None => 0,
+        Some(JobWait::Dictation) => 1,
+        Some(JobWait::Recording) => 2,
+    }
 }
 
 type Loaded = Option<(Choice, Box<dyn SpeechToTextProvider>)>;
@@ -59,6 +71,7 @@ impl Queue {
             holding: Default::default(),
             text: TextTurn::default(),
             stopping: AtomicBool::new(false),
+            waits: AtomicU8::new(0),
         }))
     }
 
@@ -196,6 +209,16 @@ impl Queue {
 
     pub fn is_running(&self) -> bool {
         !self.0.running().is_empty()
+    }
+
+    /// The jobs, each waiting one with what it waits for besides its turn.
+    pub fn jobs(&self) -> Result<Vec<Job>> {
+        let mut jobs = self.0.store.jobs()?;
+        let wait = self.0.waits_for();
+        for job in jobs.iter_mut().filter(|j| j.state == JobState::Queued) {
+            job.waits_for = wait;
+        }
+        Ok(jobs)
     }
 
     /// During a recording or its live words only questions are answered.
@@ -359,6 +382,31 @@ impl Inner {
         self.gave_way.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// What keeps every waiting meeting from being written now, if anything
+    /// does. The same conditions as in [`Self::claim`].
+    fn waits_for(&self) -> Option<JobWait> {
+        let listeners = &self.listeners;
+        if listeners.takes_the_models(Kind::Dictation) || listeners.rests() {
+            return Some(JobWait::Dictation);
+        }
+        let alone = || {
+            self.store
+                .settings()
+                .is_ok_and(|s| !s.process_while_recording)
+        };
+        let recording = self.recording.load(Ordering::Acquire) && alone();
+        (listeners.takes_the_models(Kind::Meeting) || recording).then_some(JobWait::Recording)
+    }
+
+    /// Tells the pages when the reason for waiting is another one.
+    fn tell_wait(&self) {
+        let waiting = self.store.job_is_waiting().unwrap_or(false);
+        let now = told(self.waits_for().filter(|_| waiting));
+        if self.waits.swap(now, Ordering::AcqRel) != now {
+            (self.events)(Event::JobsChanged);
+        }
+    }
+
     fn is_holding(&self) -> bool {
         self.holding().iter().any(Option::is_some) || self.listeners.is_keeping()
     }
@@ -383,6 +431,7 @@ impl Inner {
                 idle_since = Instant::now();
                 continue;
             }
+            self.tell_wait();
             let keep = self.store.settings().map_or(0, |s| s.idle_unload_seconds);
             let idle = idle_since.elapsed() >= Duration::from_secs(keep.into());
             let leaves = |model: &Choice| {
@@ -405,7 +454,7 @@ impl Inner {
             return None;
         }
         let mut running = self.running();
-        if self.listeners.count() > 0
+        if self.listeners.has_the_models()
             || self.listeners.rests()
             || self.recording.load(Ordering::Acquire) && !settings.process_while_recording
         {

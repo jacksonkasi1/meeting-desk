@@ -806,7 +806,7 @@ impl Bench {
     }
 
     fn dictate(&self) -> crate::queue::LiveRoom {
-        self.queue.reserve_for_dictation(("s".into(), true))
+        self.queue.reserve_for_dictation(("s".into(), true), false)
     }
 }
 

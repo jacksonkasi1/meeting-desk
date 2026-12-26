@@ -15,4 +15,8 @@ asks: boolean,
 /**
  * It is in the dictionary now, and can be taken out again.
  */
-added: boolean, };
+added: boolean, 
+/**
+ * How many more corrected words are asked about after this one.
+ */
+more: number, };

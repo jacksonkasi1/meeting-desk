@@ -1,7 +1,7 @@
 import { CancelJob, FixJob, RetryJob } from "@/components/job-actions";
 import { errorText } from "@/lib/error-text";
 import { percent } from "@/lib/format";
-import { isOpen, isRunning, JOB_LABEL } from "@/lib/labels";
+import { isOpen, isRunning, JOB_LABEL, jobLabel } from "@/lib/labels";
 import { useSpeakerModelMissing } from "@/stores/models";
 import type { Job, Meeting } from "@/types";
 import { TranscribeButton } from "./meeting-buttons";
@@ -15,7 +15,7 @@ const STOPPED: Partial<Record<Meeting["status"], string>> = {
 /** What a job is doing, in a few words. */
 function stage(job: Job): string {
   const done = isRunning(job) && job.progress !== null ? ` · ${percent(job.progress)}` : "";
-  return `${JOB_LABEL[job.state]}${done}`;
+  return `${jobLabel(job)}${done}`;
 }
 
 /** One quiet line above the words heard while recording: what becomes of them. */

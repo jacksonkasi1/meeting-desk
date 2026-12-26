@@ -26,6 +26,8 @@ struct Listener {
     kind: Kind,
     /// None until it has been chosen.
     model: Option<Choice>,
+    /// It needs none of this Mac's models, so work goes on beside it.
+    light: bool,
 }
 
 /// Locked only for a moment, and never while waiting for the queue.
@@ -49,16 +51,29 @@ impl Listeners {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn add(&self, kind: Kind, model: Option<Choice>) -> u64 {
+    fn add(&self, kind: Kind, model: Option<Choice>, light: bool) -> u64 {
         let mut state = self.state();
         state.last_id += 1;
         let id = state.last_id;
-        state.now.push(Listener { id, kind, model });
+        let listener = Listener {
+            id,
+            kind,
+            model,
+            light,
+        };
+        state.now.push(listener);
         id
     }
 
-    pub fn count(&self) -> usize {
-        self.state().now.len()
+    /// Somebody listens who needs the models to themselves.
+    pub fn has_the_models(&self) -> bool {
+        self.state().now.iter().any(|l| !l.light)
+    }
+
+    /// The same for one kind of listener.
+    pub fn takes_the_models(&self, kind: Kind) -> bool {
+        let state = self.state();
+        state.now.iter().any(|l| l.kind == kind && !l.light)
     }
 
     /// Whether nobody else uses the model of this one. Everybody has an
@@ -152,25 +167,30 @@ impl Queue {
 
     /// No work starts from now until the returned value is dropped.
     pub fn reserve_for_live(&self) -> LiveRoom {
-        self.reserve(Kind::Meeting, None)
+        self.reserve(Kind::Meeting, None, false)
     }
 
-    /// The same for a dictation.
-    pub fn reserve_for_dictation(&self, model: Choice) -> LiveRoom {
-        self.reserve(Kind::Dictation, Some(model))
+    /// The same for a dictation. A `light` one is heard by a service and
+    /// tidied by nobody, so it needs no model of this Mac: meetings go on
+    /// being written beside it, and none is put back in the queue for it.
+    pub fn reserve_for_dictation(&self, model: Choice, light: bool) -> LiveRoom {
+        self.reserve(Kind::Dictation, Some(model), light)
     }
 
-    fn reserve(&self, kind: Kind, model: Option<Choice>) -> LiveRoom {
+    fn reserve(&self, kind: Kind, model: Option<Choice>, light: bool) -> LiveRoom {
         // The same lock as in `set_recording`, for the same reason.
         let running = self.0.running();
-        let id = self.0.listeners.add(kind, model);
-        self.0.recall_text(kind);
+        let id = self.0.listeners.add(kind, model, light);
+        if !light {
+            self.0.recall_text(kind);
+        }
         drop(running);
         self.wake();
         LiveRoom {
             queue: self.clone(),
             id,
             kind,
+            light,
         }
     }
 
@@ -200,6 +220,7 @@ pub struct LiveRoom {
     queue: Queue,
     id: u64,
     kind: Kind,
+    light: bool,
 }
 
 impl LiveRoom {
@@ -239,6 +260,10 @@ impl Room for LiveRoom {
             own.model = Some(model.clone());
         }
         drop(state);
+        if self.light {
+            // Nothing of this Mac is needed, so nothing has to leave.
+            return;
+        }
         let mut deadline = Instant::now() + LEAVING;
         while !cancel.is_cancelled() {
             let running = inner.running();
@@ -269,7 +294,8 @@ impl Drop for LiveRoom {
     fn drop(&mut self) {
         let mut state = self.queue.0.listeners.state();
         state.now.retain(|l| l.id != self.id);
-        if self.kind == Kind::Dictation {
+        // Nothing waited for a light one, so nothing rests after it.
+        if self.kind == Kind::Dictation && !self.light {
             state.dictated = Some(Instant::now());
         }
         drop(state);

@@ -39,7 +39,7 @@ mod writer;
 
 pub use dictation::{again_in as dictation_again_in, Dictated, DictationEvent};
 pub use engine::{Engine, Event, Events};
-pub use learn::{changed_word, corrected_word, Change};
+pub use learn::{changed_words, corrected_word, Change};
 pub use live::supported as live_supported;
 
 use md_types::*;

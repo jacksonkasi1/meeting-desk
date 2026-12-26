@@ -64,6 +64,12 @@ pub fn dictation_cancel(app: State<App>) {
     app.float.control(Action::Cancel);
 }
 
+/// Esc in one of our own windows: not typed, but not lost.
+#[tauri::command]
+pub fn dictation_escape(app: State<App>) {
+    app.float.control(Action::Escape);
+}
+
 #[tauri::command]
 pub fn dictation_keep(app: State<App>) {
     app.float.control(Action::Keep);

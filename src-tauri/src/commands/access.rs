@@ -33,6 +33,7 @@ const SMALL: &[&str] = &[
     "dictate_here",
     "dictation_field",
     "dictation_cancel",
+    "dictation_escape",
     "dictation_dismiss",
     "dictation_help",
     "pick_note_files",

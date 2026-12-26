@@ -988,6 +988,80 @@ fn a_job_gives_way_and_begins_again_once_nobody_listens() {
     ));
 }
 
+/// A service hears it and nothing tidies it, so this Mac's models are not
+/// needed: a person who dictates all day must not keep a meeting waiting.
+#[test]
+fn a_dictation_that_needs_no_model_leaves_a_job_alone() {
+    let desk = Desk::new();
+    desk.settings(|s| {
+        s.online.connected.push(OnlineApp::Codex);
+        s.online.voice = Some(VoiceService::Codex);
+        // Only imported recordings are written on this Mac then.
+        s.writing.fix_grammar = false;
+        s.writing.rewrite = false;
+    });
+    desk.memory.delay_ms.store(100, Ordering::SeqCst);
+    let parts: Vec<_> = (0..12).flat_map(|_| [(20_000, 9000), (3000, 0)]).collect();
+    let wav = desk.bench.wav("a.wav", &parts);
+    let id = desk.engine.import(&wav, None, false).unwrap().id;
+    let status = || desk.engine.store.meeting(&id).unwrap().status;
+    let attempts = || desk.engine.jobs().unwrap()[0].attempt;
+    wait("the job to read", || {
+        desk.memory.read.load(Ordering::SeqCst) >= 2
+    });
+    let before = attempts();
+    for _ in 0..2 {
+        desk.start();
+        desk.hear(1000, 5000);
+        assert!(desk.engine.queue.is_running(), "it goes on beside it");
+        assert_eq!(status(), MeetingStatus::Processing);
+        assert_eq!(desk.finish(), "w5");
+        assert!(!desk.engine.queue.rests(), "nothing waited, nothing rests");
+    }
+    assert_eq!(attempts(), before, "never put back in the queue");
+
+    // What is said about a selected text is for a model of this Mac, and so
+    // is a dictation that is tidied: then the job gives way as ever.
+    desk.dictations.start_for(true, true).unwrap();
+    wait("the job to give way", || !desk.engine.queue.is_running());
+    wait("the reason", || {
+        desk.engine.jobs().unwrap()[0].waits_for == Some(JobWait::Dictation)
+    });
+    desk.dictations.cancel();
+    wait("the rest after it", || desk.engine.queue.rests());
+    wait("the job to go on", || desk.engine.queue.is_running());
+    assert_eq!(desk.engine.jobs().unwrap()[0].waits_for, None);
+    desk.settings(|s| s.writing.fix_grammar = true);
+    desk.start();
+    wait("the job to give way again", || {
+        !desk.engine.queue.is_running()
+    });
+    desk.dictations.cancel();
+}
+
+#[test]
+fn a_style_for_one_app_needs_the_model_everywhere() {
+    let online: Choice = (VoiceService::Codex.model_id().to_owned(), false);
+    let local: Choice = ("a".into(), true);
+    let mut settings = Settings::default();
+    settings.writing.fix_grammar = false;
+    settings.writing.rewrite = false;
+    assert!(needs_no_model(&settings, &online));
+    assert!(!needs_no_model(&settings, &local));
+    settings.writing.rewrite = true;
+    settings.writing.style = WritingStyle::Polished;
+    assert!(needs_no_model(&settings, &online), "their own words");
+    settings.writing.app_styles.push(AppStyle {
+        app: "com.example.mail".into(),
+        name: "Mail".into(),
+        style: WritingStyle::Professional,
+    });
+    assert!(!needs_no_model(&settings, &online));
+    settings.writing.app_styles.clear();
+    settings.writing.fix_grammar = true;
+    assert!(!needs_no_model(&settings, &online));
+}
+
 #[test]
 fn the_model_stays_for_a_while_and_then_leaves() {
     let desk = Desk::new();

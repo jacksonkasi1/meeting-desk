@@ -3,7 +3,7 @@ import { EmptyState } from "@/components/empty-state";
 import { CancelJob } from "@/components/job-actions";
 import { JobProgress } from "@/components/job-progress";
 import { Button } from "@/components/ui/button";
-import { isOpen } from "@/lib/labels";
+import { isOpen, WAIT_LABEL, WAIT_NOTE } from "@/lib/labels";
 import { useMeetingJob } from "@/stores/jobs";
 import { go } from "@/stores/nav";
 import { useTranscriptService } from "@/stores/online";
@@ -64,16 +64,21 @@ export function NoTranscript({ meeting }: { meeting: Meeting }) {
 function Processing({ job }: { job: Job }) {
   const service = useTranscriptService();
   const waiting = job.state === "queued";
+  // Not its turn in the queue, but something that keeps every meeting waiting.
+  const why = waiting ? job.waitsFor : null;
+  const running = service ? `Transcribing with ${service}` : "Transcribing on this Mac";
   return (
     <EmptyState
       icon={LoaderCircle}
-      title={waiting ? "Waiting to transcribe" : service ? `Transcribing with ${service}` : "Transcribing on this Mac"}
+      title={why ? WAIT_LABEL[why] : waiting ? "Waiting to transcribe" : running}
       actions={<CancelJob job={job} />}
     >
       <p>
-        {waiting
-          ? "This meeting starts when the ones before it finish."
-          : "You can leave this screen. It keeps working."}
+        {why
+          ? WAIT_NOTE[why]
+          : waiting
+            ? "This meeting starts when the ones before it finish."
+            : "You can leave this screen. It keeps working."}
       </p>
       {!waiting && (
         <div className="mt-6 text-left text-ink">

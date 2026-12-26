@@ -3,7 +3,7 @@ import { JobProgress } from "@/components/job-progress";
 import { Button } from "@/components/ui/button";
 import { Row } from "@/components/ui/rows";
 import { duration } from "@/lib/format";
-import { isOpen, isRunning, JOB_LABEL } from "@/lib/labels";
+import { isOpen, isRunning, JOB_LABEL, jobLabel } from "@/lib/labels";
 import { go } from "@/stores/nav";
 import type { Job } from "@/types";
 
@@ -40,7 +40,7 @@ export function JobRow({ job }: { job: Job }) {
 
 function Outcome({ job }: { job: Job }) {
   if (job.state === "completed") return `Transcribed in ${duration(job.elapsedMs)}`;
-  if (!job.error || isOpen(job)) return JOB_LABEL[job.state];
+  if (!job.error || isOpen(job)) return jobLabel(job);
   return (
     <>
       <span className="text-warn-text">{JOB_LABEL[job.state]}.</span> {job.error.message}{" "}

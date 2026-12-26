@@ -9,6 +9,13 @@ What changed for people who use Meeting Desk. Newest first. Each version has a d
 - **Say a word again and only the right one is written.** "AGUI, I mean AG-UI" becomes "AG-UI", and so does "not AGUI, I mean AG-UI". A name followed by its letters, "Shriram, S H R E E R A M", is written as the letters spell it; say "hyphen" for a hyphen. This happens only where the second word is the first one in another spelling. An ordinary "no" or "I mean" takes nothing away. It is done when the dictation ends; the words shown while you speak stay as they were heard.
 - **Several long questions become a list.** Three or more questions in a row, of about 25 words or more, are written as points under what you said before them. A question that only goes on with the one before stays with it. If you begin one with "About the dashboard," or "Regarding the login," that name stands before the question. In Discord, Telegram, Obsidian, Notion and Linear the name is bold; everywhere else the text has no signs for it. It belongs to **Tidy up my words**.
 
+### Changed
+
+- **Esc no longer loses what you said.** It still types nothing. What you said is written down, kept in **Dictations** if you keep them, and shown on a small card with **Copy** and **Paste** for a few seconds. Esc again, or ×, closes it. Nothing is copied or sent by itself. If you said nothing, nothing is shown. The × button on the bar still throws a dictation away.
+- **Corrected words are noticed more often.** After a dictation the app notices a correction a second and a half after you stop typing, without Return and also in slow apps. Several words corrected in one go are each offered, one after another; the bar says how many follow. Apps built from web pages, which did not show their text before, are now asked for it the way a screen reader asks.
+- **Dictating no longer holds meetings back when it needs nothing of this Mac.** If a service hears your dictation and it is typed as you said it, a meeting goes on being transcribed beside it. Otherwise a meeting still gives way, and now says so: **Waiting while you dictate**, or **Waiting for the recording to end**.
+- A meeting that gave way loses less work: where speech is, the languages found so far, and who spoke in a stretch are saved every few seconds, not only when a long stretch is complete.
+
 ### Fixed
 
 - **Two dictated words are no longer written as one,** such as "exactlyat" for "exactly at". This happened with Codex's live voice after a short pause.
@@ -18,6 +25,8 @@ What changed for people who use Meeting Desk. Newest first. Each version has a d
 
 - Without a summary model, taking a word back works for days, months, times, numbers and another spelling of the same word. For anything else, such as one name for another, the model is asked as before.
 - The dictation history keeps a text as it was typed, so a question list typed into one of the five apps shows its signs for bold there. **Paste Last Dictation** leaves them out in any other app.
+- A dictation that is tidied, or that changes selected text, uses a model on this Mac, so a meeting still waits for it and for ten seconds after it.
+- An imported file that is interrupted while it is being read in still starts that step again.
 
 ## 0.11.1 (26 December 2026)
 

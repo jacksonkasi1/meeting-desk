@@ -434,6 +434,63 @@ fn quitting_in_any_stage_resumes_without_repeating_or_losing_speech() {
     }
 }
 
+/// A job that gives way to a dictation again and again must get further each
+/// time, so what takes long is not done twice.
+#[test]
+fn a_job_that_begins_again_does_not_look_for_speech_or_speakers_again() {
+    let done = |b: &Bench| {
+        let count = |n: &std::sync::atomic::AtomicUsize| n.load(Ordering::SeqCst);
+        (count(&b.fakes.detected), count(&b.fakes.diarized))
+    };
+    // Undisturbed, for what one run takes.
+    let b = Bench::new();
+    let engine = b.start(b.store());
+    let id = record(&engine.store, &[&sentences(8)]);
+    engine.enqueue(&id).unwrap();
+    succeed(&engine, &id);
+    let once = done(&b);
+    let voices = b.fakes.embedded.load(Ordering::SeqCst);
+    assert!(once.0 > 0 && once.1 > 0 && voices > 2);
+
+    // Stopped when everything but the last step is done.
+    let b = Bench::new();
+    let (engine, moment) = start(&b, b.store());
+    let canceller = engine.clone();
+    moment.at(JobState::Aligning, move |job| {
+        canceller.cancel(&job.id).unwrap()
+    });
+    let id = record(&engine.store, &[&sentences(8)]);
+    engine.enqueue(&id).unwrap();
+    let m = wait_for(&engine, &id, finished);
+    assert_eq!(m.status, MeetingStatus::Cancelled);
+    engine.retry(&only_job(&engine).id).unwrap();
+    succeed(&engine, &id);
+    assert_eq!(done(&b), once);
+    assert_eq!(texts(&engine, &id).len(), 8);
+
+    // Stopped in the middle of a stretch, after the speakers were told apart
+    // and while the voice of the last sentence is taken. Each voice takes
+    // long enough for what there is to be saved in between.
+    let b = Bench::new();
+    b.fakes.embed_ms.store(900, Ordering::SeqCst);
+    *b.fakes.embed_fails_at.lock().unwrap() = Some(voices - 1);
+    let engine = b.start(b.store());
+    let id = record(&engine.store, &[&sentences(8)]);
+    engine.enqueue(&id).unwrap();
+    let m = wait_for(&engine, &id, finished);
+    assert_eq!(m.status, MeetingStatus::Failed);
+    b.fakes.embed_ms.store(0, Ordering::SeqCst);
+    engine.retry(&only_job(&engine).id).unwrap();
+    succeed(&engine, &id);
+    assert_eq!(done(&b), once, "who spoke when was known already");
+    let again = b.fakes.embedded.load(Ordering::SeqCst) - voices;
+    assert!(
+        (1..voices - 2).contains(&again),
+        "{again} of {voices} again"
+    );
+    assert_eq!(texts(&engine, &id).len(), 8);
+}
+
 #[test]
 fn the_rest_of_a_cut_word_is_still_there_after_quitting() {
     let b = Bench::new();

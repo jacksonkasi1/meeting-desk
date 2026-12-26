@@ -24,7 +24,9 @@ afterEach(() => vi.restoreAllMocks());
 const quiet = () => {
   const invoke = backend.invoke.bind(backend);
   return vi.spyOn(backend, "invoke").mockImplementation(async (command, args) =>
-    command === "dictate_here" || command === "dictation_cancel" ? void backend.calls.push({ command, args }) : invoke(command, args),
+    ["dictate_here", "dictation_cancel", "dictation_escape"].includes(command)
+      ? void backend.calls.push({ command, args })
+      : invoke(command, args),
   );
 };
 
@@ -85,14 +87,33 @@ it("keeps the lines and points of a style", async () => {
   expect(page()).toHaveTextContent(/^Before$/);
 });
 
-it("inserts nothing after Esc", async () => {
-  await openNotes();
+it("inserts nothing after Esc, and offers what was said to be copied", async () => {
+  await openNotes("default", () => backend.state.notes.set("m-review", lines("Before")));
   quiet();
   await userEvent.click(button(NAME));
   await listening(1);
   await press("Escape");
+  // Rust is told that it must not be typed, not that it is to be thrown away.
+  expect(backend.called("dictation_escape")).toHaveLength(1);
+  expect(backend.called("dictation_cancel")).toEqual([]);
+  await status({ phase: "finishing", id: 1 });
+  await status({ phase: "card", id: 1, text: "A long thought", copied: false, why: "escaped" });
+  expect(bar()).toBeNull();
+  expect(page()).toHaveTextContent(/^Before$/);
+  const [toast] = useToasts.getState().toasts;
+  expect(toast?.message).toBe("You pressed Esc, so nothing was typed.");
+  expect(toast?.button?.label).toBe("Copy");
+});
+
+it("throws a dictation away with the button", async () => {
+  await openNotes();
+  quiet();
+  await userEvent.click(button(NAME));
+  await listening(1);
+  await userEvent.click(button("Cancel dictation"));
   expect(bar()).toBeNull();
   expect(backend.called("dictation_cancel")).toHaveLength(1);
+  expect(backend.called("dictation_escape")).toEqual([]);
   await listening(1);
   expect(bar()).toBeNull();
 });
@@ -199,8 +220,11 @@ it("offers a word that is corrected in the notes right after it was dictated", a
   await act(async () => void editor().commands.insertContentAt(editor().state.doc.content.size - 1, " And more"));
   await wait(1000);
   expect(backend.called("dictation_corrected")).toEqual([]);
-  await wait(1500);
-  expect(backend.called("dictation_corrected")).toEqual([{ before: "Then ask Kartikk.", after: "Then ask Karthik." }]);
+  // A second and a half after the last key, with no Return.
+  await wait(750);
+  expect(backend.called("dictation_corrected")).toEqual([
+    { before: "Then ask Kartikk.", after: "Then ask Karthik. And more" },
+  ]);
 });
 
 it("offers a word that is corrected in a plain field, also when it is sent at once", async () => {
@@ -228,6 +252,7 @@ it("notices the next corrected word too, and nothing after sending", async () =>
   }
   expect(backend.called("dictation_corrected")).toEqual([
     { before: "Ask Kartikk on Monday", after: "Ask Karthik on Monday" },
-    { before: "Ask Karthik on Monday", after: "Ask Karthik on Tuesday" },
+    // Always from what was dictated, so Rust sees every word that is another now.
+    { before: "Ask Kartikk on Monday", after: "Ask Karthik on Tuesday" },
   ]);
 });

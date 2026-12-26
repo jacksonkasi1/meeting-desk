@@ -13,6 +13,7 @@ use crate::{duplicates, languages, legible, pauses, voice, windows, Providers};
 use md_store::{NewSegment, NewSpeaker, NewTrack, PartSpeaker, Store};
 use md_types::*;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 /// Audio examined at once for speech detection: about 10 MB.
 const STRETCH_MS: i64 = 5 * 60_000;
@@ -22,6 +23,12 @@ const DIARIZE_MS: i64 = 10 * 60_000;
 /// The same for a model that cannot recognise a voice again: as much as a
 /// worker takes, less the tail that may be added.
 const DIARIZE_ALONE_MS: i64 = 29 * 60_000;
+
+/// Where speech is in each stretch, whichever model writes it afterwards.
+const SPEECH_FOUND: &str = "speech-found";
+/// Work that takes longer than this is saved in between, so that a job which
+/// gives way to a dictation again and again still gets further each time.
+const SAVE_EVERY: Duration = Duration::from_secs(5);
 
 /// Reports real work done. `fraction` is of the current stage.
 pub trait Progress {
@@ -406,7 +413,17 @@ impl Pipeline<'_> {
                 if own {
                     played.silence_in(reader, at, &mut pcm)?;
                 }
-                let spans = vad.detect(&pcm, self.cancel)?;
+                // Found once: a job that begins again does not listen to all
+                // the sound before where it stopped.
+                let found = format!("{track}:{at}-{limit}");
+                let spans: Vec<Span> = match self.load(SPEECH_FOUND, &found)? {
+                    Some(done) => done,
+                    None => {
+                        let spans = vad.detect(&pcm, self.cancel)?;
+                        self.save_checkpoint(SPEECH_FOUND, &found, &spans)?;
+                        spans
+                    }
+                };
                 let len = if limit < run_end {
                     windows::stretch_end(&spans, &pcm)
                 } else {
@@ -525,14 +542,23 @@ impl Pipeline<'_> {
             model.detect_language(&pcm[from..to], among, self.cancel)
         };
         let length = |p: &[Span]| p[p.len() - 1].end_ms - p[0].start_ms;
-        let mut found = Vec::with_capacity(phrases.len());
-        for (i, p) in phrases.iter().enumerate() {
+        // The phrases that were recognised before it was interrupted.
+        let part = format!("{place}:part");
+        let begun = self.load::<Vec<Option<(String, f32)>>>(&stage, &part)?;
+        let begun = begun.filter(|f| f.len() <= phrases.len());
+        let mut found = begun.unwrap_or_default();
+        let mut saved = Instant::now();
+        for (i, p) in phrases.iter().enumerate().skip(found.len()) {
             found.push(if length(p) < languages::MIN_PHRASE_MS {
                 None
             } else {
                 detect(i, &self.settings.candidate_languages)?
             });
             progress((i + 1) as f32 / phrases.len() as f32)?;
+            if saved.elapsed() >= SAVE_EVERY {
+                self.save_checkpoint(&stage, &part, &found)?;
+                saved = Instant::now();
+            }
         }
         // A sentence that mixes languages often looks like a third one, and an
         // unclear one like any. Those really spoken here are the likely answers.
@@ -631,14 +657,29 @@ impl Pipeline<'_> {
                             if !t.is_computer() {
                                 played.silence_in(reader, at, &mut pcm)?;
                             }
-                            let turns = diarizer.diarize(&pcm, per_stretch, self.cancel)?;
-                            let voices = self.voices(&turns, &pcm, embedder.as_mut())?;
+                            // A stretch takes long, and a job may give way in
+                            // the middle of it. Who spoke when is kept as soon
+                            // as it is known, and the sentences as they come.
+                            let turns_key = format!("{key}:turns");
+                            let begun: Option<Begun> = self.load(&stage, &turns_key)?;
+                            let (turns, voices) = match begun.flatten() {
+                                Some(done) => done,
+                                None => {
+                                    let turns = diarizer.diarize(&pcm, per_stretch, self.cancel)?;
+                                    let voices = self.voices(&turns, &pcm, embedder.as_mut())?;
+                                    let done = (turns, voices);
+                                    self.save_checkpoint(&stage, &turns_key, &Some(&done))?;
+                                    done
+                                }
+                            };
                             let from = reader.timeline_ms(at);
                             let to = reader.end_ms(end);
-                            let mut sentences = Vec::new();
-                            for &(start_ms, end_ms) in
-                                said.iter().filter(|s| s.0 >= from && s.1 <= to)
-                            {
+                            let part_key = format!("{key}:sentences");
+                            let part: Option<Voiced> = self.load(&stage, &part_key)?;
+                            let (looked_at, mut sentences) = part.flatten().unwrap_or_default();
+                            let mut saved = Instant::now();
+                            let within = said.iter().filter(|s| s.0 >= from && s.1 <= to);
+                            for (i, &(start_ms, end_ms)) in within.enumerate().skip(looked_at) {
                                 self.cancel.check()?;
                                 let (a, b) = reader.samples_for(start_ms, end_ms);
                                 let clip = &pcm[a.clamp(at, end) - at..b.clamp(at, end) - at];
@@ -649,6 +690,11 @@ impl Pipeline<'_> {
                                         voice,
                                     });
                                 }
+                                if saved.elapsed() >= SAVE_EVERY {
+                                    let so_far = Some((i + 1, &sentences));
+                                    self.save_checkpoint(&stage, &part_key, &so_far)?;
+                                    saved = Instant::now();
+                                }
                             }
                             let result = Stretch {
                                 turns,
@@ -656,6 +702,9 @@ impl Pipeline<'_> {
                                 sentences,
                             };
                             self.save_checkpoint(&stage, &key, &result)?;
+                            // The whole is saved, so its parts are not needed.
+                            self.save_checkpoint(&stage, &turns_key, &None::<()>)?;
+                            self.save_checkpoint(&stage, &part_key, &None::<()>)?;
                             result
                         }
                     };
@@ -928,6 +977,12 @@ struct Stretch {
     voices: Vec<Option<Vec<f32>>>,
     sentences: Vec<Sentence>,
 }
+
+/// A stretch of which only this is known yet: who spoke when, and the voices.
+/// None once the whole stretch is saved.
+type Begun = Option<(Vec<SpeakerTurn>, Vec<Option<Vec<f32>>>)>;
+/// How many sentences of a stretch were looked at, and the voices found.
+type Voiced = Option<(usize, Vec<Sentence>)>;
 
 /// A sentence's own voice, to check the diarizer's answer against.
 #[derive(serde::Serialize, serde::Deserialize)]
