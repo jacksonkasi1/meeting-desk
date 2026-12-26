@@ -219,6 +219,11 @@ export const SHOTS = {
   } },
   "07l-meetings-context": { act: (p) => p.getByRole("button", { name: "Incident review", exact: true }).click({ button: "right" }) },
   "07m-preview": { act: (p) => button(p, "Show preview") },
+  "07q-calendar": { act: (p) => button(p, "Show calendar") },
+  "07r-calendar-events": { scenario: "mac-calendar", act: (p) => button(p, "Show calendar") },
+  "07s-calendar-refused": { scenario: "mac-calendar-denied", act: (p) => button(p, "Show calendar") },
+  "07t-full-screen": { act: (p) => emit(p, "window-full-screen", true) },
+  "07u-full-screen-small-sidebar": { act: then((p) => button(p, "Hide sidebar"), (p) => emit(p, "window-full-screen", true)) },
   "07p-folder-look": { act: async (p) => {
     await p.getByRole("navigation").getByRole("button", { name: "Risk committee", exact: true }).click({ button: "right" });
     await item(p, "Icon and Color…");
@@ -260,6 +265,11 @@ export const SHOTS = {
     await button(p, /Board preparation/);
     await p.waitForTimeout(2500);
     await button(p, "Pause");
+  } },
+  "21b-recording-muted": { scenario: "recording", act: async (p) => {
+    await button(p, /Board preparation/);
+    await button(p, "Mute microphone");
+    await p.waitForTimeout(1500);
   } },
   "22-recording-warnings": { scenario: "warnings", act: async (p) => {
     await button(p, /Board preparation/);

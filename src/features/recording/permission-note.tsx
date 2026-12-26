@@ -16,6 +16,11 @@ const TEXT: Record<Access, { denied: string; undecided: string; allow: string }>
     undecided: "Meeting Desk needs your permission to record the other people.",
     allow: "Allow computer sound",
   },
+  calendar: {
+    denied: "Access to your Calendar is off. Turn it on for Meeting Desk to list your events.",
+    undecided: "Meeting Desk needs your permission to read your Calendar.",
+    allow: "Allow Calendar",
+  },
 };
 
 export function OpenSystemSettings({ access }: { access: Access }) {

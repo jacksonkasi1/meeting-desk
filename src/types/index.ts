@@ -31,6 +31,7 @@ export type { MeetingOverview } from "./generated/MeetingOverview";
 export type { MeetingQuery } from "./generated/MeetingQuery";
 export type { MeetingStatus } from "./generated/MeetingStatus";
 export type { MicPermission } from "./generated/MicPermission";
+export type { CalendarEvent } from "./generated/CalendarEvent";
 export type { ModelDescriptor } from "./generated/ModelDescriptor";
 export type { ModelFile } from "./generated/ModelFile";
 export type { ModelInfo } from "./generated/ModelInfo";

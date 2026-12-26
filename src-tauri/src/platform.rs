@@ -104,6 +104,10 @@ pub fn open_computer_sound_settings() -> Result<()> {
     open_privacy_settings("Privacy_ScreenCapture")
 }
 
+pub fn open_calendar_settings() -> Result<()> {
+    open_privacy_settings("Privacy_Calendars")
+}
+
 fn open_privacy_settings(page: &str) -> Result<()> {
     Command::new("/usr/bin/open")
         .arg(format!(

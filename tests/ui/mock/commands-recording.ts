@@ -16,7 +16,8 @@ function savedWords(state: State, meetingId: string): LiveTranscript | null {
 }
 
 /** Speech-shaped sound: phrases with short pauses, different on each track. */
-function voice(level: TrackLevel, now: number): TrackLevel {
+function voice(level: TrackLevel, now: number, muted = false): TrackLevel {
+  if (muted && !isComputerLevel(level)) return { ...level, rmsDb: -90, peakDb: -90 };
   if (!level.connected || level.silent) return { ...level, rmsDb: -90, peakDb: -90 };
   const t = now / 1000 + level.index * 3.7;
   const phrase = Math.max(0, Math.sin(t * 0.9) + 0.55);
@@ -30,7 +31,7 @@ function tick(state: State, now = Date.now()): void {
   if (!live) return;
   if (live.phase === "recording") {
     live.elapsedMs += TICK_MS;
-    live.levels = live.levels.map((level) => voice(level, now));
+    live.levels = live.levels.map((level) => voice(level, now, live.muted));
     if (state.live) hear(state.live, live.elapsedMs);
   }
   bus.emit("recording-status", live);
@@ -128,6 +129,12 @@ export const recordingCommands: Commands = {
     found(state.recording ?? undefined).phase = "recording";
     tick(state);
     return null;
+  },
+  set_recording_muted: (state, { muted }) => {
+    const live = found(state.recording ?? undefined);
+    live.muted = muted;
+    tick(state);
+    return live;
   },
   stop_recording: (state) => {
     const { meetingId: id, title, elapsedMs } = found(state.recording ?? undefined);

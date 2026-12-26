@@ -5,6 +5,7 @@ import { Switch } from "@/components/ui/switch";
 import { useSettings } from "@/stores/settings";
 import { openSetup } from "@/stores/setup";
 import type { Appearance } from "@/types";
+import { CalendarRow } from "./calendar-row";
 import type { PanelProps } from "./panel";
 
 const APPEARANCES: { value: Appearance; label: string }[] = [
@@ -13,7 +14,8 @@ const APPEARANCES: { value: Appearance; label: string }[] = [
   { value: "dark", label: "Dark" },
 ];
 
-export function GeneralSettings({ settings, update }: PanelProps) {
+export function GeneralSettings(props: PanelProps) {
+  const { settings, update } = props;
   const version = useSettings((s) => s.info?.appVersion);
   return (
     <>
@@ -44,6 +46,7 @@ export function GeneralSettings({ settings, update }: PanelProps) {
             onChange={(closeToMenuBar) => update({ closeToMenuBar })}
           />
         </Row>
+        <CalendarRow {...props} />
         <Row title="Guided setup" description="Permissions, models and a first dictation, step by step.">
           <Button onClick={openSetup}>Open Setup</Button>
         </Row>

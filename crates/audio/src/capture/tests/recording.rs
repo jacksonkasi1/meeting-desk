@@ -331,6 +331,52 @@ fn a_silent_call_is_no_problem_but_a_dead_microphone_is() {
 }
 
 #[test]
+fn a_muted_microphone_records_silence_in_time_and_the_call_goes_on() {
+    let (mic, call) = (FakeDevice::new(1), FakeDevice::new(1));
+    let mut rig = open(&[(&mic, false)], config());
+    rig.plug(COMPUTER_SOUND, &call);
+    rig.start();
+    rig.switch(&[source("fake:0", false), TrackSource::computer()])
+        .unwrap();
+    let mut signal = Signal::default();
+    rig.play(&[&mic, &call], 20, &mut signal);
+    assert!(!rig.capture.muted());
+
+    rig.capture.set_muted(true);
+    rig.play(&[&mic, &call], 20, &mut signal);
+    let levels = rig.capture.levels();
+    assert_eq!((levels[0].peak_db, levels[0].silent), (-90.0, true));
+    assert!(levels[1].peak_db > -90.0, "the call is still heard");
+    // A working microphone that is muted is not a broken one.
+    assert_eq!(rig.capture.warnings(), Vec::<String>::new());
+
+    rig.capture.set_muted(false);
+    rig.play(&[&mic, &call], 20, &mut signal);
+    let report = rig.capture.stop().unwrap();
+    assert_eq!(
+        (report.duration_ms, report.gaps, report.dropped_frames),
+        (3_000, 0, 0)
+    );
+
+    // The switch gave the microphone a new track, before anything was heard.
+    let [_, own, others] = &rig.tapes[..] else {
+        panic!("three tracks")
+    };
+    let (own, others) = (own.samples(), others.samples());
+    assert_eq!((own.len(), others.len()), (48_000, 48_000));
+    // Every sample is where it would have been: silence took the place of
+    // the voice and moved nothing.
+    assert_counts(&own[..16_000], 0);
+    assert!(own[16_000..32_000].iter().all(|&s| s == 0));
+    assert_counts(&own[32_000..], 32_000);
+    assert_counts(&others, 0);
+    for tape in &rig.tapes[1..] {
+        tape.check_timeline();
+        assert_eq!(tape.spans().last().unwrap().1, 3_000_000);
+    }
+}
+
+#[test]
 fn bad_requests_are_refused() {
     let refuse = |sources: &[_]| match Capture::open(sources) {
         Ok(_) => panic!("opened"),

@@ -4,6 +4,7 @@
 mod access;
 mod ai_apps;
 mod assistant;
+mod calendar;
 mod calls;
 mod dictation;
 mod floating;
@@ -21,6 +22,7 @@ mod summaries;
 mod transcript;
 mod trash;
 mod voice;
+mod window;
 
 pub use meetings::rename as rename_meeting;
 
@@ -81,6 +83,7 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         recording::set_recording_sources,
         recording::pause_recording,
         recording::resume_recording,
+        recording::set_recording_muted,
         recording::stop_recording,
         recording::recording_status,
         recording::live_transcript,
@@ -207,6 +210,11 @@ pub fn handler() -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
         floating::close_window,
         floating::claim_notes,
         floating::release_notes,
+        window::window_full_screen,
+        calendar::calendar_permission,
+        calendar::request_calendar_permission,
+        calendar::open_calendar_settings,
+        calendar::calendar_events,
     ];
     move |invoke| {
         let label = invoke.message.webview_ref().label();

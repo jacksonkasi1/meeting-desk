@@ -97,6 +97,10 @@ pub struct Settings {
     /// person; see [`Settings::from_saved`] for everybody else.
     pub dictation_history: bool,
     pub call_reminders: CallReminders,
+    /// Show the events of the Calendar of this Mac beside the meetings. Off
+    /// until a person asks for it. They are read when a day is shown and
+    /// never kept.
+    pub mac_calendar: bool,
     pub ai_apps: AiAppsAccess,
     pub online: OnlineSettings,
 }
@@ -136,6 +140,7 @@ impl Default for Settings {
             match_similar_words: false,
             dictation_history: true,
             call_reminders: CallReminders::default(),
+            mac_calendar: false,
             ai_apps: AiAppsAccess::default(),
             online: OnlineSettings::default(),
         }
@@ -211,6 +216,7 @@ mod tests {
         let old = r#"{"autoTitle":false,"floating":{"show":false},"writing":{"format":false}}"#;
         let old = Settings::from_saved(old).unwrap();
         assert!(old.learn_words && !old.dictation_history && old.voice_shortcuts.is_empty());
+        assert!(!old.mac_calendar && !Settings::default().mac_calendar);
         assert!(old.floating.rewrite.is_none());
         assert!(!old.floating.show && old.floating.dictate.is_some());
         let writing = old.writing;

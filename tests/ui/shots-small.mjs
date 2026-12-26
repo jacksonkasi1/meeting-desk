@@ -74,6 +74,7 @@ const NOTETAKER = {
   "taker-05-sound": taker(tab("Transcript"), { scenario: "recording" }),
   "taker-06-warnings": taker(undefined, { scenario: "warnings" }),
   "taker-07-paused": taker(press("Pause")),
+  "taker-07b-muted": taker(press("Mute microphone")),
   "taker-08-assistant": taker(then(press("What did I miss?"), wait(1500))),
   "taker-09-denied": taker(undefined, { scenario: "mic-denied" }),
   "taker-10-stopped": taker(stop),

@@ -2,6 +2,7 @@ import type { AppError } from "@/types";
 import { bus } from "./bus";
 import { aiAppsCommands } from "./commands-ai-apps";
 import { assistantCommands, haltAssistant } from "./commands-assistant";
+import { deskCommands } from "./commands-desk";
 import { floatingCommands, haltDictation } from "./commands-floating";
 import { folderCommands } from "./commands-folders";
 import { meetingCommands } from "./commands-meetings";
@@ -38,6 +39,7 @@ const COMMANDS: Commands = {
   ...notesCommands,
   ...quickNoteCommands,
   ...assistantCommands,
+  ...deskCommands,
 };
 
 const fromUrl = new URLSearchParams(window.location.search).get("scenario") as Scenario | null;

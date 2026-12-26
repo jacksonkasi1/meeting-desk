@@ -219,6 +219,10 @@ Off by default. A person can choose Codex, Deepgram or OpenAI to turn speech int
 
 To offer recording, the app asks Core Audio which processes have a microphone open. Any app may ask this, without a permission. It reads their bundle identifiers and compares them with a fixed list of call apps and browsers. It reads no window title, page address or sound, and stores and logs nothing of it. Both questions can be switched off, and then it does not look. [Calls](calls.md) has the rules. The person's dictionary is part of the settings, so it is encrypted in the database and never logged.
 
+## The Calendar of this Mac
+
+Off until a person turns it on. Then the events of the day that is shown are read through EventKit: name, start, end, and whether there is a time of day. Nothing of them is stored, indexed, logged or given to a model, and nothing is sent: EventKit answers from what macOS holds. The app asks macOS for full access because there is no access that only reads; it calls nothing that writes. A name becomes the title of a meeting only when a person starts a recording with it. [Calendar](calendar.md) has the details.
+
 ## Network
 
 The app itself uses the network only to download a model when the user presses Download, over HTTPS from an address fixed in the catalogue. "Block network" refuses new downloads and stops running ones. [Online models](online-models.md) use it through another app's program once a person connects one, and "Block network" stops those too. The app itself sends sound to Deepgram or OpenAI, and to OpenAI for the voice of Codex, while a person has [chosen that](#voice-services). "Block network" refuses this as well.

@@ -4,6 +4,8 @@
 <dict>
   <key>NSMicrophoneUsageDescription</key>
   <string>Meeting Desk records meetings with your microphone. Audio is encrypted and stays on this Mac.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key>
+  <string>Meeting Desk shows today's events beside your meetings, so that a recording can take the name of one. It only reads them, keeps none of them, and sends nothing anywhere.</string>
   <key>NSAudioCaptureUsageDescription</key>
   <string>Meeting Desk records the other people on your calls from the sound your Mac plays. Your screen is not recorded. Audio is encrypted and stays on this Mac.</string>
 </dict>

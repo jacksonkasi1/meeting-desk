@@ -195,6 +195,14 @@ impl Session {
         Ok(())
     }
 
+    /// Records silence in place of the microphones, or their sound again.
+    /// What the Mac plays is recorded either way. Nothing of the voice is
+    /// kept meanwhile, and the live words hear silence too.
+    pub fn set_muted(&mut self, muted: bool) -> Result<()> {
+        self.shared.capture.set_muted(muted);
+        Ok(())
+    }
+
     /// Keeps everything captured, even after a fault.
     pub fn stop(mut self, store: &Store) -> Result<Stopped> {
         *lock(&self.shared.phase) = RecordingPhase::Stopping;
@@ -318,6 +326,7 @@ impl Shared {
             language: lock(&self.language).clone(),
             sources: lock(&self.sources).clone(),
             phase: *lock(&self.phase),
+            muted: self.capture.muted(),
             elapsed_ms: self.starts_at_ms + self.capture.elapsed_ms(),
             warnings: self.warnings(free),
             levels,

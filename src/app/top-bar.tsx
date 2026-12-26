@@ -6,30 +6,36 @@ import { PanelIcon } from "@/components/ui/panel-icon";
 import { toggleSidebar, useRail } from "@/features/assistant/use-panel-space";
 import { Recorder } from "@/features/recording/recorder";
 import { cn } from "@/lib/cn";
+import { useFullScreen } from "@/stores/full-screen";
 import { useNav } from "@/stores/nav";
 
-const TOOL = "size-titlebar text-muted hover:text-ink [&_svg]:size-4";
+const TOOL = "size-titlebar shrink-0 text-muted hover:text-ink [&_svg]:size-4";
 
 /**
  * The strip that drags the window. It has no line below it: its start belongs
- * to the sidebar and the rest to the page, whose title names it. The ways back
- * come first, then the actions of the page, the recording that is running, and
- * at the very end the button of the panel at the right.
+ * to the sidebar and the rest to the page, whose title names it. The buttons
+ * of the window, the sidebar button and the ways back stand close together on
+ * one line, then come the actions of the page, the recording that is running,
+ * and at the very end the button of the panel at the right.
  */
 export function TopBar() {
   const rail = useRail();
+  // A window that fills the screen has no buttons of its own to make room for.
+  const full = useFullScreen();
   return (
     <header data-tauri-drag-region className="relative flex h-topbar shrink-0 items-center bg-canvas">
       <div
         data-tauri-drag-region
         className={cn(
-          "flex h-full shrink-0 items-center border-r pl-lights transition-[width,background-color,border-color] duration-panel",
-          rail ? "w-history-start border-transparent" : "w-sidebar border-line bg-sidebar",
+          "flex h-full shrink-0 items-center border-r transition-[width,padding,background-color,border-color] duration-panel",
+          // In their room the button stands above the icons of the sidebar.
+          full ? (rail ? "pl-2" : "pl-3.5") : "pl-lights",
+          rail ? "w-bar-start border-transparent" : "w-sidebar border-line bg-sidebar",
         )}
       >
         <SidebarButton open={!rail} />
+        <History />
       </div>
-      <History />
       <div data-tauri-drag-region className="h-full min-w-0 flex-1" />
       <PageToolsSlot />
       <Recorder />
@@ -53,18 +59,19 @@ function SidebarButton({ open }: { open: boolean }) {
   );
 }
 
+/** Beside the sidebar button, as far from it as the two are from each other. */
 function History() {
   const { back, forward } = useNav();
   const canBack = useNav((s) => s.past.length > 0);
   const canForward = useNav((s) => s.future.length > 0);
   return (
-    <div className="ml-4 flex shrink-0 items-center gap-0.5">
+    <>
       <IconButton label="Back" shortcut="⌘[" disabled={!canBack} onClick={back} className={TOOL}>
         <ChevronLeft />
       </IconButton>
       <IconButton label="Forward" shortcut="⌘]" disabled={!canForward} onClick={forward} className={TOOL}>
         <ChevronRight />
       </IconButton>
-    </div>
+    </>
   );
 }

@@ -7,6 +7,7 @@ import type {
   AssistantAsk,
   AssistantChange,
   AssistantWriting,
+  CalendarEvent,
   CallNotice,
   ChangeState,
   Cleaned,
@@ -130,6 +131,8 @@ export const api = {
     call<RecordingStatus>("set_recording_sources", { sources }),
   pauseRecording: () => call<unknown>("pause_recording"),
   resumeRecording: () => call<unknown>("resume_recording"),
+  /** Records silence in place of the microphones. What the Mac plays is recorded as before. */
+  setRecordingMuted: (muted: boolean) => call<RecordingStatus>("set_recording_muted", { muted }),
   stopRecording: () => call<Meeting>("stop_recording"),
   /** Null when there is none. Kept in memory until the final transcript is saved. */
   liveTranscript: (meetingId: string) =>
@@ -138,6 +141,16 @@ export const api = {
   answerCallNotice: (id: number, yes: boolean) => call<unknown>("answer_call_notice", { id, yes }),
   earlyNotices: () => call<AppError[]>("early_notices"),
   recordingStatus: () => call<RecordingStatus | null>("recording_status"),
+  // The Calendar of this Mac
+  /** Whether macOS lets the app read it. Never asks. */
+  calendarPermission: () => call<MicPermission>("calendar_permission"),
+  requestCalendarPermission: () => call<MicPermission>("request_calendar_permission"),
+  openCalendarSettings: () => call<unknown>("open_calendar_settings"),
+  /** The events between two moments of one day. Refused unless it is turned on in Settings. */
+  calendarEvents: (fromMs: number, toMs: number) => call<CalendarEvent[]>("calendar_events", { fromMs, toMs }),
+
+  /** Whether the main window fills the screen, where the buttons of the window are away. */
+  windowFullScreen: () => call<boolean>("window_full_screen"),
 
   // Import
   pickAudioFiles: () => call<string[]>("pick_audio_files"),
@@ -344,6 +357,8 @@ export interface AppEvents {
   "notes-claimed": { key: string; window: string };
   /** The key of a text that no window holds any more, or that is handed over. */
   "notes-released": string;
+  /** The main window fills the screen, or no longer does. */
+  "window-full-screen": boolean;
 }
 
 export type ChangeEvent =

@@ -7,6 +7,7 @@
 pub mod ai_apps;
 pub mod assistant;
 pub mod audio;
+pub mod calendar;
 pub mod calls;
 pub mod dictation;
 pub mod dictionary;
@@ -28,6 +29,7 @@ pub mod writing;
 pub use ai_apps::*;
 pub use assistant::*;
 pub use audio::*;
+pub use calendar::*;
 pub use calls::*;
 pub use dictation::*;
 pub use dictionary::*;

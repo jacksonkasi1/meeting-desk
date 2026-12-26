@@ -41,6 +41,17 @@ it("says why it does not record", async () => {
   expect(screen.queryByRole("textbox", { name: "Ask anything" })).toBeNull();
 });
 
+it("mutes the microphone beside Pause and Stop", async () => {
+  const user = await show();
+  await user.click(await button("Mute microphone"));
+  expect(await button("Unmute microphone")).toHaveAttribute("aria-pressed", "true");
+  expect(await screen.findByText(/Your microphone is muted/)).toBeVisible();
+  await user.click(await button("Unmute"));
+  expect(await button("Mute microphone")).toHaveAttribute("aria-pressed", "false");
+  expect(backend.called("set_recording_muted")).toEqual([{ muted: true }, { muted: false }]);
+  expect(refused("notetaker")).toEqual([]);
+});
+
 it("pauses, stops, and stays with the meeting", async () => {
   const user = await show();
   await user.click(await button("Pause"));

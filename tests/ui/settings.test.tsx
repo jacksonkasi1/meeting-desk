@@ -207,6 +207,18 @@ it("describes the Mac under Advanced", async () => {
   expect(screen.getByText("Chip").nextSibling).toHaveTextContent(info?.chip ?? "");
 });
 
+it("shows the Calendar of the Mac only when it is asked for, and lets macOS ask", async () => {
+  const user = await openSettings("General");
+  const calendar = screen.getByRole("switch", { name: "Show events from your Mac's Calendar" });
+  expect(calendar).not.toBeChecked();
+  expect(backend.called("calendar_permission")).toEqual([]);
+  await user.click(calendar);
+  await waitFor(() => expect(backend.state.settings.macCalendar).toBe(true));
+  await waitFor(() => expect(backend.called("request_calendar_permission")).toHaveLength(1));
+  await user.click(calendar);
+  await waitFor(() => expect(backend.state.settings.macCalendar).toBe(false));
+});
+
 it.each<Tab>(["General", "Recording", "Privacy"])(
   "%s has no accessibility problems",
   async (tab) => {

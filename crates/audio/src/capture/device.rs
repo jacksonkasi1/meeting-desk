@@ -105,6 +105,8 @@ impl Device {
             return;
         }
         let state = &mut *state;
+        // Read once, so that every track of this device changes at the same sample.
+        let muted = self.shared.muted.load(Ordering::Acquire);
 
         let seen = state.estimator.observe(frames, arrival);
         let pieces = if self.shared.faulted() || state.feeds.is_empty() {
@@ -135,6 +137,12 @@ impl Device {
             let Some(feed) = state.feeds.get(index) else {
                 continue;
             };
+            // After the level, which goes on saying whether the microphone
+            // works. Silence takes the place of the voice sample by sample:
+            // nothing of it is kept, and the live words hear nothing either.
+            if muted && !track.computer {
+                state.mono.fill(0.0);
+            }
             if let Some(found) = seen.discontinuity {
                 feed.notice(found);
             }

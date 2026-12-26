@@ -15,6 +15,8 @@ What changed for people who use Meeting Desk. Newest first. Each version has a d
 - **Corrected words are noticed more often.** After a dictation the app notices a correction a second and a half after you stop typing, without Return and also in slow apps. Several words corrected in one go are each offered, one after another; the bar says how many follow. Apps built from web pages, which did not show their text before, are now asked for it the way a screen reader asks.
 - **Dictating no longer holds meetings back when it needs nothing of this Mac.** If a service hears your dictation and it is typed as you said it, a meeting goes on being transcribed beside it. Otherwise a meeting still gives way, and now says so: **Waiting while you dictate**, or **Waiting for the recording to end**.
 - A meeting that gave way loses less work: where speech is, the languages found so far, and who spoke in a stretch are saved every few seconds, not only when a long stretch is complete.
+- **The top bar starts in one row.** The buttons of the window, the sidebar button, Back and Forward stand close together on one line, with the same room between them, also when the sidebar shows only its icons. In full screen they move to the edge.
+- In the recording control of the top bar, the microphone button now mutes. What is recorded and in which language is behind the button with the sliders.
 
 ### Fixed
 
@@ -27,6 +29,10 @@ What changed for people who use Meeting Desk. Newest first. Each version has a d
 - The dictation history keeps a text as it was typed, so a question list typed into one of the five apps shows its signs for bold there. **Paste Last Dictation** leaves them out in any other app.
 - A dictation that is tidied, or that changes selected text, uses a model on this Mac, so a meeting still waits for it and for ten seconds after it.
 - An imported file that is interrupted while it is being read in still starts that step again.
+- **Mute your microphone while recording.** The button is in the recording control of the top bar and in the Notetaker. While it is on, nothing you say is recorded or written down, the other people on the call are still recorded, and the time of the meeting goes on. A line on the recording says so, with **Unmute**.
+- **Events from your Mac's Calendar.** Turn on **Show events from your Mac's Calendar** in **Settings**, **General**, or choose **Show Calendar Events** in the calendar beside your meetings. The events of the chosen day are listed under your meetings, and one button starts a recording with the name of an event. It is off until you turn it on, works without the internet, needs no sign-in, and only reads: nothing of your Calendar is kept or sent.
+- macOS asks once whether Meeting Desk may read your Calendar. It asks for full access because macOS offers no access that only reads events; Meeting Desk never changes one.
+- A muted stretch is silence in the recording of your microphone. It cannot be brought back afterwards.
 
 ## 0.11.1 (26 December 2026)
 

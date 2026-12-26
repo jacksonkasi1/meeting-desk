@@ -301,6 +301,12 @@ impl Engine {
         self.with_session(Session::resume)
     }
 
+    /// Mutes or unmutes the microphones of the recording. See
+    /// [`Session::set_muted`].
+    pub fn mute_recording(&self, muted: bool) -> Result<RecordingStatus> {
+        self.with_session(|session| session.set_muted(muted))
+    }
+
     pub fn recording_status(&self) -> Option<RecordingStatus> {
         self.session().as_ref().map(Session::status)
     }

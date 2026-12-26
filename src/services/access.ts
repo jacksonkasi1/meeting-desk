@@ -1,8 +1,11 @@
 import { api } from "@/services/api";
 import type { MicPermission } from "@/types";
 
-/** What macOS has to allow: the microphone, or the sound of the Mac itself. */
-export type Access = "microphone" | "computer";
+/** What macOS has to allow: the microphone, the sound of the Mac itself, or reading its Calendar. */
+export type Access = "microphone" | "computer" | "calendar";
+
+/** What a recording can need. */
+export type RecordingAccess = Exclude<Access, "calendar">;
 
 interface AccessCalls {
   read: () => Promise<MicPermission>;
@@ -20,6 +23,11 @@ export const ACCESS: Record<Access, AccessCalls> = {
     read: api.computerSoundPermission,
     request: api.requestComputerSoundPermission,
     openSettings: api.openComputerSoundSettings,
+  },
+  calendar: {
+    read: api.calendarPermission,
+    request: api.requestCalendarPermission,
+    openSettings: api.openCalendarSettings,
   },
 };
 

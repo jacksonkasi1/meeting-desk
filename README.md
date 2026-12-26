@@ -42,8 +42,8 @@ No internet on this Mac? Download the model files on another computer and use **
 
 ## Finding things
 
-- **Record** is in the top bar of every page. While something is recorded, the pause, stop, microphone and language controls are there instead.
-- The **calendar** beside your meetings shows the meetings of a chosen day. It shows only what is in the app.
+- **Record** is in the top bar of every page. While something is recorded, the pause, stop, mute, microphone and language controls are there instead. **Mute** records silence in place of your microphone; the other people on a call are still recorded.
+- The **calendar** beside your meetings shows the meetings of a chosen day. If you turn on **Show events from your Mac's Calendar** in **Settings**, **General**, it also lists that day's events from the Calendar of your Mac, and a recording can take the name of one. They are only read, and nothing of them is kept or sent. See [The Calendar of this Mac](docs/calendar.md).
 - **Search** (⌘K) finds meetings by any word that was said, and folders and actions by name. ⌘[ and ⌘] go back and forward.
 - **Ask** (⌘J) opens the Assistant. It answers questions about one meeting or all of them and shows where the answer comes from. Ask it anything else too, such as an explanation, a letter, a translation or some code; it answers from what the chosen model knows, without the internet. It can also rewrite, translate, take notes and sort meetings into folders. You see each change first and can undo it.
 - **Similar names:** ask about a name that is spelled differently in the meeting, and the Assistant looks for the closest one and tells you. Say "check similar spellings" to look again.
@@ -92,7 +92,7 @@ While it records you can look at other meetings, models and settings. The record
 - Everything your Mac plays while you record is recorded, also music and notification sounds. To record your microphone only, turn off **Record the other people on calls** in **Settings**, **Recording**.
 - Meeting Desk does not tell the other people that you are recording. Ask them first; in many places you have to.
 - Summaries, translations and what the Assistant says can contain mistakes, above all with a small model. Check names, numbers and decisions in the transcript.
-- There is no calendar connection. The calendar panel shows only meetings in the app.
+- The calendar reads only the Calendar of your Mac, and only if you turn that on. It signs in to no calendar service, and it shows the name and time of an event, not its people or place.
 - If the app's Keychain items are deleted, existing meetings cannot be opened again.
 - The app is not notarised by Apple, so macOS warns about it on other Macs.
 

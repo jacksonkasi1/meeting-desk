@@ -32,6 +32,26 @@ it("controls the recording from another page, in one place", async () => {
   expect(await screen.findByRole("button", { name: "Start Recording" })).toBeVisible();
 });
 
+it("mutes the microphone and says so, while the recording goes on", async () => {
+  const user = await renderApp("recording");
+  await user.click(await control().findByRole("button", { name: "Mute microphone" }));
+  const unmute = await control().findByRole("button", { name: "Unmute microphone" });
+  expect(unmute).toHaveAttribute("aria-pressed", "true");
+  expect(backend.called("set_recording_muted")).toEqual([{ muted: true }]);
+  expect(backend.state.recording).toMatchObject({ muted: true, phase: "recording" });
+  // The recording page says what is still recorded, and no microphone is called broken.
+  await user.click(control().getByRole("button", { name: /^Recording: / }));
+  expect(await screen.findByText(/Your microphone is muted\. The other people on the call are still recorded\./)).toBeVisible();
+  expect(screen.queryByText(/No sound is coming/)).toBeNull();
+  // Muted through a pause, until it is taken back.
+  await user.click(control().getByRole("button", { name: "Pause" }));
+  await user.click(await control().findByRole("button", { name: "Resume" }));
+  expect(control().getByRole("button", { name: "Unmute microphone" })).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Unmute" }));
+  expect(await control().findByRole("button", { name: "Mute microphone" })).toHaveAttribute("aria-pressed", "false");
+  expect(screen.queryByText(/Your microphone is muted/)).toBeNull();
+});
+
 it("lists the microphones behind the arrow, the one in use ticked", async () => {
   const user = await renderApp("recording");
   await user.click(await screen.findByRole("button", { name: "Choose microphone" }));
