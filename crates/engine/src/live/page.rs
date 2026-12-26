@@ -3,9 +3,10 @@
 use super::kept::Kept;
 use super::lock;
 use super::parts::whole;
+use super::saved::Saved;
 use crate::{Event, Events};
 use md_types::*;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 /// Where a listener writes its lines.
 pub trait Lines {
@@ -28,6 +29,8 @@ pub struct Page {
     pub events: Events,
     /// None once a model of this Mac has gone on for the service.
     pub kept: Arc<Mutex<Option<Vec<Kept>>>>,
+    /// Set when the lines are to outlast the recording.
+    pub saved: Arc<OnceLock<Saved>>,
 }
 
 impl Lines for Page {
@@ -145,7 +148,18 @@ impl Page {
         }
     }
 
+    /// Writes changed lines to the database when it is time. For the thread
+    /// that listens, between two rounds.
+    pub fn save_if_due(&self) {
+        if let Some(saved) = self.saved.get() {
+            saved.save_if_due(&self.text);
+        }
+    }
+
     fn send(&self, text: &LiveTranscript, lines: Vec<LiveLine>) {
+        if let Some(saved) = self.saved.get() {
+            saved.note(&lines);
+        }
         (self.events)(Event::Live(LiveTranscript {
             meeting_id: text.meeting_id.clone(),
             state: text.state,
@@ -170,6 +184,7 @@ mod tests {
             })),
             events: Arc::new(|_| {}),
             kept: Arc::new(Mutex::new(Some(vec![]))),
+            saved: Arc::default(),
         };
         for (id, start_ms, text) in [(8, 1000, "The others"), (16, 4000, "Yes.")] {
             page.line(LiveLine {

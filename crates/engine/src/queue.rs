@@ -459,6 +459,8 @@ impl Inner {
                 };
                 self.finish(job, JobState::Completed, status, None)
                     .and_then(|()| self.store.clear_checkpoints(&job.id))
+                    // The draft heard while recording has been replaced.
+                    .and_then(|()| self.store.clear_live_words(&job.meeting_id))
                     .and_then(|()| {
                         self.summarise_later(&job.meeting_id);
                         self.dispose_if_due(&job.meeting_id)

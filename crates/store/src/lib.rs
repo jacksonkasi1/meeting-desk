@@ -16,6 +16,7 @@ mod jobs;
 #[cfg(target_os = "macos")]
 mod keychain;
 mod library;
+mod live_words;
 mod maintenance;
 mod meaning;
 mod meetings;

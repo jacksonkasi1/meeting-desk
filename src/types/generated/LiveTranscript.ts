@@ -3,7 +3,8 @@ import type { LiveLine } from "./LiveLine";
 import type { LiveState } from "./LiveState";
 
 /**
- * A preview of what is being said. Held in memory only and never saved.
+ * A preview of what is being said. Its lines are kept, encrypted, until the
+ * transcript of the meeting is written.
  */
 export type LiveTranscript = { meetingId: string, state: LiveState, message: string | null, 
 /**

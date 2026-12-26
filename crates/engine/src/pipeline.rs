@@ -120,7 +120,7 @@ impl Pipeline<'_> {
             ),
             speaker: None,
         };
-        let tells_speakers = match self.providers.diarizer(&self.settings.speaker_model) {
+        let mut tells_speakers = match self.providers.diarizer(&self.settings.speaker_model) {
             Ok(diarizer) => {
                 models.speaker = Some(used(diarizer.descriptor()));
                 true
@@ -132,7 +132,17 @@ impl Pipeline<'_> {
             progress.stage(JobState::IdentifyingSpeakers)?;
             let lengths = readers.iter().map(TrackReader::total_samples);
             let mut meter = Meter::new(tracks, lengths.collect(), progress);
-            self.identify(&plan, &mut readers, &mut played, &heard, &mut meter)?
+            match self.identify(&plan, &mut readers, &mut played, &heard, &mut meter) {
+                // It was there a moment ago and went while the words were
+                // written, or the files it needs are no longer all there.
+                Err(e) if e.code == ErrorCode::ModelMissing => {
+                    log::warn!("speakers were not told apart: {:?}", e.code);
+                    tells_speakers = false;
+                    models.speaker = None;
+                    self.by_track(&plan, &heard)?
+                }
+                found => found?,
+            }
         } else {
             self.by_track(&plan, &heard)?
         };

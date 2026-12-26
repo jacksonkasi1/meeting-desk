@@ -681,3 +681,79 @@ fn music_opens_no_line_and_takes_nothing_of_the_call() {
     let given = fakes.followed_ms.load(Ordering::SeqCst);
     assert!(given <= 3_400, "{given}");
 }
+
+/// A preview of a meeting that the store has, with its lines kept there.
+fn kept_room() -> (Room, md_store::Store, String) {
+    let bench = Bench::new();
+    let store = bench.store();
+    let new = md_store::NewMeeting {
+        title: "Call".into(),
+        origin: MeetingOrigin::Recorded,
+        source_name: None,
+        language: None,
+        expected_speakers: None,
+    };
+    let (meeting, _) = store
+        .create_meeting(new, RecoveryPolicy::Recoverable, &[])
+        .unwrap();
+    let (live, mut writers) = Live::start(
+        &meeting.id,
+        None,
+        vec![track(Side::Room)],
+        Arc::new(FakeProviders(bench.fakes.clone())),
+        Settings::default(),
+        Arc::new(|_| {}),
+        (),
+    );
+    live.keep_in(store.clone());
+    let room = Room {
+        bench,
+        live,
+        writer: writers.remove(0),
+        events: Arc::default(),
+        at_ms: 0,
+    };
+    (room, store, meeting.id)
+}
+
+#[test]
+fn what_was_heard_is_in_the_database_when_listening_stops() {
+    let (mut room, store, id) = kept_room();
+    room.hear(3000, 20_000);
+    room.hear(1000, 0);
+    room.wait("settled line", |t| t.lines.iter().any(|l| l.settled));
+    // Still being said when the recording stops.
+    room.hear(2000, 5_000);
+    room.wait("second line", |t| t.lines.len() == 2);
+    let draft = room.live.stop();
+    let saved = store.live_words(&id).unwrap();
+    assert_eq!(saved, draft.lines, "every line, the unfinished one too");
+    assert_eq!(saved[0].text, "voice0 speaks.");
+}
+
+#[test]
+fn lines_are_saved_while_the_recording_goes_on() {
+    let (mut room, store, id) = kept_room();
+    room.hear(3000, 20_000);
+    room.hear(1000, 0);
+    room.wait("settled line", |t| t.lines.iter().any(|l| l.settled));
+    // The app could end here without warning. Sound keeps coming meanwhile.
+    let end = Instant::now() + Duration::from_secs(30);
+    while store.live_words(&id).unwrap().is_empty() {
+        assert!(Instant::now() < end, "nothing was saved by itself");
+        room.hear(100, 0);
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert_eq!(store.live_words(&id).unwrap()[0].text, "voice0 speaks.");
+}
+
+#[test]
+fn a_preview_whose_lines_cannot_be_saved_goes_on() {
+    let mut room = Room::open();
+    // No meeting is called "m1" here, so every attempt to save fails.
+    room.live.keep_in(room.bench.store());
+    room.hear(3000, 20_000);
+    room.hear(1000, 0);
+    room.wait("settled line", |t| t.lines.iter().any(|l| l.settled));
+    assert!(!room.live.stop().lines.is_empty());
+}

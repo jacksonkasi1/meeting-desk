@@ -151,7 +151,7 @@ A file that was just added and is taken back before its transcription starts is 
 
 ## Live words
 
-While recording, a copy of the audio goes to the speech model, or to the [voice service](#voice-services) a person chose, so that words can be shown. On this Mac the copy and the words stay in memory, are never logged, and are gone when the app quits. The voice prints that tell live speakers apart also stay in memory, and are gone when the recording stops. The words are replaced by the final transcript. The preview never delays the encrypted recording: if it cannot keep up, it drops audio.
+While recording, a copy of the audio goes to the speech model, or to the [voice service](#voice-services) a person chose, so that words can be shown. On this Mac the copy of the audio stays in memory and is gone when the recording stops. The words are never logged. They are saved in the encrypted database, like a transcript, until the final transcript of the meeting is written, and are deleted with their meeting. The voice prints that tell live speakers apart also stay in memory, and are gone when the recording stops. The words are replaced by the final transcript. The preview never delays the encrypted recording: if it cannot keep up, it drops audio.
 
 ## Notes
 

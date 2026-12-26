@@ -135,6 +135,9 @@ impl Store {
                 "DELETE FROM unwritten_parts WHERE meeting_id = ?1",
                 [meeting_id],
             )?;
+            if !segments.is_empty() {
+                crate::live_words::clear(tx, meeting_id)?;
+            }
             versions::note_models(tx, meeting_id, models)?;
             if has_history {
                 versions::record_version(tx, meeting_id, "Recorded more")?;

@@ -755,3 +755,141 @@ fn words_that_were_heard_live_become_the_transcript() {
     assert_ne!(t.segments[0].speaker_id, t.segments[1].speaker_id);
     assert_eq!(t.meeting.speech_model.as_deref(), Some("online:codex"));
 }
+
+fn heard(id: u32, text: &str) -> LiveLine {
+    LiveLine {
+        id,
+        start_ms: i64::from(id) * 1000,
+        text: text.into(),
+        settled: true,
+        speaker: None,
+    }
+}
+
+/// What the meeting page shows of the words heard while recording.
+fn draft(engine: &Engine, id: &str) -> Vec<String> {
+    let live = engine.live_transcript(id);
+    live.map_or(vec![], |t| t.lines.into_iter().map(|l| l.text).collect())
+}
+
+fn wait_without_draft(engine: &Engine, id: &str) {
+    wait_for(engine, id, |_| draft(engine, id).is_empty());
+}
+
+#[test]
+fn words_heard_live_are_shown_until_the_transcript_replaces_them() {
+    let b = Bench::new();
+    let store = b.store();
+    // Two recordings in a row: the second must not take the first one's words.
+    let first = record(&store, &[&sentences(2)]);
+    let second = record(&store, &[&sentences(3)]);
+    store
+        .save_live_words(&first, &[heard(8, "First meeting."), heard(16, "Goodbye.")])
+        .unwrap();
+    store
+        .save_live_words(&second, &[heard(8, "Second meeting.")])
+        .unwrap();
+    store.enqueue(&first).unwrap();
+    store.enqueue(&second).unwrap();
+    // Before anything is transcribed, and after the app was opened again.
+    let engine = b.start(store);
+    succeed_both(&engine, &[&first, &second]);
+    for (id, passages) in [(&first, 2), (&second, 3)] {
+        wait_without_draft(&engine, id);
+        assert_eq!(texts(&engine, id).len(), passages, "written once");
+        assert!(engine.store.live_words(id).unwrap().is_empty());
+    }
+}
+
+fn succeed_both(engine: &Engine, ids: &[&String]) {
+    for id in ids {
+        let m = wait_for(engine, id, finished);
+        assert_eq!(m.status, MeetingStatus::Ready);
+    }
+}
+
+#[test]
+fn the_words_of_two_recordings_wait_side_by_side_also_after_a_restart() {
+    let b = Bench::new();
+    let store = b.store();
+    let first = record(&store, &[&sentences(2)]);
+    let second = record(&store, &[&sentences(2)]);
+    store
+        .save_live_words(&first, &[heard(8, "First meeting.")])
+        .unwrap();
+    store
+        .save_live_words(&second, &[heard(8, "Second meeting.")])
+        .unwrap();
+    // Their transcription was given up, so nothing replaces them.
+    for id in [&first, &second] {
+        store
+            .set_meeting_status(id, MeetingStatus::Cancelled)
+            .unwrap();
+    }
+    drop(store);
+    let engine = b.start(b.store());
+    assert_eq!(draft(&engine, &first), ["First meeting."]);
+    assert_eq!(draft(&engine, &second), ["Second meeting."]);
+    assert!(draft(&engine, "no such meeting").is_empty());
+    engine.shutdown();
+    drop(engine);
+    let engine = b.start(b.store());
+    assert_eq!(draft(&engine, &first), ["First meeting."]);
+    assert_eq!(draft(&engine, &second), ["Second meeting."]);
+}
+
+#[test]
+fn words_heard_live_stay_when_the_transcription_fails_or_is_cancelled() {
+    let b = Bench::new();
+    let crash = AppError::new(
+        ErrorCode::WorkerCrashed,
+        "The speaker model stopped unexpectedly.",
+    );
+    *b.fakes.speaker_error.lock().unwrap() = Some(crash);
+    let (engine, moment) = start(&b, b.store());
+    let id = record(&engine.store, &[&sentences(3)]);
+    let words = [heard(8, "We agreed on the budget."), heard(16, "Thanks.")];
+    engine.store.save_live_words(&id, &words).unwrap();
+    let job = engine.enqueue(&id).unwrap();
+    assert_eq!(failure(&b, &engine, &id).code, ErrorCode::WorkerCrashed);
+    assert_no_transcript(&engine, &id);
+    assert_eq!(draft(&engine, &id), ["We agreed on the budget.", "Thanks."]);
+
+    // Tried again and cancelled half way.
+    let canceller = engine.clone();
+    moment.at(JobState::Transcribing, move |job| {
+        canceller.cancel(&job.id).unwrap()
+    });
+    engine.retry(&job.id).unwrap();
+    let m = wait_for(&engine, &id, finished);
+    assert_eq!(m.status, MeetingStatus::Cancelled);
+    assert_eq!(draft(&engine, &id).len(), 2);
+
+    // And once it works, the transcript stands in their place.
+    *b.fakes.speaker_error.lock().unwrap() = None;
+    engine.retry(&job.id).unwrap();
+    succeed(&engine, &id);
+    wait_without_draft(&engine, &id);
+    assert_eq!(texts(&engine, &id).len(), 3);
+}
+
+#[test]
+fn a_speaker_model_that_goes_missing_half_way_still_leaves_the_words() {
+    let b = Bench::new();
+    // It was found when the job looked for it, and is gone when it is loaded.
+    let gone = AppError::new(
+        ErrorCode::ModelMissing,
+        "Speaker separation is not installed",
+    )
+    .with_action("Download or import it in AI Models");
+    *b.fakes.speaker_error.lock().unwrap() = Some(gone);
+    let engine = b.start(b.store());
+    let id = record(&engine.store, &[&sentences(4)]);
+    engine.enqueue(&id).unwrap();
+    succeed(&engine, &id);
+    let t = engine.store.transcript(&id).unwrap();
+    assert_eq!(t.segments.len(), 4);
+    assert_eq!(t.meeting.speaker_model, None, "it says who made it");
+    assert!(t.meeting.speech_model.is_some());
+    assert!(only_job(&engine).error.is_none());
+}

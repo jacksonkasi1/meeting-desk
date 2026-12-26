@@ -723,7 +723,7 @@ impl Inner {
 
 fn unknown() -> AppError {
     AppError::new(ErrorCode::ModelMissing, "This model is not known")
-        .with_action("Choose another model in Settings, Models")
+        .with_action("Choose another model in AI Models")
 }
 
 #[cfg(test)]

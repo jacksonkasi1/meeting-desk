@@ -1,6 +1,7 @@
-//! Words on screen while a recording runs. This is a preview: it is held in
-//! memory only, its speakers are a guess, and the full pass afterwards
-//! replaces it. It listens to a copy of the audio, so it can never delay or
+//! Words on screen while a recording runs. This is a preview: its speakers
+//! are a guess, and the full pass afterwards replaces it. Until then its
+//! lines are kept in the encrypted database (`saved.rs`); its audio is held
+//! in memory only. It listens to a copy of the audio, so it can never delay or
 //! damage the recording itself.
 
 pub mod kept;
@@ -10,6 +11,7 @@ mod listening;
 mod mix;
 pub(crate) mod page;
 mod parts;
+mod saved;
 mod sides;
 pub(crate) mod speakers;
 pub(crate) mod tee;
@@ -22,9 +24,10 @@ use kept::Kept;
 use listening::Listening;
 use md_types::*;
 use page::Page;
+use saved::Saved;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{sync_channel, SyncSender};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use tee::{tee, Heard};
@@ -70,6 +73,7 @@ pub struct Live {
     kept: Arc<Mutex<Option<Vec<Kept>>>>,
     /// An online listener writes them, better than this Mac could later.
     keeps: bool,
+    saved: Arc<OnceLock<Saved>>,
 }
 
 impl Live {
@@ -97,10 +101,12 @@ impl Live {
         let ending = Arc::new(AtomicBool::new(false));
         let kept = Arc::new(Mutex::new(Some(vec![])));
         let keeps = voice::keeps_live_words(&settings);
+        let saved: Arc<OnceLock<Saved>> = Arc::default();
         let page = Page {
             text: text.clone(),
             events,
             kept: kept.clone(),
+            saved: saved.clone(),
         };
         let thread = {
             let (cancel, language) = (cancel.clone(), language.clone());
@@ -132,6 +138,7 @@ impl Live {
             ending,
             kept,
             keeps,
+            saved,
         };
         (live, writers)
     }
@@ -149,6 +156,20 @@ impl Live {
     pub fn replace_tracks(&self, tracks: Vec<Track>) -> Vec<Box<dyn BlockWriter>> {
         let group = self.groups.fetch_add(1, Ordering::Relaxed);
         tee(tracks, group, &self.preview)
+    }
+
+    /// From now on the lines are kept in the database, every few seconds and
+    /// when listening ends, until the transcript of the meeting is written.
+    pub fn keep_in(&self, store: md_store::Store) {
+        let text = self.text();
+        let _ = self.saved.set(Saved::new(store, &text.meeting_id, &text));
+    }
+
+    /// Writes the lines there are to the database now.
+    pub fn save(&self) {
+        if let Some(saved) = self.saved.get() {
+            saved.save(&self.text);
+        }
     }
 
     /// Whether the finished transcript is made of these words.
@@ -173,8 +194,11 @@ impl Live {
             self.cancel.cancel();
             let _ = thread.join();
         }
-        let mut text = lock(&self.text);
-        text.lines.iter_mut().for_each(|l| l.settled = true);
+        lock(&self.text)
+            .lines
+            .iter_mut()
+            .for_each(|l| l.settled = true);
+        self.save();
         lock(&self.kept).take().unwrap_or_default()
     }
 
@@ -184,6 +208,7 @@ impl Live {
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
+        self.save();
         let mut text = self.text();
         text.lines.iter_mut().for_each(|l| l.settled = true);
         text

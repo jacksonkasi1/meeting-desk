@@ -267,6 +267,9 @@ impl Engine {
                     self.events.clone(),
                     room,
                 );
+                // What is heard is saved as it comes, so that it is there
+                // when the recording stops, whatever happens afterwards.
+                live.keep_in(self.store.clone());
                 started = Some(live);
                 writers
             },
@@ -362,6 +365,8 @@ impl Engine {
         let ending = running.and_then(|live| {
             if live.keeps_words() && stopped.as_ref().is_ok_and(|s| s.has_audio) {
                 self.preview().last = Some(live.shown());
+                // The last words are saved when they have come.
+                live.save();
                 // Keeps the job waiting until its words are all there.
                 return Some((live, self.queue.reserve_for_live()));
             }
@@ -405,11 +410,35 @@ impl Engine {
     }
 
     /// The live preview, during a recording and afterwards until the full
-    /// transcript is ready.
+    /// transcript is ready: also after another recording has begun, after the
+    /// app was opened again, and when the transcript was never written.
     pub fn live_transcript(&self, meeting_id: &str) -> Option<LiveTranscript> {
+        let shown = self.shown_words(meeting_id);
+        shown.or_else(|| self.saved_words(meeting_id))
+    }
+
+    /// The words heard while recording, from the database.
+    fn saved_words(&self, meeting_id: &str) -> Option<LiveTranscript> {
+        let lines = self.store.live_words(meeting_id).unwrap_or_else(|e| {
+            log::warn!("saved live words could not be read: {:?}", e.code);
+            vec![]
+        });
+        (!lines.is_empty()).then(|| LiveTranscript {
+            meeting_id: meeting_id.to_owned(),
+            state: LiveState::Off,
+            message: None,
+            lines,
+        })
+    }
+
+    /// What is in memory: the running preview, or the last one.
+    fn shown_words(&self, meeting_id: &str) -> Option<LiveTranscript> {
         let mut preview = self.preview();
         if let Some(live) = &preview.running {
-            return Some(live.text()).filter(|t| t.meeting_id == meeting_id);
+            let text = live.text();
+            if text.meeting_id == meeting_id {
+                return Some(text);
+            }
         }
         let last = copy(preview.last.as_ref()?);
         let shown = last.meeting_id.clone();

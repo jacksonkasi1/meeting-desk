@@ -255,7 +255,7 @@ pub fn missing(entry: &Entry) -> AppError {
         ErrorCode::ModelMissing,
         format!("{} is not installed", entry.descriptor.name),
     )
-    .with_action("Download or import it in Settings, Models")
+    .with_action("Download or import it in AI Models")
 }
 
 /// Never includes the path: errors reach the screen and the log.

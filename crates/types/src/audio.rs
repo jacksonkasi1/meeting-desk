@@ -116,7 +116,7 @@ pub enum LiveState {
 /// Who seems to be speaking, worked out while recording. It may be wrong and
 /// can change later, so it is never shown as certain. The full pass afterwards
 /// decides.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 #[ts(export)]
 pub enum LiveSpeaker {
@@ -143,7 +143,8 @@ pub struct LiveLine {
     pub speaker: Option<LiveSpeaker>,
 }
 
-/// A preview of what is being said. Held in memory only and never saved.
+/// A preview of what is being said. Its lines are kept, encrypted, until the
+/// transcript of the meeting is written.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]

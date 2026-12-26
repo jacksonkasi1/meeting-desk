@@ -1,4 +1,4 @@
-import type { ConnectedAiApp, AccessibilityState, Dictation, DictationStatus, DictionaryWord, Folder, InputDevice, Job, LiveTranscript, LocalModels, ModelInfo, MeetingSummary, MicPermission, RecordingStatus, SummaryBacklog, TrackLevel, TrackSource, Transcript, TrashedMeeting, VoiceService } from "@/types";
+import type { ConnectedAiApp, AccessibilityState, Dictation, DictationStatus, DictionaryWord, Folder, InputDevice, Job, LiveLine, LiveTranscript, LocalModels, ModelInfo, MeetingSummary, MicPermission, RecordingStatus, SummaryBacklog, TrackLevel, TrackSource, Transcript, TrashedMeeting, VoiceService } from "@/types";
 import type { NoteNode } from "@/lib/note-blocks";
 import { computerSource, isComputer } from "@/lib/sources";
 import { makeAssistant } from "./assistant";
@@ -134,6 +134,8 @@ export function makeState(scenario: Scenario) {
     testing: null as TrackSource[] | null,
     recording: null as RecordingStatus | null,
     live: null as LiveTranscript | null,
+    /** The words heard while recording that the database still has, by meeting. */
+    savedWords: new Map<string, LiveLine[]>(),
     transcripts: new Map<string, Transcript>(),
     undo: new Map<string, Transcript[]>(),
     versions: new Map<string, SavedVersion[]>(),

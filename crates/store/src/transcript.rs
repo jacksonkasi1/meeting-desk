@@ -2,7 +2,7 @@ use crate::db::{json, to_json};
 use crate::error::{invalid, R};
 use crate::meetings::{self, clean_name, load_tracks};
 use crate::search::fold;
-use crate::{versions, Store};
+use crate::{live_words, versions, Store};
 use md_types::{
     AppError, ErrorCode, Meeting, Result, ReviewReason, Segment, Speaker, Transcript, UsedModel,
     UsedModels,
@@ -132,6 +132,10 @@ impl Store {
     ) -> Result<()> {
         self.0.write(|tx| {
             let meeting = meetings::load(tx, meeting_id)?;
+            if !segments.is_empty() {
+                // The draft heard while recording gives way to these words.
+                live_words::clear(tx, meeting_id)?;
+            }
             if is_same(tx, &meeting, speakers, segments, models)? {
                 return Ok(());
             }

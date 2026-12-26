@@ -182,6 +182,8 @@ impl Store {
                  CASE WHEN ?1 IS NULL THEN 0 ELSE
                      (SELECT count(*) FROM transcript_segments g
                       WHERE g.meeting_id = m.id AND instr(g.text_search, ?1) > 0)
+                     + (SELECT count(*) FROM live_words w
+                        WHERE w.meeting_id = m.id AND instr(w.text_search, ?1) > 0)
                      + (SELECT count(*) FROM note_texts b
                         WHERE b.meeting_id = m.id AND instr(b.text_search, ?1) > 0)
                      + (SELECT count(*) FROM summaries s
@@ -397,9 +399,14 @@ pub(crate) fn load_tracks(db: &Connection, meeting_id: &str) -> R<Vec<Track>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-const FIRST_MATCH: &str =
-    "SELECT text FROM transcript_segments WHERE meeting_id = ?1 AND instr(text_search, ?2) > 0
-     ORDER BY start_ms, position LIMIT 1";
+/// In the transcript, or in the words heard while recording until it exists.
+const FIRST_MATCH: &str = "SELECT text FROM (
+         SELECT text, 0 AS draft, start_ms, position FROM transcript_segments
+         WHERE meeting_id = ?1 AND instr(text_search, ?2) > 0
+         UNION ALL
+         SELECT text, 1, start_ms, line FROM live_words
+         WHERE meeting_id = ?1 AND instr(text_search, ?2) > 0)
+     ORDER BY draft, start_ms, position LIMIT 1";
 
 /// Takes a statement of [`FIRST_MATCH`] that the caller keeps: one taken from
 /// the cache for each meeting is prepared anew each time.

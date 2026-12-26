@@ -28,7 +28,7 @@ Related: [audio pipeline](audio-pipeline.md), [models](model-management.md), [se
 
 Finished windows, stretches and language answers are saved as checkpoints in the encrypted database. A retry or a restart continues from them. Checkpoints are deleted when the job completes.
 
-Without an installed speaker model, steps 5 and the voice check are skipped and the meeting is still completed: the transcript has no speakers, except on a microphone the user assigned to a person and on a call, where the people in the room and the people on the call are two speakers, and the meeting's `speaker_model` stays empty. Transcribing again after installing the model adds the speakers.
+Without an installed speaker model, or with one that goes missing while the job runs, steps 5 and the voice check are skipped and the meeting is still completed: the transcript has no speakers, except on a microphone the user assigned to a person and on a call, where the people in the room and the people on the call are two speakers, and the meeting's `speaker_model` stays empty. Transcribing again after installing the model adds the speakers.
 
 The speech model is unloaded before the speaker model loads, unless the Mac has at least 48 GB of memory and idle unloading is not set to zero. When memory is short for the next model, idle ones are closed first (`make_room` in `crates/inference/src/host/mod.rs`).
 
@@ -81,7 +81,7 @@ The live preview shows words during a recording. It is a draft. The full pass af
 
 - `BlockWriter::preview` receives a copy of the audio before it is stored. A small wrapper around the store's writer passes that copy to the preview through a bounded channel. If the channel is full, the copy is dropped. The recording never waits.
 - All microphones are mixed on one timeline, so one voice does not appear twice.
-- The text and its audio stay in memory. They are never written to disk.
+- Its audio stays in memory and is never written to disk. Its lines are saved in the encrypted database (`live/saved.rs`, table `live_words`): what has changed every five seconds on the preview's own thread, and everything when the recording stops. So they outlast another recording, a restart, a crash and a transcription that fails or is cancelled. The transcript that is written deletes them in the same transaction; a job that completes deletes them in any case. They cannot be edited, so no change of a person is ever replaced. Searching meetings finds them.
 - Who seems to speak is a guess, see below.
 - One line at a time is unsettled and may still change. It settles after a pause of 600 ms, after 15 seconds, or when the other side of a call takes over.
 - A line sent again with the same id replaces the old one. A line with empty text is removed.
@@ -92,7 +92,7 @@ The live preview shows words during a recording. It is a draft. The full pass af
 - The chosen speech model is used if the catalogue marks it as quick enough (`live`). Otherwise an installed quick model is used if it knows every language that may be spoken: the meeting's language, or the languages you speak in Settings. In all other cases the chosen model is used.
 - The preview reports `behind` when more than 30 seconds of audio wait. It ends itself after 90 seconds, with a message. The recording goes on.
 
-It needs at least 16 GB of memory and can be switched off in Settings. After the recording stops, the last text stays available until the final transcript exists.
+It needs at least 16 GB of memory and can be switched off in Settings. After the recording stops, the text stays available until the final transcript exists: from memory while the last words still arrive, and from the database otherwise (`Engine::live_transcript`).
 
 **Who speaks, while recording.** `LiveLine::speaker` is a guess, and the full pass decides.
 

@@ -2,6 +2,24 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/jacksonkasi1/meeting-desk/releases).
 
+## 0.11.1
+
+### Changed
+
+- **The words you saw while recording are kept.** They are saved, encrypted, every few seconds and when you stop. The meeting shows them on its Transcript tab until the final transcript replaces them: while it waits behind another meeting, while it is transcribed, after you start another recording, and after the app was closed or crashed. Searching meetings finds them. They cannot be edited; editing starts with the final transcript.
+- If the final transcript fails or is cancelled, these words stay, with the reason and **Try again**.
+- A meeting that waits no longer shows a full page saying so when it has such words: one quiet line above them says whether it waits or is being transcribed. The small wheel on the Transcript tab turns only while it is being transcribed.
+
+### Fixed
+
+- A speaker model that goes missing while a meeting is transcribed no longer fails the meeting: the transcript is written without speakers.
+- The message about a model that is not installed names the page as the app does: **AI Models**.
+
+### Good to know
+
+- Meetings recorded with 0.11.0 or earlier have no saved words from the recording, so they still show the notice until they are transcribed.
+- While you record with live words, or dictate, and for ten seconds after a dictation, no meeting is transcribed. A meeting being transcribed then goes back to **Waiting to start** and carries on afterwards from where it was.
+
 ## 0.11.0 (26 December 2026)
 
 ### Added

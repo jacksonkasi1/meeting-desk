@@ -183,6 +183,7 @@ impl Listening<'_> {
                 LiveState::On
             };
             page.state(state, None);
+            page.save_if_due();
         };
         speech.unload();
         vad.unload();

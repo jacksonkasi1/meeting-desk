@@ -1,5 +1,5 @@
 import { isComputer, isComputerLevel, microphonesOf } from "@/lib/sources";
-import type { TrackLevel, TrackSource } from "@/types";
+import type { LiveTranscript, TrackLevel, TrackSource } from "@/types";
 import type { Commands } from "./backend";
 import { bus } from "./bus";
 import { enqueue } from "./commands-meetings";
@@ -8,6 +8,12 @@ import { hear, update } from "./live";
 import { makeLevels, makeRecording, type State } from "./state";
 
 const TICK_MS = 100;
+
+/** Kept from an earlier recording until its transcript is written. */
+function savedWords(state: State, meetingId: string): LiveTranscript | null {
+  const lines = state.savedWords.get(meetingId);
+  return lines?.length ? { meetingId, state: "off", message: null, lines: structuredClone(lines) } : null;
+}
 
 /** Speech-shaped sound: phrases with short pauses, different on each track. */
 function voice(level: TrackLevel, now: number): TrackLevel {
@@ -139,7 +145,7 @@ export const recordingCommands: Commands = {
     return meeting;
   },
   live_transcript: (state, { meetingId }) =>
-    state.live?.meetingId === meetingId ? structuredClone(state.live) : null,
+    state.live?.meetingId === meetingId ? structuredClone(state.live) : savedWords(state, meetingId),
   early_notices: () => [],
   recording_status: (state) => {
     if (state.recording) run(state);
