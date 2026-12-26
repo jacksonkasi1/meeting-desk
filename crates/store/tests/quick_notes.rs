@@ -367,7 +367,8 @@ fn everything(f: &Fixture) -> Vec<(String, String, Vec<String>)> {
             "SELECT name, sql FROM sqlite_master WHERE type = 'table'
              AND name NOT LIKE 'quick_%' AND name NOT LIKE 'sqlite_%'
              AND name NOT LIKE 'meaning_%'
-             AND name NOT IN ('trash_clock', 'dictations', 'voice_keys', 'unwritten_parts')
+             AND name NOT IN ('trash_clock', 'dictations', 'voice_keys', 'unwritten_parts',
+             'live_words')
              ORDER BY name",
         )
         .unwrap();
@@ -437,6 +438,7 @@ fn a_database_from_0_3_0_opens_unchanged() {
             r#"INSERT OR REPLACE INTO summaries (meeting_id, content, doc, revision)
                    VALUES ('{}', '{{"overview":"Hello"}}', '{{"type":"doc"}}', 4);
                PRAGMA foreign_keys = OFF;
+               DROP TABLE live_words;
                DROP TABLE quick_note_texts; DROP TABLE quick_note_versions;
                DROP TABLE quick_note_pictures; DROP TABLE quick_note_files;
                DROP TABLE quick_notes; DROP TABLE quick_desk;

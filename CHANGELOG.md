@@ -2,7 +2,7 @@
 
 What changed for people who use Meeting Desk. Newest first. Each version has a download on the [Releases page](https://github.com/jacksonkasi1/meeting-desk/releases).
 
-## 0.11.1
+## 0.11.1 (26 December 2026)
 
 ### Changed
 
