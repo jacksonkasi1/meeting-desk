@@ -390,3 +390,26 @@ pub fn end_drag() {
     MARKS.set(None);
     choose_screen();
 }
+
+/// Puts the card for a selected text under that text, on its screen. `text`
+/// is where the app says the text is, counted from the upper left corner of
+/// the first screen; without it the card goes to the screen under the pointer.
+pub fn place_card(window: &WebviewWindow, text: Option<Rect>) {
+    use super::card::place::{corner, from_top, is_text};
+    let (Some(native), Some(main)) = (native(window), MainThreadMarker::new()) else {
+        return;
+    };
+    let screens = NSScreen::screens(main);
+    let first = screens.iter().next().map(|s| s.frame().size.height);
+    let text = text.zip(first).map(|(text, height)| from_top(text, height));
+    let of_text = text.and_then(|text| {
+        let screen = screens.iter().find(|s| is_text(text, rect(s.frame())))?;
+        Some((Some(text), rect(screen.visibleFrame())))
+    });
+    let Some((text, free)) = of_text.or_else(|| screen().map(|(_, free)| (None, free))) else {
+        return;
+    };
+    let size = native.frame().size;
+    let (x, y) = corner(text, (size.width, size.height), free);
+    native.setFrameOrigin(NSPoint::new(x, y));
+}

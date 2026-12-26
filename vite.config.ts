@@ -38,6 +38,7 @@ export default defineConfig(({ mode, command }) => {
           float: at("./float.html"),
           notetaker: at("./notetaker.html"),
           quickNotes: at("./quick-notes.html"),
+          rewrite: at("./rewrite.html"),
         },
       },
     },

@@ -58,6 +58,8 @@ No internet on this Mac? Download the model files on another computer and use **
 - **Dictionary**, in **Settings**, teaches the app names and words it gets wrong. Give as many examples of what it heard as you like, separated by commas. **Match similar words** also corrects what only comes close. Correct a name right after dictating it, and the app remembers it, unless you say no. Change any other word, and it asks whether to always write it that way.
 - Say **emoji and tags** by name: "heart emoji", "tag Priya", "slash chart". **Voice shortcuts** write a longer text, such as your address, for a few words. With **Send when I say "send it"** the message goes off too, or with **Send automatically** after everything you dictate, if you turn that on. Apps can have a **style of their own**.
 - **Change Selected Text**: select text in any app, press the shortcut you chose and say what to do, such as "make this shorter". It needs a summary model. Another shortcut pastes your last dictation again.
+- **Improve Selected Text** (⌥R): select text in any app and a small card shows its spelling and grammar mistakes and writes a new version: fix grammar, rephrase, shorter, translate, or what you ask for. Check it, then **Insert** replaces the selection. New versions need a summary model. **Writing memory**, in **Settings**, **Writing**, keeps your own instructions and examples of how you write, encrypted, once you turn it on.
+- **Check while I type**, in **Settings**, **Writing**, underlines mistakes in what you type in other apps, with a menu to fix them. It is off until you turn it on, because the app then reads the text field you type in. macOS checks the text on your Mac; nothing is saved or sent. See [writing](docs/writing.md).
 - **Dictations** is a page with what you dictated, by day, which you can search. It is encrypted and limited to 500 dictations and 30 days, and **Keep what I dictate** turns it off. If you used an earlier version, it stays off until you turn it on. ⌥V pastes the last dictation again.
 - **Quick Notes** (⌥Q) and the small **Notetaker** window (⌥M) open from the same button. Change the shortcuts or hide the button in **Settings**, **Dictation**.
 - **Notetaker chat:** ask about the meeting in the field at the bottom of the Notetaker. Drag the chat's upper edge to change its height. Other apps can cover the Notetaker unless you pin it with **Keep on top**.
@@ -104,6 +106,7 @@ While it records you can look at other meetings, models and settings. The record
 - [AI apps](docs/ai-apps.md)
 - [Assistant](docs/assistant.md) and [notes](docs/notes.md)
 - [Audio pipeline](docs/audio-pipeline.md)
+- [Writing in other apps](docs/writing.md)
 - [Models](docs/model-management.md)
 - [Security and recovery](docs/security.md)
 - [Testing](docs/testing.md) and [benchmarks](docs/benchmark-results.md)

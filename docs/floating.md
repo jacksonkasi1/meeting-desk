@@ -139,8 +139,9 @@ Without Accessibility: the control, all windows, key combinations, dictation wit
 | `float` | `float.html` | Panel, never key, level status bar, transparent | While the control is on |
 | `notetaker` | `notetaker.html` | Panel, can be key, level normal, floating while pinned | On demand |
 | `quick-notes` | `quick-notes.html` | Panel, can be key, level floating | On demand |
+| `rewrite` | `rewrite.html` | Panel, can be key, level floating, beside the selected text | On demand; see [writing](writing.md) |
 
-The two on-demand windows are hidden on close and destroyed 5 minutes later, which ends their web process.
+The on-demand windows are hidden on close and destroyed 5 minutes later, which ends their web process.
 
 **Panels.** Tauri makes the window; on the main thread it becomes a subclass of `NSPanel` (`object_setClass`) with `NonactivatingPanel`. Before that, code must check that our class is not larger than the window's class; otherwise it stays a normal window and logs that. `canJoinAllSpaces | fullScreenAuxiliary | stationary | ignoresCycle` for `float`, `moveToActiveSpace | fullScreenAuxiliary` for the others. `hidesOnDeactivate` is false. Showing uses `orderFrontRegardless`, never `set_focus`; the two note windows then become key without activating the app.
 
@@ -176,7 +177,8 @@ Tauri lets every window call every app command. So `commands::handler()` must fi
 | `float` | Section 7, "Control" |
 | `notetaker` | `get_settings`, `system_info`, recording, live transcript, notes, summary, transcript (reading), Assistant, `list_models`, `open_main`, `claim_notes`, `release_notes`, `close_window`, `keep_notetaker_on_top` |
 | `quick-notes` | `get_settings`, quick notes, Assistant, `list_meetings`, `open_link`, `pick_note_files`, `list_models`, `open_main`, `resize_quick_notes`, `close_window` |
-| `main` | All except "Control" |
+| `rewrite` | The card's own commands (`rewrite_*`), `dictation_help`, `open_main` |
+| `main` | All except "Control" and the card's own |
 
 ## 6. Types (`crates/types/src/floating.rs`, `quick_note.rs`)
 
@@ -328,7 +330,7 @@ Text events must use `emit_to`, never `emit`. Without Accessibility the app does
 
 **Lone modifier.** An `NSEvent` monitor for `flagsChanged` and nothing else, not an event tap: macOS never waits for it. `CGEventSourceCounterForEventType` for key, click and scroll events is read when ⌥ goes down and again when it comes up; a difference means that it was not alone. During a hold it is read every 50 ms, never otherwise. It exists only with Accessibility and a chosen lone modifier.
 
-**Target.** At the start: process in front (`NSWorkspace`, no permission) and, with Accessibility, focused window and element, with a time limit of 100 ms per question. Only role and subrole are read. **What is in a field is read only for changing selected text and for learning a corrected word**; see 9b and [security](security.md). An unknown role counts as text, because many apps report a group or a web area.
+**Target.** At the start: process in front (`NSWorkspace`, no permission) and, with Accessibility, focused window and element, with a time limit of 100 ms per question. Only role and subrole are read. **What is in a field is read only for changing or improving selected text, for learning a corrected word, and, if a person turned it on, for checking what they type**; see 9b, [writing](writing.md) and [security](security.md). An unknown role counts as text, because many apps report a group or a web area.
 
 **Typing.** Waits up to 500 ms until all modifiers are up. Sends `CGEvent`s with `keyboardSetUnicodeString`, at most 20 UTF-16 units each, never splitting a surrogate pair, with no flags set. Before each it checks that the same app is in front. Control characters are removed; tabs and line breaks become spaces.
 
@@ -446,6 +448,8 @@ The order: "send it" is taken from the end; voice shortcuts are set aside behind
 - **Microphones** (`dictation/sound.rs`): the chosen one twice, then the default, then the others, never the computer's sound.
 
 Tidying in advance, while a person still speaks, is not done: it would share the graphics processor with speech recognition and could delay the words.
+
+**Improving selected text, writing memory and checking while typing** (0.12.0) build on the above: the same reading of the selection, the same typing over it, the same writing styles. They have a card of their own instead of the voice. See [writing](writing.md).
 
 ## 10. Storage
 

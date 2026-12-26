@@ -14,6 +14,8 @@ export function actionName(action: FloatAction, recording: FloatRecording | null
       return "Paste Last Dictation";
     case "rewrite":
       return "Change Selected Text";
+    case "improve":
+      return "Improve Selected Text";
   }
 }
 

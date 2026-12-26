@@ -121,6 +121,7 @@ pub async fn set_shortcut(
                 FloatAction::QuickNotes => &mut f.quick_notes,
                 FloatAction::PasteLast => &mut f.paste_last,
                 FloatAction::Rewrite => &mut f.rewrite,
+                FloatAction::Improve => &mut f.improve,
             };
             *place = shortcut.clone();
         })?;

@@ -25,6 +25,7 @@ const QUICK_NOTES: u32 = 3;
 const ESCAPE: u32 = 4;
 const PASTE_LAST: u32 = 5;
 const REWRITE: u32 = 6;
+const IMPROVE: u32 = 7;
 const ESCAPE_KEY: u16 = 53;
 /// D, until the lone key may be used.
 const INSTEAD: u16 = 2;
@@ -43,6 +44,7 @@ pub fn which(id: u32) -> Option<Pressed> {
         QUICK_NOTES => Pressed::Action(FloatAction::QuickNotes),
         PASTE_LAST => Pressed::Action(FloatAction::PasteLast),
         REWRITE => Pressed::Action(FloatAction::Rewrite),
+        IMPROVE => Pressed::Action(FloatAction::Improve),
         ESCAPE => Pressed::Escape,
         _ => return None,
     })
@@ -79,6 +81,7 @@ pub fn watch(settings: &FloatingSettings, allowed: bool, float: &Float) -> Vec<S
         (FloatAction::QuickNotes, QUICK_NOTES, &settings.quick_notes),
         (FloatAction::PasteLast, PASTE_LAST, &settings.paste_last),
         (FloatAction::Rewrite, REWRITE, &settings.rewrite),
+        (FloatAction::Improve, IMPROVE, &settings.improve),
     ]
     .into_iter()
     .map(|(action, id, shortcut)| {

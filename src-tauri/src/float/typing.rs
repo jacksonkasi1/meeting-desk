@@ -178,6 +178,12 @@ impl Presses {
         )
     }
 
+    /// What was pressed since: keys or scrolling, and clicks.
+    pub fn since(&self, before: &Self) -> (bool, bool) {
+        let more = |i: usize| self.0[i] != before.0[i];
+        (more(0) || more(3), more(1) || more(2))
+    }
+
     #[cfg(test)]
     pub fn test(keys: u32) -> Self {
         Self([keys, 0, 0, 0])

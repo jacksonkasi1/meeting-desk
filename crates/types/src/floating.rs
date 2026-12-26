@@ -96,6 +96,8 @@ pub struct FloatingSettings {
     /// Changes the selected text by what is said. Only a chosen shortcut makes
     /// it read one.
     pub rewrite: Option<Shortcut>,
+    /// Opens the card with a new version of the selected text.
+    pub improve: Option<Shortcut>,
     /// Set by the app: Accessibility was allowed once, so an update took it
     /// away.
     pub accessibility_was_allowed: bool,
@@ -105,6 +107,8 @@ pub struct FloatingSettings {
 
 /// V, as in the Paste of every app.
 const PASTE_LAST_KEY: u16 = 9;
+/// R, as in "rewrite".
+const IMPROVE_KEY: u16 = 15;
 
 fn option(code: u16) -> Option<Shortcut> {
     Some(Shortcut::Keys {
@@ -132,6 +136,24 @@ impl FloatingSettings {
         self.paste_last = own.or(if taken { None } else { key });
         self.paste_last_given = true;
     }
+
+    /// For settings saved before the card existed: it gets ⌥R, unless they use
+    /// that for something else. Saved again, the choice is theirs.
+    pub fn give_improve(&mut self) {
+        let key = option(IMPROVE_KEY);
+        let others = [
+            &self.dictate,
+            &self.notetaker,
+            &self.quick_notes,
+            &self.paste_last,
+            &self.rewrite,
+        ];
+        let taken = others
+            .into_iter()
+            .flatten()
+            .any(|other| key.as_ref().is_some_and(|key| key.collides(other)));
+        self.improve = if taken { None } else { key };
+    }
 }
 
 impl Default for FloatingSettings {
@@ -150,6 +172,7 @@ impl Default for FloatingSettings {
             paste_last: option(PASTE_LAST_KEY),
             paste_last_given: true,
             rewrite: None,
+            improve: option(IMPROVE_KEY),
             accessibility_was_allowed: false,
             notetaker_on_top: false,
         }
@@ -165,6 +188,8 @@ pub enum FloatAction {
     QuickNotes,
     PasteLast,
     Rewrite,
+    /// The card with a new version of the selected text.
+    Improve,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]

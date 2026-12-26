@@ -161,6 +161,23 @@ impl WritingSettings {
         self
     }
 
+    /// With what the app remembers of how this person writes, if they want
+    /// that for dictated words. A style chosen for the app in front stays.
+    pub fn with_memory(mut self, memory: &crate::WritingMemory) -> Self {
+        let guidance = memory.guidance(false).filter(|_| memory.dictation);
+        let Some(guidance) = guidance else {
+            return self;
+        };
+        if self.style == WritingStyle::Own && self.has_style() {
+            self.own_style = format!("{}\n{guidance}", self.own_style.trim());
+        } else if !self.has_style() {
+            self.rewrite = true;
+            self.style = WritingStyle::Own;
+            self.own_style = guidance;
+        }
+        self
+    }
+
     pub fn is_on(&self) -> bool {
         self.fix_grammar || self.has_style()
     }
@@ -216,5 +233,39 @@ mod tests {
             serde_json::from_str::<WritingSettings>(&json).unwrap(),
             settings
         );
+    }
+
+    #[test]
+    fn the_writing_memory_is_a_style_only_where_a_person_wants_it() {
+        use crate::{MemoryKind, MemoryNote, WritingMemory};
+        let memory = |on, dictation| WritingMemory {
+            on,
+            dictation,
+            prompt: "Short sentences.".into(),
+            notes: vec![MemoryNote {
+                kind: MemoryKind::Example,
+                text: "An example that is far too long for a style.".into(),
+            }],
+        };
+        let own = WritingSettings::default();
+        assert_eq!(own.clone().with_memory(&memory(true, false)), own);
+        assert_eq!(own.clone().with_memory(&memory(false, true)), own);
+        let styled = own.clone().with_memory(&memory(true, true));
+        assert!(styled.has_style());
+        assert_eq!(styled.own_style, "Short sentences.", "no examples");
+
+        let described = WritingSettings {
+            style: WritingStyle::Own,
+            own_style: "Friendly.".into(),
+            ..Default::default()
+        };
+        let both = described.with_memory(&memory(true, true));
+        assert_eq!(both.own_style, "Friendly.\nShort sentences.");
+        // The style a person chose for an app is not replaced.
+        let casual = WritingSettings {
+            style: WritingStyle::Casual,
+            ..Default::default()
+        };
+        assert_eq!(casual.clone().with_memory(&memory(true, true)), casual);
     }
 }

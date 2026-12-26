@@ -22,6 +22,8 @@ pub async fn update_settings(app: AppHandle, settings: Settings) -> Result<Setti
         let settings = Settings {
             voice_shortcuts: checked_shortcuts(settings.voice_shortcuts, &dictionary)?,
             dictionary,
+            writing_memory: settings.writing_memory.checked()?,
+            typing_check: settings.typing_check.checked(),
             max_concurrent_jobs: settings.max_concurrent_jobs.clamp(1, 2),
             ..settings
         };

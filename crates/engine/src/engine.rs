@@ -532,9 +532,11 @@ impl Engine {
     fn written(&self, heard: &str, app: Option<&str>, mark: u64) -> Dictated {
         let settings = self.store.settings().unwrap_or_default();
         let prepared = prepared(heard, &settings);
+        let wish = settings.writing.clone().for_app(app);
+        let wish = wish.with_memory(&settings.writing_memory);
         let improved = prepared
             .to_improve()
-            .and_then(|text| self.writer.tidy(text, &settings.writing.for_app(app), mark));
+            .and_then(|text| self.writer.tidy(text, &wish, mark));
         prepared.finished(improved).shown_in(app)
     }
 
@@ -585,6 +587,27 @@ impl Engine {
                 .with_action("Select the text again, then say how it should change."));
         }
         self.writer.change(selected, &request, mark)
+    }
+
+    /// Who would write a new version of a selected text now, or why nobody
+    /// can.
+    pub fn reviser(&self) -> Result<RewriteModel> {
+        self.writer.reviser()
+    }
+
+    /// A new version of `selected`, as its card asks. Blocks, for at most a
+    /// minute and a half; [`Self::cancel_revision`] ends it at once.
+    pub fn revise(
+        &self,
+        selected: &str,
+        request: &RewriteRequest,
+    ) -> Result<zeroize::Zeroizing<String>> {
+        let mark = self.writer.tidying_mark();
+        self.writer.revise(selected, request, mark)
+    }
+
+    pub fn cancel_revision(&self) {
+        self.writer.cancel_tidying();
     }
 
     /// Forgets everything. No event of this dictation follows.

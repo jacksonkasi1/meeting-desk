@@ -116,6 +116,9 @@ pub struct OnlineSettings {
     /// about. Those who connected before this existed were not told of it, so
     /// it is off until they agree.
     pub pictures: bool,
+    /// The same model writes new versions of a text selected in another app.
+    /// Then that text is sent. Off until a person agrees.
+    pub rewrites: bool,
     /// Writes the words of dictations and recordings. None is the speech model
     /// on this Mac.
     pub voice: Option<VoiceService>,
@@ -127,6 +130,7 @@ impl OnlineSettings {
         let connected = &self.connected;
         self.assistant.take_if(|m| !connected.contains(&m.app));
         self.summaries &= self.assistant.is_some();
+        self.rewrites &= self.assistant.is_some();
         let takes = |m: &OnlineModel| m.app.takes_pictures();
         self.pictures &= self.assistant.as_ref().is_some_and(takes);
         let has_codex = connected.contains(&OnlineApp::Codex);
@@ -173,6 +177,7 @@ mod tests {
             assistant: Some(model),
             summaries: true,
             pictures: true,
+            rewrites: true,
             voice: Some(VoiceService::Codex),
         };
         assert_eq!(all.clone().checked(), all);
@@ -184,6 +189,7 @@ mod tests {
         assert!(
             gone.assistant.is_none() && !gone.summaries && !gone.pictures && gone.voice.is_none()
         );
+        assert!(!gone.rewrites);
         let key = OnlineSettings {
             voice: Some(VoiceService::Deepgram),
             ..OnlineSettings::default()

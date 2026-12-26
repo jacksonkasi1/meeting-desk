@@ -63,7 +63,8 @@ pub fn changed(mind: &mut Mind, text: &str, request: &str) -> Result<Option<Stri
     Ok(is_good(text, request, new).then(|| new.to_owned()))
 }
 
-fn is_good(text: &str, request: &str, new: &str) -> bool {
+/// Also for a text that is changed without the voice (`revise.rs`).
+pub(super) fn is_good(text: &str, request: &str, new: &str) -> bool {
     let is_text = new.chars().any(char::is_alphanumeric);
     let marks = |t: &str| t.contains("</") || t.contains("<text") || t.contains("<request");
     let (old, said, written) = (digits(text), digits(request), digits(new));

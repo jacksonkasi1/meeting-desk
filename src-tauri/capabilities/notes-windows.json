@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "notes-windows",
   "description": "The small windows may listen and be moved. Everything else goes through the commands allowed to them.",
-  "windows": ["notetaker", "quick-notes"],
+  "windows": ["notetaker", "quick-notes", "rewrite"],
   "permissions": [
     "core:event:allow-listen",
     "core:event:allow-unlisten",

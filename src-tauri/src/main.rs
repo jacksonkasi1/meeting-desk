@@ -45,6 +45,7 @@ fn main() {
                 }
             };
             app.manage(float::windows::Windows::default());
+            app.manage(float::card::Cards::default());
             app.manage(state);
             tray::create(app.handle())?;
             ai_apps::start(app.handle());
